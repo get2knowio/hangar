@@ -6,8 +6,10 @@
 import { useEffect, useMemo, useState, type ReactNode } from "react";
 
 import { useToast } from "../app/state";
+import { AccessWarningList, modeLabel } from "./AccessNotice";
 import { Modal } from "./Modal";
 import {
+  useAccess,
   useAddConnection,
   useConnectionRepos,
   useProviders,
@@ -248,8 +250,16 @@ export function AddConnectionModal({
   // A self-hosted Gitea connection has no default host — its instance URL is required.
   const trimmedHost = host.trim();
   const giteaNeedsHost = providerType === "gitea" && !/^https?:\/\/.+/.test(trimmedHost);
+  // Spec 003: a live connection always needs a credential, and storing one needs a usable
+  // encryption key — the server refuses both; the dialog says so before submit.
+  const access = useAccess();
+  const posture = access.data;
+  const cannotStore = posture ? !posture.encryption.can_store : false;
+  const needsCred = !hasCredential;
   const canSubmit =
     label.trim().length > 0 &&
+    !needsCred &&
+    !cannotStore &&
     !writableNeedsCred &&
     !reuseNeedsSource &&
     !giteaNeedsHost &&
@@ -445,9 +455,33 @@ export function AddConnectionModal({
           <span style={{ color: "var(--muted)" }}>(least-privilege: off by default)</span>
         </span>
       </label>
-      {writableNeedsCred && (
+      {needsCred && (
         <div style={{ fontSize: 11, color: "var(--warn)", marginBottom: 8 }}>
-          A writable connection requires a credential.
+          A connection requires a credential — Hangar never serves sample data for a live
+          connection.
+        </div>
+      )}
+
+      {posture && (
+        <div
+          aria-label="Access before connecting"
+          style={{ border: "1px solid var(--border)", borderRadius: 6, padding: "8px 10px", margin: "8px 0", fontSize: 11 }}
+        >
+          <div style={{ fontWeight: 600, marginBottom: 4 }}>
+            Access: {modeLabel(posture.mode)} · credentials encrypted:{" "}
+            {posture.encryption.can_store ? "yes" : "no"}
+          </div>
+          {cannotStore && (
+            <div style={{ color: "var(--warn)", marginBottom: 4 }}>
+              Cannot store credentials: set a valid HANGAR_SECRET_KEY and restart Hangar.
+            </div>
+          )}
+          {(posture.ignored ?? []).length > 0 && (
+            <div style={{ color: "var(--warn)", marginBottom: 4 }}>
+              Not enforced in this mode: <span className="mono">{posture.ignored.join(", ")}</span>
+            </div>
+          )}
+          <AccessWarningList posture={posture} />
         </div>
       )}
 

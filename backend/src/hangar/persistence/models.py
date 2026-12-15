@@ -11,7 +11,8 @@ from __future__ import annotations
 
 from datetime import datetime
 
-from sqlalchemy import JSON, DateTime, ForeignKey, Integer, LargeBinary, String, Text
+from sqlalchemy import JSON, Boolean, DateTime, ForeignKey, Integer, LargeBinary, String, Text
+from sqlalchemy import false as sa_false
 from sqlalchemy.orm import Mapped, mapped_column
 
 from hangar.domain.models import (
@@ -49,6 +50,11 @@ class ConnectionRow(Base):
     # Per-connection webhook HMAC secret (encrypted at rest). When null, the inbound
     # webhook falls back to the global HANGAR_WEBHOOK_SECRET.
     webhook_secret_ciphertext: Mapped[bytes | None] = mapped_column(LargeBinary, nullable=True)
+    # Seeded demo fixture (spec 003, #205). Only demo rows reach the offline simulator; a live
+    # row without a readable credential fails closed instead.
+    is_demo: Mapped[bool] = mapped_column(
+        Boolean, nullable=False, default=False, server_default=sa_false()
+    )
     granted_capabilities: Mapped[list[str]] = mapped_column(JSON, default=list)
     app_id: Mapped[str | None] = mapped_column(String(32), nullable=True)
     installation_id: Mapped[int | None] = mapped_column(Integer, nullable=True)
@@ -73,6 +79,7 @@ class ConnectionRow(Base):
             repo_allowlist=list(self.repo_allowlist) if self.repo_allowlist is not None else None,
             last_sync_at=self.last_sync_at,
             has_credential=self.credential_ciphertext is not None,
+            is_demo=bool(self.is_demo),
         )
 
 

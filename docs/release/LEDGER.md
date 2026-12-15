@@ -9,10 +9,10 @@ Ledger updated 2026-12-15 · schema 1
 | Status | Claims |
 |---|---|
 | verified | 0 |
-| unverified | 24 |
+| unverified | 41 |
 | failed | 1 |
-| contradicted | 10 |
-| total | 35 |
+| contradicted | 8 |
+| total | 50 |
 
 ### Current candidate
 
@@ -32,7 +32,7 @@ Ledger updated 2026-12-15 · schema 1
 
 ## Needs attention
 
-### Contradicted (10)
+### Contradicted (8)
 
 | Claim | Title | Owner | Missing proof | Follow-up |
 |---|---|---|---|---|
@@ -41,32 +41,30 @@ Ledger updated 2026-12-15 · schema 1
 | `README-QUICKSTART` | Quickstart: one command, no source checkout | @pofallon | A packaged run of the documented command on a clean host that has no checkout, reaching a working instance on 127.0.0.1:8000. | spec 10, spec 11 |
 | `README-ETAG-QUOTA` | Conditional requests; an unchanged poll costs no quota | @pofallon | A real-provider run measuring rate-limit consumption across consecutive unchanged polls; Gitea has no conditional requests. | spec 04 |
 | `README-GITEA` | Gitea is first-class | @pofallon | One wording chosen and proven by a real-provider run against a Gitea server. Gitea has no conditional requests, a 50-repo discovery cap, a non-detected contributing path and no settings patch. | spec 03, spec 11 |
-| `README-CREDENTIAL-FAILCLOSED` | Credential paths refuse to act anonymously | @pofallon | A test and fix making a read-only connection with no credential an error, then a packaged run. Today it is accepted and served by DemoProvider, so it looks like a healthy empty connection. | spec 02, #205 |
 | `README-PR-FIRST` | Remediation is PR-first and audited | @pofallon | A real-provider run on a disposable repository showing the PR, the branch name and the audit row, including a failed correction. Commits go to a new hangar/<check> branch, the PR content is placeholder markdown (see SC-008), and failures are not audited. | spec 06, #62, #203 |
 | `README-LICENSE` | The license is stated | @pofallon | README names the license (AGPL-3.0) and links LICENSE. | spec 11 |
 | `README-REMEDIATION-VERIFIED` | 'Mark merged' reflects the provider | @pofallon | A real-provider run: the PR is merged (or not) on the provider and Hangar reconciles on the next sync. Today the click alone decides. | spec 06, #62 |
-| `README-COMPOSE-SETTINGS` | Documented settings reach the container | @pofallon | A test or script asserting every setting read by config.py and documented in .env.example is forwarded (or the file uses env_file), then a packaged run with an allowlist set. | spec 02, #206 |
 
 ### Failed (1)
 
 | Claim | Title | Owner | Missing proof | Follow-up |
 |---|---|---|---|---|
-| `REL-TAGS` | Moving image tags resolve to the latest release | @pofallon | After a release, `compare` shows matches_release = true for latest, major and major.minor, and the workflow publishes moving tags only for the newest version. | spec 08, #202 |
+| `REL-TAGS` | Moving image tags resolve to the latest release | @pofallon | Spec 005 replaces the workflow: one trigger (tag push), promotion serialized across the repository, and a convergent highest-wins alias rule recomputed from the registry on every promotion (mocked tests cover the #202 burst in any order). The live tags are still stale. The claim stays failed until `compare` shows latest, 0 and 0.3 matching the newest release, after the owner runs `promotion.py realign --apply` or cuts the next release (#216). | spec 08, #202, #216 |
 
-### Unverified (24)
+### Unverified (41)
 
 | Claim | Title | Owner | Missing proof | Follow-up |
 |---|---|---|---|---|
-| `REL-CANDIDATE` | The release candidate is identified and reproducible | @pofallon | A second person repeats `compare` with no credentials and reaches the same digests; the announced revision is chosen (main is 55 commits ahead of v0.3.11, with #152 and 30 dependency PRs pending) and packaged evidence is bound to that digest. | spec 08 |
+| `REL-CANDIDATE` | The release candidate is identified and reproducible | @pofallon | A second person repeats `compare` with no credentials and reaches the same digests; the announced revision is chosen (main is 55 commits ahead of v0.3.11, with #152 and 30 dependency PRs pending) and packaged evidence is bound to that digest. Spec 005 makes every future release identifiable (candidate tag, source SHA, index and platform digests in a release-record.json attached to the GitHub Release), but no release has gone through it yet (#216). | spec 08, #216 |
 | `SC-001` | Overview is usable in under 5 s at ~500 repositories | @pofallon | Packaged run against ~500 repositories spread over several real connections, timing page load in a browser (the existing test inserts 500 rows into one connection and times only the JSON API). Discovery is unpaginated (GitHub per_page=100 at adapter.py:258-268, Gitea limit=50), so one connection never exceeds 100/50 repos. | spec 04 |
 | `SC-002` | One hygiene figure; every failing check has a remediation path | @pofallon | Packaged run showing a path for every failing check on each provider path. The figure is now defined (docs/scoring.md: mean of measured repos; null with a reason when nothing is measured) and proven equal across Overview, Scorecard and Repo Detail against a hand-calculated fixture (mocked). Still open: the Report tier is a note rather than an action, so 'a path' needs a definition and a packaged run. | spec 05, #215 |
 | `SC-003` | A new repository is evaluated within one sync cycle | @pofallon | A real-provider run creating a repository and observing it after one sync cycle (sync is faked in tests; discovery has respx coverage only). Discovery is capped and allowlisted connections never add new repos. | spec 04 |
 | `SC-004` | A second connection is added by configuration only | @pofallon | Packaged run adding a second connection on a fresh instance. Connections are added in the app and stored in the database, while `.env.example` says there is no in-app config UI; slug-from-label ids may collide. | spec 03 |
 | `SC-005` | A new check is added as data | @pofallon | Re-observe at a candidate revision that includes the #204 fix: a catalog entry with no adapter detection now renders `unknown` / `not_evaluated` (never `pass`) and lowers the score, and docs/checks.md fails its check until the new entry has an observation per provider. Mocked evidence only; detection still needs adapter work for the check to be determined. | spec 05, #204, #215 |
-| `SC-007` | Fail-closed start; forged identity header denied | @pofallon | Packaged run: the image refuses to start with no access mode, and a forged header sent from outside the trusted proxy network is denied. Tests are function-level under TestClient. The default trusted CIDR 172.16.0.0/12 likely includes the Docker bridge gateway (inferred), the error text names only the legacy HANGAR_FORWARD_AUTH, and the public-bind gate reads settings.host while the container binds 0.0.0.0. | spec 02 |
+| `SC-007` | Fail-closed start; forged identity header denied | @pofallon | A packaged run of deploy/acceptance/run.sh against the built image (and, for oidc, the quickstart's packaged OIDC procedure against a real IdP), recorded with the image digest. Only hermetic TestClient evidence exists. The image now binds HANGAR_HOST through python -m hangar, and the gate names HANGAR_ACCESS_MODE. | #209 |
 | `SC-009` | Outage shows the last good snapshot | @pofallon | A packaged run with the provider blocked, showing last-sync per connection. `last_sync_at` bumps even when every interrogation fails, the Topbar shows the newest sync across connections, and ETags are memory-only. | spec 04 |
 | `SC-010` | No provider bursts on the read path | @pofallon | A call-count and quota measurement on a real provider across several poll cycles. Only /repos/{o}/{r} is conditional (about 18 other GETs per repo per cycle are not), the repo-picker GET is live, and no call-count test exists. | spec 04 |
-| `README-IMAGE-MULTIARCH` | Prebuilt multi-arch image on GHCR | @pofallon | A packaged run of the image on arm64 hardware. arm64 is built under QEMU and never executed. Base images are not digest-pinned and FastAPI reports version 0.1.0. | spec 08 |
+| `README-IMAGE-MULTIARCH` | Prebuilt multi-arch image on GHCR | @pofallon | A packaged run of a released digest on native amd64 and native arm64 hardware: the release workflow's smoke (linux/amd64) and smoke (linux/arm64) jobs, each with its smoke-result.json bound to the index digest (#216). Spec 005 pins base images by digest, single-sources the version (the API reported 0.1.0) and refuses to publish a platform that did not pass the native smoke, but none of it has run yet. | spec 08, #216 |
 | `README-CACHED-READS` | Reads never hit the provider live | @pofallon | A packaged run counting provider calls during page loads. The repo-picker GET is live. | spec 04 |
 | `README-CONNECTION-SCOPE` | Every connection is scoped and attributed | @pofallon | A packaged run with two connections holding same-named repos, including audit rows. Audit rows store connection_label, not the connection id. | spec 03, spec 07 |
 | `README-HONEST-UNKNOWN` | Undeterminable signals are `unknown` | @pofallon | A real-provider run (a token lacking a scope, and a Gitea connection) observing the reasons in Repo Detail. Mocked coverage now exists: a check the adapter never reports is `unknown` / `not_evaluated` (#204), and each unknown carries its reason (missing_permission, unavailable, undeterminable, not_evaluated) with distinct evidence. | spec 05, #204, #215, #212 |
@@ -76,11 +74,28 @@ Ledger updated 2026-12-15 · schema 1
 | `README-GITHUB-CONNECT` | Connect with GitHub (own least-privilege App) | @pofallon | A real-provider run of the manifest flow on a disposable account, from the packaged image. All 13 existing tests use respx. The App manifest disables webhooks and defaults to writable. | spec 03 |
 | `README-GITHUB-BYO` | Bring your own GitHub App or PAT | @pofallon | Real-provider runs with a PAT and with an existing App credential. | spec 03 |
 | `README-GITHUB-ENTERPRISE` | GitHub Enterprise (GHES and GHEC-DR) is supported | @pofallon | A real-provider run on a GHES host and on a GHEC-DR tenant. Support rests on URL derivation and one mocked flow test; no GHEC-DR flow or detection test exists. | spec 03 |
-| `README-FAILCLOSED-STARTUP` | Refuses to start without an access mode | @pofallon | A packaged run with no access mode and with each invalid combination. The error text names only the legacy HANGAR_FORWARD_AUTH, and the quickstart defaults to disabled. | spec 02 |
+| `README-FAILCLOSED-STARTUP` | Refuses to start without an access mode | @pofallon | A packaged run of deploy/acceptance/run.sh against the built image (and, for oidc, the quickstart's packaged OIDC procedure against a real IdP), recorded with the image digest. Only hermetic TestClient evidence exists. | #209 |
 | `README-WEBHOOK-HMAC` | Webhook receivers verify HMAC | @pofallon | A packaged run posting signed, unsigned and wrongly signed deliveries. The App manifest disables webhooks, so this path is not reachable from the built-in flow. | spec 04 |
-| `README-ACCESS-MODES` | Forward-auth or OIDC access | @pofallon | Packaged runs of forward-auth and OIDC with an allowlist set through the documented example compose file. An empty allowlist admits every authenticated user (config.py:69), and the example compose drops the allowlists. | spec 02, #206 |
+| `README-CREDENTIAL-FAILCLOSED` | Credential paths refuse to act anonymously | @pofallon | A packaged run of deploy/acceptance/run.sh against the built image (and, for oidc, the quickstart's packaged OIDC procedure against a real IdP), recorded with the image digest. Only hermetic TestClient evidence exists. Provider-side revocation of a still-decryptable credential is not yet surfaced as a connection state. | #209, #210 |
+| `README-ACCESS-MODES` | Forward-auth or OIDC access | @pofallon | A packaged run of deploy/acceptance/run.sh against the built image (and, for oidc, the quickstart's packaged OIDC procedure against a real IdP), recorded with the image digest. Only hermetic TestClient evidence exists. An empty allowlist is now refused at startup and denied at request time. | #209 |
 | `README-LEAST-PRIVILEGE` | Least-privilege scopes | @pofallon | A real-provider run showing the granted permissions of a read-only and a writable App match what the checks need. The manifest may lack administration:write and the read-only set may lack contents, actions and pull_requests read (from GitHub API knowledge, unverified). | spec 03 |
-| `README-ENCRYPTION-AT-REST` | Credentials are Fernet-encrypted at rest | @pofallon | A packaged run reading the persisted database to confirm no plaintext. Any string is accepted as a key (SHA-256 fold, no KDF), and the OIDC session reuses the secret key. | spec 02 |
+| `README-ENCRYPTION-AT-REST` | Credentials are Fernet-encrypted at rest | @pofallon | A packaged run of deploy/acceptance/run.sh against the built image (and, for oidc, the quickstart's packaged OIDC procedure against a real IdP), recorded with the image digest. Only hermetic TestClient evidence exists. Non-Fernet keys of 32+ characters are still accepted through the SHA-256 fold (warned, kept for compatibility). | #209 |
+| `README-COMPOSE-SETTINGS` | Documented settings reach the container | @pofallon | A packaged run of the example compose file with an allowlist set in deploy/.env, recorded with the image digest. The trace test proves the wiring statically only. | #209 |
+| `ACCESS-POSTURE` | Access posture is visible before connecting a provider | @pofallon | A packaged run of deploy/acceptance/run.sh against the built image (and, for oidc, the quickstart's packaged OIDC procedure against a real IdP), recorded with the image digest. Only hermetic TestClient evidence exists. | #209 |
+| `CREDENTIAL-ROTATION` | Stored secrets can be replaced, revoked and rotated | @pofallon | A packaged run of deploy/acceptance/run.sh against the built image (and, for oidc, the quickstart's packaged OIDC procedure against a real IdP), recorded with the image digest. Only hermetic TestClient evidence exists. | #209 |
+| `REL-PROMOTION-RULE` | One promotion rule for versions, prereleases and aliases | @pofallon | A real release through the pipeline whose release record shows the alias moves, followed by `compare` (#216). | spec 08, #216 |
+| `REL-IMMUTABLE-VERSION` | A rebuild cannot replace a tested release | @pofallon | A re-run of a published release observed as `noop`, and a rehearsal of a published version observed as `conflict`, in Actions (#216). | spec 08, #216 |
+| `REL-GATE-BLOCKS` | A failed gate prevents promotion | @pofallon | A workflow_dispatch rehearsal with inject_gate_failure=true in which smoke fails and decide, sign and publish are skipped, recorded with its run URL (#216). | spec 08, #216 |
+| `REL-REHEARSAL` | A release can be rehearsed without publishing | @pofallon | A rehearsal run on main with every gate green and sign/publish skipped (#216). | spec 08, #216 |
+| `REL-LOCKED-INPUTS` | CI and the image build from the same locked inputs | @pofallon | A Docker build of deploy/Dockerfile on each platform (image.yml on the pull request, then the release build) (#216). | spec 08, #216 |
+| `REL-PACKAGED-SMOKE` | Every claimed platform is smoke-tested as packaged | @pofallon | smoke-result.json from the release run's smoke job on each platform, bound to the released digest (#216). The script has not run against a container: no Docker daemon was available while writing it. | spec 08, #216 |
+| `REL-SBOM` | Each release carries an SBOM | @pofallon | docker buildx imagetools inspect <image>@<digest> --format '{{ json .SBOM }}' on a released digest (#216). The SBOM is not separately signed (see docs/release/image-verification.md). | spec 08, #216 |
+| `REL-PROVENANCE` | Each release carries verifiable build provenance | @pofallon | gh attestation verify oci://<image>@<digest> --repo get2knowio/hangar --bundle-from-oci on a released digest (#216). No SLSA level is claimed. | spec 08, #216 |
+| `REL-SIGNATURE` | Each release is signed by the release workflow | @pofallon | cosign verify with the documented identity on a released digest, from a machine with no registry login (#216). | spec 08, #216 |
+| `REL-KNOWN-GOOD` | An operator can identify the previous known-good digest | @pofallon | known-good after two releases through the pipeline, showing the first as previous known-good (#216). | spec 08, #216 |
+| `REL-VULN-TRIAGE` | Vulnerabilities are triaged before promotion | @pofallon | A grype report per platform from a release run, attached to the run and summarized in the release record (#216). | spec 08, #216 |
+| `REL-VERSION-SOURCE` | The image reports the version it was released as | @pofallon | The packaged smoke on a released digest comparing /openapi.json with the tag (#216). | spec 08, #216 |
+| `REL-CONTRACT-TYPES` | The API, the OpenAPI contract and the generated types agree | @pofallon | A CI run on the pull request with the new drift step green (#216). | spec 08, #216 |
 
 ## Verified (0)
 
@@ -165,9 +180,9 @@ Rule: Announcement is blocked while any gating claim is not verified. Scope may 
 
 | Ref | Title | State | Observed | Affects | Re-qualification rule |
 |---|---|---|---|---|---|
-| #152 | chore: adopt the portfolio Python project standard | open | 2026-12-15 | REL-CANDIDATE, README-IMAGE-MULTIARCH, REL-TAGS | Not assumed merged. It changes versioning (hatch-vcs), CI gates, release behavior and requires-python. On merge, versioning, CI and release-gate claims re-qualify, and packaged evidence re-runs on the next digest. |
+| #152 | chore: adopt the portfolio Python project standard | open | 2026-12-15 | REL-CANDIDATE, README-IMAGE-MULTIARCH, REL-TAGS, REL-PROMOTION-RULE, REL-GATE-BLOCKS, REL-LOCKED-INPUTS, REL-VERSION-SOURCE | Not assumed merged. It changes versioning (hatch-vcs), CI gates, release behavior and requires-python. On merge, versioning, CI and release-gate claims re-qualify, and packaged evidence re-runs on the next digest. Spec 005 conflicts with it at: the release trigger (#152 keeps release:published; spec 005 publishes only on tag push), workflow concurrency (per-ref vs one ghcr-promotion group on publish), its in-workflow test gate (spec 005 calls ci.yml instead), the CI job layout, the `latest` rule (no '-' in the ref vs highest-wins over all versions), its GitHub Release job (spec 005 creates the Release in publish), the Dockerfile wheel stage (uv export --locked + pip --require-hashes) and backend/src/hangar/__init__.py (both define __version__). Compatible: prerelease tag forms, a dynamic version (check-versions skips a dynamic pyproject version), .dockerignore and dependency groups. Whichever lands second rebases onto the other; spec.md records the reconciliation. |
 | dependabot-backlog | 30 open dependency PRs (#147-#201), including the Python 3.15 base image (#201) and authlib (#198) | open | 2026-12-15 | README-IMAGE-MULTIARCH, README-ACCESS-MODES, REL-CANDIDATE | Any merge moves the candidate revision. Packaged and real-provider evidence is bound to a digest and must be re-run on the new one. |
-| release-workflow | release.yml double trigger (push tags and release published), tracked by #202 | open | 2026-12-15 | REL-TAGS, README-IMAGE-MULTIARCH | A fix to the workflow changes how moving tags are written; re-run `compare` after the next release and update REL-TAGS. |
+| release-workflow | release.yml double trigger (push tags and release published), tracked by #202 | open | 2026-12-15 | REL-TAGS, README-IMAGE-MULTIARCH, REL-PROMOTION-RULE | Spec 005 replaces the workflow (single tag-push trigger, serialized convergent promotion). The live aliases stay stale until the owner realigns them or cuts the next release (#216); re-run `compare` then and update REL-TAGS. |
 
 ## Candidate history
 
@@ -181,10 +196,12 @@ _None._
 - Source: release integrity (spec 002 FR-001, SC-006)
 - Claim: A named release, registry digest and main revision can be compared by anyone, with no credentials, and the same digests result.
 - Journey: A maintainer decides which revision to qualify and announce; a second person repeats the comparison.
-- Implementation: `scripts/release_ledger.py`, `docs/release/ledger.toml`, `.github/workflows/release.yml`
-- Existing tests: none
-- Missing proof: A second person repeats `compare` with no credentials and reaches the same digests; the announced revision is chosen (main is 55 commits ahead of v0.3.11, with #152 and 30 dependency PRs pending) and packaged evidence is bound to that digest.
-- Follow-up: spec 08
+- Implementation: `scripts/release_ledger.py`, `docs/release/ledger.toml`, `.github/workflows/release.yml`, `scripts/release/promotion.py`, `scripts/release/release_record.py`
+- Existing tests:
+  - `backend/tests/unit/test_release_record.py` [mocked]
+  - `backend/tests/unit/test_release_workflow.py` [mocked]: test_candidate_is_built_once_with_sbom_and_provenance
+- Missing proof: A second person repeats `compare` with no credentials and reaches the same digests; the announced revision is chosen (main is 55 commits ahead of v0.3.11, with #152 and 30 dependency PRs pending) and packaged evidence is bound to that digest. Spec 005 makes every future release identifiable (candidate tag, source SHA, index and platform digests in a release-record.json attached to the GitHub Release), but no release has gone through it yet (#216).
+- Follow-up: spec 08, #216
 - Evidence 1: 2026-12-15 [inspection] revision `281f15e6eb5aabc371a8b43b4a8c50d8de9ab5c2`
   - Environment: Anonymous GitHub REST and GHCR from the maintainer workstation
   - Expected: Release, main, ahead-by and per-tag index digests are observed without credentials.
@@ -202,10 +219,12 @@ _None._
 - Claim: `latest`, the major tag and the major.minor tag point at the newest published release.
 - Journey: An operator pulls `ghcr.io/get2knowio/hangar:latest` and expects the newest release.
 - Revision: `281f15e6eb5aabc371a8b43b4a8c50d8de9ab5c2`
-- Implementation: `.github/workflows/release.yml:6-16`, `.github/workflows/release.yml:44-50`
-- Existing tests: none
-- Missing proof: After a release, `compare` shows matches_release = true for latest, major and major.minor, and the workflow publishes moving tags only for the newest version.
-- Follow-up: spec 08, #202
+- Implementation: `.github/workflows/release.yml`, `scripts/release/promotion.py`, `docs/release/image-verification.md`
+- Existing tests:
+  - `backend/tests/unit/test_release_promotion.py` [mocked]: test_issue_202_burst_in_any_order_ends_on_the_highest, test_older_patch_after_new_minor_moves_only_its_line, test_new_major_keeps_old_major_alias, test_prerelease_writes_only_its_version_tag, test_legacy_stale_aliases_heal_on_next_promotion
+  - `backend/tests/unit/test_release_workflow.py` [mocked]: test_tag_push_is_the_only_publishing_trigger, test_no_workflow_level_concurrency_or_permissions, test_promotion_is_serialized_and_never_cancelled
+- Missing proof: Spec 005 replaces the workflow: one trigger (tag push), promotion serialized across the repository, and a convergent highest-wins alias rule recomputed from the registry on every promotion (mocked tests cover the #202 burst in any order). The live tags are still stale. The claim stays failed until `compare` shows latest, 0 and 0.3 matching the newest release, after the owner runs `promotion.py realign --apply` or cuts the next release (#216).
+- Follow-up: spec 08, #202, #216
 - Evidence 1: 2026-12-15 [inspection] revision `281f15e6eb5aabc371a8b43b4a8c50d8de9ab5c2`
   - Environment: Anonymous GHCR manifest lookup (public, no credentials)
   - Expected: latest, 0 and 0.3 resolve to the same index digest as 0.3.11.
@@ -214,6 +233,15 @@ _None._
 
     ~~~text
     python scripts/release_ledger.py compare   # compare the digest of latest, 0, 0.3 with 0.3.11 (and 0.3.6)
+    ~~~
+- Evidence 2: 2026-12-15 [inspection] revision `0f173cd31c1e9457d0891958b37c4c8f15ed9fc9`
+  - Environment: Anonymous, read-only GHCR registry API from a development container (no credentials, nothing written)
+  - Expected: The dry run names the repair for the stale aliases and writes nothing.
+  - Observed: The dry run plans `move` for latest, 0 and 0.3 from sha256:44449ec0e63c735d335c631ea7d729849dcf334185af5900998d1eacb7910cfc (0.3.6) to sha256:fd57a43e07e796d204d5b181ac712f8260f8ebbe464522b5a62708dc512c9c77 (0.3.11), and `noop` for 0.1 and 0.2. Nothing was written; the live tags are unchanged, so the claim stays failed.
+  - Steps:
+
+    ~~~text
+    python scripts/release/promotion.py realign   # dry run: recompute every alias from the published version tags
     ~~~
 
 ### SC-001 — Overview is usable in under 5 s at ~500 repositories
@@ -345,13 +373,24 @@ _None._
 - Traces: SC-007
 - Claim: With the access mode unset Hangar refuses to start, and a request with a forged identity header sent directly to Hangar is denied.
 - Journey: An operator deploys behind a proxy; an attacker reaches the container directly.
-- Implementation: `backend/src/hangar/config.py:291-305`, `backend/src/hangar/auth/forward_auth.py`
+- Implementation: `backend/src/hangar/config.py`, `backend/src/hangar/auth/forward_auth.py`, `backend/src/hangar/__main__.py`, `deploy/Dockerfile`
 - Existing tests:
   - `backend/tests/integration/test_auth_mode.py` [mocked]
   - `backend/tests/integration/test_auth_header_trust.py` [mocked]
   - `backend/tests/integration/test_security_fixes.py` [mocked]
-- Missing proof: Packaged run: the image refuses to start with no access mode, and a forged header sent from outside the trusted proxy network is denied. Tests are function-level under TestClient. The default trusted CIDR 172.16.0.0/12 likely includes the Docker bridge gateway (inferred), the error text names only the legacy HANGAR_FORWARD_AUTH, and the public-bind gate reads settings.host while the container binds 0.0.0.0.
-- Follow-up: spec 02
+  - `backend/tests/unit/test_startup_gate.py` [mocked]
+  - `backend/tests/integration/test_access_acceptance.py` [mocked]
+- Missing proof: A packaged run of deploy/acceptance/run.sh against the built image (and, for oidc, the quickstart's packaged OIDC procedure against a real IdP), recorded with the image digest. Only hermetic TestClient evidence exists. The image now binds HANGAR_HOST through python -m hangar, and the gate names HANGAR_ACCESS_MODE.
+- Follow-up: #209
+- Evidence 1: 2026-12-15 [mocked] revision `37964f3225653f51b43640df12516db48dbd6d8b`
+  - Environment: Source checkout of branch 003-operator-access-boundary, Python 3.13 venv, pytest under TestClient (no Docker daemon, no IdP)
+  - Expected: Unset mode refuses naming HANGAR_ACCESS_MODE; a forged identity header without proxy trust is denied.
+  - Observed: All pass: unset/ambiguous/incomplete configurations raise StartupError naming each variable; a direct request with Remote-User and no proxy secret gets 403; forward-auth without proxy trust or allowed user refuses to start.
+  - Steps:
+
+    ~~~text
+    cd backend && pytest tests/unit/test_startup_gate.py tests/integration/test_access_acceptance.py tests/integration/test_auth_header_trust.py
+    ~~~
 
 ### SC-008 — Corrections are PR-only, audited and idempotent
 
@@ -413,10 +452,12 @@ _None._
 - Source: README § Running Hangar
 - Claim: Hangar ships as a prebuilt multi-arch Docker image on GHCR.
 - Journey: An operator on amd64 or arm64 pulls the image.
-- Implementation: `.github/workflows/release.yml`, `deploy/Dockerfile`
-- Existing tests: none
-- Missing proof: A packaged run of the image on arm64 hardware. arm64 is built under QEMU and never executed. Base images are not digest-pinned and FastAPI reports version 0.1.0.
-- Follow-up: spec 08
+- Implementation: `.github/workflows/release.yml`, `.github/workflows/image.yml`, `deploy/Dockerfile`, `deploy/platforms.json`, `scripts/release/smoke_image.sh`
+- Existing tests:
+  - `backend/tests/unit/test_release_workflow.py` [mocked]: test_platforms_file_claims_native_runners, test_workflows_name_no_platform, test_dockerfile_uses_only_locked_pinned_inputs
+  - `backend/tests/unit/test_release_promotion.py` [mocked]: test_index_cli_refuses_a_missing_claimed_platform
+- Missing proof: A packaged run of a released digest on native amd64 and native arm64 hardware: the release workflow's smoke (linux/amd64) and smoke (linux/arm64) jobs, each with its smoke-result.json bound to the index digest (#216). Spec 005 pins base images by digest, single-sources the version (the API reported 0.1.0) and refuses to publish a platform that did not pass the native smoke, but none of it has run yet.
+- Follow-up: spec 08, #216
 - Evidence 1: 2026-12-15 [inspection] revision `281f15e6eb5aabc371a8b43b4a8c50d8de9ab5c2`
   - Environment: Anonymous GHCR manifest lookup
   - Expected: The index lists linux/amd64 and linux/arm64.
@@ -660,13 +701,23 @@ _None._
 - Source: README § Security posture
 - Claim: Hangar refuses to start unless an access mode is chosen.
 - Journey: An operator starts the container with no access mode set.
-- Implementation: `backend/src/hangar/config.py:291-305`
+- Implementation: `backend/src/hangar/config.py`, `backend/src/hangar/auth/posture.py`, `specs/003-operator-access-boundary/contracts/startup-gate.md`
 - Existing tests:
   - `backend/tests/integration/test_auth_mode.py` [mocked]
   - `backend/tests/integration/test_oidc_tls_trust.py` [mocked]
   - `backend/tests/unit/test_database_url.py` [mocked]
-- Missing proof: A packaged run with no access mode and with each invalid combination. The error text names only the legacy HANGAR_FORWARD_AUTH, and the quickstart defaults to disabled.
-- Follow-up: spec 02
+  - `backend/tests/unit/test_startup_gate.py` [mocked]
+- Missing proof: A packaged run of deploy/acceptance/run.sh against the built image (and, for oidc, the quickstart's packaged OIDC procedure against a real IdP), recorded with the image digest. Only hermetic TestClient evidence exists.
+- Follow-up: #209
+- Evidence 1: 2026-12-15 [mocked] revision `37964f3225653f51b43640df12516db48dbd6d8b`
+  - Environment: Source checkout of branch 003-operator-access-boundary, Python 3.13 venv, pytest under TestClient (no Docker daemon, no IdP)
+  - Expected: Every refusal in contracts/startup-gate.md G1-G24 refuses with the variable named; legacy selector precedence holds.
+  - Observed: All startup-gate cases pass, including legacy-only accepted with a deprecation warning, ambiguous and unknown legacy refused, and disabled mode on a non-loopback bind refused without HANGAR_ALLOW_PUBLIC_BIND.
+  - Steps:
+
+    ~~~text
+    cd backend && pytest tests/unit/test_startup_gate.py
+    ~~~
 
 ### README-WEBHOOK-HMAC — Webhook receivers verify HMAC
 
@@ -684,18 +735,21 @@ _None._
 
 ### README-CREDENTIAL-FAILCLOSED — Credential paths refuse to act anonymously
 
-- Status: **contradicted** · Owner: @pofallon · Role: security · beta-gating
+- Status: **unverified** · Owner: @pofallon · Role: security · beta-gating
 - Source: README § Security posture
 - Claim: Credential paths refuse to act anonymously or half-configured.
 - Journey: An operator adds a connection with a missing or partial credential.
-- Implementation: `backend/src/hangar/services/connections.py:96-101`, `backend/src/hangar/providers/registry.py:34-36`, `backend/src/hangar/persistence/crypto.py`
+- Implementation: `backend/src/hangar/services/connections.py`, `backend/src/hangar/providers/registry.py`, `backend/src/hangar/persistence/crypto.py`, `backend/src/hangar/services/sync.py`
 - Existing tests:
   - `backend/tests/integration/test_security_fixes.py` [mocked]
   - `backend/tests/integration/test_github_live.py` [mocked]
   - `backend/tests/integration/test_remediation_pr_first.py` [mocked]
   - `backend/tests/integration/test_gitea_remediation.py` [mocked]
-- Missing proof: A test and fix making a read-only connection with no credential an error, then a packaged run. Today it is accepted and served by DemoProvider, so it looks like a healthy empty connection.
-- Follow-up: spec 02, #205
+  - `backend/tests/integration/test_demo_live_separation.py` [mocked]
+  - `backend/tests/integration/test_credential_lifecycle.py` [mocked]
+  - `backend/tests/integration/test_credential_encryption.py` [mocked]
+- Missing proof: A packaged run of deploy/acceptance/run.sh against the built image (and, for oidc, the quickstart's packaged OIDC procedure against a real IdP), recorded with the image digest. Only hermetic TestClient evidence exists. Provider-side revocation of a still-decryptable credential is not yet surfaced as a connection state.
+- Follow-up: #209, #210
 - Evidence 1: 2026-12-15 [inspection] revision `5ebdb6492a7ac2906151cfc2458889e05f2990de`
   - Environment: Source checkout of main at the candidate revision (read-only inspection, no product run)
   - Expected: A connection with no credential is rejected.
@@ -705,6 +759,15 @@ _None._
     ~~~text
     Read services/connections.py:96-101 and providers/registry.py:34-36.
     ~~~
+- Evidence 2: 2026-12-15 [mocked] revision `37964f3225653f51b43640df12516db48dbd6d8b`
+  - Environment: Source checkout of branch 003-operator-access-boundary, Python 3.13 venv, pytest under TestClient (no Docker daemon, no IdP)
+  - Expected: A connection with no credential is rejected; a live connection never reaches DemoProvider; missing or unreadable credentials fail closed.
+  - Observed: All pass: POST /providers without a credential (or a blank one) is 400 and stores nothing; only is_demo rows use DemoProvider; a live row with no or unreadable credential raises and sync records the failure instead of serving sample data (#205).
+  - Steps:
+
+    ~~~text
+    cd backend && pytest tests/integration/test_demo_live_separation.py tests/integration/test_credential_lifecycle.py tests/integration/test_credential_encryption.py
+    ~~~
 
 ### README-ACCESS-MODES — Forward-auth or OIDC access
 
@@ -712,14 +775,25 @@ _None._
 - Source: README § Security posture
 - Claim: Access is enforced at the edge via forward-auth or by Hangar as an OIDC client; a git provider is never the login.
 - Journey: An operator restricts who can log in.
-- Implementation: `backend/src/hangar/auth/forward_auth.py`, `backend/src/hangar/auth/oidc.py`, `backend/src/hangar/auth/oidc_routes.py`, `backend/src/hangar/config.py:69`
+- Implementation: `backend/src/hangar/auth/forward_auth.py`, `backend/src/hangar/auth/oidc.py`, `backend/src/hangar/auth/oidc_routes.py`, `backend/src/hangar/config.py`
 - Existing tests:
   - `backend/tests/integration/test_auth_header_trust.py` [mocked]
   - `backend/tests/integration/test_auth_oidc_flow.py` [mocked]
   - `backend/tests/integration/test_auth_oidc_session.py` [mocked]
   - `backend/tests/integration/test_oidc_tls_trust.py` [mocked]
-- Missing proof: Packaged runs of forward-auth and OIDC with an allowlist set through the documented example compose file. An empty allowlist admits every authenticated user (config.py:69), and the example compose drops the allowlists.
-- Follow-up: spec 02, #206
+  - `backend/tests/integration/test_access_acceptance.py` [mocked]
+  - `backend/tests/unit/test_startup_gate.py` [mocked]
+- Missing proof: A packaged run of deploy/acceptance/run.sh against the built image (and, for oidc, the quickstart's packaged OIDC procedure against a real IdP), recorded with the image digest. Only hermetic TestClient evidence exists. An empty allowlist is now refused at startup and denied at request time.
+- Follow-up: #209
+- Evidence 1: 2026-12-15 [mocked] revision `37964f3225653f51b43640df12516db48dbd6d8b`
+  - Environment: Source checkout of branch 003-operator-access-boundary, Python 3.13 venv, pytest under TestClient (no Docker daemon, no IdP)
+  - Expected: The allowlisted identity enters, a second identity is denied, OIDC sessions expire and are re-checked against the current allowlist.
+  - Observed: All pass: forward-auth admits only HANGAR_FORWARD_AUTH_ALLOWED_USER (second identity 403); OIDC sessions without exp, past exp, or whose identity left the allowlist get 401; protected changes need an authorized session.
+  - Steps:
+
+    ~~~text
+    cd backend && pytest tests/integration/test_access_acceptance.py tests/integration/test_auth_oidc_session.py tests/integration/test_auth_oidc_flow.py
+    ~~~
 
 ### README-LEAST-PRIVILEGE — Least-privilege scopes
 
@@ -740,12 +814,23 @@ _None._
 - Source: README § Security posture
 - Claim: Stored credentials (App keys, tokens, webhook secrets) are Fernet-encrypted with HANGAR_SECRET_KEY.
 - Journey: An operator inspects the database file.
-- Implementation: `backend/src/hangar/persistence/crypto.py`
+- Implementation: `backend/src/hangar/persistence/crypto.py`, `backend/src/hangar/persistence/rotation.py`, `backend/src/hangar/logging_redaction.py`
 - Existing tests:
   - `backend/tests/integration/test_credential_encryption.py` [mocked]
   - `backend/tests/unit/test_crypto_key_coercion.py` [mocked]
-- Missing proof: A packaged run reading the persisted database to confirm no plaintext. Any string is accepted as a key (SHA-256 fold, no KDF), and the OIDC session reuses the secret key.
-- Follow-up: spec 02
+  - `backend/tests/unit/test_crypto_keys.py` [mocked]
+  - `backend/tests/integration/test_credential_lifecycle.py` [mocked]
+- Missing proof: A packaged run of deploy/acceptance/run.sh against the built image (and, for oidc, the quickstart's packaged OIDC procedure against a real IdP), recorded with the image digest. Only hermetic TestClient evidence exists. Non-Fernet keys of 32+ characters are still accepted through the SHA-256 fold (warned, kept for compatibility).
+- Follow-up: #209
+- Evidence 1: 2026-12-15 [mocked] revision `37964f3225653f51b43640df12516db48dbd6d8b`
+  - Environment: Source checkout of branch 003-operator-access-boundary, Python 3.13 venv, pytest under TestClient (no Docker daemon, no IdP)
+  - Expected: Credentials are stored only as ciphertext; a usable key is required to store; rotation re-encrypts every column.
+  - Observed: All pass: no key gives 409 and stores nothing; keys that are neither Fernet nor 32+ characters refuse startup; HANGAR_SECRET_KEY_PREVIOUS rotation re-encrypts all five ciphertext columns; the session secret no longer falls back to the encryption key.
+  - Steps:
+
+    ~~~text
+    cd backend && pytest tests/unit/test_crypto_keys.py tests/integration/test_credential_lifecycle.py tests/integration/test_credential_encryption.py
+    ~~~
 
 ### README-PR-FIRST — Remediation is PR-first and audited
 
@@ -815,14 +900,15 @@ _None._
 
 ### README-COMPOSE-SETTINGS — Documented settings reach the container
 
-- Status: **contradicted** · Owner: @pofallon · Role: operator · beta-gating
+- Status: **unverified** · Owner: @pofallon · Role: operator · beta-gating
 - Source: README § Running Hangar (quickstart compose file); deploy/.env.example
 - Claim: The quickstart compose file passes the documented settings through to Hangar.
 - Journey: An operator sets an allowlist in .env and runs the example compose file.
-- Implementation: `deploy/docker-compose.example.yml`, `deploy/.env.example`, `backend/src/hangar/config.py`
-- Existing tests: none
-- Missing proof: A test or script asserting every setting read by config.py and documented in .env.example is forwarded (or the file uses env_file), then a packaged run with an allowlist set.
-- Follow-up: spec 02, #206
+- Implementation: `deploy/docker-compose.example.yml`, `deploy/docker-compose.yml`, `deploy/.env.example`, `backend/src/hangar/config.py`
+- Existing tests:
+  - `backend/tests/unit/test_settings_trace.py` [mocked]
+- Missing proof: A packaged run of the example compose file with an allowlist set in deploy/.env, recorded with the image digest. The trace test proves the wiring statically only.
+- Follow-up: #209
 - Evidence 1: 2026-12-15 [inspection] revision `5ebdb6492a7ac2906151cfc2458889e05f2990de`
   - Environment: Source checkout of main at the candidate revision (read-only inspection, no product run)
   - Expected: Every documented HANGAR_* setting is forwarded.
@@ -832,3 +918,231 @@ _None._
     ~~~text
     grep -E '^\s+HANGAR_[A-Z_]+:' deploy/docker-compose.example.yml; compare with deploy/.env.example and backend/src/hangar/config.py.
     ~~~
+- Evidence 2: 2026-12-15 [mocked] revision `37964f3225653f51b43640df12516db48dbd6d8b`
+  - Environment: Source checkout of branch 003-operator-access-boundary, Python 3.13 venv, pytest under TestClient (no Docker daemon, no IdP)
+  - Expected: Every setting config.py reads is documented in .env.example and CONTRIBUTING and reaches the container in both Compose files.
+  - Observed: All pass: both Compose files load deploy/.env through env_file, so no documented setting is filtered; the explicit environment entries are limited to defaults that .env can override.
+  - Steps:
+
+    ~~~text
+    cd backend && pytest tests/unit/test_settings_trace.py
+    ~~~
+
+### ACCESS-POSTURE — Access posture is visible before connecting a provider
+
+- Status: **unverified** · Owner: @pofallon · Role: security
+- Source: spec 003 FR-012, FR-013
+- Claim: Hangar shows the active access mode, who may enter, ignored restrictions, proxy trust, TLS and encryption-key state, with no secret, in the UI and in GET /api/v1/access (the support export), before a provider is connected.
+- Journey: An operator opens Hangar and the Add-connection dialog and sees whether the instance is protected and whether credentials can be stored.
+- Implementation: `backend/src/hangar/auth/posture.py`, `backend/src/hangar/api/system.py`, `frontend/src/components/AccessNotice.tsx`, `frontend/src/components/ConnectionModals.tsx`
+- Existing tests:
+  - `backend/tests/integration/test_access_posture.py` [mocked]
+  - `frontend/tests/unit/access-banner.test.tsx` [mocked]
+  - `frontend/tests/unit/connection-modals.test.tsx` [mocked]
+- Missing proof: A packaged run of deploy/acceptance/run.sh against the built image (and, for oidc, the quickstart's packaged OIDC procedure against a real IdP), recorded with the image digest. Only hermetic TestClient evidence exists.
+- Follow-up: #209
+- Evidence 1: 2026-12-15 [mocked] revision `37964f3225653f51b43640df12516db48dbd6d8b`
+  - Environment: Source checkout of branch 003-operator-access-boundary, Python 3.13 venv, pytest under TestClient (no Docker daemon, no IdP)
+  - Expected: The posture names mode, allowlist, ignored settings and key status and contains no secret; the UI shows evaluation mode and blocks storing without a key.
+  - Observed: All pass: the posture omits every configured secret value; ignored settings are listed per mode; the banner shows evaluation mode and warnings; the Add-connection dialog lists ignored restrictions and disables submit when can_store is false.
+  - Steps:
+
+    ~~~text
+    cd backend && pytest tests/integration/test_access_posture.py; cd ../frontend && npm test
+    ~~~
+
+### CREDENTIAL-ROTATION — Stored secrets can be replaced, revoked and rotated
+
+- Status: **unverified** · Owner: @pofallon · Role: security
+- Source: spec 003 FR-017, FR-020, FR-021
+- Claim: An operator can replace a connection's credential, replace or clear its webhook secret, and rotate the encryption key with HANGAR_SECRET_KEY_PREVIOUS; unreadable ciphertext is reported without exposing secrets.
+- Journey: An operator rotates a leaked token and the encryption key.
+- Implementation: `backend/src/hangar/services/connections.py`, `backend/src/hangar/persistence/rotation.py`, `backend/src/hangar/api/providers.py`, `backend/src/hangar/main.py`
+- Existing tests:
+  - `backend/tests/integration/test_credential_lifecycle.py` [mocked]
+  - `backend/tests/unit/test_crypto_keys.py` [mocked]
+- Missing proof: A packaged run of deploy/acceptance/run.sh against the built image (and, for oidc, the quickstart's packaged OIDC procedure against a real IdP), recorded with the image digest. Only hermetic TestClient evidence exists.
+- Follow-up: #209
+- Evidence 1: 2026-12-15 [mocked] revision `37964f3225653f51b43640df12516db48dbd6d8b`
+  - Environment: Source checkout of branch 003-operator-access-boundary, Python 3.13 venv, pytest under TestClient (no Docker daemon, no IdP)
+  - Expected: Replacement and rotation work and nothing is written without a usable key; unreadable webhook secrets refuse without falling back.
+  - Observed: All pass: PUT /providers/(id)/credential replaces or clears secrets and never returns them; with no key it is 409 and nothing changes; startup rotation re-encrypts all five columns and counts unreadable ones; an unreadable per-connection webhook secret gets 503 with no global fallback.
+  - Steps:
+
+    ~~~text
+    cd backend && pytest tests/integration/test_credential_lifecycle.py tests/unit/test_crypto_keys.py
+    ~~~
+
+### REL-PROMOTION-RULE — One promotion rule for versions, prereleases and aliases
+
+- Status: **unverified** · Owner: @pofallon · Role: release
+- Source: spec 005 FR-010, FR-011, FR-012
+- Claim: A tag push is the only publishing event. A version tag is written once. latest, MAJOR and MAJOR.MINOR follow the highest stable version of their line whatever order releases finish in, and prereleases move no alias.
+- Journey: A maintainer pushes several tags at once, or retries a release; operators pulling a moving tag get the newest release of that line.
+- Implementation: `.github/workflows/release.yml`, `scripts/release/promotion.py`
+- Existing tests:
+  - `backend/tests/unit/test_release_promotion.py` [mocked]
+- Missing proof: A real release through the pipeline whose release record shows the alias moves, followed by `compare` (#216).
+- Follow-up: spec 08, #216
+
+### REL-IMMUTABLE-VERSION — A rebuild cannot replace a tested release
+
+- Status: **unverified** · Owner: @pofallon · Role: release
+- Source: spec 005 FR-013, FR-014
+- Claim: A version tag that exists is never moved: promoting a different digest to it is refused before anything is signed or written, and a retry of the same digest is a no-op. Promotion copies the tested manifest bytes by digest and never rebuilds.
+- Journey: A maintainer re-runs a release; the image operators already pulled stays the one that passed the gates.
+- Implementation: `scripts/release/promotion.py`, `.github/workflows/release.yml`
+- Existing tests:
+  - `backend/tests/unit/test_release_promotion.py` [mocked]: test_retry_with_same_digest_is_a_noop, test_rebuild_cannot_replace_a_published_version, test_plan_cli_exits_1_on_conflict, test_retag_copies_exact_bytes
+- Missing proof: A re-run of a published release observed as `noop`, and a rehearsal of a published version observed as `conflict`, in Actions (#216).
+- Follow-up: spec 08, #216
+
+### REL-GATE-BLOCKS — A failed gate prevents promotion
+
+- Status: **unverified** · Owner: @pofallon · Role: release
+- Source: spec 005 FR-015, SC-004
+- Claim: publish needs every gate (CI, build, scan, smoke on each platform, decide, sign, signature verification), and nothing upstream of it can be skipped or allowed to fail.
+- Journey: A gate fails during a release; nothing operators pull changes.
+- Implementation: `.github/workflows/release.yml`
+- Existing tests:
+  - `backend/tests/unit/test_release_workflow.py` [mocked]: test_job_graph_matches_the_contract, test_publish_needs_every_gate_and_nothing_upstream_can_be_skipped, test_gates_cover_the_prompt
+- Missing proof: A workflow_dispatch rehearsal with inject_gate_failure=true in which smoke fails and decide, sign and publish are skipped, recorded with its run URL (#216).
+- Follow-up: spec 08, #216
+
+### REL-REHEARSAL — A release can be rehearsed without publishing
+
+- Status: **unverified** · Owner: @pofallon · Role: release
+- Source: spec 005 FR-015
+- Claim: workflow_dispatch runs every gate against a real candidate and prints the promotion plan, and signs and promotes nothing.
+- Journey: A maintainer checks main is releasable before tagging.
+- Implementation: `.github/workflows/release.yml`
+- Existing tests:
+  - `backend/tests/unit/test_release_workflow.py` [mocked]: test_sign_and_publish_run_only_for_a_tag_push
+- Missing proof: A rehearsal run on main with every gate green and sign/publish skipped (#216).
+- Follow-up: spec 08, #216
+
+### REL-LOCKED-INPUTS — CI and the image build from the same locked inputs
+
+- Status: **unverified** · Owner: @pofallon · Role: release
+- Source: spec 005 FR-004, FR-007
+- Claim: CI and the image install backend dependencies from backend/uv.lock with pip --require-hashes and frontend dependencies with npm ci; a lockfile that drifted from its manifest fails; base images and the uv image are pinned by digest; the SPA is a real production build.
+- Journey: A maintainer knows the image runs the dependencies CI tested.
+- Implementation: `deploy/Dockerfile`, `.github/workflows/ci.yml`, `.github/workflows/image.yml`
+- Existing tests:
+  - `backend/tests/unit/test_release_workflow.py` [mocked]: test_dockerfile_uses_only_locked_pinned_inputs, test_ci_is_reusable_and_gates_contract_and_lock
+- Missing proof: A Docker build of deploy/Dockerfile on each platform (image.yml on the pull request, then the release build) (#216).
+- Follow-up: spec 08, #216
+- Evidence 1: 2026-12-15 [inspection] revision `0f173cd31c1e9457d0891958b37c4c8f15ed9fc9`
+  - Environment: Development container without a Docker daemon; Python 3.13, amd64
+  - Expected: Locked, hash-verified installs succeed and pip check finds no broken requirement.
+  - Observed: Both installs succeeded and pip check reported 'No broken requirements found'; the wheel carried the 10 migration files and reported version 0.3.11. This is not a container build and not the target Python (3.14), so the claim stays unverified.
+  - Steps:
+
+    ~~~text
+    Ran the Dockerfile's backend commands by hand: uv export --locked --no-dev --no-emit-project --extra postgres; uv build --wheel; pip install --require-hashes --no-deps -r requirements.txt; pip install --no-deps <wheel>; pip check. Ran the CI install (uv export --locked --all-extras; pip --require-hashes; pip check).
+    ~~~
+
+### REL-PACKAGED-SMOKE — Every claimed platform is smoke-tested as packaged
+
+- Status: **unverified** · Owner: @pofallon · Role: release
+- Source: spec 005 FR-008, SC-002
+- Claim: On native hardware for each platform in deploy/platforms.json, the candidate is pulled anonymously and checked for platform, upgrade from the current latest, migration to the packaged Alembic head, health, reported version, the SPA in a real browser, a data write, and all of it again after a restart.
+- Journey: An operator on amd64 or arm64 pulls the image, starts it, upgrades and restarts it.
+- Implementation: `scripts/release/smoke_image.sh`, `frontend/tests/packaged/smoke.spec.ts`, `frontend/playwright.config.ts`, `.github/workflows/release.yml`
+- Existing tests:
+  - `backend/tests/integration/test_policy_first_read_race.py` [mocked]
+- Missing proof: smoke-result.json from the release run's smoke job on each platform, bound to the released digest (#216). The script has not run against a container: no Docker daemon was available while writing it.
+- Follow-up: spec 08, #216
+
+### REL-SBOM — Each release carries an SBOM
+
+- Status: **unverified** · Owner: @pofallon · Role: security
+- Source: spec 005 FR-016
+- Claim: The release image index carries a BuildKit SPDX SBOM per platform, covered by the build provenance.
+- Journey: A security reviewer lists what is inside an image.
+- Implementation: `.github/workflows/release.yml`
+- Existing tests:
+  - `backend/tests/unit/test_release_workflow.py` [mocked]: test_candidate_is_built_once_with_sbom_and_provenance
+- Missing proof: docker buildx imagetools inspect <image>@<digest> --format '{{ json .SBOM }}' on a released digest (#216). The SBOM is not separately signed (see docs/release/image-verification.md).
+- Follow-up: spec 08, #216
+
+### REL-PROVENANCE — Each release carries verifiable build provenance
+
+- Status: **unverified** · Owner: @pofallon · Role: security
+- Source: spec 005 FR-016, FR-017
+- Claim: BuildKit provenance (mode=max) is attached to the index, and a GitHub artifact attestation for the digest is pushed to the registry and verifiable with gh attestation verify.
+- Journey: A security reviewer checks which workflow and commit built an image.
+- Implementation: `.github/workflows/release.yml`, `scripts/release/release_record.py`
+- Existing tests:
+  - `backend/tests/unit/test_release_record.py` [mocked]
+- Missing proof: gh attestation verify oci://<image>@<digest> --repo get2knowio/hangar --bundle-from-oci on a released digest (#216). No SLSA level is claimed.
+- Follow-up: spec 08, #216
+
+### REL-SIGNATURE — Each release is signed by the release workflow
+
+- Status: **unverified** · Owner: @pofallon · Role: security
+- Source: spec 005 FR-016, FR-017
+- Claim: The index and every platform manifest are signed with cosign keyless signing; the signature verifies anonymously against the identity of release.yml at the release tag, before and after promotion.
+- Journey: An operator verifies the image they pull came from this repository's release workflow.
+- Implementation: `.github/workflows/release.yml`, `docs/release/image-verification.md`
+- Existing tests:
+  - `backend/tests/unit/test_release_workflow.py` [mocked]: test_signature_identity_matches_the_release_record, test_least_privilege_tokens
+- Missing proof: cosign verify with the documented identity on a released digest, from a machine with no registry login (#216).
+- Follow-up: spec 08, #216
+
+### REL-KNOWN-GOOD — An operator can identify the previous known-good digest
+
+- Status: **unverified** · Owner: @pofallon · Role: operator
+- Source: spec 005 FR-018, SC-005
+- Claim: promotion.py known-good lists each stable version with its digest and names the current and previous known-good releases; only releases whose record matches the registry count, and the release record lists each alias's previous digest.
+- Journey: An operator rolls back by digest after a bad release.
+- Implementation: `scripts/release/promotion.py`, `docs/release/image-verification.md`
+- Existing tests:
+  - `backend/tests/unit/test_release_promotion.py` [mocked]: test_known_good_identifies_previous_promoted_digest
+- Missing proof: known-good after two releases through the pipeline, showing the first as previous known-good (#216).
+- Follow-up: spec 08, #216
+- Evidence 1: 2026-12-15 [inspection] revision `0f173cd31c1e9457d0891958b37c4c8f15ed9fc9`
+  - Environment: Anonymous GitHub REST and GHCR from a development container
+  - Expected: Every published stable version is listed; none is reported known-good without a release record.
+  - Observed: Versions 0.1.0 to 0.3.11 are listed, all legacy-unverified (no release record exists yet); current resolves to 0.3.6 through the stale latest tag (see REL-TAGS); previous_known_good is null. Correct for today, but the promoted path has not been observed.
+  - Steps:
+
+    ~~~text
+    python scripts/release/promotion.py known-good
+    ~~~
+
+### REL-VULN-TRIAGE — Vulnerabilities are triaged before promotion
+
+- Status: **unverified** · Owner: @pofallon · Role: security
+- Source: spec 005 FR-009
+- Claim: Each platform image is scanned with grype; a fixable high or critical finding fails the release unless docs/release/vulnerability-triage.toml records a reviewed, unexpired exception; the release record summarizes the findings.
+- Journey: A maintainer ships knowing what the image is exposed to; an expired exception blocks the release.
+- Implementation: `scripts/release/vuln_triage.py`, `docs/release/vulnerability-triage.toml`, `.github/workflows/release.yml`
+- Existing tests:
+  - `backend/tests/unit/test_vuln_triage.py` [mocked]
+- Missing proof: A grype report per platform from a release run, attached to the run and summarized in the release record (#216).
+- Follow-up: spec 08, #216
+
+### REL-VERSION-SOURCE — The image reports the version it was released as
+
+- Status: **unverified** · Owner: @pofallon · Role: release
+- Source: spec 005 FR-003
+- Claim: The backend version is read from package metadata, the API and OpenAPI report it, and a release refuses a tag that differs from the backend and frontend package versions.
+- Journey: An operator reads the version in the UI or API and it matches the tag they pulled.
+- Implementation: `backend/src/hangar/__init__.py`, `backend/src/hangar/main.py`, `scripts/release/promotion.py`
+- Existing tests:
+  - `backend/tests/unit/test_version_consistency.py` [mocked]
+- Missing proof: The packaged smoke on a released digest comparing /openapi.json with the tag (#216).
+- Follow-up: spec 08, #216
+
+### REL-CONTRACT-TYPES — The API, the OpenAPI contract and the generated types agree
+
+- Status: **unverified** · Owner: @pofallon · Role: release
+- Source: spec 005 FR-006
+- Claim: CI fails when regenerating the frontend types from the contract changes them, or when an API route and a contract operation exist on one side only (outside a reasoned exception list).
+- Journey: A maintainer cannot release a frontend built against a stale contract.
+- Implementation: `.github/workflows/ci.yml`, `backend/tests/unit/test_contract_consistency.py`
+- Existing tests:
+  - `backend/tests/unit/test_contract_consistency.py` [mocked]
+- Missing proof: A CI run on the pull request with the new drift step green (#216).
+- Follow-up: spec 08, #216

@@ -75,7 +75,7 @@ def test_gitea_webhook_rejected_by_provider_seam(client) -> None:
     yet, so its adapter fails the verification closed (no GitHub hardwiring in core)."""
     client.post("/api/v1/providers", json={
         "provider_type": "gitea", "label": "gitea:hooks", "scope": "user · 0 repos",
-        "webhook_secret": "x",
+        "credential": "gitea-token-value", "webhook_secret": "x",
     })
     cid = next(c["id"] for c in client.get("/api/v1/providers").json()["connections"]
                if c["label"] == "gitea:hooks")
@@ -146,7 +146,7 @@ def test_writable_connection_without_credential_is_rejected(client) -> None:
 def test_peer_trust_requires_configured_trust() -> None:
     from starlette.requests import Request
 
-    settings = Settings(forward_auth="enabled")  # no CIDR, no secret
+    settings = Settings(access_mode_select="forward-auth")  # no CIDR, no secret
     scope = {"type": "http", "headers": [(b"x-hangar-proxy-secret", b"anything")], "client": ("9.9.9.9", 1)}
     req = Request(scope)
     assert _peer_trusted(req, settings) is False  # fail closed when nothing is configured

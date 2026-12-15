@@ -82,14 +82,14 @@ def test_explicit_database_url_used_when_no_postgres_host() -> None:
 
 
 def test_postgres_host_without_password_raises() -> None:
-    settings = Settings(forward_auth="disabled", host="127.0.0.1", postgres_host="db")
+    settings = Settings(access_mode_select="disabled", host="127.0.0.1", postgres_host="db")
     with pytest.raises(StartupError):
         validate_startup(settings)
 
 
 def test_postgres_fully_configured_warns_not_raises() -> None:
     settings = Settings(
-        forward_auth="disabled", host="127.0.0.1", postgres_host="db", postgres_password="pw"
+        access_mode_select="disabled", host="127.0.0.1", postgres_host="db", postgres_password="pw"
     )
     warnings = validate_startup(settings)
     assert any("Postgres selected" in w for w in warnings)

@@ -237,6 +237,9 @@ class ProviderConnection(BaseModel):
     granted_capabilities: set[Capability] = Field(default_factory=set)
     last_sync_at: datetime | None = None
     has_credential: bool = False  # True when a real provider credential is stored
+    # A seeded demo fixture (spec 003, #205): served ONLY by the offline simulator and never
+    # given a live credential. A live connection (is_demo False) must carry a credential.
+    is_demo: bool = False
     # The provider's browser-visible host for this connection — an OPAQUE string the core
     # never interprets. github.com by default; an enterprise connection overrides it
     # (e.g. https://ghe.example.com for GHES, https://acme.ghe.com for GHEC data residency).

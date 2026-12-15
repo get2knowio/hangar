@@ -1,7 +1,7 @@
 """add repo evaluated checks and unknown reasons (spec 004, #204)
 
 Revision ID: c05e7a1b9d42
-Revises: d9e0f1a2b3c4
+Revises: a7c3e9d1b2f4
 Create Date: 2026-12-15 12:00:00.000000
 
 """
@@ -15,7 +15,7 @@ from alembic import op
 
 # revision identifiers, used by Alembic.
 revision: str = "c05e7a1b9d42"
-down_revision: str | None = "d9e0f1a2b3c4"
+down_revision: str | None = "a7c3e9d1b2f4"
 branch_labels: str | Sequence[str] | None = None
 depends_on: str | Sequence[str] | None = None
 

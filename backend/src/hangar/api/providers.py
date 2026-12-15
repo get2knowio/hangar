@@ -5,12 +5,14 @@ from __future__ import annotations
 import structlog
 from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Query, Request
 from pydantic import BaseModel
+from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from hangar.api.deps import actor_dep, session_dep, settings_dep
 from hangar.config import Settings
 from hangar.domain.models import ProviderConnection
 from hangar.persistence import repositories as repo_store
+from hangar.persistence.models import ConnectionRow
 from hangar.providers.base import provider_name
 from hangar.providers.github.adapter import github_app_delete_url
 from hangar.providers.github.app_flow import (
@@ -26,8 +28,14 @@ log = structlog.get_logger(__name__)
 
 
 async def _connection_card(
-    session: AsyncSession, conn: ProviderConnection, repo_count: int
+    session: AsyncSession,
+    conn: ProviderConnection,
+    repo_count: int,
+    status: conn_service.CredentialStatus | None = None,
 ) -> dict:
+    if status is None:
+        row = await repo_store.get_connection_row(session, conn.id)
+        status = conn_service.credential_status(row) if row is not None else "missing"
     return {
         "id": conn.id,
         "label": conn.label,
@@ -36,6 +44,11 @@ async def _connection_card(
         # reuse an existing same-provider credential (so a PAT isn't re-pasted per org).
         "provider_type": conn.provider_type,
         "has_credential": conn.has_credential,
+        # Demo fixtures are labeled, never presented as live (spec 003, #205), and the
+        # credential state is named so a missing/unreadable credential is visible, not a
+        # silently empty connection.
+        "demo": conn.is_demo,
+        "credential_status": status,
         "scope": conn.scope,
         "auth_mode": conn.auth_mode,
         "repos": repo_count,
@@ -63,7 +76,16 @@ async def list_providers(
     conns = await repo_store.list_connections(session)
     # One query for all repo counts grouped by connection, instead of N per-card queries.
     counts = await repo_store.repo_counts_by_connection(session)
-    cards = [await _connection_card(session, c, counts.get(c.id, 0)) for c in conns]
+    rows = {r.id: r for r in (await session.execute(select(ConnectionRow))).scalars().all()}
+    cards = [
+        await _connection_card(
+            session,
+            c,
+            counts.get(c.id, 0),
+            conn_service.credential_status(rows[c.id]) if c.id in rows else "missing",
+        )
+        for c in conns
+    ]
     # Stored GitHub App registrations (per host) — surfaced so the add-connection UI can note
     # that connecting reuses an already-registered App. Non-secret fields only; the delete link
     # points the operator at GitHub's own delete UI (used when removing the App's last org).
@@ -152,6 +174,47 @@ async def add_provider(
         raise HTTPException(status_code=400, detail=str(exc)) from exc
     repos = await repo_store.list_repos(session, conn.id)
     return await _connection_card(session, conn, len(repos))
+
+
+class CredentialUpdate(BaseModel):
+    # Replace the connection's token / App private key.
+    credential: str | None = None
+    # Replace the per-connection inbound-webhook HMAC secret.
+    webhook_secret: str | None = None
+    # Clear the per-connection webhook secret (the global HANGAR_WEBHOOK_SECRET then applies).
+    clear_webhook_secret: bool = False
+
+
+@router.put("/providers/{connection_id}/credential")
+async def replace_connection_credential(
+    connection_id: str,
+    body: CredentialUpdate,
+    session: AsyncSession = Depends(session_dep),
+    actor: str = Depends(actor_dep),
+) -> dict:
+    """Replace a live connection's credential and/or replace or clear its webhook secret.
+
+    Replacement and revocation inside Hangar (spec 003 FR-020): the response is the
+    connection card, which never carries a secret. 400 for a demo fixture or an empty body;
+    409 when no usable encryption key is configured (nothing is written).
+    """
+    try:
+        row = await conn_service.replace_credential(
+            session,
+            connection_id,
+            credential=body.credential,
+            webhook_secret=body.webhook_secret,
+            clear_webhook_secret=body.clear_webhook_secret,
+            actor=actor,
+        )
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    if row is None:
+        raise HTTPException(status_code=404, detail="unknown connection")
+    repos = await repo_store.list_repos(session, connection_id)
+    return await _connection_card(
+        session, row.to_domain(), len(repos), conn_service.credential_status(row)
+    )
 
 
 @router.get("/providers/{connection_id}/repos")

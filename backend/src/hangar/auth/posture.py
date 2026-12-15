@@ -1,0 +1,220 @@
+"""Secret-free access posture (spec 003, FR-012/FR-013, contracts/access-posture.md).
+
+One builder feeds three consumers: the startup warnings, ``GET /api/v1/access`` (which is
+also the support/diagnostic export) and the SPA's evaluation banner and Add-connection
+warnings. It reports *configuration state* — which mode, which restrictions are active or
+ignored, key status, counts — and never the value of any secret.
+"""
+
+from __future__ import annotations
+
+import ipaddress
+from typing import Any
+
+from hangar.config import AccessMode, Settings
+
+# Settings that restrict or configure a mode, keyed by the mode that enforces them. A
+# setting configured while a *different* mode is active is ignored — and must be visible as
+# such before the operator connects a provider (FR-013).
+_MODE_SETTINGS: dict[AccessMode, tuple[str, ...]] = {
+    AccessMode.forward_auth: (
+        "forward_auth_allowed_user",
+        "trusted_proxy_cidr",
+        "trusted_proxy_secret",
+    ),
+    AccessMode.oidc: (
+        "oidc_issuer",
+        "oidc_client_id",
+        "oidc_client_secret",
+        "oidc_allowed_users",
+        "oidc_allowed_groups",
+        "session_secret",
+    ),
+}
+
+_BROAD_V4 = 24
+_BROAD_V6 = 64
+
+
+def _env(field: str) -> str:
+    return "HANGAR_" + field.upper()
+
+
+def ignored_settings(settings: Settings) -> list[str]:
+    """Configured settings that the active access mode does not enforce."""
+    mode = settings.access_mode
+    out: list[str] = []
+    for owner, fields in _MODE_SETTINGS.items():
+        if owner is mode:
+            continue
+        for field in fields:
+            value = getattr(settings, field)
+            if isinstance(value, str) and value.strip():
+                out.append(_env(field))
+    if settings.forward_auth is not None and settings.access_mode_select:
+        # The legacy selector agreeing with the canonical one is redundant (and deprecated).
+        out.append("HANGAR_FORWARD_AUTH")
+    return out
+
+
+def _broad_cidrs(settings: Settings) -> list[str]:
+    broad = []
+    for net in settings.trusted_proxy_networks:
+        limit = _BROAD_V4 if isinstance(net, ipaddress.IPv4Network) else _BROAD_V6
+        if net.prefixlen < limit:
+            broad.append(str(net))
+    return broad
+
+
+def warnings_for(
+    settings: Settings, credentials: dict[str, int] | None = None
+) -> list[dict[str, str]]:
+    """Structured warnings ``{code, message}`` for the current configuration."""
+    from hangar.persistence.crypto import KeyStatus, classify_key
+
+    mode = settings.access_mode
+    out: list[dict[str, str]] = []
+
+    def add(code: str, message: str) -> None:
+        out.append({"code": code, "message": message})
+
+    if mode is AccessMode.disabled:
+        add(
+            "evaluation-mode",
+            "Access mode is 'disabled': there is NO access control. Every request is admitted "
+            f"and audited as '{settings.operator}'. Use this only for a local evaluation on "
+            "loopback; choose forward-auth or oidc before exposing Hangar to a network.",
+        )
+    if settings.access_mode_source == "HANGAR_FORWARD_AUTH" or (
+        settings.forward_auth is not None and settings.access_mode_select
+    ):
+        add(
+            "legacy-selector",
+            "HANGAR_FORWARD_AUTH is deprecated; set HANGAR_ACCESS_MODE instead and remove it.",
+        )
+    if (settings.binds_public or not settings.binds_loopback) and settings.allow_public_bind:
+        add(
+            "public-bind",
+            f"Bound to {settings.host} with HANGAR_ALLOW_PUBLIC_BIND=true: only the port "
+            "publish, firewall or reverse proxy in front of Hangar limits who can reach it.",
+        )
+    for name in ignored_settings(settings):
+        add(
+            "ignored-setting",
+            f"{name} is set but ignored in access mode "
+            f"'{mode.value if mode else 'unset'}': it restricts nothing.",
+        )
+    if mode is AccessMode.forward_auth and not settings.trusted_proxy_secret:
+        broad = _broad_cidrs(settings)
+        if broad:
+            add(
+                "broad-proxy-cidr",
+                f"HANGAR_TRUSTED_PROXY_CIDR ({', '.join(broad)}) is broader than /{_BROAD_V4} "
+                f"(IPv4) or /{_BROAD_V6} (IPv6) and no HANGAR_TRUSTED_PROXY_SECRET is set. A "
+                "Docker bridge gateway inside it lets any host process that reaches the "
+                "published port forge the identity header. Set the proxy secret or narrow "
+                "the CIDR to the proxy's network.",
+            )
+    if mode is AccessMode.oidc:
+        if not settings.oidc_verify_ssl:
+            add(
+                "oidc-tls-disabled",
+                "HANGAR_OIDC_VERIFY_SSL=false — identity-provider TLS verification is DISABLED "
+                "(open to interception). Use HANGAR_OIDC_CA_BUNDLE for a private CA instead.",
+            )
+        if not settings.session_cookie_secure:
+            add(
+                "insecure-cookie",
+                "HANGAR_SESSION_COOKIE_SECURE=false — the session cookie is sent over plain "
+                "HTTP. Use this only for local http:// testing.",
+            )
+        if not settings.oidc_redirect_url:
+            add(
+                "derived-redirect",
+                "HANGAR_OIDC_REDIRECT_URL is unset — the redirect URI is derived from request "
+                "headers. Set it to the external https:// callback URL behind a proxy.",
+            )
+    key = classify_key(settings.secret_key)
+    if key is KeyStatus.derived:
+        add(
+            "derived-key",
+            "HANGAR_SECRET_KEY is not a generated Fernet key; it is folded into one. Rotate to "
+            "a generated key (set the current value as HANGAR_SECRET_KEY_PREVIOUS).",
+        )
+    elif key is KeyStatus.missing:
+        add(
+            "no-encryption-key",
+            "HANGAR_SECRET_KEY is not set: live provider credentials cannot be stored. Set it "
+            "before connecting a provider.",
+        )
+    if credentials and credentials.get("unreadable"):
+        add(
+            "unreadable-credentials",
+            f"{credentials['unreadable']} stored credential(s) cannot be decrypted with the "
+            "configured key. Restore the key, set HANGAR_SECRET_KEY_PREVIOUS, or replace them.",
+        )
+    return out
+
+
+def startup_warnings(settings: Settings) -> list[str]:
+    return [w["message"] for w in warnings_for(settings)]
+
+
+def build_posture(settings: Settings, credentials: dict[str, int]) -> dict[str, Any]:
+    """The access posture document (contracts/access-posture.md). Contains no secret."""
+    from hangar.persistence.crypto import KeyStatus, classify_key
+
+    mode = settings.access_mode
+    key = classify_key(settings.secret_key)
+    oidc: dict[str, Any] | None = None
+    if mode is AccessMode.oidc:
+        tls = (
+            "disabled"
+            if not settings.oidc_verify_ssl
+            else ("ca-bundle" if settings.oidc_ca_bundle else "system")
+        )
+        oidc = {
+            "issuer": settings.oidc_issuer,
+            "redirect_url": settings.oidc_redirect_url or None,
+            "tls": tls,
+            "session_max_age_seconds": settings.session_max_age_seconds,
+            "cookie_secure": settings.session_cookie_secure,
+        }
+    if mode is AccessMode.forward_auth:
+        users = settings.forward_auth_allowed_users_list
+        groups: list[str] = []
+    elif mode is AccessMode.oidc:
+        users = settings.oidc_allowed_users_list
+        groups = settings.oidc_allowed_groups_list
+    else:
+        users, groups = [], []
+    return {
+        "mode": mode.value if mode else "disabled",
+        "selector": settings.access_mode_source,
+        "evaluation": mode is AccessMode.disabled,
+        "bind": {
+            "host": settings.host,
+            "public": settings.binds_public,
+            "public_bind_allowed": settings.allow_public_bind,
+        },
+        "identity": {
+            "allowed_users": users,
+            "allowed_groups": groups,
+            "user_header": (
+                settings.forward_auth_user_header if mode is AccessMode.forward_auth else None
+            ),
+        },
+        "proxy_trust": {
+            "cidrs": [str(n) for n in settings.trusted_proxy_networks],
+            "secret_configured": bool(settings.trusted_proxy_secret),
+        },
+        "oidc": oidc,
+        "encryption": {
+            "status": key.value,
+            "previous_configured": bool(settings.secret_key_previous),
+            "can_store": key in {KeyStatus.fernet, KeyStatus.derived},
+        },
+        "credentials": credentials,
+        "ignored": ignored_settings(settings),
+        "warnings": warnings_for(settings, credentials),
+    }

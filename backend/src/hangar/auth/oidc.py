@@ -75,24 +75,56 @@ def resolve_identity(claims: Mapping[str, Any], settings: Settings) -> str:
     return str(claims.get(settings.oidc_username_claim) or claims.get("sub") or "unknown")
 
 
-def is_admitted(claims: Mapping[str, Any], settings: Settings) -> bool:
-    """Whether these claims pass the optional allowlist.
+def claim_groups(claims: Mapping[str, Any], settings: Settings) -> list[str]:
+    """Lower-cased group names from the configured groups claim (list or single string)."""
+    raw = claims.get(settings.oidc_groups_claim) or []
+    if isinstance(raw, str):
+        raw = [raw]
+    return sorted({str(g).lower() for g in raw})
 
-    With no allowlist configured (neither users nor groups), any IdP-authenticated user is
-    admitted — access is then gated entirely by the IdP's own app assignment. When an
-    allowlist is set, the user must match by email/sub OR have an allowed group claim.
-    """
+
+def _admits(ident: str, sub: str, groups: list[str], settings: Settings) -> bool:
     users = settings.oidc_allowed_users_list
-    groups = settings.oidc_allowed_groups_list
-    if not users and not groups:
+    allowed_groups = settings.oidc_allowed_groups_list
+    if not users and not allowed_groups:
+        # Fail closed: the startup gate requires an allowlist in oidc mode (spec 003); an
+        # empty one here must never mean "anyone the IdP authenticates".
+        return False
+    if users and (ident.lower() in users or (sub and sub.lower() in users)):
         return True
-    if users:
-        ident = resolve_identity(claims, settings).lower()
-        sub = str(claims.get("sub", "")).lower()
-        if ident in users or (sub and sub in users):
-            return True
-    if groups:
-        claim_groups = {str(g).lower() for g in (claims.get(settings.oidc_groups_claim) or [])}
-        if claim_groups & set(groups):
-            return True
-    return False
+    return bool(allowed_groups and set(groups) & set(allowed_groups))
+
+
+def is_admitted(claims: Mapping[str, Any], settings: Settings) -> bool:
+    """Whether these claims pass the allowlist (user by email/sub, or an allowed group)."""
+    return _admits(
+        resolve_identity(claims, settings),
+        str(claims.get("sub", "")),
+        claim_groups(claims, settings),
+        settings,
+    )
+
+
+def session_admitted(session: Mapping[str, Any], settings: Settings) -> bool:
+    """Whether a session's stored identity still passes the CURRENT allowlist."""
+    groups = session.get("groups") or []
+    return _admits(
+        str(session.get("actor") or ""),
+        str(session.get("sub") or ""),
+        [str(g) for g in groups] if isinstance(groups, list) else [],
+        settings,
+    )
+
+
+def session_valid(session: Mapping[str, Any], settings: Settings, now: float) -> bool:
+    """A session is valid only with an actor, an unexpired REQUIRED expiry, and an identity
+    that still passes the current allowlist (spec 003 FR-009)."""
+    if not session.get("actor"):
+        return False
+    exp = session.get("exp")
+    try:
+        if exp is None or now > float(exp):
+            return False
+    except (TypeError, ValueError):
+        return False
+    return session_admitted(session, settings)

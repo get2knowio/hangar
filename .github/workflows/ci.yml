@@ -4,10 +4,14 @@ on:
   push:
     branches: ["**"]
   pull_request:
+  # The release workflow calls this same file as its checks gate, so a release can never ship
+  # something these checks would reject, and the two definitions cannot drift (spec 005 FR-005).
+  workflow_call:
 
-# Cancel superseded runs on the same ref.
+# Cancel superseded runs on the same ref. The workflow name is part of the group so a run
+# called from the release workflow never shares (or cancels) a group with a PR run.
 concurrency:
-  group: ci-${{ github.ref }}
+  group: ci-${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: true
 
 # Least-privilege default for GITHUB_TOKEN; CI only needs to read the checkout.
@@ -29,10 +33,22 @@ jobs:
         with:
           python-version: "3.14"
           cache: pip
-          cache-dependency-path: backend/pyproject.toml
+          cache-dependency-path: backend/uv.lock
 
-      - name: Install backend (with dev extras)
-        run: pip install -e '.[dev]'
+      - name: Set up uv
+        uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          version: "0.11.32"
+
+      - name: Install backend from the lockfile (hash-verified)
+        # The same locked inputs the image installs (spec 005 FR-009). `--locked` fails when
+        # uv.lock is out of date with pyproject.toml instead of silently re-resolving.
+        run: |
+          uv export --locked --all-extras --no-emit-project --format requirements-txt \
+            --output-file "$RUNNER_TEMP/requirements.txt"
+          pip install --require-hashes --no-deps -r "$RUNNER_TEMP/requirements.txt"
+          pip install --no-deps -e .
+          pip check
 
       - name: Generate a throwaway Fernet key
         # FR-032 requires a Fernet key; the test run gets a fresh one each CI run.
@@ -40,6 +56,9 @@ jobs:
 
       - name: Lint (ruff)
         run: ruff check .
+
+      - name: Lint release tooling (ruff)
+        run: ruff check ../scripts
 
       - name: Type-check (mypy)
         run: mypy
@@ -60,21 +79,7 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
-      # Frontend is being built in parallel; skip cleanly until package.json lands.
-      - name: Detect frontend package
-        id: detect
-        shell: bash
-        run: |
-          if [ -f frontend/package.json ]; then
-            echo "present=true" >> "$GITHUB_OUTPUT"
-          else
-            echo "present=false" >> "$GITHUB_OUTPUT"
-            echo "::notice::frontend/package.json not found — skipping frontend job steps."
-          fi
-        working-directory: ${{ github.workspace }}
-
       - name: Set up Node 26
-        if: steps.detect.outputs.present == 'true'
         uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
         with:
           node-version: "26"
@@ -82,17 +87,21 @@ jobs:
           cache-dependency-path: frontend/package-lock.json
 
       - name: Install (npm ci)
-        if: steps.detect.outputs.present == 'true'
         run: npm ci
 
       - name: Lint
-        if: steps.detect.outputs.present == 'true'
         run: npm run lint
 
+      - name: Generated API types match the OpenAPI contract
+        # spec 005 FR-006: regenerating from the contract must not change the committed types.
+        run: |
+          npm run gen:api
+          git diff --exit-code -- src/lib/api-types.ts
+
       - name: Build
-        if: steps.detect.outputs.present == 'true'
-        run: npm run build
+        run: |
+          npm run build
+          test -s dist/index.html
 
       - name: Test
-        if: steps.detect.outputs.present == 'true'
         run: npm test

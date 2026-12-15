@@ -1,0 +1,100 @@
+name: Image
+
+# Builds the production image for every claimed platform on native hardware and runs the same
+# packaged smoke test the release uses (spec 005 FR-019). It pushes nothing: the image is
+# loaded into the runner's daemon, so a broken Dockerfile, lockfile or migration is caught on
+# the pull request rather than at release time.
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+concurrency:
+  group: image-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions: {}
+
+jobs:
+  platforms:
+    name: Platforms
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+    outputs:
+      matrix: ${{ steps.read.outputs.matrix }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Claimed platforms
+        id: read
+        run: |
+          set -euo pipefail
+          python3 - >> "$GITHUB_OUTPUT" <<'PY'
+          import json
+          entries = json.load(open("deploy/platforms.json"))["platforms"]
+          if not entries:
+              raise SystemExit("deploy/platforms.json claims no platform")
+          include = [
+              {"platform": e["platform"], "runner": e["runner"], "slug": e["platform"].replace("/", "_")}
+              for e in entries
+          ]
+          print("matrix=" + json.dumps({"include": include}))
+          PY
+
+  smoke:
+    name: Build & smoke (${{ matrix.platform }})
+    needs: platforms
+    runs-on: ${{ matrix.runner }}
+    permissions:
+      contents: read
+    strategy:
+      fail-fast: false
+      matrix: ${{ fromJSON(needs.platforms.outputs.matrix) }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@bb05f3f5519dd87d3ba754cc423b652a5edd6d2c # v4.2.0
+
+      - name: Build (native, loaded locally)
+        uses: docker/build-push-action@53b7df96c91f9c12dcc8a07bcb9ccacbed38856a # v7.3.0
+        with:
+          context: .
+          file: deploy/Dockerfile
+          platforms: ${{ matrix.platform }}
+          load: true
+          push: false
+          tags: hangar:smoke
+          cache-from: type=gha,scope=image-${{ matrix.slug }}
+          cache-to: type=gha,mode=max,scope=image-${{ matrix.slug }}
+
+      - name: Set up Node 26
+        uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
+        with:
+          node-version: "26"
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+
+      - name: Install the browser test runner
+        working-directory: frontend
+        run: |
+          npm ci
+          npx playwright install --with-deps chromium
+
+      - name: Packaged smoke test
+        env:
+          PLATFORM: ${{ matrix.platform }}
+        run: |
+          set -euo pipefail
+          version="$(python3 -c 'import json; print(json.load(open("frontend/package.json"))["version"])')"
+          scripts/release/smoke_image.sh --image hangar:smoke --platform "$PLATFORM" --no-pull \
+            --expect-version "$version" --report-dir smoke-report
+
+      - name: Keep the report
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: image-smoke-${{ matrix.slug }}
+          path: smoke-report
+          if-no-files-found: warn

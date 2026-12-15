@@ -13,6 +13,7 @@ import { Login } from "./Login";
 import { Sidebar } from "./Sidebar";
 import { Topbar } from "./Topbar";
 import { ToastHost } from "./state";
+import { AccessBanner } from "../components/AccessNotice";
 import { ErrorBoundary } from "../components/ErrorBoundary";
 import { useAuthInfo } from "../lib/api";
 
@@ -29,6 +30,7 @@ export function App() {
   return (
     <div style={{ height: "100vh", display: "flex", flexDirection: "column", overflow: "hidden" }}>
       <Topbar />
+      <AccessBanner />
       <div style={{ flex: 1, display: "flex", minHeight: 0 }}>
         <Sidebar />
         <div style={{ flex: 1, overflow: "auto", minWidth: 0 }}>

@@ -19,8 +19,14 @@ services:
     image: hangar:latest
     container_name: hangar
     restart: unless-stopped
+    # Every setting documented in deploy/.env.example reaches the container (spec 003).
     env_file:
       - .env
+    environment:
+      # The image binds 0.0.0.0 inside its own network namespace (HANGAR_HOST=0.0.0.0, the
+      # value the startup gate checks). This acknowledges that bind: reachability is set by
+      # the loopback-only `ports:` publish and the Traefik route below. A value in .env wins.
+      HANGAR_ALLOW_PUBLIC_BIND: ${HANGAR_ALLOW_PUBLIC_BIND:-true}
     volumes:
       # SQLite db + app state. Matches HANGAR_DATABASE_URL default (/data/hangar.db).
       - hangar-data:/data
@@ -53,8 +59,10 @@ services:
       - "traefik.http.routers.hangar.tls.certresolver=letsencrypt"
       - "traefik.http.services.hangar.loadbalancer.server.port=8000"
       # Attach the shared forward-auth middleware (Authentik outpost). This is
-      # what enforces SSO; Hangar trusts the resulting identity header only from
-      # the proxy CIDR (HANGAR_TRUSTED_PROXY_CIDR). Set HANGAR_ACCESS_MODE=forward-auth.
+      # what enforces SSO; Hangar trusts the resulting identity header only with the
+      # proxy secret (HANGAR_TRUSTED_PROXY_SECRET, sent as X-Hangar-Proxy-Secret) and/or
+      # from the proxy CIDR (HANGAR_TRUSTED_PROXY_CIDR), and admits only
+      # HANGAR_FORWARD_AUTH_ALLOWED_USER. Set HANGAR_ACCESS_MODE=forward-auth.
       #
       # For OIDC mode instead (HANGAR_ACCESS_MODE=oidc): keep the TLS router labels
       # above but OMIT this forwardauth middleware — Hangar handles login itself. Run

@@ -9,6 +9,7 @@ session cookie (Starlette ``SessionMiddleware``) and the browser is sent back to
 from __future__ import annotations
 
 import time
+from urllib.parse import urlencode
 
 import httpx
 import structlog
@@ -17,7 +18,13 @@ from fastapi import APIRouter, Depends, Request
 from starlette.responses import JSONResponse, RedirectResponse, Response
 
 from hangar.api.deps import settings_dep
-from hangar.auth.oidc import get_oauth, is_admitted, resolve_identity
+from hangar.auth.oidc import (
+    claim_groups,
+    get_oauth,
+    is_admitted,
+    resolve_identity,
+    session_valid,
+)
 from hangar.config import AccessMode, Settings
 
 log = structlog.get_logger(__name__)
@@ -46,8 +53,8 @@ async def auth_info(request: Request, settings: Settings = Depends(settings_dep)
     """
     mode = settings.access_mode
     if mode is AccessMode.oidc:
-        authenticated = bool(request.session.get("actor"))
-        actor = request.session.get("actor")
+        authenticated = session_valid(request.session, settings, time.time())
+        actor = request.session.get("actor") if authenticated else None
     else:
         # forward-auth / disabled resolve identity at the proxy/middleware, not via a login UI.
         authenticated = True
@@ -115,6 +122,8 @@ async def auth_callback(request: Request, settings: Settings = Depends(settings_
     request.session["exp"] = int(time.time()) + settings.session_max_age_seconds
     if claims.get("sub"):
         request.session["sub"] = str(claims["sub"])
+    # Group membership at login, so every later request can re-check the allowlist.
+    request.session["groups"] = claim_groups(claims, settings)
     log.info("auth.oidc_login", actor=request.session["actor"])
     return RedirectResponse(url="/", status_code=303)
 
@@ -131,8 +140,11 @@ async def auth_logout(request: Request, settings: Settings = Depends(settings_de
             end = None
         if end:
             sep = "&" if "?" in end else "?"
-            return RedirectResponse(
-                f"{end}{sep}post_logout_redirect_uri={settings.oidc_post_logout_redirect_url}",
-                status_code=303,
+            query = urlencode(
+                {
+                    "post_logout_redirect_uri": settings.oidc_post_logout_redirect_url,
+                    "client_id": settings.oidc_client_id or "",
+                }
             )
+            return RedirectResponse(f"{end}{sep}{query}", status_code=303)
     return JSONResponse({"ok": True})

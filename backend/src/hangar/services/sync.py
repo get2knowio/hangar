@@ -21,6 +21,7 @@ from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from hangar.config import get_settings
 from hangar.persistence import repositories as repo
+from hangar.persistence.crypto import CredentialEncryptionError, CredentialMissingError
 from hangar.persistence.db import get_sessionmaker
 from hangar.persistence.models import ConnectionRow, RepoRow
 from hangar.persistence.seed import seed_if_empty
@@ -121,8 +122,19 @@ class SyncService:
             connection = row.to_domain()
             from hangar.services.connections import attach_credential
 
-            attach_credential(connection, row)
-            provider = provider_for(connection)
+            try:
+                attach_credential(connection, row)
+                provider = provider_for(connection)
+            except (CredentialEncryptionError, CredentialMissingError) as exc:
+                # Fail closed and say so without the secret: a live connection whose credential
+                # is missing or unreadable is never simulated or called anonymously (spec 003).
+                log.warning(
+                    "sync.credential_unavailable",
+                    connection=connection_id,
+                    reason=type(exc).__name__,
+                    note="serving last good snapshots; replace the credential or restore the key",
+                )
+                return 0
             updated = 0
             try:
                 refs = await provider.list_repos(connection)

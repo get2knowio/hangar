@@ -1,0 +1,238 @@
+"""Startup gate table (spec 003, contracts/startup-gate.md G1–G24).
+
+Each row is a configuration and the expected outcome: refuse (with the variable the message
+must name) or start (optionally with a warning code). Settings are built with explicit
+kwargs; the conftest environment is the canonical ``HANGAR_ACCESS_MODE=disabled``, so every
+row that tests another mode overrides ``access_mode_select`` explicitly.
+"""
+
+from __future__ import annotations
+
+from pathlib import Path
+
+import pytest
+from cryptography.fernet import Fernet
+
+from hangar.__main__ import server_options
+from hangar.auth.posture import warnings_for
+from hangar.config import Settings, StartupError, set_settings, validate_startup
+
+FERNET = Fernet.generate_key().decode()
+PROXY_SECRET = "p" * 32
+SESSION_SECRET = "s" * 40
+
+
+def _fa(**kw: object) -> Settings:
+    base: dict[str, object] = dict(
+        access_mode_select="forward-auth",
+        forward_auth=None,
+        forward_auth_allowed_user="alice",
+        trusted_proxy_secret=PROXY_SECRET,
+        host="127.0.0.1",
+        secret_key=FERNET,
+    )
+    base.update(kw)
+    return Settings(**base)
+
+
+def _oidc(**kw: object) -> Settings:
+    base: dict[str, object] = dict(
+        access_mode_select="oidc",
+        forward_auth=None,
+        oidc_issuer="https://idp.example.com",
+        oidc_client_id="hangar",
+        oidc_client_secret="client-secret",
+        oidc_allowed_users="alice@example.com",
+        oidc_redirect_url="https://hangar.example.com/auth/callback",
+        session_secret=SESSION_SECRET,
+        host="127.0.0.1",
+        secret_key=FERNET,
+    )
+    base.update(kw)
+    return Settings(**base)
+
+
+def _dis(**kw: object) -> Settings:
+    base: dict[str, object] = dict(
+        access_mode_select="disabled", forward_auth=None, host="127.0.0.1", secret_key=FERNET
+    )
+    base.update(kw)
+    return Settings(**base)
+
+
+REFUSE = [
+    ("G1 no selector", lambda: _dis(access_mode_select=None), "HANGAR_ACCESS_MODE"),
+    (
+        "G1 empty selectors",
+        lambda: _dis(access_mode_select="", forward_auth=""),
+        "HANGAR_ACCESS_MODE",
+    ),
+    (
+        "G3 unknown legacy",
+        lambda: _dis(access_mode_select=None, forward_auth="yes"),
+        "unrecognized",
+    ),
+    ("G4 ambiguous", lambda: _dis(forward_auth="enabled"), "Ambiguous"),
+    (
+        "G8 disabled on private LAN bind",
+        lambda: _dis(host="192.168.1.10"),
+        "HANGAR_ALLOW_PUBLIC_BIND",
+    ),
+    ("G8 disabled on 0.0.0.0", lambda: _dis(host="0.0.0.0"), "HANGAR_ALLOW_PUBLIC_BIND"),
+    ("G8 forward-auth on public", lambda: _fa(host="8.8.8.8"), "HANGAR_ALLOW_PUBLIC_BIND"),
+    (
+        "G10 no allowed user",
+        lambda: _fa(forward_auth_allowed_user=None),
+        "HANGAR_FORWARD_AUTH_ALLOWED_USER",
+    ),
+    (
+        "G10 blank allowed user",
+        lambda: _fa(forward_auth_allowed_user="  "),
+        "HANGAR_FORWARD_AUTH_ALLOWED_USER",
+    ),
+    ("G11 no trust", lambda: _fa(trusted_proxy_secret=None), "HANGAR_TRUSTED_PROXY_CIDR"),
+    ("G12 all-v4 cidr", lambda: _fa(trusted_proxy_cidr="0.0.0.0/0"), "every address"),
+    ("G12 all-v6 cidr", lambda: _fa(trusted_proxy_cidr="::/0"), "every address"),
+    ("G13 short secret", lambda: _fa(trusted_proxy_secret="short"), "at least 32"),
+    ("G15 no issuer", lambda: _oidc(oidc_issuer=None), "HANGAR_OIDC_ISSUER"),
+    ("G15 no client secret", lambda: _oidc(oidc_client_secret=None), "HANGAR_OIDC_CLIENT_SECRET"),
+    ("G16 no allowlist", lambda: _oidc(oidc_allowed_users=None), "HANGAR_OIDC_ALLOWED_USERS"),
+    ("G17 no session secret", lambda: _oidc(session_secret=None), "HANGAR_SESSION_SECRET"),
+    ("G17 short session secret", lambda: _oidc(session_secret="x" * 31), "HANGAR_SESSION_SECRET"),
+    (
+        "G17 session secret == key",
+        lambda: _oidc(secret_key="k" * 40, session_secret="k" * 40),
+        "must differ",
+    ),
+    ("G18 missing CA bundle", lambda: _oidc(oidc_ca_bundle="/nonexistent/ca.pem"), "missing file"),
+    (
+        "G19 http redirect with secure cookie",
+        lambda: _oidc(oidc_redirect_url="http://hangar.lan/auth/callback"),
+        "HANGAR_OIDC_REDIRECT_URL",
+    ),
+    ("G20 unusable key", lambda: _dis(secret_key="too-short"), "HANGAR_SECRET_KEY"),
+    (
+        "G22 previous without current",
+        lambda: _dis(secret_key=None, secret_key_previous="old" * 12),
+        "HANGAR_SECRET_KEY_PREVIOUS",
+    ),
+    ("G24 postgres without password", lambda: _dis(postgres_host="db"), "HANGAR_POSTGRES_PASSWORD"),
+]
+
+
+@pytest.mark.parametrize(("label", "build", "names"), REFUSE, ids=[r[0] for r in REFUSE])
+def test_refuses(label: str, build, names: str) -> None:
+    with pytest.raises(StartupError, match=names):
+        validate_startup(build())
+
+
+def test_refusal_lists_every_problem_at_once() -> None:
+    """One restart cycle per problem is a poor experience: all are named together."""
+    with pytest.raises(StartupError) as exc:
+        validate_startup(_fa(forward_auth_allowed_user=None, trusted_proxy_secret=None))
+    assert "HANGAR_FORWARD_AUTH_ALLOWED_USER" in str(exc.value)
+    assert "HANGAR_TRUSTED_PROXY_CIDR" in str(exc.value)
+
+
+def _codes(settings: Settings) -> set[str]:
+    validate_startup(settings)  # must not raise
+    return {w["code"] for w in warnings_for(settings)}
+
+
+START = [
+    ("G5 agreeing selectors", lambda: _dis(forward_auth="disabled"), "legacy-selector"),
+    (
+        "G6 legacy only",
+        lambda: _dis(access_mode_select=None, forward_auth="disabled"),
+        "legacy-selector",
+    ),
+    (
+        "G6 legacy forward-auth alias",
+        lambda: _fa(access_mode_select=None, forward_auth="forward-auth"),
+        "legacy-selector",
+    ),
+    ("G7 disabled loopback", lambda: _dis(), "evaluation-mode"),
+    ("G7 disabled localhost", lambda: _dis(host="localhost"), "evaluation-mode"),
+    (
+        "G9 disabled acknowledged",
+        lambda: _dis(host="0.0.0.0", allow_public_bind=True),
+        "public-bind",
+    ),
+    (
+        "G9 forward-auth container",
+        lambda: _fa(host="0.0.0.0", allow_public_bind=True),
+        "public-bind",
+    ),
+    (
+        "G14 broad cidr no secret",
+        lambda: _fa(trusted_proxy_secret=None, trusted_proxy_cidr="172.16.0.0/12"),
+        "broad-proxy-cidr",
+    ),
+    ("G21 derived key", lambda: _dis(secret_key="h" * 64), "derived-key"),
+    ("G23 ignored in disabled", lambda: _dis(forward_auth_allowed_user="alice"), "ignored-setting"),
+    (
+        "G23 ignored in forward-auth",
+        lambda: _fa(oidc_allowed_users="bob@example.com"),
+        "ignored-setting",
+    ),
+    ("G23 ignored in oidc", lambda: _oidc(trusted_proxy_secret=PROXY_SECRET), "ignored-setting"),
+    ("oidc TLS disabled", lambda: _oidc(oidc_verify_ssl=False), "oidc-tls-disabled"),
+    ("no key", lambda: _dis(secret_key=None), "no-encryption-key"),
+]
+
+
+@pytest.mark.parametrize(("label", "build", "code"), START, ids=[r[0] for r in START])
+def test_starts_with_warning(label: str, build, code: str) -> None:
+    assert code in _codes(build())
+
+
+def test_narrow_cidr_without_secret_starts_quietly() -> None:
+    codes = _codes(_fa(trusted_proxy_secret=None, trusted_proxy_cidr="10.0.5.0/24"))
+    assert "broad-proxy-cidr" not in codes
+
+
+def test_broad_cidr_with_secret_does_not_warn() -> None:
+    assert "broad-proxy-cidr" not in _codes(_fa(trusted_proxy_cidr="172.16.0.0/12"))
+
+
+def test_complete_protected_configs_start() -> None:
+    assert isinstance(validate_startup(_fa()), list)
+    assert isinstance(validate_startup(_oidc()), list)
+    assert isinstance(
+        validate_startup(_oidc(oidc_allowed_users=None, oidc_allowed_groups="ops")), list
+    )
+
+
+def test_insecure_cookie_allows_http_redirect_for_local_dev() -> None:
+    settings = _oidc(
+        oidc_redirect_url="http://localhost/auth/callback", session_cookie_secure=False
+    )
+    assert "insecure-cookie" in _codes(settings)
+
+
+def test_existing_ca_bundle_accepted(tmp_path: Path) -> None:
+    ca = tmp_path / "ca.pem"
+    ca.write_text("-----BEGIN CERTIFICATE-----\n-----END CERTIFICATE-----\n")
+    validate_startup(_oidc(oidc_ca_bundle=str(ca)))
+
+
+def test_session_secret_never_falls_back_to_encryption_key() -> None:
+    assert _oidc(session_secret=None).effective_session_secret is None
+
+
+def test_unset_message_names_canonical_selector_and_its_values() -> None:
+    """The old message named only the legacy HANGAR_FORWARD_AUTH (spec 002 finding)."""
+    with pytest.raises(StartupError) as exc:
+        validate_startup(_dis(access_mode_select=None))
+    text = str(exc.value)
+    for token in ("HANGAR_ACCESS_MODE", "forward-auth", "oidc", "disabled"):
+        assert token in text
+
+
+def test_launcher_binds_the_gated_host_and_port() -> None:
+    """FR-005: the socket the launcher opens is the one the gate validated."""
+    set_settings(_dis(host="0.0.0.0", port=8123, allow_public_bind=True))
+    try:
+        assert server_options() == {"host": "0.0.0.0", "port": 8123}
+    finally:
+        set_settings(Settings())

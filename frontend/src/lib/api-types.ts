@@ -105,6 +105,45 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/access": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Secret-free access posture — also the support/diagnostic export (spec 003). Gated.
+         * @description Mode, who may enter, which configured restrictions the active mode ignores, proxy trust, OIDC TLS/session state, encryption-key status and credential counts. Never contains the value of any secret.
+         */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["AccessPosture"];
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/auth/info": {
         parameters: {
             query?: never;
@@ -481,7 +520,7 @@ export interface paths {
                         "application/json": {
                             access?: {
                                 /** @enum {string} */
-                                mode?: "forward-auth" | "disabled";
+                                mode?: "forward-auth" | "oidc" | "disabled";
                                 user_header?: string;
                                 allowed_user?: string | null;
                                 fail_closed?: boolean;
@@ -544,8 +583,85 @@ export interface paths {
                         "application/json": components["schemas"]["ConnectionCard"];
                     };
                 };
+                /** @description No credential supplied (a live connection must carry one, #205) or invalid input */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description No usable HANGAR_SECRET_KEY — nothing is stored */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
             };
         };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/providers/{connection_id}/credential": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** Replace a live connection's credential and/or replace or clear its webhook secret (spec 003). */
+        put: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    connection_id: string;
+                };
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["CredentialUpdate"];
+                };
+            };
+            responses: {
+                /** @description Updated (no secret in the response) */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ConnectionCard"];
+                    };
+                };
+                /** @description Demo fixture (cannot hold a live credential) or nothing to change */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description Unknown connection */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description No usable HANGAR_SECRET_KEY — nothing is written */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -1339,6 +1455,13 @@ export interface components {
             provider_type?: "github" | "gitea";
             /** @description whether a real credential is stored (reusable by another connection) */
             has_credential?: boolean;
+            /** @description seeded demo fixture served by the offline simulator; never holds a live credential (spec 003) */
+            demo?: boolean;
+            /**
+             * @description secret-free credential state; missing/unreadable connections fail closed
+             * @enum {string}
+             */
+            credential_status?: "demo" | "ok" | "missing" | "unreadable";
             scope?: string;
             auth_mode?: string;
             /** @description provider browser host this connection targets (github.com, or a GHES/GHEC enterprise host) */
@@ -1358,6 +1481,67 @@ export interface components {
             last_sync_at?: string | null;
             /** @description operator's repo selection; null ⇒ watching all repos */
             repo_allowlist?: string[] | null;
+        };
+        CredentialUpdate: {
+            /** @description write-only; replacement token or App private-key PEM */
+            credential?: string;
+            /** @description write-only; replacement per-connection webhook HMAC secret */
+            webhook_secret?: string;
+            /**
+             * @description drop the per-connection webhook secret (the global one then applies)
+             * @default false
+             */
+            clear_webhook_secret: boolean;
+        };
+        AccessWarning: {
+            /** @enum {string} */
+            code: "evaluation-mode" | "legacy-selector" | "public-bind" | "ignored-setting" | "broad-proxy-cidr" | "oidc-tls-disabled" | "insecure-cookie" | "derived-redirect" | "derived-key" | "no-encryption-key" | "unreadable-credentials";
+            message: string;
+        };
+        AccessPosture: {
+            /** @enum {string} */
+            mode: "forward-auth" | "oidc" | "disabled";
+            /** @enum {string|null} */
+            selector?: "HANGAR_ACCESS_MODE" | "HANGAR_FORWARD_AUTH" | null;
+            /** @description true in disabled mode — no access control */
+            evaluation: boolean;
+            bind: {
+                host: string;
+                public: boolean;
+                public_bind_allowed: boolean;
+            };
+            identity: {
+                allowed_users: string[];
+                allowed_groups: string[];
+                user_header?: string | null;
+            };
+            proxy_trust: {
+                cidrs: string[];
+                secret_configured: boolean;
+            };
+            oidc?: {
+                issuer?: string | null;
+                redirect_url?: string | null;
+                /** @enum {string} */
+                tls?: "system" | "ca-bundle" | "disabled";
+                session_max_age_seconds?: number;
+                cookie_secure?: boolean;
+            } | null;
+            encryption: {
+                /** @enum {string} */
+                status: "missing" | "fernet" | "derived" | "unusable";
+                previous_configured: boolean;
+                can_store: boolean;
+            };
+            credentials: {
+                ok: number;
+                missing: number;
+                unreadable: number;
+                demo: number;
+            };
+            /** @description configured settings the active mode does not enforce */
+            ignored: string[];
+            warnings: components["schemas"]["AccessWarning"][];
         };
         AppRegistration: {
             /** @description browser host this App was registered for */
