@@ -1,5 +1,5 @@
 /* Spec 004 — every score is explainable. The UI renders the SAME hand-calculated fixture the
-   backend integration test asserts (backend/tests/fixtures/explainable_scores.api.json, regenerated
+   backend integration test asserts (frontend/tests/fixtures/explainable_scores.api.json, regenerated
    only by `tests/integration/test_explainable_scores.py --write-golden`), so the numbers an operator
    sees on Overview, Scorecard and Repo Detail cannot drift from what the API computes. */
 
@@ -7,7 +7,7 @@ import { render, screen, within } from "@testing-library/react";
 import { MemoryRouter, Route, Routes } from "react-router-dom";
 import { describe, expect, it, vi } from "vitest";
 // The golden is written by the backend test; never edit it by hand.
-import goldenJson from "../../../backend/tests/fixtures/explainable_scores.api.json";
+import goldenJson from "../fixtures/explainable_scores.api.json";
 
 type Golden = {
   overview: { summary: Record<string, unknown>; repos: Record<string, unknown>[] };

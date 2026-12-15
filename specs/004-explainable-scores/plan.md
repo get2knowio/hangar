@@ -84,7 +84,7 @@ backend/src/hangar/
 └── api/catalog.py              # observations per check
 backend/tests/
 ├── fixtures/explainable_scores.json       # NEW hand-calculated fixture (input + expected)
-├── fixtures/explainable_scores.api.json   # NEW golden API payload subset (shared with UI)
+├── fixtures/explainable_scores.json        # (golden API payload lives in frontend/tests/fixtures/)
 ├── unit/test_determinations.py            # NEW (#204, reasons, legacy, breakdown, unmeasured)
 ├── unit/test_check_inventory.py           # NEW (observations complete, docs/checks.md current, README count)
 ├── integration/test_explainable_scores.py # NEW fixture → every surface, before/after refresh

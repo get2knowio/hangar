@@ -29,7 +29,15 @@ from hangar.domain.models import Capability, ProviderConnection, Repo, UnknownRe
 
 _FIXTURES = Path(__file__).resolve().parents[1] / "fixtures"
 FIXTURE = _FIXTURES / "explainable_scores.json"
-GOLDEN = _FIXTURES / "explainable_scores.api.json"
+# The golden payload lives with the frontend test that renders it: the image build type-checks
+# frontend/tests with only frontend/ in its context, so the UI must not import from backend/.
+GOLDEN = (
+    Path(__file__).resolve().parents[3]
+    / "frontend"
+    / "tests"
+    / "fixtures"
+    / "explainable_scores.api.json"
+)
 
 _BREAKDOWN_KEYS = (
     "enabled",
@@ -276,7 +284,7 @@ def test_every_surface_matches_the_hand_calculation_before_and_after_refresh(
 
     golden = json.loads(GOLDEN.read_text(encoding="utf-8"))
     assert before == golden, (
-        "API payloads drifted from tests/fixtures/explainable_scores.api.json; if the change "
+        "API payloads drifted from frontend/tests/fixtures/explainable_scores.api.json; if the change "
         "is intended, run `python tests/integration/test_explainable_scores.py --write-golden`"
     )
 
