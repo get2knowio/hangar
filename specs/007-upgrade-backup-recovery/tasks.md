@@ -54,9 +54,9 @@
 - [X] T027 Ledger: add claims (OPS-BACKUP-RESTORE, OPS-UPGRADE, OPS-STARTUP-FAILSAFE, OPS-ROLLBACK, OPS-DRILL-ISOLATION), render, check
 - [X] T028 File the owner-run replacement-host drill issue; reference it in claims and runbook
 - [X] T029 CLAUDE.md SPECKIT pointer → this plan
-- [ ] T030 Full gates: ruff (src, tests, ../scripts), ruff format on new files, mypy, pytest; frontend lint/build/test; ledger + inventory checks
-- [ ] T031 Adversarial review of the diff; regression test per confirmed defect
-- [ ] T032 Push, open PR, watch CI; record the passing rehearsal run as packaged evidence and measured timings
+- [X] T030 Full gates: ruff (src, tests, ../scripts), ruff format on new files, mypy, pytest; frontend lint/build/test; ledger + inventory checks
+- [X] T031 Adversarial review of the diff; regression test per confirmed defect
+- [X] T032 Push, open PR, watch CI; record the passing rehearsal run as packaged evidence and measured timings
 
 ## Dependencies
 
