@@ -57,7 +57,7 @@ All observations dated 2026-12-15, at main `5ebdb6492a7ac2906151cfc2458889e05f29
 | main | `5ebdb6492a7ac2906151cfc2458889e05f2990de`, 55 commits ahead of v0.3.11 |
 | `0.3.11` | `sha256:fd57a43e07e796d204d5b181ac712f8260f8ebbe464522b5a62708dc512c9c77`, linux/amd64 + linux/arm64 |
 | `latest`, `0.3`, `0` | `sha256:44449ec0e63c735d335c631ea7d729849dcf334185af5900998d1eacb7910cfc`, **equal to `0.3.6`**, not 0.3.11 |
-| Cause (inferred, to confirm in spec 08) | `release.yml` triggers on both `push: tags` and `release: published`, and the five release runs raced. Moving tags went to whichever run finished last. There is no `concurrency:` guard. |
+| Cause (inferred, to confirm in spec 08) | `release.yml` triggers on both `push: tags` and `release: published`, and the five release runs raced. Moving tags went to whichever run finished last. The workflow's `concurrency:` group is per-ref (`release-${{ github.ref }}`), so it never serializes runs across versions. |
 
 ### Artifact contradictions
 - README "31 checks" (two places) vs `len(CATALOG) == 32` in `backend/src/hangar/domain/checks/__init__.py`.

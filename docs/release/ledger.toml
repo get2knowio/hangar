@@ -1,0 +1,1369 @@
+# Hangar release qualification ledger (spec 002).
+#
+# Source of truth. Do NOT hand-edit docs/release/LEDGER.md; run
+#   python scripts/release_ledger.py render --write
+# after editing this file, then `python scripts/release_ledger.py check`.
+# Schema and rules: specs/002-beta-release-qualification/contracts/ledger-schema.md
+# Procedure: docs/release/README.md
+#
+# Honest state: a claim is `verified` only when evidence recorded here meets the expected
+# result at the current candidate revision. Nothing in this file is verified yet.
+
+schema_version = 1
+updated = 2026-12-15
+
+# --- current release candidate (output of `compare`, observed values only) ---
+
+[candidate]
+id = "cand-2026-12-15"
+observed = 2026-12-15
+release_tag = "v0.3.11"
+release_commit = "281f15e6eb5aabc371a8b43b4a8c50d8de9ab5c2"
+main_commit = "5ebdb6492a7ac2906151cfc2458889e05f2990de"
+commits_ahead = 55
+candidate_revision = "5ebdb6492a7ac2906151cfc2458889e05f2990de"
+notes = "Observed by scripts/release_ledger.py compare using anonymous endpoints only."
+
+[[candidate.tags]]
+tag = "latest"
+digest = "sha256:44449ec0e63c735d335c631ea7d729849dcf334185af5900998d1eacb7910cfc"
+platforms = ["linux/amd64", "linux/arm64"]
+matches_release = false
+platform_digests = { "linux/amd64" = "sha256:c4d6a7673503fdad809aeb6299d658fce73f56bef98fa4d12b131da81bd8ee0a", "linux/arm64" = "sha256:bc58ae46e36e532e6f8d9326d3a8872655207ea308003288e4d6027d762ecd5f" }
+
+[[candidate.tags]]
+tag = "0"
+digest = "sha256:44449ec0e63c735d335c631ea7d729849dcf334185af5900998d1eacb7910cfc"
+platforms = ["linux/amd64", "linux/arm64"]
+matches_release = false
+platform_digests = { "linux/amd64" = "sha256:c4d6a7673503fdad809aeb6299d658fce73f56bef98fa4d12b131da81bd8ee0a", "linux/arm64" = "sha256:bc58ae46e36e532e6f8d9326d3a8872655207ea308003288e4d6027d762ecd5f" }
+
+[[candidate.tags]]
+tag = "0.3"
+digest = "sha256:44449ec0e63c735d335c631ea7d729849dcf334185af5900998d1eacb7910cfc"
+platforms = ["linux/amd64", "linux/arm64"]
+matches_release = false
+platform_digests = { "linux/amd64" = "sha256:c4d6a7673503fdad809aeb6299d658fce73f56bef98fa4d12b131da81bd8ee0a", "linux/arm64" = "sha256:bc58ae46e36e532e6f8d9326d3a8872655207ea308003288e4d6027d762ecd5f" }
+
+[[candidate.tags]]
+tag = "0.3.11"
+digest = "sha256:fd57a43e07e796d204d5b181ac712f8260f8ebbe464522b5a62708dc512c9c77"
+platforms = ["linux/amd64", "linux/arm64"]
+matches_release = true
+platform_digests = { "linux/amd64" = "sha256:21e34fd6900cee7d8f7fd9a26aa446b9b04e6040ff786465980a751468f0033a", "linux/arm64" = "sha256:1bf10ac246465a5ce244ca7d8197e9e8782db2220d51bf5a9add3e4932699fe6" }
+
+
+[[claim]]
+id = "REL-CANDIDATE"
+title = "The release candidate is identified and reproducible"
+claim = "A named release, registry digest and main revision can be compared by anyone, with no credentials, and the same digests result."
+source = "release integrity (spec 002 FR-001, SC-006)"
+journey = "A maintainer decides which revision to qualify and announce; a second person repeats the comparison."
+owner = "@pofallon"
+role = "release"
+implementation = [
+  "scripts/release_ledger.py",
+  "docs/release/ledger.toml",
+  ".github/workflows/release.yml",
+]
+missing_proof = "A second person repeats `compare` with no credentials and reaches the same digests; the announced revision is chosen (main is 55 commits ahead of v0.3.11, with #152 and 30 dependency PRs pending) and packaged evidence is bound to that digest."
+status = "unverified"
+follow_up = ["spec 08"]
+beta_gating = true
+tests = []
+
+[[claim.evidence]]
+date = 2026-12-15
+class = "inspection"
+environment = "Anonymous GitHub REST and GHCR from the maintainer workstation"
+steps = "python scripts/release_ledger.py compare"
+expected = "Release, main, ahead-by and per-tag index digests are observed without credentials."
+observed = "Observed v0.3.11 (281f15e), main 5ebdb64 (55 commits ahead), and four tag digests; recorded in [candidate]. Reproduction by a second person has not happened yet, so the claim stays unverified."
+revision = "281f15e6eb5aabc371a8b43b4a8c50d8de9ab5c2"
+
+[[claim]]
+id = "REL-TAGS"
+title = "Moving image tags resolve to the latest release"
+claim = "`latest`, the major tag and the major.minor tag point at the newest published release."
+source = "release integrity (README § Running Hangar)"
+journey = "An operator pulls `ghcr.io/get2knowio/hangar:latest` and expects the newest release."
+owner = "@pofallon"
+role = "release"
+implementation = [
+  ".github/workflows/release.yml:6-16",
+  ".github/workflows/release.yml:44-50",
+]
+missing_proof = "After a release, `compare` shows matches_release = true for latest, major and major.minor, and the workflow publishes moving tags only for the newest version."
+status = "failed"
+revision = "281f15e6eb5aabc371a8b43b4a8c50d8de9ab5c2"
+follow_up = ["spec 08", "#202"]
+beta_gating = true
+tests = []
+
+[[claim.evidence]]
+date = 2026-12-15
+class = "inspection"
+environment = "Anonymous GHCR manifest lookup (public, no credentials)"
+steps = "python scripts/release_ledger.py compare   # compare the digest of latest, 0, 0.3 with 0.3.11 (and 0.3.6)"
+expected = "latest, 0 and 0.3 resolve to the same index digest as 0.3.11."
+observed = "latest, 0 and 0.3 resolve to sha256:44449ec0e63c735d335c631ea7d729849dcf334185af5900998d1eacb7910cfc, which is the digest of 0.3.6. 0.3.11 resolves to sha256:fd57a43e07e796d204d5b181ac712f8260f8ebbe464522b5a62708dc512c9c77. release.yml triggers on both push tags and release published, and its concurrency group is per-ref so it does not serialize across versions; v0.3.0-v0.3.11 were published within about 31 seconds. The cause is inferred, not confirmed."
+revision = "281f15e6eb5aabc371a8b43b4a8c50d8de9ab5c2"
+
+[[claim]]
+id = "SC-001"
+title = "Overview is usable in under 5 s at ~500 repositories"
+claim = "The dashboard reaches a usable state in under 5 seconds from cached data for a fleet of up to ~500 repositories across a handful of connections."
+source = "spec 001 SC-001"
+sc = ["SC-001"]
+journey = "An operator opens the overview of a large fleet and sees what needs attention."
+owner = "@pofallon"
+role = "product"
+implementation = [
+  "backend/src/hangar/api/fleet.py",
+  "backend/src/hangar/services/overview.py",
+  "frontend/src/screens/Overview.tsx",
+]
+missing_proof = "Packaged run against ~500 repositories spread over several real connections, timing page load in a browser (the existing test inserts 500 rows into one connection and times only the JSON API). Discovery is unpaginated (GitHub per_page=100 at adapter.py:258-268, Gitea limit=50), so one connection never exceeds 100/50 repos."
+status = "unverified"
+follow_up = ["spec 04"]
+
+[[claim.tests]]
+path = "backend/tests/integration/test_overview_perf.py"
+names = []
+class = "mocked"
+
+[[claim]]
+id = "SC-002"
+title = "One hygiene figure; every failing check has a remediation path"
+claim = "Fleet hygiene is one visible figure, and 100% of failing checks offer at least one remediation path."
+source = "spec 001 SC-002"
+sc = ["SC-002"]
+journey = "An operator reads the figure and acts on any failing check."
+owner = "@pofallon"
+role = "product"
+implementation = [
+  "backend/src/hangar/services/overview.py",
+  "backend/src/hangar/domain/policy.py",
+  "frontend/src/components/RemediationControl.tsx",
+]
+missing_proof = "Packaged run showing a path for every failing check on each provider path. `unknown` lowers the figure, and the Report tier is a note rather than an action, so 'a path' needs a definition and a run."
+status = "unverified"
+follow_up = ["spec 05"]
+beta_gating = true
+
+[[claim.tests]]
+path = "backend/tests/unit/test_check_eval.py"
+names = []
+class = "mocked"
+
+[[claim.tests]]
+path = "backend/tests/integration/test_review_fixes.py"
+names = []
+class = "mocked"
+
+[[claim.tests]]
+path = "backend/tests/integration/test_remediation_readonly.py"
+names = []
+class = "mocked"
+
+[[claim.tests]]
+path = "frontend/tests/unit/remediation-control.test.tsx"
+names = []
+class = "mocked"
+
+[[claim]]
+id = "SC-003"
+title = "A new repository is evaluated within one sync cycle"
+claim = "Onboarding a repository requires zero per-repo configuration; it is evaluated within one sync cycle."
+source = "spec 001 SC-003"
+sc = ["SC-003"]
+journey = "An operator creates a repo in a connected scope and sees it in Hangar after the next sync."
+owner = "@pofallon"
+role = "product"
+implementation = ["backend/src/hangar/services/sync.py:118-180"]
+missing_proof = "A real-provider run creating a repository and observing it after one sync cycle (sync is faked in tests; discovery has respx coverage only). Discovery is capped and allowlisted connections never add new repos."
+status = "unverified"
+follow_up = ["spec 04"]
+tests = []
+
+[[claim]]
+id = "SC-004"
+title = "A second connection is added by configuration only"
+claim = "Adding a second provider connection needs no application code change or rebuild."
+source = "spec 001 SC-004"
+sc = ["SC-004"]
+journey = "An operator adds a second GitHub org or a Gitea server."
+owner = "@pofallon"
+role = "operator"
+implementation = [
+  "backend/src/hangar/api/providers.py",
+  "backend/src/hangar/services/connections.py",
+  "frontend/src/components/ConnectionModals.tsx",
+]
+missing_proof = "Packaged run adding a second connection on a fresh instance. Connections are added in the app and stored in the database, while `.env.example` says there is no in-app config UI; slug-from-label ids may collide."
+status = "unverified"
+follow_up = ["spec 03"]
+
+[[claim.tests]]
+path = "backend/tests/integration/test_multi_connection.py"
+names = []
+class = "mocked"
+
+[[claim.tests]]
+path = "backend/tests/integration/test_credential_reuse.py"
+names = []
+class = "mocked"
+
+[[claim.tests]]
+path = "backend/tests/integration/test_github_app_flow.py"
+names = []
+class = "mocked"
+
+[[claim]]
+id = "SC-005"
+title = "A new check is added as data"
+claim = "A best-practice check can be added as a data definition without modifying the dashboard UI."
+source = "spec 001 SC-005"
+sc = ["SC-005"]
+journey = "A contributor adds a check to the catalog and it appears in the UI."
+owner = "@pofallon"
+role = "product"
+implementation = [
+  "backend/src/hangar/domain/checks/__init__.py",
+  "backend/src/hangar/api/catalog.py",
+  "backend/src/hangar/domain/policy.py:55-78",
+]
+missing_proof = "A test adding a catalog entry with no adapter detection and asserting it renders `unknown`, not `pass`. Detection lives in adapters, so a data-only check needs adapter work."
+status = "contradicted"
+follow_up = ["spec 05", "#204"]
+
+[[claim.tests]]
+path = "backend/tests/unit/test_check_eval.py"
+names = []
+class = "mocked"
+
+[[claim.tests]]
+path = "backend/tests/unit/test_catalog_doc_urls.py"
+names = []
+class = "mocked"
+
+[[claim.tests]]
+path = "frontend/tests/e2e/scorecard.spec.ts"
+names = []
+class = "mocked"
+
+[[claim.evidence]]
+date = 2026-12-15
+class = "inspection"
+environment = "Source checkout of main at the candidate revision (read-only inspection, no product run)"
+steps = "Read backend/src/hangar/domain/policy.py effective_status (lines 55-78)."
+expected = "A check no adapter reports is `unknown`."
+observed = "effective_status ends with `return FindingStatus.passing` (line 78) for any check not in repo.fails, repo.unknowns or suppressions, so a data-only check with no detection is scored as a pass."
+revision = "5ebdb6492a7ac2906151cfc2458889e05f2990de"
+
+[[claim]]
+id = "SC-006"
+title = "Stand up from the README alone"
+claim = "A second person can clone the repository and stand Hangar up against their own providers using only the README, with no undocumented steps."
+source = "spec 001 SC-006"
+sc = ["SC-006"]
+journey = "A new operator follows the README to a working instance."
+owner = "@pofallon"
+role = "launch"
+implementation = ["README.md", "CONTRIBUTING.md", "deploy/docker-compose.example.yml"]
+missing_proof = "A second person, with no private instructions, follows the README to a working instance connected to their own provider."
+status = "contradicted"
+follow_up = ["spec 10", "spec 11"]
+tests = []
+
+[[claim.evidence]]
+date = 2026-12-15
+class = "inspection"
+environment = "Source checkout of main at the candidate revision (read-only inspection, no product run)"
+steps = "Read README.md § Running Hangar and deploy/docker-compose.example.yml line 19."
+expected = "The README alone carries the steps."
+observed = "README § Running Hangar says the full run modes and the complete configuration reference live in CONTRIBUTING.md. deploy/docker-compose.example.yml:19 points to 'the table in README.md', which does not exist. The quickstart command needs a checkout."
+revision = "5ebdb6492a7ac2906151cfc2458889e05f2990de"
+
+[[claim]]
+id = "SC-007"
+title = "Fail-closed start; forged identity header denied"
+claim = "With the access mode unset Hangar refuses to start, and a request with a forged identity header sent directly to Hangar is denied."
+source = "spec 001 SC-007"
+sc = ["SC-007"]
+journey = "An operator deploys behind a proxy; an attacker reaches the container directly."
+owner = "@pofallon"
+role = "security"
+implementation = [
+  "backend/src/hangar/config.py:291-305",
+  "backend/src/hangar/auth/forward_auth.py",
+]
+missing_proof = "Packaged run: the image refuses to start with no access mode, and a forged header sent from outside the trusted proxy network is denied. Tests are function-level under TestClient. The default trusted CIDR 172.16.0.0/12 likely includes the Docker bridge gateway (inferred), the error text names only the legacy HANGAR_FORWARD_AUTH, and the public-bind gate reads settings.host while the container binds 0.0.0.0."
+status = "unverified"
+follow_up = ["spec 02"]
+beta_gating = true
+
+[[claim.tests]]
+path = "backend/tests/integration/test_auth_mode.py"
+names = []
+class = "mocked"
+
+[[claim.tests]]
+path = "backend/tests/integration/test_auth_header_trust.py"
+names = []
+class = "mocked"
+
+[[claim.tests]]
+path = "backend/tests/integration/test_security_fixes.py"
+names = []
+class = "mocked"
+
+[[claim]]
+id = "SC-008"
+title = "Corrections are PR-only, audited and idempotent"
+claim = "100% of content-changing corrections are pull requests, 100% of API corrections are audited, and re-running a correction changes nothing."
+source = "spec 001 SC-008"
+sc = ["SC-008"]
+journey = "An operator remediates a failing check and reviews the resulting PR."
+owner = "@pofallon"
+role = "product"
+implementation = [
+  "backend/src/hangar/domain/remediation.py",
+  "backend/src/hangar/providers/github/adapter.py:322-407",
+  "backend/src/hangar/providers/gitea/adapter.py",
+  "backend/src/hangar/services/audit.py",
+]
+missing_proof = "A real-provider run of each PR-tier check producing a valid file in a disposable repository, plus audit rows for failures. Gitea's contributing PR writes a path the check does not detect, and failed corrections are not audited."
+status = "contradicted"
+follow_up = ["spec 06", "#203"]
+beta_gating = true
+
+[[claim.tests]]
+path = "backend/tests/integration/test_remediation_pr_first.py"
+names = []
+class = "mocked"
+
+[[claim.tests]]
+path = "backend/tests/integration/test_remediation_idempotency.py"
+names = []
+class = "mocked"
+
+[[claim.tests]]
+path = "backend/tests/integration/test_bulk_remediation.py"
+names = []
+class = "mocked"
+
+[[claim.tests]]
+path = "backend/tests/integration/test_gitea_remediation.py"
+names = []
+class = "mocked"
+
+[[claim.evidence]]
+date = 2026-12-15
+class = "inspection"
+environment = "Source checkout of main at the candidate revision (read-only inspection, no product run)"
+steps = "Read backend/src/hangar/providers/github/adapter.py lines 391-396 and providers/gitea/adapter.py lines 161-166."
+expected = "Each PR commits valid content for the target file."
+observed = "Every PR commits the same placeholder markdown (a heading and 'Added by Hangar to remediate <check>.') to the path in _PR_FILES: LICENSE, SECURITY.md, .github/dependabot.yml, release-please-config.json and others. Those files are invalid for their formats, and the cooldown check can pass by substring match against the placeholder."
+revision = "5ebdb6492a7ac2906151cfc2458889e05f2990de"
+
+[[claim]]
+id = "SC-009"
+title = "Outage shows the last good snapshot"
+claim = "During a provider outage the dashboard keeps rendering the last good snapshot, and per-connection staleness is visible."
+source = "spec 001 SC-009"
+sc = ["SC-009"]
+journey = "A provider is unreachable and the operator opens the dashboard."
+owner = "@pofallon"
+role = "operator"
+implementation = [
+  "backend/src/hangar/services/sync.py",
+  "backend/src/hangar/api/system.py",
+  "frontend/src/app/Topbar.tsx",
+]
+missing_proof = "A packaged run with the provider blocked, showing last-sync per connection. `last_sync_at` bumps even when every interrogation fails, the Topbar shows the newest sync across connections, and ETags are memory-only."
+status = "unverified"
+follow_up = ["spec 04"]
+beta_gating = true
+
+[[claim.tests]]
+path = "backend/tests/unit/test_sync_backoff.py"
+names = []
+class = "mocked"
+
+[[claim.tests]]
+path = "backend/tests/integration/test_manual_refresh.py"
+names = []
+class = "mocked"
+
+[[claim.tests]]
+path = "backend/tests/unit/test_honest_state.py"
+names = []
+class = "mocked"
+
+[[claim]]
+id = "SC-010"
+title = "No provider bursts on the read path"
+claim = "Opening the dashboard does not trigger bursts of provider calls, and an instance does not exhaust a connection's rate limit."
+source = "spec 001 SC-010"
+sc = ["SC-010"]
+journey = "An operator opens the dashboard repeatedly."
+owner = "@pofallon"
+role = "operator"
+implementation = ["backend/src/hangar/providers/github/adapter.py:205-250"]
+missing_proof = "A call-count and quota measurement on a real provider across several poll cycles. Only /repos/{o}/{r} is conditional (about 18 other GETs per repo per cycle are not), the repo-picker GET is live, and no call-count test exists."
+status = "unverified"
+follow_up = ["spec 04"]
+beta_gating = true
+
+[[claim.tests]]
+path = "backend/tests/unit/test_provider_resilience.py"
+names = []
+class = "mocked"
+
+[[claim.tests]]
+path = "backend/tests/integration/test_github_live.py"
+names = []
+class = "mocked"
+
+[[claim]]
+id = "README-IMAGE-MULTIARCH"
+title = "Prebuilt multi-arch image on GHCR"
+claim = "Hangar ships as a prebuilt multi-arch Docker image on GHCR."
+source = "README § Running Hangar"
+journey = "An operator on amd64 or arm64 pulls the image."
+owner = "@pofallon"
+role = "release"
+implementation = [".github/workflows/release.yml", "deploy/Dockerfile"]
+missing_proof = "A packaged run of the image on arm64 hardware. arm64 is built under QEMU and never executed. Base images are not digest-pinned and FastAPI reports version 0.1.0."
+status = "unverified"
+follow_up = ["spec 08"]
+tests = []
+
+[[claim.evidence]]
+date = 2026-12-15
+class = "inspection"
+environment = "Anonymous GHCR manifest lookup"
+steps = "python scripts/release_ledger.py compare"
+expected = "The index lists linux/amd64 and linux/arm64."
+observed = "Tags 0.3.11, latest, 0 and 0.3 each list linux/amd64 and linux/arm64 (attestation entries excluded). Listing a platform does not show it runs, and moving tags are stale (see REL-TAGS), so the claim stays unverified."
+revision = "281f15e6eb5aabc371a8b43b4a8c50d8de9ab5c2"
+
+[[claim]]
+id = "README-QUICKSTART"
+title = "Quickstart: one command, no source checkout"
+claim = "The fastest look, no source checkout: `docker compose -f deploy/docker-compose.example.yml up -d`."
+source = "README § Running Hangar"
+journey = "A first-time operator copies the command and opens the UI."
+owner = "@pofallon"
+role = "launch"
+implementation = ["deploy/docker-compose.example.yml", "deploy/.env.example"]
+missing_proof = "A packaged run of the documented command on a clean host that has no checkout, reaching a working instance on 127.0.0.1:8000."
+status = "contradicted"
+follow_up = ["spec 10", "spec 11"]
+beta_gating = true
+tests = []
+
+[[claim.evidence]]
+date = 2026-12-15
+class = "inspection"
+environment = "Source checkout of main at the candidate revision (read-only inspection, no product run)"
+steps = "Read README.md lines 16-19 and the path in the command."
+expected = "The command works without a source checkout."
+observed = "README says 'no source checkout' but the command names deploy/docker-compose.example.yml, a path that exists only in a checkout. deploy/.env.example sets HANGAR_FORWARD_AUTH=enabled, which the example compose file does not forward."
+revision = "5ebdb6492a7ac2906151cfc2458889e05f2990de"
+
+[[claim]]
+id = "README-CACHED-READS"
+title = "Reads never hit the provider live"
+claim = "A background poller stores a normalized snapshot; page loads read the cache."
+source = "README § How it works"
+journey = "An operator browses the dashboard while the provider is slow."
+owner = "@pofallon"
+role = "operator"
+implementation = [
+  "backend/src/hangar/services/sync.py",
+  "backend/src/hangar/api/fleet.py",
+]
+missing_proof = "A packaged run counting provider calls during page loads. The repo-picker GET is live."
+status = "unverified"
+follow_up = ["spec 04"]
+
+[[claim.tests]]
+path = "backend/tests/unit/test_provider_resilience.py"
+names = []
+class = "mocked"
+
+[[claim.tests]]
+path = "backend/tests/integration/test_readpath_scope.py"
+names = []
+class = "mocked"
+
+[[claim]]
+id = "README-ETAG-QUOTA"
+title = "Conditional requests; an unchanged poll costs no quota"
+claim = "A poll that finds nothing changed costs no API quota."
+source = "README § How it works"
+journey = "An operator leaves Hangar polling a large fleet."
+owner = "@pofallon"
+role = "operator"
+implementation = ["backend/src/hangar/providers/github/adapter.py:205-250"]
+missing_proof = "A real-provider run measuring rate-limit consumption across consecutive unchanged polls; Gitea has no conditional requests."
+status = "contradicted"
+follow_up = ["spec 04"]
+
+[[claim.tests]]
+path = "backend/tests/integration/test_github_live.py"
+names = []
+class = "mocked"
+
+[[claim.evidence]]
+date = 2026-12-15
+class = "inspection"
+environment = "Source checkout of main at the candidate revision (read-only inspection, no product run)"
+steps = "Read the GitHub adapter's interrogation path (adapter.py:205-250) and count unconditional GETs per repo."
+expected = "Every request in an unchanged poll is conditional."
+observed = "Only the /repos/{owner}/{repo} request is conditional. About 18 sub-resource GETs per repo per cycle are unconditional, so an unchanged poll does consume quota. ETags are held in memory only. Gitea sends no conditional requests."
+revision = "5ebdb6492a7ac2906151cfc2458889e05f2990de"
+
+[[claim]]
+id = "README-CONNECTION-SCOPE"
+title = "Every connection is scoped and attributed"
+claim = "Repos, findings and remediations carry their connection; same-named repos across connections never collide."
+source = "README § How it works"
+journey = "An operator has the same repo name on two connections."
+owner = "@pofallon"
+role = "product"
+implementation = [
+  "backend/src/hangar/persistence/models.py",
+  "backend/src/hangar/persistence/repositories.py",
+]
+missing_proof = "A packaged run with two connections holding same-named repos, including audit rows. Audit rows store connection_label, not the connection id."
+status = "unverified"
+follow_up = ["spec 03", "spec 07"]
+
+[[claim.tests]]
+path = "backend/tests/integration/test_multi_connection.py"
+names = []
+class = "mocked"
+
+[[claim.tests]]
+path = "backend/tests/integration/test_review_fixes.py"
+names = []
+class = "mocked"
+
+[[claim.tests]]
+path = "backend/tests/integration/test_readpath_scope.py"
+names = []
+class = "mocked"
+
+[[claim.tests]]
+path = "backend/tests/integration/test_repo_allowlist.py"
+names = []
+class = "mocked"
+
+[[claim]]
+id = "README-HONEST-UNKNOWN"
+title = "Undeterminable signals are `unknown`"
+claim = "A signal Hangar cannot determine is reported as `unknown`, never a fabricated pass or fail."
+source = "README § How it works"
+journey = "An operator uses a token lacking a scope, or a Gitea connection."
+owner = "@pofallon"
+role = "product"
+implementation = [
+  "backend/src/hangar/domain/policy.py",
+  "backend/src/hangar/providers/github/detection.py",
+]
+missing_proof = "Tests and a real-provider run for the fall-through case. effective_status passes any check an adapter never reports, and one 'Insufficient scope' message covers platform gaps too."
+status = "unverified"
+follow_up = ["spec 05", "#204"]
+
+[[claim.tests]]
+path = "backend/tests/integration/test_github_live.py"
+names = []
+class = "mocked"
+
+[[claim.tests]]
+path = "backend/tests/integration/test_gitea_interrogate.py"
+names = []
+class = "mocked"
+
+[[claim.tests]]
+path = "backend/tests/contract/test_scorecard_api.py"
+names = []
+class = "mocked"
+
+[[claim]]
+id = "README-CATALOG-COUNT"
+title = "The catalog has 31 checks"
+claim = "Hangar evaluates a fleet-wide policy of 31 checks in five areas."
+source = "README § What Hangar validates"
+journey = "A reader sizes the product from the README."
+owner = "@pofallon"
+role = "launch"
+implementation = ["backend/src/hangar/domain/checks/__init__.py"]
+missing_proof = "README, the app_flow.py:75 docstring and the test name corrected to the real catalog size, with a test that ties the README number to len(CATALOG)."
+status = "contradicted"
+follow_up = ["spec 05", "spec 11", "#110"]
+
+[[claim.tests]]
+path = "backend/tests/unit/test_check_eval.py"
+names = ["test_catalog_has_exactly_31_checks"]
+class = "mocked"
+
+[[claim.evidence]]
+date = 2026-12-15
+class = "inspection"
+environment = "Source checkout of main at the candidate revision (read-only inspection, no product run)"
+steps = "python -c 'from hangar.domain.checks import CATALOG; print(len(CATALOG))'; grep -n '31' README.md"
+expected = "The README count equals len(CATALOG)."
+observed = "len(CATALOG) is 32 (10 supply chain, 7 release, 4 governance, 6 security, 5 project meta). README.md says 31 at lines 54, 77 and 191; backend/src/hangar/providers/github/app_flow.py:75 also says 31. test_catalog_has_exactly_31_checks asserts 32."
+revision = "5ebdb6492a7ac2906151cfc2458889e05f2990de"
+
+[[claim]]
+id = "README-TIERS-DEGRADE"
+title = "Remediation tiers degrade gracefully"
+claim = "A check's PR or API tier collapses to deep-link, then report, when a connection lacks the capability."
+source = "README § What Hangar validates"
+journey = "An operator with a read-only token views a failing check."
+owner = "@pofallon"
+role = "product"
+implementation = [
+  "backend/src/hangar/domain/checks/_caps.py",
+  "backend/src/hangar/domain/remediation.py",
+]
+missing_proof = "A matrix run per provider path confirming the tier shown and the tier executed. The raw-API path may send settings_patch to Gitea (unverified)."
+status = "unverified"
+follow_up = ["spec 05"]
+
+[[claim.tests]]
+path = "backend/tests/integration/test_remediation_readonly.py"
+names = []
+class = "mocked"
+
+[[claim.tests]]
+path = "backend/tests/integration/test_bulk_remediation.py"
+names = []
+class = "mocked"
+
+[[claim.tests]]
+path = "backend/tests/contract/test_gitea_contract.py"
+names = []
+class = "mocked"
+
+[[claim]]
+id = "README-HANGAR-JSON"
+title = "`.hangar.json` suppressions"
+claim = "A repo's .hangar.json ignores checks; suppressed checks show as such, are excluded from the denominator, and apply on the next sync."
+source = "README § Repo-level overrides"
+journey = "A maintainer opts a repo out of a check."
+owner = "@pofallon"
+role = "product"
+implementation = [
+  "backend/src/hangar/domain/repo_config.py",
+  "backend/src/hangar/providers/github/detection.py",
+]
+missing_proof = "A real-provider run committing the file and observing the next sync through the poller. A repo with every check suppressed scores 100."
+status = "unverified"
+follow_up = ["spec 05"]
+
+[[claim.tests]]
+path = "backend/tests/unit/test_repo_config.py"
+names = []
+class = "mocked"
+
+[[claim.tests]]
+path = "backend/tests/unit/test_check_eval.py"
+names = []
+class = "mocked"
+
+[[claim.tests]]
+path = "backend/tests/integration/test_github_live.py"
+names = []
+class = "mocked"
+
+[[claim.tests]]
+path = "backend/tests/integration/test_gitea_interrogate.py"
+names = []
+class = "mocked"
+
+[[claim]]
+id = "README-GITHUB-CONNECT"
+title = "Connect with GitHub (own least-privilege App)"
+claim = "The built-in flow creates the operator's own least-privilege GitHub App, with no tokens to paste."
+source = "README § Providers"
+journey = "A new operator connects GitHub.com in two clicks."
+owner = "@pofallon"
+role = "operator"
+implementation = ["backend/src/hangar/providers/github/app_flow.py"]
+missing_proof = "A real-provider run of the manifest flow on a disposable account, from the packaged image. All 13 existing tests use respx. The App manifest disables webhooks and defaults to writable."
+status = "unverified"
+follow_up = ["spec 03"]
+beta_gating = true
+
+[[claim.tests]]
+path = "backend/tests/integration/test_github_app_flow.py"
+names = []
+class = "mocked"
+
+[[claim]]
+id = "README-GITHUB-BYO"
+title = "Bring your own GitHub App or PAT"
+claim = "An operator can supply their own App or PAT instead of the built-in flow."
+source = "README § Providers"
+journey = "An operator pastes an existing credential."
+owner = "@pofallon"
+role = "operator"
+implementation = ["backend/src/hangar/providers/github/adapter.py:150-200"]
+missing_proof = "Real-provider runs with a PAT and with an existing App credential."
+status = "unverified"
+follow_up = ["spec 03"]
+
+[[claim.tests]]
+path = "backend/tests/integration/test_github_live.py"
+names = []
+class = "mocked"
+
+[[claim.tests]]
+path = "backend/tests/integration/test_credential_reuse.py"
+names = []
+class = "mocked"
+
+[[claim]]
+id = "README-GITHUB-ENTERPRISE"
+title = "GitHub Enterprise (GHES and GHEC-DR) is supported"
+claim = "GitHub Enterprise Server and GHEC data residency are supported."
+source = "README § Providers"
+journey = "An enterprise operator points Hangar at their host."
+owner = "@pofallon"
+role = "operator"
+implementation = [
+  "backend/src/hangar/providers/github/adapter.py",
+  "backend/src/hangar/providers/github/app_flow.py",
+]
+missing_proof = "A real-provider run on a GHES host and on a GHEC-DR tenant. Support rests on URL derivation and one mocked flow test; no GHEC-DR flow or detection test exists."
+status = "unverified"
+follow_up = ["spec 03"]
+
+[[claim.tests]]
+path = "backend/tests/unit/test_github_host_derivation.py"
+names = []
+class = "mocked"
+
+[[claim.tests]]
+path = "backend/tests/integration/test_github_app_flow.py"
+names = ["test_ghes_flow_uses_enterprise_urls"]
+class = "mocked"
+
+[[claim]]
+id = "README-GITEA"
+title = "Gitea is first-class"
+claim = "Gitea is 'designed-for' in the introduction and 'a first-class provider' in § Providers; the same catalog, scorecard and PR-first remediation apply."
+source = "README § Introduction (designed-for) and README § Providers (first-class)"
+journey = "An operator connects a Gitea server and remediates a repo."
+owner = "@pofallon"
+role = "product"
+implementation = [
+  "backend/src/hangar/providers/gitea/adapter.py",
+  "backend/src/hangar/providers/gitea/detection.py",
+  "backend/src/hangar/providers/registry.py",
+]
+missing_proof = "One wording chosen and proven by a real-provider run against a Gitea server. Gitea has no conditional requests, a 50-repo discovery cap, a non-detected contributing path and no settings patch."
+status = "contradicted"
+follow_up = ["spec 03", "spec 11"]
+
+[[claim.tests]]
+path = "backend/tests/integration/test_gitea_interrogate.py"
+names = []
+class = "mocked"
+
+[[claim.tests]]
+path = "backend/tests/integration/test_gitea_remediation.py"
+names = []
+class = "mocked"
+
+[[claim.tests]]
+path = "backend/tests/contract/test_gitea_contract.py"
+names = []
+class = "mocked"
+
+[[claim.tests]]
+path = "backend/tests/unit/test_gitea_webhook_signature.py"
+names = []
+class = "mocked"
+
+[[claim.evidence]]
+date = 2026-12-15
+class = "inspection"
+environment = "Source checkout of main at the candidate revision (read-only inspection, no product run)"
+steps = "Read README.md lines 3-4 and the § Providers Gitea bullet."
+expected = "One consistent description of Gitea support."
+observed = "The introduction says GitHub today, Gitea 'designed-for'; § Providers says 'a first-class provider'. A Gitea adapter exists and is registered, but every test uses respx and no real Gitea has been run."
+revision = "5ebdb6492a7ac2906151cfc2458889e05f2990de"
+
+[[claim]]
+id = "README-FAILCLOSED-STARTUP"
+title = "Refuses to start without an access mode"
+claim = "Hangar refuses to start unless an access mode is chosen."
+source = "README § Security posture"
+journey = "An operator starts the container with no access mode set."
+owner = "@pofallon"
+role = "security"
+implementation = ["backend/src/hangar/config.py:291-305"]
+missing_proof = "A packaged run with no access mode and with each invalid combination. The error text names only the legacy HANGAR_FORWARD_AUTH, and the quickstart defaults to disabled."
+status = "unverified"
+follow_up = ["spec 02"]
+
+[[claim.tests]]
+path = "backend/tests/integration/test_auth_mode.py"
+names = []
+class = "mocked"
+
+[[claim.tests]]
+path = "backend/tests/integration/test_oidc_tls_trust.py"
+names = []
+class = "mocked"
+
+[[claim.tests]]
+path = "backend/tests/unit/test_database_url.py"
+names = []
+class = "mocked"
+
+[[claim]]
+id = "README-WEBHOOK-HMAC"
+title = "Webhook receivers verify HMAC"
+claim = "Webhook receivers refuse deliveries when no HMAC secret is set."
+source = "README § Security posture"
+journey = "A provider posts a webhook to a Hangar with no secret configured."
+owner = "@pofallon"
+role = "security"
+implementation = [
+  "backend/src/hangar/main.py:122-158",
+  "backend/src/hangar/providers/github/adapter.py",
+]
+missing_proof = "A packaged run posting signed, unsigned and wrongly signed deliveries. The App manifest disables webhooks, so this path is not reachable from the built-in flow."
+status = "unverified"
+follow_up = ["spec 04"]
+
+[[claim.tests]]
+path = "backend/tests/integration/test_security_fixes.py"
+names = []
+class = "mocked"
+
+[[claim.tests]]
+path = "backend/tests/unit/test_webhook_signature.py"
+names = []
+class = "mocked"
+
+[[claim.tests]]
+path = "backend/tests/unit/test_gitea_webhook_signature.py"
+names = []
+class = "mocked"
+
+[[claim]]
+id = "README-CREDENTIAL-FAILCLOSED"
+title = "Credential paths refuse to act anonymously"
+claim = "Credential paths refuse to act anonymously or half-configured."
+source = "README § Security posture"
+journey = "An operator adds a connection with a missing or partial credential."
+owner = "@pofallon"
+role = "security"
+implementation = [
+  "backend/src/hangar/services/connections.py:96-101",
+  "backend/src/hangar/providers/registry.py:34-36",
+  "backend/src/hangar/persistence/crypto.py",
+]
+missing_proof = "A test and fix making a read-only connection with no credential an error, then a packaged run. Today it is accepted and served by DemoProvider, so it looks like a healthy empty connection."
+status = "contradicted"
+follow_up = ["spec 02", "#205"]
+beta_gating = true
+
+[[claim.tests]]
+path = "backend/tests/integration/test_security_fixes.py"
+names = []
+class = "mocked"
+
+[[claim.tests]]
+path = "backend/tests/integration/test_github_live.py"
+names = []
+class = "mocked"
+
+[[claim.tests]]
+path = "backend/tests/integration/test_remediation_pr_first.py"
+names = []
+class = "mocked"
+
+[[claim.tests]]
+path = "backend/tests/integration/test_gitea_remediation.py"
+names = []
+class = "mocked"
+
+[[claim.evidence]]
+date = 2026-12-15
+class = "inspection"
+environment = "Source checkout of main at the candidate revision (read-only inspection, no product run)"
+steps = "Read services/connections.py:96-101 and providers/registry.py:34-36."
+expected = "A connection with no credential is rejected."
+observed = "add_connection refuses only a writable connection without a credential. provider_for returns DemoProvider for any connection with has_credential false, so a read-only connection with no credential is accepted and served by the demo simulator."
+revision = "5ebdb6492a7ac2906151cfc2458889e05f2990de"
+
+[[claim]]
+id = "README-ACCESS-MODES"
+title = "Forward-auth or OIDC access"
+claim = "Access is enforced at the edge via forward-auth or by Hangar as an OIDC client; a git provider is never the login."
+source = "README § Security posture"
+journey = "An operator restricts who can log in."
+owner = "@pofallon"
+role = "security"
+implementation = [
+  "backend/src/hangar/auth/forward_auth.py",
+  "backend/src/hangar/auth/oidc.py",
+  "backend/src/hangar/auth/oidc_routes.py",
+  "backend/src/hangar/config.py:69",
+]
+missing_proof = "Packaged runs of forward-auth and OIDC with an allowlist set through the documented example compose file. An empty allowlist admits every authenticated user (config.py:69), and the example compose drops the allowlists."
+status = "unverified"
+follow_up = ["spec 02", "#206"]
+beta_gating = true
+
+[[claim.tests]]
+path = "backend/tests/integration/test_auth_header_trust.py"
+names = []
+class = "mocked"
+
+[[claim.tests]]
+path = "backend/tests/integration/test_auth_oidc_flow.py"
+names = []
+class = "mocked"
+
+[[claim.tests]]
+path = "backend/tests/integration/test_auth_oidc_session.py"
+names = []
+class = "mocked"
+
+[[claim.tests]]
+path = "backend/tests/integration/test_oidc_tls_trust.py"
+names = []
+class = "mocked"
+
+[[claim]]
+id = "README-LEAST-PRIVILEGE"
+title = "Least-privilege scopes"
+claim = "Write scopes are requested only for writable connections."
+source = "README § Security posture"
+journey = "An operator creates a read-only connection."
+owner = "@pofallon"
+role = "security"
+implementation = ["backend/src/hangar/providers/github/app_flow.py:72-89"]
+missing_proof = "A real-provider run showing the granted permissions of a read-only and a writable App match what the checks need. The manifest may lack administration:write and the read-only set may lack contents, actions and pull_requests read (from GitHub API knowledge, unverified)."
+status = "unverified"
+follow_up = ["spec 03"]
+
+[[claim.tests]]
+path = "backend/tests/integration/test_github_app_flow.py"
+names = []
+class = "mocked"
+
+[[claim.tests]]
+path = "backend/tests/integration/test_security_fixes.py"
+names = []
+class = "mocked"
+
+[[claim]]
+id = "README-ENCRYPTION-AT-REST"
+title = "Credentials are Fernet-encrypted at rest"
+claim = "Stored credentials (App keys, tokens, webhook secrets) are Fernet-encrypted with HANGAR_SECRET_KEY."
+source = "README § Security posture"
+journey = "An operator inspects the database file."
+owner = "@pofallon"
+role = "security"
+implementation = ["backend/src/hangar/persistence/crypto.py"]
+missing_proof = "A packaged run reading the persisted database to confirm no plaintext. Any string is accepted as a key (SHA-256 fold, no KDF), and the OIDC session reuses the secret key."
+status = "unverified"
+follow_up = ["spec 02"]
+
+[[claim.tests]]
+path = "backend/tests/integration/test_credential_encryption.py"
+names = []
+class = "mocked"
+
+[[claim.tests]]
+path = "backend/tests/unit/test_crypto_key_coercion.py"
+names = []
+class = "mocked"
+
+[[claim]]
+id = "README-PR-FIRST"
+title = "Remediation is PR-first and audited"
+claim = "Content changes are always pull requests, Hangar never pushes or force-pushes, and every correction is operator-triggered and audited."
+source = "README § Security posture"
+journey = "An operator remediates a failing check."
+owner = "@pofallon"
+role = "security"
+implementation = [
+  "backend/src/hangar/domain/remediation.py",
+  "backend/src/hangar/providers/github/adapter.py:322-407",
+  "backend/src/hangar/services/audit.py",
+]
+missing_proof = "A real-provider run on a disposable repository showing the PR, the branch name and the audit row, including a failed correction. Commits go to a new hangar/<check> branch, the PR content is placeholder markdown (see SC-008), and failures are not audited."
+status = "contradicted"
+follow_up = ["spec 06", "#62", "#203"]
+beta_gating = true
+
+[[claim.tests]]
+path = "backend/tests/integration/test_remediation_pr_first.py"
+names = ["test_idle_hangar_makes_no_mutations"]
+class = "mocked"
+
+[[claim.tests]]
+path = "backend/tests/integration/test_remediation_idempotency.py"
+names = []
+class = "mocked"
+
+[[claim.tests]]
+path = "backend/tests/integration/test_bulk_remediation.py"
+names = []
+class = "mocked"
+
+[[claim.tests]]
+path = "backend/tests/integration/test_gitea_remediation.py"
+names = []
+class = "mocked"
+
+[[claim.evidence]]
+date = 2026-12-15
+class = "inspection"
+environment = "Source checkout of main at the candidate revision (read-only inspection, no product run)"
+steps = "Read providers/github/adapter.py:391-396 (see SC-008)."
+expected = "Content changes are valid, reviewable pull requests."
+observed = "The PR mechanism never pushes to the default branch, but the content it proposes is placeholder markdown written to config files (invalid YAML/JSON), and failed corrections are not recorded in the audit log."
+revision = "5ebdb6492a7ac2906151cfc2458889e05f2990de"
+
+[[claim]]
+id = "README-LICENSE"
+title = "The license is stated"
+claim = "README § License names the license."
+source = "README § License"
+journey = "A prospective user checks the terms."
+owner = "@pofallon"
+role = "launch"
+implementation = ["README.md", "LICENSE"]
+missing_proof = "README names the license (AGPL-3.0) and links LICENSE."
+status = "contradicted"
+follow_up = ["spec 11"]
+tests = []
+
+[[claim.evidence]]
+date = 2026-12-15
+class = "inspection"
+environment = "Source checkout of main at the candidate revision (read-only inspection, no product run)"
+steps = "Read README.md § License; head LICENSE."
+expected = "README names the license."
+observed = "README § License says only 'See repository for license details.' It neither names the license nor links it. The LICENSE file is the GNU Affero General Public License v3."
+revision = "5ebdb6492a7ac2906151cfc2458889e05f2990de"
+
+[[claim]]
+id = "README-REMEDIATION-VERIFIED"
+title = "'Mark merged' reflects the provider"
+claim = "A remediation becomes fixed only when the provider confirms the change (honest state)."
+source = "spec 001 FR-016; README § How it works (honest state)"
+journey = "An operator clicks 'Mark merged' on an open Hangar PR."
+owner = "@pofallon"
+role = "product"
+implementation = [
+  "backend/src/hangar/domain/remediation.py:174-205",
+  "backend/src/hangar/domain/policy.py:55-78",
+]
+missing_proof = "A real-provider run: the PR is merged (or not) on the provider and Hangar reconciles on the next sync. Today the click alone decides."
+status = "contradicted"
+follow_up = ["spec 06", "#62"]
+beta_gating = true
+
+[[claim.tests]]
+path = "backend/tests/integration/test_review_fixes.py"
+names = []
+class = "mocked"
+
+[[claim.tests]]
+path = "frontend/tests/e2e/remediation.spec.ts"
+names = []
+class = "mocked"
+
+[[claim.evidence]]
+date = 2026-12-15
+class = "inspection"
+environment = "Source checkout of main at the candidate revision (read-only inspection, no product run)"
+steps = "Read domain/remediation.py mark_merged (lines 177-205) and policy.effective_status (lines 66-69)."
+expected = "Marking merged is confirmed by a provider read."
+observed = "mark_merged checks only that a Hangar PR is recorded as open, then stores state fixed and writes the audit row 'PR merged' with no provider read; effective_status maps fixed to passing. Sync never reconciles RemediationRow, and settings_patch also persists fixed without a re-read."
+revision = "5ebdb6492a7ac2906151cfc2458889e05f2990de"
+
+[[claim]]
+id = "README-COMPOSE-SETTINGS"
+title = "Documented settings reach the container"
+claim = "The quickstart compose file passes the documented settings through to Hangar."
+source = "README § Running Hangar (quickstart compose file); deploy/.env.example"
+journey = "An operator sets an allowlist in .env and runs the example compose file."
+owner = "@pofallon"
+role = "operator"
+implementation = [
+  "deploy/docker-compose.example.yml",
+  "deploy/.env.example",
+  "backend/src/hangar/config.py",
+]
+missing_proof = "A test or script asserting every setting read by config.py and documented in .env.example is forwarded (or the file uses env_file), then a packaged run with an allowlist set."
+status = "contradicted"
+follow_up = ["spec 02", "#206"]
+beta_gating = true
+tests = []
+
+[[claim.evidence]]
+date = 2026-12-15
+class = "inspection"
+environment = "Source checkout of main at the candidate revision (read-only inspection, no product run)"
+steps = "grep -E '^\\s+HANGAR_[A-Z_]+:' deploy/docker-compose.example.yml; compare with deploy/.env.example and backend/src/hangar/config.py."
+expected = "Every documented HANGAR_* setting is forwarded."
+observed = "The example compose file forwards 14 HANGAR_* settings. It drops HANGAR_FORWARD_AUTH, HANGAR_FORWARD_AUTH_ALLOWED_USER, HANGAR_TRUSTED_PROXY_SECRET, HANGAR_ALLOW_PUBLIC_BIND, HANGAR_OPERATOR, HANGAR_OIDC_ALLOWED_USERS, HANGAR_OIDC_ALLOWED_GROUPS, the session tuning, HANGAR_BASE_URL and the Postgres port/db/user/sslmode that config.py reads. deploy/docker-compose.yml uses env_file and is unaffected."
+revision = "5ebdb6492a7ac2906151cfc2458889e05f2990de"
+
+[[matrix]]
+path = "github-app"
+provider_version = "untested"
+permission = "read-only"
+access_mode = "forward-auth"
+database = "sqlite"
+arch = "amd64"
+classification = "experimental"
+claims = ["README-GITHUB-CONNECT", "README-ACCESS-MODES", "SC-007"]
+loses = "Only mocked, in-process tests exist (respx and TestClient); no packaged or real-provider run has happened. Users lose any assurance that the Connect flow, access control and reads work end to end."
+
+[[matrix]]
+path = "github-app"
+provider_version = "untested"
+permission = "read-only"
+access_mode = "oidc"
+database = "sqlite"
+arch = "amd64"
+classification = "experimental"
+claims = ["README-ACCESS-MODES", "README-GITHUB-CONNECT"]
+loses = "Only mocked, in-process tests exist (respx and TestClient); no packaged or real-provider run has happened. The example compose file drops the OIDC allowlists (#206)."
+
+[[matrix]]
+path = "github-app"
+provider_version = "untested"
+permission = "read-only"
+access_mode = "disabled-loopback"
+database = "sqlite"
+arch = "amd64"
+classification = "experimental"
+claims = ["README-QUICKSTART", "README-FAILCLOSED-STARTUP"]
+loses = "The quickstart path has never been run from the packaged image on a clean host, and it needs a source checkout despite the README wording."
+
+[[matrix]]
+path = "github-app"
+provider_version = "untested"
+permission = "write"
+access_mode = "forward-auth"
+database = "sqlite"
+arch = "amd64"
+classification = "experimental"
+claims = ["README-PR-FIRST", "SC-008", "README-REMEDIATION-VERIFIED"]
+loses = "Fix PRs carry placeholder content (#203) and 'Mark merged' is not confirmed by the provider; users lose valid, reviewable remediation."
+
+[[matrix]]
+path = "github-app"
+provider_version = "untested"
+permission = "write"
+access_mode = "oidc"
+database = "sqlite"
+arch = "amd64"
+classification = "experimental"
+claims = ["README-PR-FIRST", "README-ACCESS-MODES"]
+loses = "As for write with forward-auth, plus the OIDC allowlist gap (#206)."
+
+[[matrix]]
+path = "github-app"
+provider_version = "untested"
+permission = "read-only"
+access_mode = "forward-auth"
+database = "sqlite"
+arch = "arm64"
+classification = "experimental"
+claims = ["README-IMAGE-MULTIARCH"]
+loses = "arm64 is built under QEMU and never executed; users on arm64 hosts have no evidence the image runs."
+
+[[matrix]]
+path = "github-app"
+provider_version = "untested"
+permission = "read-only"
+access_mode = "forward-auth"
+database = "postgres"
+arch = "amd64"
+classification = "experimental"
+claims = ["SC-001", "README-FAILCLOSED-STARTUP"]
+loses = "Postgres is never executed in tests or CI; users lose any assurance that migrations and reads work."
+
+[[matrix]]
+path = "github-pat"
+provider_version = "untested"
+permission = "read-only"
+access_mode = "forward-auth"
+database = "sqlite"
+arch = "amd64"
+classification = "experimental"
+claims = ["README-GITHUB-BYO"]
+loses = "A PAT path has only mocked tests; scope handling and `unknown` reporting are unproven against GitHub."
+
+[[matrix]]
+path = "github-pat"
+provider_version = "untested"
+permission = "write"
+access_mode = "forward-auth"
+database = "sqlite"
+arch = "amd64"
+classification = "experimental"
+claims = ["README-GITHUB-BYO", "README-PR-FIRST"]
+loses = "As for the App path with write, and the PAT's scopes are not checked against what the checks need."
+
+[[matrix]]
+path = "ghes"
+provider_version = "untested"
+permission = "read-only"
+access_mode = "forward-auth"
+database = "sqlite"
+arch = "amd64"
+classification = "experimental"
+claims = ["README-GITHUB-ENTERPRISE"]
+loses = "Support rests on URL derivation and one mocked App-flow test; no GHES version has been run."
+
+[[matrix]]
+path = "ghec-dr"
+provider_version = "untested"
+permission = "read-only"
+access_mode = "forward-auth"
+database = "sqlite"
+arch = "amd64"
+classification = "deferred"
+claims = ["README-GITHUB-ENTERPRISE"]
+loses = "Not offered in the beta: there is no flow or detection test for data-residency hosts."
+
+[[matrix]]
+path = "gitea"
+provider_version = "untested"
+permission = "read-only"
+access_mode = "forward-auth"
+database = "sqlite"
+arch = "amd64"
+classification = "experimental"
+claims = ["README-GITEA", "README-ETAG-QUOTA"]
+loses = "Respx-only tests; no conditional requests, a 50-repo discovery cap, and no real Gitea version has been run."
+
+[[matrix]]
+path = "gitea"
+provider_version = "untested"
+permission = "write"
+access_mode = "forward-auth"
+database = "sqlite"
+arch = "amd64"
+classification = "experimental"
+claims = ["README-GITEA", "SC-008"]
+loses = "As for read-only, plus placeholder PR content (#203), a contributing PR that writes a non-detected path, and no settings patch."
+
+[[decision]]
+id = "DEC-2026-12-15"
+date = 2026-12-15
+owner = "@pofallon"
+status = "adopted"
+ledger_revision = "cand-2026-12-15"
+basis = "The 'Hangar - Before We Announce' readiness review (2026-12-15), as recorded by the maintainer."
+ratification = "Merge of the pull request introducing spec 002 (Clarifications Q1)."
+included = [
+  "Self-hosted Docker Compose deployment",
+  "SQLite database",
+  "GitHub.com via a GitHub App",
+  "The read-only path",
+  "One proven authenticated deployment (forward-auth or OIDC)",
+  "One real content fix delivered through a pull request",
+  "A single operator",
+]
+gating = [
+  "REL-TAGS",
+  "REL-CANDIDATE",
+  "SC-007",
+  "SC-008",
+  "SC-009",
+  "SC-010",
+  "README-REMEDIATION-VERIFIED",
+  "README-COMPOSE-SETTINGS",
+  "README-CREDENTIAL-FAILCLOSED",
+  "README-QUICKSTART",
+  "README-GITHUB-CONNECT",
+  "README-ACCESS-MODES",
+  "README-PR-FIRST",
+  "SC-002",
+]
+rule = "Announcement is blocked while any gating claim is not verified. Scope may be reduced only by adding a new dated decision that supersedes this one; editing gating entries in place is not a reduction."
+
+[[decision.excluded]]
+capability = "Gitea"
+classification = "experimental"
+loses = "Gitea is qualified independently; until it has real-provider evidence, users get no assurance for it."
+
+[[decision.excluded]]
+capability = "GitHub PAT connections"
+classification = "experimental"
+loses = "Only mocked coverage; scope handling is unproven."
+
+[[decision.excluded]]
+capability = "GitHub Enterprise Server"
+classification = "experimental"
+loses = "URL derivation and one mocked flow are the only evidence."
+
+[[decision.excluded]]
+capability = "GitHub Enterprise Cloud data residency"
+classification = "deferred"
+loses = "Not offered; there is no flow or detection test."
+
+[[decision.excluded]]
+capability = "Postgres"
+classification = "experimental"
+loses = "Never executed in tests or CI."
+
+[[decision.excluded]]
+capability = "arm64 image"
+classification = "experimental"
+loses = "Built under QEMU but never executed; stays experimental until spec 08 proves it."
+
+[[decision.excluded]]
+capability = "Bulk writes"
+classification = "experimental"
+loses = "Pending spec 07; users should apply corrections one at a time."
+
+[[decision.excluded]]
+capability = "Managed hosting, multi-user roles, new providers and automatic fleet-wide changes"
+classification = "deferred"
+loses = "Outside the single-operator beta."
+
+[[pending]]
+ref = "#152"
+title = "chore: adopt the portfolio Python project standard"
+state = "open"
+observed = 2026-12-15
+affects = ["REL-CANDIDATE", "README-IMAGE-MULTIARCH", "REL-TAGS"]
+requalify = "Not assumed merged. It changes versioning (hatch-vcs), CI gates, release behavior and requires-python. On merge, versioning, CI and release-gate claims re-qualify, and packaged evidence re-runs on the next digest."
+
+[[pending]]
+ref = "dependabot-backlog"
+title = "30 open dependency PRs (#147-#201), including the Python 3.15 base image (#201) and authlib (#198)"
+state = "open"
+observed = 2026-12-15
+affects = ["README-IMAGE-MULTIARCH", "README-ACCESS-MODES", "REL-CANDIDATE"]
+requalify = "Any merge moves the candidate revision. Packaged and real-provider evidence is bound to a digest and must be re-run on the new one."
+
+[[pending]]
+ref = "release-workflow"
+title = "release.yml double trigger (push tags and release published), tracked by #202"
+state = "open"
+observed = 2026-12-15
+affects = ["REL-TAGS", "README-IMAGE-MULTIARCH"]
+requalify = "A fix to the workflow changes how moving tags are written; re-run `compare` after the next release and update REL-TAGS."
