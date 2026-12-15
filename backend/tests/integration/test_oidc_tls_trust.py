@@ -33,6 +33,8 @@ def _oidc_settings(**overrides: object) -> Settings:
         oidc_client_id="hangar",
         oidc_client_secret="shh",
         secret_key="k" * 32,
+        session_secret="s" * 32,
+        oidc_allowed_users="alice@example.com",
         oidc_redirect_url="https://hangar.example/auth/callback",
         session_cookie_secure=True,
     )
@@ -99,7 +101,8 @@ def test_login_returns_502_when_idp_discovery_unreachable(monkeypatch) -> None:
     monkeypatch.setenv("HANGAR_OIDC_ISSUER", ISSUER)
     monkeypatch.setenv("HANGAR_OIDC_CLIENT_ID", "hangar")
     monkeypatch.setenv("HANGAR_OIDC_CLIENT_SECRET", "shh")
-    monkeypatch.setenv("HANGAR_SESSION_SECRET", "s" * 24)
+    monkeypatch.setenv("HANGAR_SESSION_SECRET", "s" * 32)
+    monkeypatch.setenv("HANGAR_OIDC_ALLOWED_USERS", "alice@example.com")
     monkeypatch.setenv("HANGAR_SESSION_COOKIE_SECURE", "false")
     monkeypatch.setenv("HANGAR_OIDC_REDIRECT_URL", "http://testserver/auth/callback")
     monkeypatch.setenv("HANGAR_HOST", "127.0.0.1")

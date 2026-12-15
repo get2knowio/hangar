@@ -12,6 +12,7 @@ def test_add_connection_appears_in_providers(client) -> None:
         "label": "gh:extra-org",
         "scope": "org · 0 repos",
         "auth_mode": "GitHub App #9000",
+        "credential": "ghp_extra_org_token",
     })
     assert resp.status_code == 201
     card = resp.json()

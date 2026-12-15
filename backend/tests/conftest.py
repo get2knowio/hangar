@@ -1,7 +1,7 @@
 """Shared pytest fixtures for the Hangar backend test suite.
 
 Each test gets a fresh, seeded SQLite database in a temp file. The required
-fail-closed env vars (``HANGAR_FORWARD_AUTH``, ``HANGAR_SECRET_KEY``,
+fail-closed env vars (``HANGAR_ACCESS_MODE``, ``HANGAR_SECRET_KEY``,
 ``HANGAR_DATABASE_URL``) are set per-test via monkeypatch so the app factory's
 startup gate is satisfied. The engine/sessionmaker singletons are reset between
 tests so each gets its own DB.
@@ -40,7 +40,12 @@ def _run_sync(coro) -> None:
 def _env(monkeypatch, tmp_path) -> Iterator[None]:
     """Set required env, re-read settings, and reset the DB engine per test."""
     db_path = tmp_path / "hangar-test.db"
-    monkeypatch.setenv("HANGAR_FORWARD_AUTH", "disabled")
+    # Canonical selector; the legacy one is cleared so a test choosing another mode via
+    # Settings(access_mode_select=...) is never ambiguous with an inherited legacy value.
+    monkeypatch.setenv("HANGAR_ACCESS_MODE", "disabled")
+    monkeypatch.delenv("HANGAR_FORWARD_AUTH", raising=False)
+    monkeypatch.delenv("HANGAR_SECRET_KEY_PREVIOUS", raising=False)
+    monkeypatch.delenv("HANGAR_SESSION_SECRET", raising=False)
     monkeypatch.setenv("HANGAR_SECRET_KEY", _FERNET_KEY)
     monkeypatch.setenv("HANGAR_DATABASE_URL", f"sqlite+aiosqlite:///{db_path}")
     monkeypatch.setenv("HANGAR_SEED_DEMO_DATA", "true")

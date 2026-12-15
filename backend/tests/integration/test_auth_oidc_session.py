@@ -17,7 +17,7 @@ from fastapi.testclient import TestClient
 
 from hangar.config import Settings, set_settings
 
-_SESSION_SECRET = "test-session-signing-secret"
+_SESSION_SECRET = "test-session-signing-secret-at-least-32-chars"
 _COOKIE = "hangar_session"
 
 
@@ -28,6 +28,7 @@ def oidc_app(monkeypatch):
     monkeypatch.setenv("HANGAR_OIDC_CLIENT_ID", "hangar")
     monkeypatch.setenv("HANGAR_OIDC_CLIENT_SECRET", "shh")
     monkeypatch.setenv("HANGAR_SESSION_SECRET", _SESSION_SECRET)
+    monkeypatch.setenv("HANGAR_OIDC_ALLOWED_USERS", "alice@example.com")
     monkeypatch.setenv("HANGAR_SESSION_COOKIE_SECURE", "false")
     monkeypatch.setenv("HANGAR_HOST", "127.0.0.1")
     monkeypatch.delenv("HANGAR_FORWARD_AUTH", raising=False)

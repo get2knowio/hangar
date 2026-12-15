@@ -8,14 +8,14 @@ from hangar.config import AccessMode, Settings, StartupError, validate_startup
 
 
 def test_unset_forward_auth_raises() -> None:
-    settings = Settings(forward_auth=None, host="127.0.0.1")
+    settings = Settings(access_mode_select=None, forward_auth=None, host="127.0.0.1")
     assert settings.access_mode is None
     with pytest.raises(StartupError):
         validate_startup(settings)
 
 
 def test_disabled_mode_returns_warning() -> None:
-    settings = Settings(forward_auth="disabled", host="127.0.0.1")
+    settings = Settings(access_mode_select="disabled", host="127.0.0.1")
     assert settings.access_mode is AccessMode.disabled
     warnings = validate_startup(settings)
     assert any("disabled" in w.lower() for w in warnings)
@@ -23,14 +23,14 @@ def test_disabled_mode_returns_warning() -> None:
 
 def test_public_bind_without_allow_raises() -> None:
     # A genuinely public address must trip the bind gate.
-    settings = Settings(forward_auth="disabled", host="8.8.8.8", allow_public_bind=False)
+    settings = Settings(access_mode_select="disabled", host="8.8.8.8", allow_public_bind=False)
     assert settings.binds_public is True
     with pytest.raises(StartupError):
         validate_startup(settings)
 
 
 def test_public_bind_with_allow_does_not_raise() -> None:
-    settings = Settings(forward_auth="disabled", host="8.8.8.8", allow_public_bind=True)
+    settings = Settings(access_mode_select="disabled", host="8.8.8.8", allow_public_bind=True)
     # should not raise; returns warnings list
     warnings = validate_startup(settings)
     assert isinstance(warnings, list)
@@ -42,19 +42,23 @@ def test_unspecified_host_is_public_and_trips_gate() -> None:
     (on 3.14 ``is_private`` is True for 0.0.0.0, so ``binds_public`` checks ``is_unspecified``).
     """
     for host in ("0.0.0.0", "::"):
-        settings = Settings(forward_auth="disabled", host=host, allow_public_bind=False)
+        settings = Settings(access_mode_select="disabled", host=host, allow_public_bind=False)
         assert settings.binds_public is True, host
         with pytest.raises(StartupError):
             validate_startup(settings)
     # ...and is allowed once the operator explicitly opts in.
-    ok = Settings(forward_auth="disabled", host="0.0.0.0", allow_public_bind=True)
+    ok = Settings(access_mode_select="disabled", host="0.0.0.0", allow_public_bind=True)
     assert isinstance(validate_startup(ok), list)
 
 
-def test_forward_auth_without_trust_warns_not_raises() -> None:
-    settings = Settings(forward_auth="enabled", host="127.0.0.1")
-    warnings = validate_startup(settings)
-    assert any("trusted" in w.lower() or "rejected" in w.lower() for w in warnings)
+def test_forward_auth_without_trust_refuses() -> None:
+    """Spec 003: forward-auth with no proxy trust used to start and reject every request
+    (looking like an outage); it is now an incomplete configuration and refuses to start."""
+    settings = Settings(
+        access_mode_select="forward-auth", forward_auth_allowed_user="alice", host="127.0.0.1"
+    )
+    with pytest.raises(StartupError, match="HANGAR_TRUSTED_PROXY_SECRET"):
+        validate_startup(settings)
 
 
 # --- OIDC mode (access-mode amendment) ---
@@ -65,24 +69,27 @@ def test_oidc_mode_missing_config_raises() -> None:
     settings = Settings(access_mode_select="oidc", oidc_issuer=None, oidc_client_id=None,
                         oidc_client_secret=None, host="127.0.0.1")
     assert settings.access_mode is AccessMode.oidc
-    with pytest.raises(StartupError, match="OIDC"):
+    with pytest.raises(StartupError, match="HANGAR_OIDC_ISSUER"):
         validate_startup(settings)
 
 
 def test_oidc_mode_fully_configured_warns_not_raises() -> None:
     settings = Settings(
         access_mode_select="oidc", oidc_issuer="https://idp.example.com",
-        oidc_client_id="hangar", oidc_client_secret="shh", session_secret="sign-me",
+        oidc_client_id="hangar", oidc_client_secret="shh", session_secret="s" * 32,
+        oidc_allowed_users="alice@example.com",
         oidc_redirect_url="https://hangar.example.com/auth/callback", host="127.0.0.1",
     )
     assert settings.access_mode is AccessMode.oidc
     assert isinstance(validate_startup(settings), list)  # no raise
 
 
-def test_access_mode_select_overrides_legacy_forward_auth() -> None:
-    # HANGAR_ACCESS_MODE is canonical: it wins even when the legacy var says otherwise.
+def test_access_mode_select_disagreeing_with_legacy_is_refused() -> None:
+    # HANGAR_ACCESS_MODE is canonical, but a contradicting legacy value is ambiguous (spec 003).
     settings = Settings(access_mode_select="disabled", forward_auth="enabled", host="127.0.0.1")
     assert settings.access_mode is AccessMode.disabled
+    with pytest.raises(StartupError, match="Ambiguous"):
+        validate_startup(settings)
 
 
 def test_legacy_forward_auth_still_resolves_when_access_mode_unset() -> None:

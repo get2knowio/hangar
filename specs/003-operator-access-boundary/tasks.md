@@ -15,7 +15,7 @@ paths; every defect fixed lands with a regression test).
 
 - [ ] T002 Add `HANGAR_SECRET_KEY_PREVIOUS` (`secret_key_previous`) and selector-source resolution (`access_mode_source`, empty-string-is-unset) to `backend/src/hangar/config.py`; drop the `effective_session_secret` fallback to `secret_key`.
 - [ ] T003 Key classification (`key_status`), MultiFernet decrypt, `CredentialUnreadableError`, `CredentialMissingError`, bounded redaction registry in `backend/src/hangar/persistence/crypto.py`.
-- [ ] T004 Migration `a7c3e9d1b2f4_add_connection_is_demo.py` (down_revision `f5a6b7c8d9e0`, backfill credential-less rows) + `ConnectionRow.is_demo` + `ProviderConnection.is_demo` + seed sets it.
+- [ ] T004 Migration `a7c3e9d1b2f4_add_connection_is_demo.py` (down_revision `d9e0f1a2b3c4`, the actual head — the brief named `f5a6b7c8d9e0`, which is mid-chain, backfill credential-less rows) + `ConnectionRow.is_demo` + `ProviderConnection.is_demo` + seed sets it.
 
 ## Phase 3: US1 — Refuse an unsafe or ambiguous start (P1)
 

@@ -7,10 +7,11 @@ Dispatches on the configured access mode and stashes the resolved identity on
   (``HANGAR_FORWARD_AUTH_USER_HEADER``, default ``Remote-User``) injected by the reverse
   proxy. That header is trusted **only** when the request's immediate peer is inside
   ``HANGAR_TRUSTED_PROXY_CIDR`` and/or carries the shared ``HANGAR_TRUSTED_PROXY_SECRET`` — a
-  forged header on a direct request is rejected (SC-007). An optional
-  ``HANGAR_FORWARD_AUTH_ALLOWED_USER`` pins a single identity.
+  forged header on a direct request is rejected (SC-007). ``HANGAR_FORWARD_AUTH_ALLOWED_USER``
+  (required at startup) pins the single identity admitted.
 - ``oidc``: app-native login. The identity lives in a signed session cookie established by
-  the ``/auth/callback`` after a validated OIDC sign-in; no valid session yields 401.
+  the ``/auth/callback`` after a validated OIDC sign-in; no valid, unexpired session whose
+  identity still passes the allowlist yields 401.
 - ``disabled``: every request is admitted and audited as ``HANGAR_OPERATOR``.
 """
 
@@ -29,6 +30,7 @@ from starlette.requests import Request
 from starlette.responses import JSONResponse, Response
 from starlette.types import ASGIApp
 
+from hangar.auth.oidc import session_valid
 from hangar.config import AccessMode, Settings
 
 log = structlog.get_logger(__name__)
@@ -91,12 +93,14 @@ class ForwardAuthMiddleware(BaseHTTPMiddleware):
             # App-native login: the identity lives in the signed session cookie (set by the
             # /auth/callback after a validated OIDC login). No valid session ⇒ 401, and the
             # SPA renders its login screen. request.session is provided by SessionMiddleware.
+            # Every request re-checks: an expiry is REQUIRED (a cookie without one never
+            # expires) and the stored identity must still pass the CURRENT allowlist, so
+            # removing someone from it revokes their session on the next request (spec 003).
             session = request.session
-            actor = session.get("actor")
-            exp = session.get("exp")
-            if not actor or (exp is not None and time.time() > float(exp)):
+            if not session_valid(session, self.settings, time.time()):
+                session.clear()
                 return JSONResponse({"detail": "authentication required"}, status_code=401)
-            request.state.actor = actor
+            request.state.actor = session["actor"]
             request.state.access_mode = AccessMode.oidc.value
             return await call_next(request)
 
@@ -112,8 +116,11 @@ class ForwardAuthMiddleware(BaseHTTPMiddleware):
         if not identity:
             return JSONResponse({"detail": "missing forward-auth identity header"}, status_code=401)
 
-        allowed = self.settings.forward_auth_allowed_user
-        if allowed and identity != allowed:
+        # Who may enter: the one configured identity. The startup gate refuses forward-auth
+        # without it; an empty value here therefore never means "anyone" (spec 003).
+        allowed = self.settings.forward_auth_allowed_users_list
+        if identity.strip() not in allowed:
+            log.warning("auth.identity_not_permitted", path=path)
             return JSONResponse({"detail": "identity not permitted"}, status_code=403)
 
         request.state.actor = identity

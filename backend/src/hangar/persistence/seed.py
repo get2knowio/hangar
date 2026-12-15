@@ -131,6 +131,8 @@ async def seed_if_empty(session: AsyncSession) -> bool:
                 id=c["id"], label=c["label"], provider_type=c["provider_type"],
                 scope=c["scope"], auth_mode=c["auth_mode"],
                 granted_capabilities=[cap.value for cap in c["caps"]],
+                # Demo fixtures are marked so only they reach the offline simulator (#205).
+                is_demo=True,
                 # Real, staggered sync times (computed from the fixture's relative offset)
                 # so the demo shows honest, aging "synced …" values, not frozen strings.
                 last_sync_at=now - _ago(c["sync"]), created_at=now,

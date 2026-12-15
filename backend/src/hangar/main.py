@@ -24,6 +24,8 @@ from hangar.api import api_router
 from hangar.auth.forward_auth import ForwardAuthMiddleware
 from hangar.auth.oidc_routes import router as oidc_router
 from hangar.config import Settings, get_settings, validate_startup
+from hangar.logging_redaction import redact_processor
+from hangar.persistence.crypto import CredentialEncryptionError, CredentialMissingError
 from hangar.persistence.db import apply_migrations, get_sessionmaker
 from hangar.services import webhooks
 from hangar.services.sync import SyncService
@@ -36,6 +38,8 @@ def _configure_logging() -> None:
     structlog.configure(
         processors=[
             structlog.processors.add_log_level,
+            # Before rendering: replace any configured secret / decrypted credential (FR-023).
+            redact_processor,
             structlog.processors.TimeStamper(fmt="iso"),
             structlog.processors.JSONRenderer(),
         ],
@@ -52,6 +56,12 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
         log.warning("startup.warning", message=w)
 
     await apply_migrations()
+    # Key replacement: re-encrypt stored secrets under the current key when a previous key
+    # is configured (counts only are logged).
+    from hangar.persistence.rotation import rotate_stored_secrets
+
+    async with get_sessionmaker()() as session:
+        await rotate_stored_secrets(session)
     sync = SyncService()
     await sync.ensure_seed()
     app.state.sync = sync
@@ -93,6 +103,8 @@ def create_app() -> FastAPI:
         SessionMiddleware,
         # A real secret is required only in oidc mode (enforced by validate_startup); the
         # ephemeral fallback keeps non-oidc modes (which never write a session) working.
+        # No fallback to HANGAR_SECRET_KEY (spec 003): the session and encryption keys rotate
+        # independently.
         secret_key=settings.effective_session_secret or secrets.token_urlsafe(32),
         session_cookie=settings.session_cookie_name,
         max_age=settings.session_max_age_seconds,
@@ -109,6 +121,17 @@ def create_app() -> FastAPI:
         # Cookie-based OIDC sessions require credentialed CORS (origins stay an explicit list).
         allow_credentials=True,
     )
+
+    # Credential failures are operator-actionable states, not server errors: no usable key,
+    # unreadable ciphertext, or a live connection with no credential. 409 with a message that
+    # names the variable/action and never a secret (spec 003 FR-015/FR-022).
+    @app.exception_handler(CredentialEncryptionError)
+    async def _credential_encryption(_: Request, exc: CredentialEncryptionError) -> JSONResponse:
+        return JSONResponse({"detail": str(exc)}, status_code=409)
+
+    @app.exception_handler(CredentialMissingError)
+    async def _credential_missing(_: Request, exc: CredentialMissingError) -> JSONResponse:
+        return JSONResponse({"detail": str(exc)}, status_code=409)
 
     app.include_router(api_router)
     # The /auth/* OIDC routes MUST be registered before _mount_spa's greedy catch-all, or the
@@ -136,7 +159,16 @@ def create_app() -> FastAPI:
                 return JSONResponse(
                     {"accepted": False, "reason": "unknown connection"}, status_code=404
                 )
-            secret = webhook_secret_for(conn_row)
+            try:
+                secret = webhook_secret_for(conn_row)
+            except CredentialEncryptionError:
+                # Unreadable per-connection secret: refuse, never fall back to the global
+                # secret the operator overrode for this connection (spec 003 FR-021).
+                log.warning("webhook.secret_unreadable", connection=connection_id)
+                return JSONResponse(
+                    {"accepted": False, "reason": "webhook secret unreadable"},
+                    status_code=503,
+                )
             if not secret:
                 return JSONResponse(
                     {"accepted": False, "reason": "webhooks not configured (no secret set)"},
