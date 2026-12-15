@@ -45,7 +45,7 @@ python scripts/release_ledger.py compare
 
 This prints a `[candidate]` block: the latest release and its commit, the `main` commit, how far `main` is ahead, and the index digest and platforms of `latest`, the major tag, the major.minor tag and the full version, each marked with whether it matches the release. It uses only anonymous GitHub REST and GHCR endpoints and never reads `GITHUB_TOKEN`. A failed registry lookup is recorded as `digest = "unresolved"`; a failed release lookup exits 3.
 
-To record a new comparison: move the current `[candidate]` table (with its `[[candidate.tags]]`) to the top of `[[candidate_history]]`, paste the new block as `[candidate]`, update `REL-CANDIDATE` and `REL-TAGS`, then run `render --write` and `check`.
+To record a new comparison: move the current `[candidate]` table (with its `[[candidate.tags]]`) to the top of `[[candidate_history]]`, paste the new block as `[candidate]`, update `REL-CANDIDATE` and `REL-TAGS`, then run `render --write` and `check`. `compare` always emits `id = "cand-YYYY-MM-DD"` for today; if a candidate with that id already exists (a second comparison on the same day), add the next free suffix (`cand-YYYY-MM-DD-2`, `-3`, …) before pasting, or `check` reports a duplicate id (L004).
 
 By hand, with `curl` and `python3` only:
 

@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import copy
 import datetime as dt
+import http.client
 import importlib.util
 import json
 import re
@@ -212,6 +213,30 @@ def _l002_missing_field(d: Doc) -> None:
     del _claim_of(d, "SC-002")["journey"]
 
 
+def _l002_empty_gating(d: Doc) -> None:
+    d["decision"][0]["gating"] = []  # an empty gate would let the announcement through
+
+
+def _l002_empty_included(d: Doc) -> None:
+    d["decision"][0]["included"] = []
+
+
+def _l002_empty_matrix_claims(d: Doc) -> None:
+    d["matrix"][0]["claims"] = []
+
+
+def _l002_empty_tags(d: Doc) -> None:
+    d["candidate"]["tags"] = []
+
+
+def _l002_negative_ahead(d: Doc) -> None:
+    d["candidate"]["commits_ahead"] = -1
+
+
+def _l002_empty_implementation(d: Doc) -> None:
+    _claim_of(d, "SC-002")["implementation"] = []
+
+
 def _l003_status(d: Doc) -> None:
     _claim_of(d, "SC-002")["status"] = "great"
 
@@ -249,12 +274,28 @@ def _l007_no_digest(d: Doc) -> None:
     claim["evidence"][0]["class"] = "packaged"
 
 
+def _l006_evidence_at_other_revision(d: Doc) -> None:
+    # Evidence gathered at another commit cannot verify the claim's revision.
+    _claim_of(d, "REL-CANDIDATE")["evidence"][0]["revision"] = SHA_B
+
+
+def _l007_evidence_at_other_digest(d: Doc) -> None:
+    # Packaged evidence from one image digest must not verify a claim about another.
+    claim = _claim_of(d, "REL-CANDIDATE")
+    claim["digest"] = D_VERSION
+    claim["evidence"][0].update({"class": "packaged", "digest": D_OTHER})
+
+
 def _l008_no_follow_up(d: Doc) -> None:
     del _claim_of(d, "SC-005")["follow_up"]
 
 
 def _l008_bad_format(d: Doc) -> None:
     _claim_of(d, "SC-005")["follow_up"] = ["someday"]
+
+
+def _l008_trailing_newline(d: Doc) -> None:
+    _claim_of(d, "SC-005")["follow_up"] = ["spec 04\n"]
 
 
 def _l009_untraced(d: Doc) -> None:
@@ -307,6 +348,14 @@ def _l013_unknown_revision(d: Doc) -> None:
     d["decision"][0]["ledger_revision"] = "cand-1999-01-01"
 
 
+def _l013_empty_revision(d: Doc) -> None:
+    d["decision"][0]["ledger_revision"] = ""
+
+
+def _l013_rule_negated(d: Doc) -> None:
+    d["decision"][0]["rule"] = "Announcement is not blocked by gating claims."
+
+
 def _l013_not_first(d: Doc) -> None:
     older = copy.deepcopy(d["decision"][0])
     older["id"] = "DEC-2026-12-01"
@@ -328,12 +377,25 @@ def _l015_short_sha(d: Doc) -> None:
     d["candidate"]["release_commit"] = "abc1234"
 
 
+def _l015_sha_trailing_newline(d: Doc) -> None:
+    d["candidate"]["release_commit"] = SHA_A + "\n"
+
+
 def _l015_bad_digest(d: Doc) -> None:
     d["candidate"]["tags"][0]["platform_digests"]["linux/amd64"] = "sha256:XYZ"
 
 
 def _l015_unresolved_with_platforms(d: Doc) -> None:
     d["candidate"]["tags"][1]["digest"] = "unresolved"
+
+
+def _l015_empty_tag_digest(d: Doc) -> None:
+    # "" is neither a digest nor "unresolved"; two empty digests would also compare equal.
+    d["candidate"]["tags"][1]["digest"] = ""
+
+
+def _l015_empty_candidate_digest(d: Doc) -> None:
+    d["candidate"]["candidate_digest"] = ""
 
 
 def _l016_pat(d: Doc) -> None:
@@ -346,6 +408,14 @@ def _l016_pem(d: Doc) -> None:
 
 def _l016_fernet(d: Doc) -> None:
     _claim_of(d, "SC-008")["journey"] = "key " + "A" * 43 + "="
+
+
+def _l016_unknown_table(d: Doc) -> None:
+    d["scratch"] = {"note": "ghp_" + "A" * 36}
+
+
+def _l016_top_level_list(d: Doc) -> None:
+    d["reviewers"] = ["ghp_" + "A" * 36]
 
 
 def _l018_matches(d: Doc) -> None:
@@ -365,6 +435,12 @@ NEGATIVE_CASES: list[tuple[str, Callable[[Doc], None], str]] = [
     ("L001", _l001_no_matrix, "ledger"),
     ("L002", _l002_wrong_type, "SC-002"),
     ("L002", _l002_missing_field, "SC-002"),
+    ("L002", _l002_empty_gating, "DEC-2026-12-15"),
+    ("L002", _l002_empty_included, "DEC-2026-12-15"),
+    ("L002", _l002_empty_matrix_claims, "matrix"),
+    ("L002", _l002_empty_tags, "cand-2026-12-15"),
+    ("L002", _l002_negative_ahead, "cand-2026-12-15"),
+    ("L002", _l002_empty_implementation, "SC-002"),
     ("L003", _l003_status, "SC-002"),
     ("L003", _l003_evidence_class, "REL-CANDIDATE"),
     ("L003", _l003_arch, "matrix"),
@@ -373,9 +449,12 @@ NEGATIVE_CASES: list[tuple[str, Callable[[Doc], None], str]] = [
     ("L006", _l006_no_evidence, "REL-CANDIDATE"),
     ("L006", _l006_no_revision, "REL-CANDIDATE"),
     ("L006", _l006_empty_observed, "REL-CANDIDATE"),
+    ("L006", _l006_evidence_at_other_revision, "REL-CANDIDATE"),
     ("L007", _l007_no_digest, "REL-CANDIDATE"),
+    ("L007", _l007_evidence_at_other_digest, "REL-CANDIDATE"),
     ("L008", _l008_no_follow_up, "SC-005"),
     ("L008", _l008_bad_format, "SC-005"),
+    ("L008", _l008_trailing_newline, "SC-005"),
     ("L009", _l009_untraced, "SC-007"),
     ("L010", _l010_matrix, "matrix"),
     ("L010", _l010_gating, "DEC-2026-12-15"),
@@ -387,15 +466,22 @@ NEGATIVE_CASES: list[tuple[str, Callable[[Doc], None], str]] = [
     ("L013", _l013_two_adopted, "decision"),
     ("L013", _l013_rule_text, "DEC-2026-12-15"),
     ("L013", _l013_unknown_revision, "DEC-2026-12-15"),
+    ("L013", _l013_empty_revision, "DEC-2026-12-15"),
+    ("L013", _l013_rule_negated, "DEC-2026-12-15"),
     ("L013", _l013_not_first, "DEC-2026-12-01"),
     ("L014", _l014_no_tests_no_proof, "SC-006"),
     ("L014", _l014_unverified_no_proof, "SC-006"),
     ("L015", _l015_short_sha, "cand-2026-12-15"),
+    ("L015", _l015_sha_trailing_newline, "cand-2026-12-15"),
     ("L015", _l015_bad_digest, "cand-2026-12-15/latest"),
     ("L015", _l015_unresolved_with_platforms, "cand-2026-12-15/1"),
+    ("L015", _l015_empty_tag_digest, "cand-2026-12-15/1"),
+    ("L015", _l015_empty_candidate_digest, "cand-2026-12-15"),
     ("L016", _l016_pat, "SC-008"),
     ("L016", _l016_pem, "SC-008"),
     ("L016", _l016_fernet, "SC-008"),
+    ("L016", _l016_unknown_table, "scratch"),
+    ("L016", _l016_top_level_list, "ledger"),
     ("L018", _l018_matches, "cand-2026-12-15/latest"),
     ("L018", _l018_revision, "cand-2026-12-15"),
     ("L018", _l018_no_version_tag, "cand-2026-12-15"),
@@ -441,6 +527,29 @@ def test_render_escapes_cells() -> None:
     assert "needs a\\|b<br>and more" in text
 
 
+def test_supported_row_accepts_matching_packaged_evidence() -> None:
+    doc = minimal_valid_ledger()
+    claim = _claim_of(doc, "REL-CANDIDATE")
+    claim["digest"] = D_VERSION
+    claim["evidence"][0].update({"class": "packaged", "digest": D_VERSION})
+    doc["matrix"][0].update({"classification": "supported", "claims": ["REL-CANDIDATE"]})
+    assert rl.check(doc) == []
+
+
+def test_render_keeps_line_breaks_out_of_cells_and_list_lines() -> None:
+    doc = minimal_valid_ledger()
+    claim = _claim_of(doc, "SC-001")
+    claim["missing_proof"] = "a\rb"
+    claim["owner"] = "@one\n- Forged: **line**"
+    claim["implementation"] = ["x.py\ny.py"]
+    claim["tests"] = [{"path": "t.py\r\nu.py", "names": ["n\n1"], "class": "mocked"}]
+    text = rl.render(doc)
+    assert "\r" not in text
+    assert "a<br>b" in text
+    assert "\n- Forged" not in text and "Owner: @one - Forged: **line**" in text
+    assert "`x.py y.py`" in text and "`t.py u.py` [mocked]: n 1" in text
+
+
 def test_render_orders_attention_groups_and_matrix_paths() -> None:
     doc = minimal_valid_ledger()
     _claim_of(doc, "SC-001")["status"] = "contradicted"
@@ -463,6 +572,16 @@ def test_render_orders_attention_groups_and_matrix_paths() -> None:
     assert text.index("## Support matrix") < text.index("## Scope decision")
     assert text.index("## Pending changes") < text.index("## Candidate history")
     assert text.index("## Candidate history") < text.index("## Claim detail")
+
+
+def test_render_steps_fence_outlasts_tildes_in_steps() -> None:
+    doc = minimal_valid_ledger()
+    evidence = _claim_of(doc, "REL-CANDIDATE")["evidence"][0]
+    evidence["steps"] = "cat <<'EOF'\n~~~\nEOF\nrun ~~~~ more"
+    text = rl.render(doc)
+    assert "    ~~~~~text\n" in text
+    assert "    ~~~\n" in text  # the step line survives inside the longer fence
+    assert text.count("    ~~~~~\n") == 1
 
 
 def test_view_drift_is_L017() -> None:
@@ -550,6 +669,10 @@ def test_cli_check_render_roundtrip(tmp_path: Path, capsys: pytest.CaptureFixtur
     assert "L017 ledger:" in capsys.readouterr().err
     assert rl.main(["check", "--ledger", str(ledger), "--no-view"]) == 0
 
+    view.write_bytes(b"\xff\xfe not utf-8")
+    assert rl.main(["check", "--ledger", str(ledger), "--view", str(view)]) == 1
+    assert "L017 ledger:" in capsys.readouterr().err
+
 
 def test_cli_exit_codes(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
     assert rl.main(["check", "--ledger", str(tmp_path / "missing.toml"), "--no-view"]) == 2
@@ -604,6 +727,8 @@ def _fake_fetch(
     *,
     tag_digests: dict[str, str],
     fail_tags: tuple[str, ...] = (),
+    get_status: dict[str, int] | None = None,
+    get_digest: dict[str, str] | None = None,
 ) -> Callable[..., Any]:
     def fetch(method: str, url: str, headers: dict[str, str] | None = None) -> Any:
         calls.append((method, url, dict(headers or {})))
@@ -625,7 +750,11 @@ def _fake_fetch(
                 return rl.Response(404, {}, b"{}")
             if method == "HEAD":
                 return rl.Response(200, {"docker-content-digest": tag_digests[tag]}, b"")
-            return rl.Response(200, {}, _index())
+            status = (get_status or {}).get(tag, 200)
+            if status != 200:
+                return rl.Response(status, {}, b"oops")
+            served = (get_digest or {}).get(tag)
+            return rl.Response(200, {"docker-content-digest": served} if served else {}, _index())
         raise AssertionError(f"unexpected request {method} {url}")
 
     return fetch
@@ -685,6 +814,74 @@ def test_compare_http_error_yields_unresolved(monkeypatch: pytest.MonkeyPatch) -
     assert by_tag["latest"]["matches_release"] is True
     text = rl.candidate_to_toml(cand)
     tomllib.loads(text)  # still valid TOML
+
+
+def test_compare_failed_index_get_yields_unresolved(monkeypatch: pytest.MonkeyPatch) -> None:
+    # HEAD resolves, but the index GET fails: the platforms are unknown, so the tag must
+    # not be recorded as a resolved digest with an empty platform list.
+    digests = {"latest": A, "1": A, "1.2": A, "1.2.3": A}
+    cand, _ = _compare(monkeypatch, tag_digests=digests, get_status={"1.2": 503})
+    by_tag = {t["tag"]: t for t in cand["tags"]}
+    assert by_tag["1.2"]["digest"] == "unresolved"
+    assert by_tag["1.2"]["platforms"] == []
+    assert by_tag["1.2"]["matches_release"] is False
+    assert by_tag["latest"]["digest"] == A
+
+
+def test_compare_index_from_another_digest_yields_unresolved(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    # The tag moved between HEAD and GET: the platforms belong to a different index.
+    digests = {"latest": A, "1": A, "1.2": A, "1.2.3": A}
+    cand, _ = _compare(monkeypatch, tag_digests=digests, get_digest={"latest": B, "1": A})
+    by_tag = {t["tag"]: t for t in cand["tags"]}
+    assert by_tag["latest"]["digest"] == "unresolved"
+    assert by_tag["1"]["digest"] == A  # a GET that serves the HEAD digest is accepted
+
+
+def test_fetch_wraps_http_protocol_errors(monkeypatch: pytest.MonkeyPatch) -> None:
+    class Truncated:
+        status = 200
+        headers: dict[str, str] = {}
+
+        def __enter__(self) -> Truncated:
+            return self
+
+        def __exit__(self, *exc: object) -> None:
+            return None
+
+        def read(self) -> bytes:
+            raise http.client.IncompleteRead(b"partial", 100)
+
+    monkeypatch.setattr(rl.urllib.request, "urlopen", lambda *a, **k: Truncated())
+    with pytest.raises(rl.FetchError):
+        rl.fetch("GET", "https://example.invalid/")
+
+    def bad_status(*a: Any, **k: Any) -> Any:
+        raise http.client.BadStatusLine("garbage")
+
+    monkeypatch.setattr(rl.urllib.request, "urlopen", bad_status)
+    with pytest.raises(rl.FetchError):
+        rl.fetch("GET", "https://example.invalid/")
+
+
+def test_candidate_toml_round_trips_any_text() -> None:
+    cand = {
+        "id": "cand-2026-12-15",
+        "observed": dt.date(2026, 12, 15),
+        "release_tag": 'v1.2.3-\U0001f680é\x7f"\\\n',
+        "release_commit": SHA_A,
+        "main_commit": SHA_B,
+        "commits_ahead": 0,
+        "candidate_revision": SHA_B,
+        "notes": "tab\there",
+        "tags": [],
+    }
+    text = rl.candidate_to_toml(cand)
+    assert text.isascii()
+    parsed = tomllib.loads(text)["candidate"]
+    assert parsed["release_tag"] == cand["release_tag"]
+    assert parsed["notes"] == cand["notes"]
 
 
 def test_compare_unresolved_version_tag_matches_nothing(monkeypatch: pytest.MonkeyPatch) -> None:
@@ -764,6 +961,18 @@ def test_committed_ledger_honest_state() -> None:
     assert flagged == gating
 
 
+def _defines(text: str, name: str) -> bool:
+    """True when ``text`` defines a function named exactly ``name`` (not a longer sibling)."""
+    return re.search(rf"^\s*(async\s+)?def {re.escape(name)}\(", text, flags=re.M) is not None
+
+
+def test_defines_matches_whole_names_only() -> None:
+    text = "def test_overview_perf() -> None:\n    pass\n\nasync def test_sync(x):\n    pass\n"
+    assert _defines(text, "test_overview_perf")
+    assert _defines(text, "test_sync")
+    assert not _defines(text, "test_overview")  # a prefix of another test is not that test
+
+
 def test_committed_ledger_pointers_exist() -> None:
     doc = rl.load(LEDGER_PATH)
     missing: list[str] = []
@@ -781,7 +990,7 @@ def test_committed_ledger_pointers_exist() -> None:
             missing.extend(
                 f"{claim['id']}: {test['path']}::{name}"
                 for name in test["names"]
-                if f"def {name}" not in text
+                if not _defines(text, name)
             )
     assert missing == []
 

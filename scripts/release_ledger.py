@@ -20,6 +20,7 @@ from __future__ import annotations
 
 import argparse
 import datetime as dt
+import http.client
 import json
 import re
 import sys
@@ -59,12 +60,16 @@ SC_IDS = tuple(f"SC-{n:03d}" for n in range(1, 11))
 
 # --- formats --------------------------------------------------------------------------------
 
-SHA_RE = re.compile(r"^[0-9a-f]{40}$")
-DIGEST_RE = re.compile(r"^sha256:[0-9a-f]{64}$")
-CLAIM_ID_RE = re.compile(r"^[A-Z]+(-[A-Z0-9]+)+$")
-DECISION_ID_RE = re.compile(r"^DEC-\d{4}-\d{2}-\d{2}(-\d+)?$")
-CANDIDATE_ID_RE = re.compile(r"^cand-\d{4}-\d{2}-\d{2}(-\d+)?$")
-FOLLOW_UP_RE = re.compile(r"^(#\d+|spec (0[2-9]|1[0-3]))$")
+# Anchored with \Z, not $: Python's $ also matches before a trailing newline, so
+# "<40 hex>\n" would otherwise pass as a SHA.
+SHA_RE = re.compile(r"^[0-9a-f]{40}\Z")
+DIGEST_RE = re.compile(r"^sha256:[0-9a-f]{64}\Z")
+CLAIM_ID_RE = re.compile(r"^[A-Z]+(-[A-Z0-9]+)+\Z")
+DECISION_ID_RE = re.compile(r"^DEC-\d{4}-\d{2}-\d{2}(-\d+)?\Z")
+CANDIDATE_ID_RE = re.compile(r"^cand-\d{4}-\d{2}-\d{2}(-\d+)?\Z")
+FOLLOW_UP_RE = re.compile(r"^(#\d+|spec (0[2-9]|1[0-3]))\Z")
+BLOCKED_RE = re.compile(r"\bblocked\b", re.IGNORECASE)
+NEGATED_BLOCKED_RE = re.compile(r"(\b(not|never)|n't)\s+(be\s+)?blocked\b", re.IGNORECASE)
 UNRESOLVED = "unresolved"
 
 SECRET_PATTERNS: tuple[re.Pattern[str], ...] = (
@@ -176,7 +181,7 @@ CANDIDATE_FIELDS: tuple[FieldSpec, ...] = (
     ("candidate_revision", "str", True),
     ("candidate_digest", "str", False),
     ("notes", "str", False),
-    ("tags", "tables", True),
+    ("tags", "tables1", True),
 )
 TAG_FIELDS: tuple[FieldSpec, ...] = (
     ("tag", "str", True),
@@ -228,7 +233,7 @@ MATRIX_FIELDS: tuple[FieldSpec, ...] = (
     ("database", "str", True),
     ("arch", "str", True),
     ("classification", "str", True),
-    ("claims", "strs", True),
+    ("claims", "strs1", True),
     ("loses", "str", False),
     ("notes", "str", False),
 )
@@ -240,9 +245,9 @@ DECISION_FIELDS: tuple[FieldSpec, ...] = (
     ("ledger_revision", "str", True),
     ("basis", "str", True),
     ("ratification", "str", True),
-    ("included", "strs", True),
+    ("included", "strs1", True),
     ("excluded", "tables", True),
-    ("gating", "strs", True),
+    ("gating", "strs1", True),
     ("rule", "str", True),
 )
 EXCLUDED_FIELDS: tuple[FieldSpec, ...] = (
@@ -265,7 +270,9 @@ _KIND_CHECKS: dict[str, Callable[[Any], bool]] = {
     "bool": lambda v: isinstance(v, bool),
     "date": lambda v: isinstance(v, dt.date) and not isinstance(v, dt.datetime),
     "strs": lambda v: isinstance(v, list) and all(isinstance(x, str) for x in v),
+    "strs1": lambda v: isinstance(v, list) and bool(v) and all(isinstance(x, str) for x in v),
     "tables": lambda v: isinstance(v, list) and all(isinstance(x, dict) for x in v),
+    "tables1": lambda v: isinstance(v, list) and bool(v) and all(isinstance(x, dict) for x in v),
     "table": lambda v: isinstance(v, dict),
 }
 _KIND_NAMES = {
@@ -274,7 +281,9 @@ _KIND_NAMES = {
     "bool": "a boolean",
     "date": "a TOML date",
     "strs": "an array of strings",
+    "strs1": "a non-empty array of strings",
     "tables": "an array of tables",
+    "tables1": "a non-empty array of tables",
     "table": "a table",
 }
 
@@ -321,6 +330,9 @@ def rule_l002(doc: Mapping[str, Any]) -> list[Finding]:
         cid = _str(cand, "id")
         if "id" in cand and not CANDIDATE_ID_RE.match(cid):
             out.append(Finding("L002", subj, "candidate id must look like cand-YYYY-MM-DD[-n]"))
+        ahead = cand.get("commits_ahead")
+        if _KIND_CHECKS["int"](ahead) and ahead < 0:
+            out.append(Finding("L002", subj, "field 'commits_ahead' must be >= 0"))
         for tag in _tables(cand, "tags"):
             tsubj = f"{subj}/{_str(tag, 'tag') or '?'}"
             out.extend(_check_fields(tsubj, tag, TAG_FIELDS))
@@ -331,6 +343,11 @@ def rule_l002(doc: Mapping[str, Any]) -> list[Finding]:
         out.extend(_check_fields(subj, claim, CLAIM_FIELDS))
         if "id" in claim and not CLAIM_ID_RE.match(_str(claim, "id")):
             out.append(Finding("L002", subj, "claim id must match ^[A-Z]+(-[A-Z0-9]+)+$"))
+        impl = claim.get("implementation")
+        if isinstance(impl, list) and not impl and _str(claim, "status") != "contradicted":
+            out.append(
+                Finding("L002", subj, "implementation may be empty only for a contradicted claim")
+            )
         for t in _tables(claim, "tests"):
             out.extend(_check_fields(subj + "/tests", t, TEST_FIELDS))
         for e in _evidence(claim):
@@ -443,6 +460,12 @@ def rule_l006(doc: Mapping[str, Any]) -> list[Finding]:
             out.append(Finding("L006", subj, f"a {status} claim needs at least one evidence item"))
         if status in ("verified", "failed") and not _str(claim, "revision"):
             out.append(Finding("L006", subj, f"a {status} claim needs a revision"))
+        rev = _str(claim, "revision")
+        if status == "verified" and rev and evidence:
+            if not any(_str(e, "revision") == rev for e in evidence):
+                out.append(
+                    Finding("L006", subj, "no evidence item was observed at the claim's revision")
+                )
         for n, item in enumerate(evidence, start=1):
             if not _str(item, "observed").strip():
                 out.append(Finding("L006", subj, f"evidence item {n} has an empty observed result"))
@@ -459,8 +482,25 @@ def rule_l007(doc: Mapping[str, Any]) -> list[Finding]:
                 out.append(
                     Finding("L007", subj, f"{_str(item, 'class')} evidence item {n} lacks a digest")
                 )
-        if _str(claim, "status") == "verified" and runtime and not _str(claim, "digest"):
-            out.append(Finding("L007", subj, "verified claim with runtime evidence lacks a digest"))
+        if _str(claim, "status") == "verified" and runtime:
+            digest, rev = _str(claim, "digest"), _str(claim, "revision")
+            if not digest:
+                out.append(
+                    Finding("L007", subj, "verified claim with runtime evidence lacks a digest")
+                )
+            elif not any(
+                _str(e, "digest") == digest and _str(e, "revision") == rev for e in runtime
+            ):
+                # Runtime evidence is bound to the digest it ran against (FR-017): evidence
+                # from another digest or revision cannot verify this one.
+                out.append(
+                    Finding(
+                        "L007",
+                        subj,
+                        "no packaged or real-provider evidence item matches the claim's "
+                        "digest and revision",
+                    )
+                )
     return out
 
 
@@ -603,16 +643,17 @@ def rule_l013(doc: Mapping[str, Any]) -> list[Finding]:
                 "L013", _subject(decisions[0], "decision[0]"), "the first decision must be adopted"
             )
         )
-    cand_ids = {_str(c, "id") for c in _candidates(doc)}
+    cand_ids = {_str(c, "id") for c in _candidates(doc)} - {""}
     for i, dec in enumerate(decisions):
         subj = _subject(dec, f"decision[{i}]")
         if _str(dec, "status") == "adopted":
-            if "blocked" not in _str(dec, "rule").lower():
+            rule = _str(dec, "rule")
+            if not BLOCKED_RE.search(rule) or NEGATED_BLOCKED_RE.search(rule):
                 out.append(
                     Finding("L013", subj, "rule must state that announcement is blocked by gating")
                 )
         rev = _str(dec, "ledger_revision")
-        if rev and rev not in cand_ids:
+        if isinstance(dec.get("ledger_revision"), str) and rev not in cand_ids:
             out.append(
                 Finding("L013", subj, f"ledger_revision '{rev}' is not a known candidate id")
             )
@@ -631,7 +672,9 @@ def _sha(subject: str, label: str, value: Any) -> list[Finding]:
 
 
 def _digest(subject: str, label: str, value: Any) -> list[Finding]:
-    if isinstance(value, str) and value and not DIGEST_RE.match(value):
+    # An empty string is not an absent digest: a present-but-empty value would otherwise
+    # pass, and two empty tag digests would compare equal in L018's matches_release check.
+    if isinstance(value, str) and not DIGEST_RE.match(value):
         return [Finding("L015", subject, f"{label} must be sha256: followed by 64 lowercase hex")]
     return []
 
@@ -686,21 +729,21 @@ def _walk_strings(value: Any) -> Iterable[str]:
 
 
 def rule_l016(doc: Mapping[str, Any]) -> list[Finding]:
+    # Every value in the document is scanned, including top-level keys the schema does
+    # not know: a secret pasted into an unrecognized table must not escape the scan.
     out: list[Finding] = []
-    groups: list[tuple[str, Any]] = [
-        ("ledger", {k: v for k, v in doc.items() if not isinstance(v, (list, dict))})
-    ]
-    cand = doc.get("candidate")
-    if cand is not None:
-        groups.append(
-            (_subject(cand, "candidate") if isinstance(cand, dict) else "candidate", cand)
-        )
-    for key in ("candidate_history", "claim", "matrix", "decision", "pending"):
-        items = doc.get(key)
-        if isinstance(items, list):
-            for i, item in enumerate(items):
+    loose: dict[str, Any] = {}
+    groups: list[tuple[str, Any]] = []
+    for key, value in doc.items():
+        if isinstance(value, dict):
+            groups.append((_subject(value, key), value))
+        elif isinstance(value, list) and any(isinstance(x, dict) for x in value):
+            for i, item in enumerate(value):
                 subj = _subject(item, f"{key}[{i}]") if isinstance(item, dict) else f"{key}[{i}]"
                 groups.append((subj, item))
+        else:
+            loose[key] = value
+    groups.insert(0, ("ledger", [list(doc.keys()), loose]))
     for subj, value in groups:
         for text in _walk_strings(value):
             if any(p.search(text) for p in SECRET_PATTERNS):
@@ -753,7 +796,13 @@ def rule_l018(doc: Mapping[str, Any]) -> list[Finding]:
 
 def _cell(value: object) -> str:
     text = str(value).strip()
-    return text.replace("|", "\\|").replace("\r\n", "\n").replace("\n", "<br>")
+    text = text.replace("\r\n", "\n").replace("\r", "\n")
+    return text.replace("|", "\\|").replace("\n", "<br>")
+
+
+def _oneline(value: str) -> str:
+    """Keep a value on its list line: a raw line break would end the bullet early."""
+    return " ".join(value.splitlines())
 
 
 def _date(value: object) -> str:
@@ -845,7 +894,7 @@ def _decision_lines(dec: Mapping[str, Any]) -> list[str]:
 def _claim_detail(claim: Mapping[str, Any]) -> list[str]:
     lines = [f"### {_str(claim, 'id')} \u2014 {_cell(_str(claim, 'title'))}", ""]
     lines.append(
-        f"- Status: **{_str(claim, 'status')}** \u00b7 Owner: {_str(claim, 'owner')} \u00b7 "
+        f"- Status: **{_str(claim, 'status')}** \u00b7 Owner: {_oneline(_str(claim, 'owner'))} \u00b7 "
         f"Role: {_str(claim, 'role')}"
         + (" \u00b7 beta-gating" if claim.get("beta_gating") is True else "")
     )
@@ -859,14 +908,17 @@ def _claim_detail(claim: Mapping[str, Any]) -> list[str]:
     if _str(claim, "digest"):
         lines.append(f"- Digest: `{_str(claim, 'digest')}`")
     impl = _strs(claim, "implementation")
-    lines.append("- Implementation: " + (", ".join(f"`{p}`" for p in impl) if impl else "none"))
+    lines.append(
+        "- Implementation: " + (", ".join(f"`{_oneline(p)}`" for p in impl) if impl else "none")
+    )
     tests = _tables(claim, "tests")
     if tests:
         lines.append("- Existing tests:")
         for t in tests:
-            names = ", ".join(_strs(t, "names"))
+            names = _oneline(", ".join(_strs(t, "names")))
             lines.append(
-                f"  - `{_str(t, 'path')}` [{_str(t, 'class')}]" + (f": {names}" if names else "")
+                f"  - `{_oneline(_str(t, 'path'))}` [{_str(t, 'class')}]"
+                + (f": {names}" if names else "")
             )
     else:
         lines.append("- Existing tests: none")
@@ -885,9 +937,13 @@ def _claim_detail(claim: Mapping[str, Any]) -> list[str]:
             lines.append(f"  - Artifact: {_cell(_str(e, 'artifact'))}")
         steps = _str(e, "steps").strip("\n")
         if steps:
-            lines += ["  - Steps:", "", "    ~~~text"]
+            # The fence must be longer than any tilde run in the steps, or a step line such
+            # as "~~~" would close the code block early.
+            longest = max((len(m) for m in re.findall(r"~+", steps)), default=0)
+            fence = "~" * max(3, longest + 1)
+            lines += ["  - Steps:", "", f"    {fence}text"]
             lines += [("    " + s) if s else "" for s in steps.splitlines()]
-            lines += ["    ~~~"]
+            lines += [f"    {fence}"]
     lines.append("")
     return lines
 
@@ -1101,7 +1157,11 @@ class Response:
 
 
 def fetch(method: str, url: str, headers: Mapping[str, str] | None = None) -> Response:
-    """Perform one HTTP request. Sends only the headers given; never reads credentials."""
+    """Perform one HTTP request. Sends only the headers given; never reads credentials.
+
+    Every transport failure, including ``http.client`` protocol errors such as a truncated
+    body (``IncompleteRead``) or a malformed status line, is raised as ``FetchError``.
+    """
     req_headers = {"User-Agent": USER_AGENT, **(dict(headers) if headers else {})}
     request = urllib.request.Request(url, method=method, headers=req_headers)  # noqa: S310
     try:
@@ -1110,8 +1170,12 @@ def fetch(method: str, url: str, headers: Mapping[str, str] | None = None) -> Re
                 resp.status, {k.lower(): v for k, v in resp.headers.items()}, resp.read()
             )
     except urllib.error.HTTPError as exc:
-        return Response(exc.code, {k.lower(): v for k, v in exc.headers.items()}, exc.read())
-    except (urllib.error.URLError, TimeoutError, OSError) as exc:
+        try:
+            body = exc.read()
+        except (http.client.HTTPException, OSError) as read_exc:
+            raise FetchError(str(read_exc)) from read_exc
+        return Response(exc.code, {k.lower(): v for k, v in exc.headers.items()}, body)
+    except (urllib.error.URLError, http.client.HTTPException, TimeoutError, OSError) as exc:
         raise FetchError(str(exc)) from exc
 
 
@@ -1167,31 +1231,40 @@ def _observe_tag(host: str, name: str, tag: str, token: str | None) -> dict[str,
         body = fetch("GET", url, headers)
     except FetchError:
         return unresolved
+    # The platforms must come from the same index the HEAD digest names. A failed or
+    # unreadable GET, or one that served a different index (the tag moved between the two
+    # requests), leaves the tag unresolved rather than recording a digest with no platforms.
+    if body.status != 200:
+        return unresolved
+    get_digest = body.headers.get("docker-content-digest")
+    if get_digest is not None and get_digest != digest:
+        return unresolved
+    try:
+        manifest = json.loads(body.body)
+    except ValueError:
+        return unresolved
+    entries = manifest.get("manifests") if isinstance(manifest, dict) else None
+    if not isinstance(entries, list):
+        return unresolved
     platforms: list[str] = []
     platform_digests: dict[str, str] = {}
-    if body.status == 200:
-        try:
-            manifest = json.loads(body.body)
-        except ValueError:
-            manifest = {}
-        entries = manifest.get("manifests", []) if isinstance(manifest, dict) else []
-        for entry in entries if isinstance(entries, list) else []:
-            if not isinstance(entry, dict):
-                continue
-            plat = entry.get("platform")
-            if not isinstance(plat, dict):
-                continue
-            os_name, arch = plat.get("os"), plat.get("architecture")
-            if not isinstance(os_name, str) or not isinstance(arch, str):
-                continue
-            if os_name == "unknown" and arch == "unknown":
-                continue  # attestation manifests are not platforms
-            variant = plat.get("variant")
-            label = f"{os_name}/{arch}" + (f"/{variant}" if isinstance(variant, str) else "")
-            entry_digest = entry.get("digest")
-            if isinstance(entry_digest, str) and DIGEST_RE.match(entry_digest):
-                platforms.append(label)
-                platform_digests[label] = entry_digest
+    for entry in entries:
+        if not isinstance(entry, dict):
+            continue
+        plat = entry.get("platform")
+        if not isinstance(plat, dict):
+            continue
+        os_name, arch = plat.get("os"), plat.get("architecture")
+        if not isinstance(os_name, str) or not isinstance(arch, str):
+            continue
+        if os_name == "unknown" and arch == "unknown":
+            continue  # attestation manifests are not platforms
+        variant = plat.get("variant")
+        label = f"{os_name}/{arch}" + (f"/{variant}" if isinstance(variant, str) else "")
+        entry_digest = entry.get("digest")
+        if isinstance(entry_digest, str) and DIGEST_RE.match(entry_digest):
+            platforms.append(label)
+            platform_digests[label] = entry_digest
     return {
         "tag": tag,
         "digest": digest,
@@ -1259,8 +1332,37 @@ def build_candidate(
     }
 
 
+_TOML_SHORT_ESCAPES = {
+    '"': '\\"',
+    "\\": "\\\\",
+    "\b": "\\b",
+    "\t": "\\t",
+    "\n": "\\n",
+    "\f": "\\f",
+    "\r": "\\r",
+}
+
+
 def _toml_str(value: str) -> str:
-    return json.dumps(value)
+    """Quote ``value`` as an ASCII-only TOML basic string.
+
+    ``json.dumps`` is not a TOML encoder: it writes characters outside the Basic
+    Multilingual Plane as UTF-16 surrogate pairs (``\\ud83d\\ude00``), which TOML rejects,
+    and leaves DEL unescaped. TOML's own ``\\U`` escape covers the whole range.
+    """
+    out = ['"']
+    for ch in value:
+        code = ord(ch)
+        if ch in _TOML_SHORT_ESCAPES:
+            out.append(_TOML_SHORT_ESCAPES[ch])
+        elif code < 0x20 or code == 0x7F or 0x7F < code <= 0xFFFF:
+            out.append(f"\\u{code:04X}")
+        elif code > 0xFFFF:
+            out.append(f"\\U{code:08X}")
+        else:
+            out.append(ch)
+    out.append('"')
+    return "".join(out)
 
 
 def candidate_to_toml(cand: Mapping[str, Any]) -> str:
@@ -1307,8 +1409,8 @@ def _cmd_check(args: argparse.Namespace) -> int:
         view_path = Path(args.view)
         try:
             view_text = view_path.read_text(encoding="utf-8")
-        except OSError:
-            view_text = ""  # a missing view is drift; L017 reports it
+        except (OSError, UnicodeDecodeError):
+            view_text = ""  # a missing or undecodable view is drift; L017 reports it
     findings = check(doc, view_text=view_text)
     if findings:
         for finding in findings:
