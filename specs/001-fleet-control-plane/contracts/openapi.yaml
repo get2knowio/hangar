@@ -42,8 +42,10 @@ paths:
                       type: object
                       properties:
                         id: { type: string }
-                        last_sync_at: { type: string, format: date-time }
+                        last_sync_at: { type: string, format: date-time, nullable: true, description: last successful sync (spec 006) }
                         stale: { type: boolean }
+                        last_attempt_at: { type: string, format: date-time, nullable: true, description: last sync attempt, whatever its outcome (spec 006) }
+                        last_outcome: { allOf: [{ $ref: "#/components/schemas/SyncOutcome" }], nullable: true }
 
   /me:
     get:
@@ -128,7 +130,8 @@ paths:
                       compliance_pct: { type: integer, nullable: true, description: "mean of MEASURED repos' scores; null when none is measured (spec 004)" }
                       compliance_unmeasured_reason: { allOf: [{ $ref: "#/components/schemas/UnmeasuredReason" }], nullable: true }
                       measured_repo_count: { type: integer }
-                      synced: { type: string, example: 2m ago }
+                      synced: { type: string, example: 2m ago, description: "humanized OLDEST last success among the scoped connections; \"never\" when any has none (spec 006)" }
+                      freshness: { $ref: "#/components/schemas/FleetFreshness" }
                       ci_failing: { type: integer, description: repos with failing default-branch CI }
                       critical_alerts: { type: integer, description: total critical security alerts }
                   stats:
@@ -611,6 +614,57 @@ components:
       description: Filter the fleet to one connection id, or "all" (FR-004).
       schema: { type: string, default: all }
   schemas:
+    SyncOutcome:
+      type: string
+      enum: [ok, partial, failed]
+      description: "how a sync attempt ended (spec 006): ok = every attempted repo observed from a complete listing"
+    SyncReason:
+      type: string
+      enum: [provider_error, rate_limited, credential_unavailable, listing_incomplete, repo_errors]
+    SyncAttempt:
+      type: object
+      description: the summary of one sync attempt of a connection (spec 006)
+      required: [trigger, outcome, reason, listing_complete, listed, attempted, observed, failed, deferred, pruned, renamed, requests, retry_after_seconds]
+      properties:
+        trigger: { type: string, enum: [scheduled, manual, allowlist] }
+        outcome: { $ref: "#/components/schemas/SyncOutcome" }
+        reason: { allOf: [{ $ref: "#/components/schemas/SyncReason" }], nullable: true }
+        listing_complete: { type: boolean, description: the discovery was authoritative (every page, under the cap) }
+        listed: { type: integer }
+        attempted: { type: integer }
+        observed: { type: integer }
+        failed: { type: integer }
+        deferred: { type: integer, description: listed repos left for a later cycle by the per-cycle budget }
+        pruned: { type: integer }
+        renamed: { type: integer }
+        requests: { type: integer, description: provider HTTP requests this attempt made (pagination and per-repo calls) }
+        retry_after_seconds: { type: integer, nullable: true }
+    Coverage:
+      type: object
+      required: [repos, fresh, stale, failing, never_observed]
+      properties:
+        repos: { type: integer }
+        fresh: { type: integer }
+        stale: { type: integer }
+        failing: { type: integer, description: last attempt on the repo failed; its last good snapshot is still shown }
+        never_observed: { type: integer }
+    RepoFreshness:
+      type: object
+      required: [last_observed_at, last_attempt_at, sync_error, stale]
+      properties:
+        last_observed_at: { type: string, format: date-time, nullable: true }
+        last_attempt_at: { type: string, format: date-time, nullable: true }
+        sync_error: { type: string, enum: [inaccessible, error, rate_limited], nullable: true }
+        stale: { type: boolean }
+    FleetFreshness:
+      type: object
+      required: [connections, degraded_connections, oldest_success_at, newest_attempt_at, coverage]
+      properties:
+        connections: { type: integer }
+        degraded_connections: { type: integer }
+        oldest_success_at: { type: string, format: date-time, nullable: true, description: null when any scoped connection never succeeded }
+        newest_attempt_at: { type: string, format: date-time, nullable: true }
+        coverage: { $ref: "#/components/schemas/Coverage" }
     Tone:
       type: string
       enum: [pass, warn, fail, unknown, neutral]
@@ -687,6 +741,7 @@ components:
         release_pending_days: { type: integer, nullable: true }
         hygiene_pct: { type: integer, nullable: true, description: null when not measured }
         score: { $ref: "#/components/schemas/ScoreBreakdown" }
+        freshness: { $ref: "#/components/schemas/RepoFreshness" }
     CatalogCheck:
       type: object
       properties:
@@ -746,7 +801,16 @@ components:
           type: string
           format: date-time
           nullable: true
-          description: "machine-readable last successful sync (null if never); poll this to detect a refresh landing"
+          description: "machine-readable last SUCCESSFUL sync (an `ok` attempt; null if never)"
+        last_success_at: { type: string, format: date-time, nullable: true, description: same as last_sync_at (spec 006) }
+        last_attempt_at:
+          type: string
+          format: date-time
+          nullable: true
+          description: "last sync attempt whatever its outcome; poll this to detect a refresh landing (spec 006)"
+        last_attempt: { allOf: [{ $ref: "#/components/schemas/SyncAttempt" }], nullable: true }
+        coverage: { $ref: "#/components/schemas/Coverage" }
+        degraded: { type: boolean, description: "last success stale or missing, or last attempt not ok" }
         repo_allowlist:
           type: array
           nullable: true
@@ -868,6 +932,7 @@ components:
         hygiene_pct: { type: integer, nullable: true, description: null when not measured }
         score: { $ref: "#/components/schemas/ScoreBreakdown" }
         last_evaluated_at: { type: string, format: date-time, nullable: true }
+        freshness: { $ref: "#/components/schemas/RepoFreshness" }
         pass_count: { type: string, example: "14/21 scored · 2 suppressed", description: display only — logic reads `score` }
         suppressed_count: { type: integer, description: "checks this repo opted out of via .hangar.json (excluded from the score denominator)" }
         open_prs: { type: integer }

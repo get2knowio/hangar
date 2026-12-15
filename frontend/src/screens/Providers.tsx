@@ -9,6 +9,7 @@ import { AddConnectionModal, RemoveConnectionModal, RepoPickerModal } from "../c
 import { ErrorState } from "../components/ErrorState";
 import { useToast } from "../app/state";
 import { useAccess, useAudit, useProviders, useSyncConnection } from "../lib/api";
+import { ago, attemptTone, describeAttempt, describeCoverage, refreshMessage } from "../lib/freshness";
 
 export function Providers() {
   const { data, isLoading, isError, error, refetch } = useProviders();
@@ -161,7 +162,10 @@ export function Providers() {
                   <button
                     onClick={() =>
                       syncConn.mutate(cn.id ?? "", {
-                        onSuccess: () => show(`Refreshed · ${cn.label}`),
+                        onSuccess: (result) => {
+                          const m = refreshMessage(result, cn.label ?? "Connection");
+                          show(m.text, m.tone);
+                        },
                         onError: () => show(`Refresh failed · ${cn.label}`, "error"),
                       })
                     }
@@ -198,6 +202,17 @@ export function Providers() {
               />
               <Field label="Remediation" value={cn.remediation ?? ""} />
             </div>
+            {!cn.demo && (
+              <div data-testid="freshness-facts" style={{ display: "grid", gridTemplateColumns: "repeat(3,1fr)", gap: 14, marginTop: 12 }}>
+                <Field
+                  label="Last attempt"
+                  value={`${ago(cn.last_attempt_at)} · ${describeAttempt(cn.last_attempt)}`}
+                  color={attemptTone(cn.last_attempt)}
+                />
+                <Field label="Last success" value={ago(cn.last_success_at)} color={cn.degraded ? "var(--warn)" : undefined} />
+                <Field label="Coverage" value={describeCoverage(cn.coverage)} />
+              </div>
+            )}
           </div>
         ))}
       </div>
@@ -235,11 +250,11 @@ export function Providers() {
   );
 }
 
-function Field({ label, value, mono }: { label: string; value: string; mono?: boolean }) {
+function Field({ label, value, mono, color }: { label: string; value: string; mono?: boolean; color?: string }) {
   return (
     <div>
       <div style={{ fontSize: 10, color: "var(--muted)", textTransform: "uppercase", letterSpacing: "0.04em" }}>{label}</div>
-      <div className={mono ? "mono" : undefined} style={{ fontSize: 13, marginTop: 2 }}>
+      <div className={mono ? "mono" : undefined} style={{ fontSize: 13, marginTop: 2, color }}>
         {value}
       </div>
     </div>
