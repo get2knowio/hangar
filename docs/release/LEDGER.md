@@ -69,7 +69,7 @@ Ledger updated 2026-12-15 · schema 1
 | `README-CONNECTION-SCOPE` | Every connection is scoped and attributed | @pofallon | A packaged run with two connections holding same-named repos, including audit rows. Audit rows store connection_label, not the connection id. | spec 03, spec 07 |
 | `README-HONEST-UNKNOWN` | Undeterminable signals are `unknown` | @pofallon | A real-provider run (a token lacking a scope, and a Gitea connection) observing the reasons in Repo Detail. Mocked coverage now exists: a check the adapter never reports is `unknown` / `not_evaluated` (#204), and each unknown carries its reason (missing_permission, unavailable, undeterminable, not_evaluated) with distinct evidence. | spec 05, #204, #215, #212 |
 | `README-CATALOG-COUNT` | The README states the real catalog size | @pofallon | Re-observe at a candidate revision that includes the corrected README: README lines, the app_flow.py docstring and the test name now say 32 and are tied to len(CATALOG) by a test, and docs/checks.md is generated from the registry and checked. | spec 05, spec 11, #110, #215 |
-| `README-TIERS-DEGRADE` | Remediation tiers degrade gracefully | @pofallon | A matrix run per provider path confirming the tier shown and the tier executed. The raw-API path may send settings_patch to Gitea (unverified). The best action per provider is now generated into docs/checks.md from each adapter's declared capabilities; note it shows `Deep-link` on Gitea for checks Gitea does not have (alerts, scanning), which a run should confirm or correct. | spec 05, #213 |
+| `README-TIERS-DEGRADE` | Remediation tiers degrade gracefully | @pofallon | A matrix run per provider path confirming the tier shown and the tier executed. The raw-API path may send settings_patch to Gitea (unverified). The best action per provider is generated into docs/checks.md from each adapter's declared capabilities; a check the platform does not have (Gitea: alerts, security updates, scanning, org 2FA, workflow permissions) is now `Report`, not `Deep-link` (#213). | spec 05 |
 | `README-HANGAR-JSON` | `.hangar.json` suppressions | @pofallon | A real-provider run committing the file and observing the next sync through the poller. Mocked coverage now drives apply, removal and re-evaluation through SyncService (Gitea adapter), and a repo with every check suppressed reports `not measured` / all_suppressed instead of 100. | spec 05, #215, #212 |
 | `README-GITHUB-CONNECT` | Connect with GitHub (own least-privilege App) | @pofallon | A real-provider run of the manifest flow on a disposable account, from the packaged image. All 13 existing tests use respx. The App manifest disables webhooks and defaults to writable. | spec 03 |
 | `README-GITHUB-BYO` | Bring your own GitHub App or PAT | @pofallon | Real-provider runs with a PAT and with an existing App credential. | spec 03 |
@@ -601,11 +601,12 @@ _None._
 - Journey: An operator with a read-only token views a failing check.
 - Implementation: `backend/src/hangar/domain/checks/_caps.py`, `backend/src/hangar/domain/remediation.py`, `backend/src/hangar/providers/inventory.py`
 - Existing tests:
+  - `backend/tests/unit/test_check_inventory.py` [mocked]: test_checks_a_platform_lacks_offer_report_not_deep_link, test_observation_reasons_match_what_the_adapter_reports
   - `backend/tests/integration/test_remediation_readonly.py` [mocked]
   - `backend/tests/integration/test_bulk_remediation.py` [mocked]
   - `backend/tests/contract/test_gitea_contract.py` [mocked]
-- Missing proof: A matrix run per provider path confirming the tier shown and the tier executed. The raw-API path may send settings_patch to Gitea (unverified). The best action per provider is now generated into docs/checks.md from each adapter's declared capabilities; note it shows `Deep-link` on Gitea for checks Gitea does not have (alerts, scanning), which a run should confirm or correct.
-- Follow-up: spec 05, #213
+- Missing proof: A matrix run per provider path confirming the tier shown and the tier executed. The raw-API path may send settings_patch to Gitea (unverified). The best action per provider is generated into docs/checks.md from each adapter's declared capabilities; a check the platform does not have (Gitea: alerts, security updates, scanning, org 2FA, workflow permissions) is now `Report`, not `Deep-link` (#213).
+- Follow-up: spec 05
 
 ### README-HANGAR-JSON — `.hangar.json` suppressions
 

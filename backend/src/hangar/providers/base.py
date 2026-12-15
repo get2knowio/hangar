@@ -25,6 +25,7 @@ from hangar.domain.models import (
     ProviderConnection,
     RemediationKind,
     Repo,
+    UnknownReason,
 )
 
 # Canonical provider-type → display name (single source of truth).
@@ -68,13 +69,16 @@ class CheckObservation:
     Each adapter declares one per catalog check (``OBSERVATIONS`` in its ``detection``
     module); ``docs/checks.md`` and the catalog API are rendered from these, and a test fails
     when an adapter omits a check. ``evaluated=False`` marks a check the adapter never
-    decides (a platform gap or an unwired read), so it is always ``unknown`` there.
+    decides (a platform gap or an unwired read), so it is always ``unknown`` there, and
+    ``unknown_reason`` says which: ``unavailable`` (the platform has no such feature, so there
+    is nothing to link to) or ``not_evaluated`` (readable in principle, not yet wired).
     """
 
     observation: str
     capability: Capability | None
     fallback: str
     evaluated: bool = True
+    unknown_reason: UnknownReason | None = None
 
 
 @dataclass(slots=True)

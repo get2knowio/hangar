@@ -15,6 +15,7 @@ from collections.abc import AsyncIterator, Iterator
 import pytest
 from cryptography.fernet import Fernet
 from fastapi.testclient import TestClient
+from githubkit.cache import DEFAULT_CACHE_STRATEGY
 
 from hangar.config import Settings, set_settings
 from hangar.persistence.db import get_sessionmaker, reset_engine
@@ -34,6 +35,20 @@ def _run_sync(coro) -> None:
         loop.run_until_complete(coro)
     finally:
         loop.close()
+
+
+@pytest.fixture(autouse=True)
+def _fresh_github_token_cache() -> Iterator[None]:
+    """Each test starts with githubkit's process-wide token cache empty (#214).
+
+    githubkit caches App JWTs and installation tokens in a module-level memory cache keyed
+    by app and installation, so a test that interrogates with the same fixture connection
+    as an earlier one would get the earlier test's token and never call the mocked token
+    endpoint: an assertion about App auth would then pass or fail by test order.
+    """
+    DEFAULT_CACHE_STRATEGY.cleanup()
+    yield
+    DEFAULT_CACHE_STRATEGY.cleanup()
 
 
 @pytest.fixture(autouse=True)

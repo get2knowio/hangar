@@ -10,8 +10,8 @@ Each check below lists, per provider, what the adapter observes, the grant (capa
 
 | ID | Check | Group | Tier chain (grant) | Best action on GitHub | Best action on Gitea | Reference |
 |---|---|---|---|---|---|---|
-| `dependabot_alerts` | Dependabot alerts enabled | Supply chain | API (`write_settings`) → Deep-link (`deep_link`) → Report (no grant) | `API` | `Deep-link` | [docs](https://docs.github.com/en/code-security/dependabot/dependabot-alerts) |
-| `dependabot_security_updates` | Dependabot security updates enabled | Supply chain | API (`write_settings`) → Deep-link (`deep_link`) → Report (no grant) | `API` | `Deep-link` | [docs](https://docs.github.com/en/code-security/dependabot/dependabot-security-updates) |
+| `dependabot_alerts` | Dependabot alerts enabled | Supply chain | API (`write_settings`) → Deep-link (`deep_link`) → Report (no grant) | `API` | `Report` | [docs](https://docs.github.com/en/code-security/dependabot/dependabot-alerts) |
+| `dependabot_security_updates` | Dependabot security updates enabled | Supply chain | API (`write_settings`) → Deep-link (`deep_link`) → Report (no grant) | `API` | `Report` | [docs](https://docs.github.com/en/code-security/dependabot/dependabot-security-updates) |
 | `dependabot_updates` | Version updates configured | Supply chain | API · PR (`open_pull_request`, `read_files`) → Deep-link (`deep_link`) → Report (no grant) | `API · PR` | `API · PR` | [docs](https://docs.github.com/en/code-security/dependabot/dependabot-version-updates) |
 | `cooldown` | Update cooldown ≥ target | Supply chain | API · PR (`open_pull_request`, `read_files`) → Deep-link (`deep_link`) → Report (no grant) | `API · PR` | `API · PR` | — |
 | `lockfile` | Lockfile present | Supply chain | Report (no grant) | `Report` | `Report` | — |
@@ -32,10 +32,10 @@ Each check below lists, per provider, what the adapter observes, the grant (capa
 | `default_branch` | Default branch = main | Governance | Report (no grant) | `Report` | `Report` | — |
 | `signed_commits` | Signed commits required | Governance | Deep-link (`deep_link`) → Report (no grant) | `Deep-link` | `Deep-link` | [docs](https://docs.github.com/en/authentication/managing-commit-signature-verification/about-commit-signature-verification) |
 | `security_md` | SECURITY.md present | Security | API · PR (`open_pull_request`, `read_files`) → Deep-link (`deep_link`) → Report (no grant) | `API · PR` | `API · PR` | [docs](https://docs.github.com/en/code-security/getting-started/adding-a-security-policy-to-your-repository) |
-| `secret_scanning` | Secret scanning + push protection | Security | Deep-link (`deep_link`) → Report (no grant) | `Deep-link` | `Deep-link` | [docs](https://docs.github.com/en/code-security/secret-scanning) |
-| `code_scanning` | Code scanning (CodeQL) | Security | Deep-link (`deep_link`) → Report (no grant) | `Deep-link` | `Deep-link` | [docs](https://codeql.github.com/) |
-| `two_fa` | Org 2FA required | Security | Deep-link (`deep_link`) → Report (no grant) | `Deep-link` | `Deep-link` | [docs](https://docs.github.com/en/organizations/keeping-your-organization-secure/managing-two-factor-authentication-for-your-organization) |
-| `workflow_permissions` | Workflow permissions least-privilege | Security | Deep-link (`deep_link`) → Report (no grant) | `Deep-link` | `Deep-link` | [docs](https://docs.github.com/en/actions/security-for-github-actions/security-guides/automatic-token-authentication) |
+| `secret_scanning` | Secret scanning + push protection | Security | Deep-link (`deep_link`) → Report (no grant) | `Deep-link` | `Report` | [docs](https://docs.github.com/en/code-security/secret-scanning) |
+| `code_scanning` | Code scanning (CodeQL) | Security | Deep-link (`deep_link`) → Report (no grant) | `Deep-link` | `Report` | [docs](https://codeql.github.com/) |
+| `two_fa` | Org 2FA required | Security | Deep-link (`deep_link`) → Report (no grant) | `Deep-link` | `Report` | [docs](https://docs.github.com/en/organizations/keeping-your-organization-secure/managing-two-factor-authentication-for-your-organization) |
+| `workflow_permissions` | Workflow permissions least-privilege | Security | Deep-link (`deep_link`) → Report (no grant) | `Deep-link` | `Report` | [docs](https://docs.github.com/en/actions/security-for-github-actions/security-guides/automatic-token-authentication) |
 | `dangerous_workflow` | No dangerous workflow patterns | Security | Report (no grant) | `Report` | `Report` | [docs](https://securitylab.github.com/resources/github-actions-preventing-pwn-requests/) |
 | `license` | LICENSE present | Project meta | API · PR (`open_pull_request`, `read_files`) → Deep-link (`deep_link`) → Report (no grant) | `API · PR` | `API · PR` | [docs](https://choosealicense.com/) |
 | `readme` | README present | Project meta | Report (no grant) | `Report` | `Report` | — |
