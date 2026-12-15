@@ -52,12 +52,20 @@ services:
       # 172.16.0.0/12 covers the default Docker bridge ranges; tighten if you can.
       HANGAR_TRUSTED_PROXY_CIDR: ${HANGAR_TRUSTED_PROXY_CIDR:-172.16.0.0/12}
       HANGAR_FORWARD_AUTH_USER_HEADER: ${HANGAR_FORWARD_AUTH_USER_HEADER:-Remote-User}
+      # Access restrictions. These only ever NARROW who may enter, so they are always
+      # forwarded: a restriction set in deploy/.env must never be silently ignored (#206).
+      # Empty means "not set" (every authenticated identity is admitted).
+      HANGAR_FORWARD_AUTH_ALLOWED_USER: ${HANGAR_FORWARD_AUTH_ALLOWED_USER:-}
+      HANGAR_TRUSTED_PROXY_SECRET: ${HANGAR_TRUSTED_PROXY_SECRET:-}
 
       # --- oidc mode (HANGAR_ACCESS_MODE=oidc) — fill these in deploy/.env ---
       HANGAR_OIDC_ISSUER: ${HANGAR_OIDC_ISSUER:-}
       HANGAR_OIDC_CLIENT_ID: ${HANGAR_OIDC_CLIENT_ID:-}
       HANGAR_OIDC_CLIENT_SECRET: ${HANGAR_OIDC_CLIENT_SECRET:-}
       HANGAR_OIDC_REDIRECT_URL: ${HANGAR_OIDC_REDIRECT_URL:-}
+      HANGAR_OIDC_ALLOWED_USERS: ${HANGAR_OIDC_ALLOWED_USERS:-}
+      HANGAR_OIDC_ALLOWED_GROUPS: ${HANGAR_OIDC_ALLOWED_GROUPS:-}
+      HANGAR_OIDC_GROUPS_CLAIM: ${HANGAR_OIDC_GROUPS_CLAIM:-groups}
       HANGAR_SESSION_SECRET: ${HANGAR_SESSION_SECRET:-}
       # Set false ONLY for local http:// testing (cookie won't send over plain http otherwise).
       HANGAR_SESSION_COOKIE_SECURE: ${HANGAR_SESSION_COOKIE_SECURE:-true}
