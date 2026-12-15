@@ -73,7 +73,7 @@ description: "Task list for spec 006: honest fleet freshness"
 - [X] T036 Update ledger claims SC-001, SC-003, SC-009, SC-010, README-CACHED-READS, README-ETAG-QUOTA, README-WEBHOOK-HMAC with mocked evidence and honest missing proof (the existing claims cover every spec 006 success criterion, so no new claim was added); `render --write`, `check`, `check --view`.
 - [X] T037 File one follow-up issue for real-provider freshness evidence; reference it from the ledger.
 - [X] T038 Point the CLAUDE.md SPECKIT block at this plan.
-- [ ] T039 Run all gates: `ruff check .`, `ruff check ../scripts`, `ruff format --check` on new files, `mypy`, `pytest`; `npm run lint && npm run build && npm test`; `scripts/check_inventory.py check`.
+- [X] T039 Run all gates: `ruff check .`, `ruff check ../scripts`, `ruff format --check` on new files, `mypy`, `pytest`; `npm run lint && npm run build && npm test`; `scripts/check_inventory.py check`.
 
 ## Dependencies
 
@@ -82,3 +82,9 @@ Phase 2 blocks everything. US1 (T007) precedes US2 sync work (T018) and US4 sync
 ## Parallel Opportunities
 
 T008, T012, T013, T015, T016, T019, T023, T029–T031 touch separate files.
+
+## Review (Step 7) — confirmed defects, each with a regression test
+
+- [X] R1 CI webhook deliveries for a non-default branch (or an undeterminable branch) changed the repo's CI status and, with this spec, its `ci_workflow_green` determination. GitHub and Gitea `parse_webhook` now ignore them (`tests/unit/test_webhook_signature.py`, `tests/unit/test_gitea_webhook_signature.py`).
+- [X] R2 Rename chains (a→b while b→c) deleted b's snapshot and remediation overlays; swaps (a↔b) were not reconciled; a rename confirmed after the new name was already observed overwrote the fresher row. `rename_repos` moves all renames together through temporary names (`tests/integration/test_discovery_reconcile.py`: chain, swap, fresher).
+- [X] R3 Cached GitHub listing pages held whole repo objects (tens of MB per connection at the cap); only the four fields discovery reads are kept.

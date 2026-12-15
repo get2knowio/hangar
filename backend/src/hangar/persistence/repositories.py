@@ -121,30 +121,44 @@ async def prune_repos_not_listed(
     return names
 
 
-async def rename_repo(
-    session: AsyncSession, connection_id: str, old_name: str, new_name: str
+async def rename_repos(
+    session: AsyncSession, connection_id: str, renames: dict[str, str]
 ) -> None:
-    """Move a renamed repo's snapshot and remediation overlays to its new name, within one
-    connection (spec 006 FR-011). A stale row already cached under ``new_name`` (a repo that
-    was deleted and whose name was then taken by the rename) is replaced. Commits."""
-    await session.execute(
-        delete(RepoRow).where(RepoRow.connection_id == connection_id, RepoRow.id == new_name)
-    )
-    await session.execute(
-        delete(RemediationRow).where(
-            RemediationRow.connection_id == connection_id, RemediationRow.repo_id == new_name
+    """Move renamed repos' snapshots and remediation overlays to their new names, within one
+    connection (spec 006 FR-011). ``renames`` maps old name → new name for every cached repo
+    whose provider id is now listed under another name.
+
+    All moves are applied together, so chains (a→b while b→c) and swaps (a↔b) keep every
+    snapshot: each row goes to a temporary name first, then to its final one. A row cached
+    under a target name that is NOT itself moving (a deleted repo whose name the rename
+    took) is replaced. Commits."""
+    if not renames:
+        return
+    moving = set(renames)
+    stale = [new for new in renames.values() if new not in moving]
+    if stale:
+        await session.execute(
+            delete(RepoRow).where(RepoRow.connection_id == connection_id, RepoRow.id.in_(stale))
         )
-    )
-    await session.execute(
-        update(RepoRow)
-        .where(RepoRow.connection_id == connection_id, RepoRow.id == old_name)
-        .values(id=new_name)
-    )
-    await session.execute(
-        update(RemediationRow)
-        .where(RemediationRow.connection_id == connection_id, RemediationRow.repo_id == old_name)
-        .values(repo_id=new_name)
-    )
+        await session.execute(
+            delete(RemediationRow).where(
+                RemediationRow.connection_id == connection_id, RemediationRow.repo_id.in_(stale)
+            )
+        )
+    # "/" never occurs in a repo name, so a temporary name cannot collide with a real one.
+    temp = {old: f"hangar-renaming/{i}" for i, old in enumerate(renames)}
+    for src, dst in [*((old, temp[old]) for old in renames),
+                     *((temp[old], new) for old, new in renames.items())]:
+        await session.execute(
+            update(RepoRow)
+            .where(RepoRow.connection_id == connection_id, RepoRow.id == src)
+            .values(id=dst)
+        )
+        await session.execute(
+            update(RemediationRow)
+            .where(RemediationRow.connection_id == connection_id, RemediationRow.repo_id == src)
+            .values(repo_id=dst)
+        )
     await session.commit()
 
 

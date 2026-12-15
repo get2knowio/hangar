@@ -266,7 +266,15 @@ class GiteaAdapter:
         if not repo_name:
             return None
         if event == "status":
-            # A commit-status event carries the combined state for the head commit.
+            # A commit-status event carries the combined state for the head commit. Only a
+            # commit on the DEFAULT branch speaks for the snapshot's CI status; anything else
+            # (or an undeterminable branch) is left to the next poll.
+            default_branch = (payload.get("repository") or {}).get("default_branch")
+            branches = {
+                b.get("name") for b in payload.get("branches") or [] if isinstance(b, dict)
+            }
+            if not default_branch or default_branch not in branches:
+                return None
             state = payload.get("state")
             at = parse_provider_time(payload.get("updated_at") or payload.get("created_at"))
             if state == "success":

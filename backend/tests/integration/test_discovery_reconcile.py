@@ -141,6 +141,9 @@ async def test_github_revalidated_listing_page_is_reused_and_authoritative(respx
     second = await adapter.discover_repos(_gh_conn())
     assert seen == [None, '"L1"']  # the second listing was a conditional request
     assert second.complete is True and second.repos == first.repos
+    # Only the fields discovery reads are kept in memory (a full repo object is several KB).
+    cached = next(iter(adapter._listing_pages.values()))[1]
+    assert all(set(item) == {"name", "id", "archived", "private"} for item in cached)
 
 
 @respx.mock(base_url=API, assert_all_called=False)
@@ -370,3 +373,64 @@ async def test_end_to_end_github_sync_prunes_a_deleted_repo(respx_mock) -> None:
     assert await repo_names(cid) == {"repo-0", "repo-1", "repo-2"}
     row = await repo_row(cid, "repo-1")
     assert row is not None and row.provider_repo_id == "5001"
+
+
+async def test_rename_chain_keeps_every_snapshot(fake) -> None:
+    """Regression (spec 006 review): a→b while b→c used to move a onto b's row and DELETE b's
+    snapshot (and its remediation overlays) instead of moving it to c."""
+    cid = await add_live_connection()
+    await put_repo(cid, "a", provider_repo_id="id-X", open_prs=1)
+    await put_repo(cid, "b", provider_repo_id="id-Y", open_prs=2)
+    await put_remediation(cid, "b")
+    fake.listing = [
+        DiscoveredRepo(name="b", provider_id="id-X"),
+        DiscoveredRepo(name="c", provider_id="id-Y"),
+    ]
+    fake.behavior["b"] = "error"  # keep the moved snapshots visible as they were moved
+    fake.behavior["c"] = "error"
+
+    await SyncService(get_sessionmaker()).sync_connection(cid)
+
+    assert await repo_names(cid) == {"b", "c"}
+    b, c = await repo_row(cid, "b"), await repo_row(cid, "c")
+    assert b is not None and b.open_prs == 1 and b.provider_repo_id == "id-X"
+    assert c is not None and c.open_prs == 2 and c.provider_repo_id == "id-Y"
+    async with get_sessionmaker()() as s:
+        rem = await s.get(
+            RemediationRow, {"connection_id": cid, "repo_id": "c", "check_id": "license"}
+        )
+        assert rem is not None
+    assert (await connection_row(cid)).last_attempt["renamed"] == 2
+
+
+async def test_rename_swap_keeps_both_snapshots(fake) -> None:
+    cid = await add_live_connection()
+    await put_repo(cid, "a", provider_repo_id="id-X", open_prs=1)
+    await put_repo(cid, "b", provider_repo_id="id-Y", open_prs=2)
+    fake.listing = [
+        DiscoveredRepo(name="b", provider_id="id-X"),
+        DiscoveredRepo(name="a", provider_id="id-Y"),
+    ]
+    fake.behavior["a"] = fake.behavior["b"] = "error"
+
+    await SyncService(get_sessionmaker()).sync_connection(cid)
+
+    a, b = await repo_row(cid, "a"), await repo_row(cid, "b")
+    assert a is not None and a.provider_repo_id == "id-Y" and a.open_prs == 2
+    assert b is not None and b.provider_repo_id == "id-X" and b.open_prs == 1
+
+
+async def test_rename_confirmed_later_keeps_the_fresher_snapshot(fake) -> None:
+    """The new name was already observed (a partial listing could not confirm the rename);
+    the complete listing must keep that fresher row, not overwrite it with the old one."""
+    cid = await add_live_connection()
+    await put_repo(cid, "old-name", provider_repo_id="id-new-name", open_prs=9)
+    await put_repo(cid, "new-name", provider_repo_id="id-new-name", open_prs=3)
+    fake.set_repos("new-name")
+    fake.behavior["new-name"] = "error"
+
+    await SyncService(get_sessionmaker()).sync_connection(cid)
+
+    assert await repo_names(cid) == {"new-name"}
+    row = await repo_row(cid, "new-name")
+    assert row is not None and row.open_prs == 3

@@ -232,14 +232,29 @@ class SyncService:
             # Reconcile ONLY on an authoritative listing (FR-011/FR-012).
             cached = await repo.repo_sync_state(session, connection_id)
             if discovery.complete:
+                # A rename is a cached repo whose provider id is now listed under another
+                # name. All renames move together, so chains and swaps keep every snapshot.
+                # A target already cached with the SAME provider id (the new name was observed
+                # while an earlier, partial listing could not confirm the rename) is the
+                # fresher snapshot: it is kept and the old row is simply pruned. If several
+                # cached rows claim one provider id, only the most recently attempted moves.
                 by_pid = {r.provider_id: r.name for r in active if r.provider_id}
-                for name, (_at, pid) in list(cached.items()):
-                    new_name = by_pid.get(pid) if pid else None
-                    if name not in listed_names and new_name and new_name != name:
-                        await repo.rename_repo(session, connection_id, name, new_name)
-                        attempt["renamed"] += 1
-                        log.info("sync.repo_renamed", connection=connection_id,
-                                 old=name, new=new_name)
+                renames: dict[str, str] = {}
+                claimed: set[str] = set()
+                for name, (_at, pid) in sorted(
+                    cached.items(), key=lambda kv: _order_at(kv[1][0]), reverse=True
+                ):
+                    target = by_pid.get(pid) if pid else None
+                    if target is None or target == name or target in claimed:
+                        continue
+                    if cached.get(target, (None, None))[1] == pid:
+                        continue
+                    renames[name] = target
+                    claimed.add(target)
+                if renames:
+                    await repo.rename_repos(session, connection_id, renames)
+                    attempt["renamed"] = len(renames)
+                    log.info("sync.repos_renamed", connection=connection_id, renames=renames)
                 pruned = await repo.prune_repos_not_listed(session, connection_id, listed_names)
                 attempt["pruned"] = len(pruned)
                 if pruned:
@@ -453,6 +468,13 @@ class SyncService:
         if self._scheduler is not None:
             self._scheduler.shutdown(wait=False)
             self._scheduler = None
+
+
+def _order_at(at: datetime | None) -> datetime:
+    """A comparable, timezone-aware attempt time (SQLite returns naive UTC)."""
+    if at is None:
+        return _EPOCH
+    return at if at.tzinfo is not None else at.replace(tzinfo=UTC)
 
 
 def _secs(value: float | None) -> int | None:

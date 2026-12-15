@@ -346,7 +346,7 @@ class GitHubAdapter:
                 self._listing_pages.pop(key, None)
                 return await self._listing_page_unconditional(gh, connection_id, path, page)
             return cached[1]
-        body = resp.json()
+        body = _listing_fields(resp.json())
         if isinstance(body, list) and (etag := resp.headers.get("ETag")) is not None:
             self._listing_pages[key] = (etag, body)
         return body
@@ -358,7 +358,7 @@ class GitHubAdapter:
         resp = await gh.arequest(
             "GET", path, params={"per_page": self._LISTING_PAGE_SIZE, "page": page}
         )
-        body = resp.json()
+        body = _listing_fields(resp.json())
         if isinstance(body, list) and (etag := resp.headers.get("ETag")) is not None:
             self._listing_pages[(connection_id, path, page)] = (etag, body)
         return body
@@ -598,6 +598,12 @@ class GitHubAdapter:
 
         if event in ("check_suite", "workflow_run"):
             run = payload.get(event) or {}
+            # The snapshot's CI status is the DEFAULT branch's (detection reads
+            # actions/runs?branch=<default>); a run on any other branch, or one whose branch
+            # cannot be determined, says nothing about it and is left to the next poll.
+            default_branch = (payload.get("repository") or {}).get("default_branch")
+            if not default_branch or run.get("head_branch") != default_branch:
+                return None
             conclusion = run.get("conclusion")
             # The run's own update time orders CI deliveries (spec 006 FR-021).
             at = parse_provider_time(run.get("updated_at"))
@@ -631,6 +637,21 @@ class GitHubAdapter:
             return None
         # vulnerability/dependabot alert events: reconcile on the next poll (nothing to apply).
         return None
+
+
+_LISTING_KEYS = ("name", "id", "archived", "private")
+
+
+def _listing_fields(body: object) -> object:
+    """Keep only what discovery reads from a listing page. The pages are cached in memory
+    for conditional revalidation, and a full repo object is several KB: at the discovery cap
+    that would be tens of MB per connection."""
+    if not isinstance(body, list):
+        return body
+    return [
+        {k: item.get(k) for k in _LISTING_KEYS} if isinstance(item, dict) else item
+        for item in body
+    ]
 
 
 class _Sentinel:
