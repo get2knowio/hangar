@@ -1165,6 +1165,15 @@ _None._
   - `backend/tests/integration/test_upgrade_from_release.py` [mocked]: test_backup_restore_into_a_clean_instance_keeps_state_and_audit_continuity
 - Missing proof: The packaged rehearsal (image.yml, restore-clean-instance) on a merged revision, and the owner drill on a real replacement host with real provider credentials (#223).
 - Follow-up: #223
+- Evidence 1: 2026-12-15 [packaged] revision `806ddb3ebb32a896ebfb2b48e27e7f25c5a701f0` digest `sha256:befa9dc19b8a7b18f9cf23d61c3ed8d62366640c9a2b7f8f6d2307c576f32223`
+  - Environment: GitHub-hosted ubuntu-24.04 (amd64) and ubuntu-24.04-arm (arm64) runners, Image workflow job 'Upgrade & recovery rehearsal' on PR #224; PR image built from the merge ref 1f7feb2 and loaded locally (never pushed); previous image ghcr.io/get2knowio/hangar@sha256:fd57a43e07e796d204d5b181ac712f8260f8ebbe464522b5a62708dc512c9c77 (v0.3.11). digest = the amd64 PR image's local image ID (arm64: sha256:357c64ae33c833948e9cf70d777f2ee66cc4fb247294eefb40baa2a94bf13395).
+  - Expected: A verified backup of a running instance restores into a new volume; the restored instance has the backup's counts and decryptable credentials.
+  - Observed: Both platforms passed: backup.sh took a verified backup of the running instance (0.3/0.2 s); restore.sh restored it into a new volume (0.7/0.4 s); the restored isolated forward-auth instance had the manifest's counts, credentials ok 1 / unreadable 0, connections, selection, suppressions, captured PRs, pending PR #143, policy and audit; recovery end to end took 6.8 s (amd64) and 4.3 s (arm64). The seeded connection points at an unroutable host, so real-provider credential use is not proven (#223).
+  - Steps:
+
+    ~~~text
+    python3 scripts/ops/rehearse.py --image hangar:rehearsal --previous <v0.3.11 digest> --platform <platform> (scenarios: backup-pre-upgrade, upgrade-2, restore-clean-instance); run https://github.com/get2knowio/hangar/actions/runs/49676627571, PR head 806ddb3ebb32a896ebfb2b48e27e7f25c5a701f0
+    ~~~
 
 ### OPS-UPGRADE — Upgrading from the last release preserves every piece of operator state
 
@@ -1177,6 +1186,15 @@ _None._
   - `backend/tests/integration/test_upgrade_from_release.py` [mocked]
 - Missing proof: The packaged rehearsal (image.yml, upgrade-1/upgrade-2/restart-noop) observed passing on a merged revision with the image digest recorded.
 - Follow-up: #223
+- Evidence 1: 2026-12-15 [packaged] revision `806ddb3ebb32a896ebfb2b48e27e7f25c5a701f0` digest `sha256:befa9dc19b8a7b18f9cf23d61c3ed8d62366640c9a2b7f8f6d2307c576f32223`
+  - Environment: GitHub-hosted ubuntu-24.04 (amd64) and ubuntu-24.04-arm (arm64) runners, Image workflow job 'Upgrade & recovery rehearsal' on PR #224; PR image built from the merge ref 1f7feb2 and loaded locally (never pushed); previous image ghcr.io/get2knowio/hangar@sha256:fd57a43e07e796d204d5b181ac712f8260f8ebbe464522b5a62708dc512c9c77 (v0.3.11). digest = the amd64 PR image's local image ID (arm64: sha256:357c64ae33c833948e9cf70d777f2ee66cc4fb247294eefb40baa2a94bf13395).
+  - Expected: The PR image upgrades a seeded v0.3.11 volume to the packaged head with every seeded item intact; a second upgrade from the same backup is identical; a restart migrates nothing.
+  - Observed: Both platforms passed: the upgrade logged schema.migrate.backup, legacy_reconcile and complete, reached revision c05e7a1b9d42 with baseline counts and every API check, and was healthy in 1.7 s (amd64) and 1.1 s (arm64). A restart logged schema.migrate.current and wrote no new backup. The second upgrade from the same backup gave the same counts and content digest.
+  - Steps:
+
+    ~~~text
+    python3 scripts/ops/rehearse.py --image hangar:rehearsal --previous <v0.3.11 digest> --platform <platform> (scenarios: seed-previous, backup-pre-upgrade, upgrade-1, restart-noop, upgrade-2); run https://github.com/get2knowio/hangar/actions/runs/49676627571, PR head 806ddb3ebb32a896ebfb2b48e27e7f25c5a701f0
+    ~~~
 
 ### OPS-STARTUP-FAILSAFE — Startup fails safe on an unavailable database, a failed migration or the wrong key
 
@@ -1190,6 +1208,15 @@ _None._
   - `backend/tests/integration/test_container_migrations.py` [mocked]
 - Missing proof: The packaged rehearsal (image.yml, interrupted-migration-*, database-unavailable-*, wrong-key, newer-revision-refused) observed passing on a merged revision.
 - Follow-up: #223
+- Evidence 1: 2026-12-15 [packaged] revision `806ddb3ebb32a896ebfb2b48e27e7f25c5a701f0` digest `sha256:befa9dc19b8a7b18f9cf23d61c3ed8d62366640c9a2b7f8f6d2307c576f32223`
+  - Environment: GitHub-hosted ubuntu-24.04 (amd64) and ubuntu-24.04-arm (arm64) runners, Image workflow job 'Upgrade & recovery rehearsal' on PR #224; PR image built from the merge ref 1f7feb2 and loaded locally (never pushed); previous image ghcr.io/get2knowio/hangar@sha256:fd57a43e07e796d204d5b181ac712f8260f8ebbe464522b5a62708dc512c9c77 (v0.3.11). digest = the amd64 PR image's local image ID (arm64: sha256:357c64ae33c833948e9cf70d777f2ee66cc4fb247294eefb40baa2a94bf13395).
+  - Expected: Each fault stops startup with its named signal (or, for a wrong key, starts and reports) and changes nothing; the retry converges.
+  - Observed: Both platforms passed. A read-only database exited non-zero with startup.migration_failed, left the database pre-Alembic with baseline counts, and the retry converged. Ten kills each left the database pre-Alembic or at head with baseline counts; none landed inside the migration transaction in this run, so mid-transaction rollback rests on the hermetic tests. A missing path and a held exclusive lock exited with startup.database_unavailable. The wrong key started with startup.credentials_unreadable, refused the live listing with 409 and left the content digest unchanged. An unknown revision exited with startup.migration_failed naming it.
+  - Steps:
+
+    ~~~text
+    python3 scripts/ops/rehearse.py --image hangar:rehearsal --previous <v0.3.11 digest> --platform <platform> (scenarios: interrupted-migration-readonly, interrupted-migration-killed, database-unavailable-path, database-unavailable-locked, wrong-key, newer-revision-refused); run https://github.com/get2knowio/hangar/actions/runs/49676627571, PR head 806ddb3ebb32a896ebfb2b48e27e7f25c5a701f0
+    ~~~
 
 ### OPS-ROLLBACK — Rollback restores the pre-upgrade backup and runs the previous image
 
@@ -1202,6 +1229,15 @@ _None._
   - `backend/tests/integration/test_upgrade_from_release.py` [mocked]: test_rollback_restores_the_pre_upgrade_state
 - Missing proof: The packaged rehearsal (image.yml, rollback) observed passing on a merged revision.
 - Follow-up: #223
+- Evidence 1: 2026-12-15 [packaged] revision `806ddb3ebb32a896ebfb2b48e27e7f25c5a701f0` digest `sha256:befa9dc19b8a7b18f9cf23d61c3ed8d62366640c9a2b7f8f6d2307c576f32223`
+  - Environment: GitHub-hosted ubuntu-24.04 (amd64) and ubuntu-24.04-arm (arm64) runners, Image workflow job 'Upgrade & recovery rehearsal' on PR #224; PR image built from the merge ref 1f7feb2 and loaded locally (never pushed); previous image ghcr.io/get2knowio/hangar@sha256:fd57a43e07e796d204d5b181ac712f8260f8ebbe464522b5a62708dc512c9c77 (v0.3.11). digest = the amd64 PR image's local image ID (arm64: sha256:357c64ae33c833948e9cf70d777f2ee66cc4fb247294eefb40baa2a94bf13395).
+  - Expected: The pre-upgrade backup restored with the v0.3.11 image into a new volume starts v0.3.11 healthy with the pre-upgrade counts.
+  - Observed: Both platforms passed: v0.3.11 was healthy in 1.4 s (amd64) and 0.8 s (arm64) on the restored pre-upgrade backup, which had no Alembic stamp and baseline counts. Observation (non-gating): v0.3.11 also starts on an upgraded volume without refusing, which is why the runbook says an image-only downgrade is unsupported.
+  - Steps:
+
+    ~~~text
+    python3 scripts/ops/rehearse.py --image hangar:rehearsal --previous <v0.3.11 digest> --platform <platform> (scenarios: rollback, image-only-downgrade); run https://github.com/get2knowio/hangar/actions/runs/49676627571, PR head 806ddb3ebb32a896ebfb2b48e27e7f25c5a701f0
+    ~~~
 
 ### OPS-DRILL-ISOLATION — A restored drill instance cannot contact production providers
 
@@ -1214,3 +1250,12 @@ _None._
   - `backend/tests/integration/test_provider_isolation.py` [mocked]
 - Missing proof: The packaged rehearsal (image.yml, restore-clean-instance isolation checks) observed passing on a merged revision; the owner drill on a replacement host (#223).
 - Follow-up: #223
+- Evidence 1: 2026-12-15 [packaged] revision `806ddb3ebb32a896ebfb2b48e27e7f25c5a701f0` digest `sha256:befa9dc19b8a7b18f9cf23d61c3ed8d62366640c9a2b7f8f6d2307c576f32223`
+  - Environment: GitHub-hosted ubuntu-24.04 (amd64) and ubuntu-24.04-arm (arm64) runners, Image workflow job 'Upgrade & recovery rehearsal' on PR #224; PR image built from the merge ref 1f7feb2 and loaded locally (never pushed); previous image ghcr.io/get2knowio/hangar@sha256:fd57a43e07e796d204d5b181ac712f8260f8ebbe464522b5a62708dc512c9c77 (v0.3.11). digest = the amd64 PR image's local image ID (arm64: sha256:357c64ae33c833948e9cf70d777f2ee66cc4fb247294eefb40baa2a94bf13395).
+  - Expected: With HANGAR_ISOLATE_PROVIDERS=true behind forward-auth, anonymous and secret-less requests are refused, the isolation warning and log signal appear, live listing and connection removal return 409, and a demo remediation still audits.
+  - Observed: Both platforms passed: anonymous and identity-without-proxy-secret requests were refused (401/403); posture carried provider-isolation; startup.provider_isolation was logged; GET /providers/gh-rehearsal-org/repos and DELETE /providers/gh-rehearsal-org returned 409; a demo remediation added exactly one audit entry by 'operator' on top of the restored ones. Proof is from a fixture connection on one runner, not a real replacement host (#223).
+  - Steps:
+
+    ~~~text
+    python3 scripts/ops/rehearse.py --image hangar:rehearsal --previous <v0.3.11 digest> --platform <platform> (scenarios: restore-clean-instance); run https://github.com/get2knowio/hangar/actions/runs/49676627571, PR head 806ddb3ebb32a896ebfb2b48e27e7f25c5a701f0
+    ~~~

@@ -540,49 +540,61 @@ class Rehearsal:
             retry_to_healthy_seconds=round(retry, 1),
         )
 
+    def kill_once(self, n: int, delay: float) -> dict[str, Any]:
+        """Start the new image on a fresh copy of the pre-upgrade backup, kill it after
+        ``delay`` seconds, check the database is consistent, and check the next start
+        converges. Returns where the kill landed."""
+        vol = self.volume(f"kill{n}")
+        self.restore(self.pre_upgrade_backup, vol)
+        name = self.run("kill", self.image, vol, self.new_env())
+        time.sleep(delay)
+        self.docker("kill", name, check_rc=False)
+        logs = self.logs(name)
+        self.remove(name)
+        phase = (
+            "after"
+            if '"schema.migrate.complete"' in logs
+            else "during"
+            if '"schema.migrate.legacy_reconcile"' in logs or '"schema.migrate.backup"' in logs
+            else "before"
+        )
+        info = self.inspect(vol)
+        check(
+            info["schema_revision"] in (None, self.head),
+            f"kill at {delay}s left revision {info['schema_revision']}",
+        )
+        check(self.app_counts(info) == self.baseline, f"kill at {delay}s changed data")
+        name = self.run("kill", self.image, vol, self.new_env())
+        self.wait_healthy(name)
+        self.stop(name)
+        after = self.inspect(vol)
+        check(
+            after["schema_revision"] == self.head and self.app_counts(after) == self.baseline,
+            f"the start after the kill at {delay}s did not converge",
+        )
+        self.docker("volume", "rm", "-f", vol, check_rc=False)
+        self.volumes.discard(vol)
+        return {
+            "delay": round(delay, 3),
+            "phase": phase,
+            "revision": info["schema_revision"],
+            "hot_journal": info.get("hot_journal", False),
+        }
+
     def interrupted_killed(self, record: dict[str, Any]) -> None:
-        # Each kill hits a FRESH copy of the pre-upgrade backup, so every start really has a
-        # migration to interrupt. The delays bracket the window the upgrade-1 start needed
-        # (about 1-2 s from `docker run` on the hosted runners); where a kill lands is recorded, not assumed.
-        landed: list[dict[str, Any]] = []
-        for n, delay in enumerate((0.3, 0.5, 0.6, 0.7, 0.8, 0.9, 1.0, 1.2, 1.5, 2.0)):
-            vol = self.volume(f"kill{n}")
-            self.restore(self.pre_upgrade_backup, vol)
-            name = self.run("kill", self.image, vol, self.new_env())
-            time.sleep(delay)
-            self.docker("kill", name, check_rc=False)
-            logs = self.logs(name)
-            self.remove(name)
-            phase = (
-                "after"
-                if '"schema.migrate.complete"' in logs
-                else "during"
-                if '"schema.migrate.legacy_reconcile"' in logs or '"schema.migrate.backup"' in logs
-                else "before"
-            )
-            info = self.inspect(vol)
-            check(
-                info["schema_revision"] in (None, self.head),
-                f"kill at {delay}s left revision {info['schema_revision']}",
-            )
-            check(self.app_counts(info) == self.baseline, f"kill at {delay}s changed data")
-            # The next start must converge from wherever the kill left it.
-            name = self.run("kill", self.image, vol, self.new_env())
-            self.wait_healthy(name)
-            self.stop(name)
-            after = self.inspect(vol)
-            check(
-                after["schema_revision"] == self.head and self.app_counts(after) == self.baseline,
-                f"the start after the kill at {delay}s did not converge",
-            )
-            landed.append(
-                {
-                    "delay": delay,
-                    "phase": phase,
-                    "revision": info["schema_revision"],
-                    "hot_journal": info.get("hot_journal", False),
-                }
-            )
+        # A coarse sweep finds the window between "not started migrating" and "migrated"; a
+        # fine sweep then aims kills inside it. With the small fixture the migration itself
+        # takes milliseconds, so a kill may never land mid-transaction: where each kill landed
+        # is RECORDED, never assumed. The gate is consistency: every kill leaves the database
+        # at its starting revision or at head with the same rows, and the next start converges.
+        landed = [self.kill_once(n, d) for n, d in enumerate((0.4, 0.7, 1.0, 1.3, 1.7, 2.2))]
+        before = [k["delay"] for k in landed if k["phase"] == "before"]
+        after = [k["delay"] for k in landed if k["phase"] != "before"]
+        if before and after and max(before) < min(after):
+            low, high = max(before), min(after)
+            step = (high - low) / 9
+            landed += [self.kill_once(len(landed) + i, low + step * (i + 1)) for i in range(8)]
+        landed.sort(key=lambda k: k["delay"])
         record["details"]["kills"] = landed
         record["details"]["kills_during_migration"] = sum(k["phase"] == "during" for k in landed)
 
@@ -881,9 +893,13 @@ class Rehearsal:
             None,
         )
         if kills:
+            during = sum(k["phase"] == "during" for k in kills)
             lines += [
                 "",
                 "## Kill points",
+                "",
+                f"{during} of {len(kills)} kills landed during the migration (between the "
+                "pre-migration backup and the commit).",
                 "",
                 "| delay (s) | phase reached | revision after the kill | hot journal |",
                 "|---|---|---|---|",
