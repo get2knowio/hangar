@@ -66,7 +66,9 @@ def _broad_cidrs(settings: Settings) -> list[str]:
     return broad
 
 
-def warnings_for(settings: Settings, credentials: dict[str, int] | None = None) -> list[dict[str, str]]:
+def warnings_for(
+    settings: Settings, credentials: dict[str, int] | None = None
+) -> list[dict[str, str]]:
     """Structured warnings ``{code, message}`` for the current configuration."""
     from hangar.persistence.crypto import KeyStatus, classify_key
 
@@ -166,8 +168,10 @@ def build_posture(settings: Settings, credentials: dict[str, int]) -> dict[str, 
     key = classify_key(settings.secret_key)
     oidc: dict[str, Any] | None = None
     if mode is AccessMode.oidc:
-        tls = "disabled" if not settings.oidc_verify_ssl else (
-            "ca-bundle" if settings.oidc_ca_bundle else "system"
+        tls = (
+            "disabled"
+            if not settings.oidc_verify_ssl
+            else ("ca-bundle" if settings.oidc_ca_bundle else "system")
         )
         oidc = {
             "issuer": settings.oidc_issuer,

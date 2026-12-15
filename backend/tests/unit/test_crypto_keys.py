@@ -78,7 +78,11 @@ def test_encrypted_and_decrypted_values_are_registered_for_redaction() -> None:
 
 
 def test_processor_redacts_configured_secrets_recursively() -> None:
-    set_settings(Settings(trusted_proxy_secret="proxy-secret-value-xyz", oidc_client_secret="oidc-client-xyz"))
+    set_settings(
+        Settings(
+            trusted_proxy_secret="proxy-secret-value-xyz", oidc_client_secret="oidc-client-xyz"
+        )
+    )
     event = {
         "event": "x",
         "error": "header proxy-secret-value-xyz leaked",
@@ -88,3 +92,15 @@ def test_processor_redacts_configured_secrets_recursively() -> None:
     assert "proxy-secret-value-xyz" not in str(out)
     assert "oidc-client-xyz" not in str(out)
     assert out["nested"]["n"] == 3
+
+
+def test_processor_survives_settings_that_fail_to_load(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Logging the startup refusal must not itself crash on unloadable settings (review fix)."""
+    import hangar.logging_redaction as redaction
+
+    def boom() -> Settings:
+        raise RuntimeError("settings invalid")
+
+    monkeypatch.setattr(redaction, "get_settings", boom)
+    event = {"event": "startup.refused", "detail": "plain"}
+    assert redact_processor(None, "error", event) == {"event": "startup.refused", "detail": "plain"}

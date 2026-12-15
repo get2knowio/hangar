@@ -35,20 +35,31 @@ def test_restrictions_ignored_by_the_active_mode_are_listed(monkeypatch) -> None
 
     with TestClient(create_app()) as c:
         body = c.get("/api/v1/access").json()
-    assert set(body["ignored"]) >= {"HANGAR_FORWARD_AUTH_ALLOWED_USER", "HANGAR_OIDC_ALLOWED_GROUPS"}
+    assert set(body["ignored"]) >= {
+        "HANGAR_FORWARD_AUTH_ALLOWED_USER",
+        "HANGAR_OIDC_ALLOWED_GROUPS",
+    }
     ignored_warnings = [w for w in body["warnings"] if w["code"] == "ignored-setting"]
     assert len(ignored_warnings) == 2
 
 
 def test_forward_auth_ignores_oidc_settings() -> None:
-    s = Settings(access_mode_select="forward-auth", forward_auth_allowed_user="alice",
-                 trusted_proxy_secret="p" * 32, oidc_allowed_users="bob@x", session_secret="s" * 32)
+    s = Settings(
+        access_mode_select="forward-auth",
+        forward_auth_allowed_user="alice",
+        trusted_proxy_secret="p" * 32,
+        oidc_allowed_users="bob@x",
+        session_secret="s" * 32,
+    )
     assert ignored_settings(s) == ["HANGAR_OIDC_ALLOWED_USERS", "HANGAR_SESSION_SECRET"]
 
 
 def test_oidc_ignores_forward_auth_settings() -> None:
-    s = Settings(access_mode_select="oidc", forward_auth_allowed_user="alice",
-                 trusted_proxy_cidr="10.0.0.0/24")
+    s = Settings(
+        access_mode_select="oidc",
+        forward_auth_allowed_user="alice",
+        trusted_proxy_cidr="10.0.0.0/24",
+    )
     assert ignored_settings(s) == ["HANGAR_FORWARD_AUTH_ALLOWED_USER", "HANGAR_TRUSTED_PROXY_CIDR"]
 
 
@@ -62,8 +73,14 @@ def test_posture_reports_who_may_enter_without_secrets() -> None:
         "webhook_secret": "webhook-secret-value-0123456789",
         "postgres_password": "postgres-password-value",
     }
-    s = Settings(access_mode_select="oidc", oidc_issuer="https://idp", oidc_client_id="hangar",
-                 oidc_allowed_users="alice@example.com", oidc_allowed_groups="ops", **secrets)
+    s = Settings(
+        access_mode_select="oidc",
+        oidc_issuer="https://idp",
+        oidc_client_id="hangar",
+        oidc_allowed_users="alice@example.com",
+        oidc_allowed_groups="ops",
+        **secrets,
+    )
     posture = build_posture(s, {"ok": 1, "missing": 0, "unreadable": 0, "demo": 0})
     assert posture["identity"]["allowed_users"] == ["alice@example.com"]
     assert posture["identity"]["allowed_groups"] == ["ops"]
@@ -81,7 +98,11 @@ def test_no_key_is_visible_before_connecting(monkeypatch) -> None:
 
     with TestClient(create_app()) as c:
         body = c.get("/api/v1/access").json()
-    assert body["encryption"] == {"status": "missing", "previous_configured": False, "can_store": False}
+    assert body["encryption"] == {
+        "status": "missing",
+        "previous_configured": False,
+        "can_store": False,
+    }
     assert any(w["code"] == "no-encryption-key" for w in body["warnings"])
 
 

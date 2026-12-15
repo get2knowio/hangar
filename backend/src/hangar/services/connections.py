@@ -114,7 +114,7 @@ async def add_connection(
     # Fail closed (#205): every live connection MUST carry a credential, read-only included.
     # Demo fixtures are created only by the seed, never through this path; a credential-less
     # live connection would otherwise look like a healthy, empty connection.
-    if not credential:
+    if not credential or not credential.strip():
         raise ValueError(
             "a connection requires a credential (a token, or a GitHub App private key); "
             "refusing to create a connection that cannot authenticate."
@@ -211,6 +211,7 @@ async def replace_credential(
     credential: str | None = None,
     webhook_secret: str | None = None,
     clear_webhook_secret: bool = False,
+    actor: str | None = None,
 ) -> ConnectionRow | None:
     """Replace a live connection's credential and/or replace or clear its webhook secret.
 
@@ -227,7 +228,9 @@ async def replace_credential(
             "real connection instead."
         )
     if not credential and not webhook_secret and not clear_webhook_secret:
-        raise ValueError("nothing to change: provide credential, webhook_secret or clear_webhook_secret")
+        raise ValueError(
+            "nothing to change: provide credential, webhook_secret or clear_webhook_secret"
+        )
     if credential and not credential.strip():
         raise ValueError("credential must not be blank")
     # Encrypt everything first so a missing key refuses before any column changes.
@@ -240,13 +243,13 @@ async def replace_credential(
     elif clear_webhook_secret:
         row.webhook_secret_ciphertext = None
     await session.commit()
+    hook_change = "cleared" if clear_webhook_secret else "unchanged"
     log.info(
         "connection.credential_replaced",
         id=connection_id,
+        actor=actor,
         credential=new_cred is not None,
-        webhook_secret="replaced" if new_hook is not None else (
-            "cleared" if clear_webhook_secret else "unchanged"
-        ),
+        webhook_secret="replaced" if new_hook is not None else hook_change,
     )
     return row
 

@@ -190,6 +190,7 @@ async def replace_connection_credential(
     connection_id: str,
     body: CredentialUpdate,
     session: AsyncSession = Depends(session_dep),
+    actor: str = Depends(actor_dep),
 ) -> dict:
     """Replace a live connection's credential and/or replace or clear its webhook secret.
 
@@ -204,6 +205,7 @@ async def replace_connection_credential(
             credential=body.credential,
             webhook_secret=body.webhook_secret,
             clear_webhook_secret=body.clear_webhook_secret,
+            actor=actor,
         )
     except ValueError as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc

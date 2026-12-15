@@ -81,3 +81,28 @@ async def test_fleet_overview_heals_on_startup() -> None:
     with TestClient(create_app()) as c:  # lifespan → ensure_schema + seed
         r = c.get("/api/v1/fleet/overview")
     assert r.status_code == 200
+
+
+async def test_reconciled_is_demo_is_backfilled_like_the_migration() -> None:
+    """Spec 003: a pre-Alembic DB gains connections.is_demo by reconcile; credential-less rows
+    (served by the simulator until now) must be labeled demo exactly as migration
+    a7c3e9d1b2f4 labels them — not silently turned into failing live connections."""
+    await create_all()
+    engine = get_engine()
+    async with engine.begin() as conn:
+        await conn.execute(text("ALTER TABLE connections DROP COLUMN is_demo"))
+        await conn.execute(
+            text(
+                "INSERT INTO connections (id, label, provider_type, scope, auth_mode, base_url, "
+                "granted_capabilities, credential_ciphertext) VALUES "
+                "('seed', 'gh:seed', 'github', 's', 'pat', 'https://github.com', '[]', NULL), "
+                "('live', 'gh:live', 'github', 's', 'pat', 'https://github.com', '[]', X'00')"
+            )
+        )
+    await ensure_schema()
+    async with engine.connect() as conn:
+        rows = {
+            r[0]: r[1] for r in (await conn.execute(text("SELECT id, is_demo FROM connections")))
+        }
+    assert bool(rows["seed"]) is True
+    assert bool(rows["live"]) is False

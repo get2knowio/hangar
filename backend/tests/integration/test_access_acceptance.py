@@ -31,8 +31,11 @@ KEY = Fernet.generate_key().decode()
 
 PROTECTED_CHANGES = [
     ("post", "/api/v1/repos/gh-main/hangar/checks/license/remediate", {"kind": "config_pr"}),
-    ("post", "/api/v1/providers", {"provider_type": "github", "label": "gh:x", "scope": "s",
-                                   "credential": TOKEN}),
+    (
+        "post",
+        "/api/v1/providers",
+        {"provider_type": "github", "label": "gh:x", "scope": "s", "credential": TOKEN},
+    ),
     ("put", "/api/v1/providers/gh-main/repos", {"repos": None}),
     ("put", "/api/v1/providers/gh-main/credential", {"credential": TOKEN}),
     ("delete", "/api/v1/providers/gitea", None),
@@ -160,7 +163,9 @@ def test_oidc_second_identity_session_denied(oidc: TestClient) -> None:
 
 
 def test_oidc_session_without_expiry_denied(oidc: TestClient) -> None:
-    assert oidc.get("/api/v1/me", headers=_cookie({"actor": "alice@example.com"})).status_code == 401
+    assert (
+        oidc.get("/api/v1/me", headers=_cookie({"actor": "alice@example.com"})).status_code == 401
+    )
 
 
 def test_oidc_expired_session_denied(oidc: TestClient) -> None:
@@ -239,9 +244,17 @@ def test_forward_auth_without_trust_refuses_to_start(monkeypatch) -> None:
 
 def _all_get_bodies(client: TestClient, headers: dict[str, str]) -> list[str]:
     paths = [
-        "/health", "/api/v1/health", "/api/v1/me", "/api/v1/access", "/auth/info",
-        "/api/v1/fleet/overview", "/api/v1/fleet/scorecard", "/api/v1/catalog",
-        "/api/v1/policy", "/api/v1/providers", "/api/v1/providers/audit",
+        "/health",
+        "/api/v1/health",
+        "/api/v1/me",
+        "/api/v1/access",
+        "/auth/info",
+        "/api/v1/fleet/overview",
+        "/api/v1/fleet/scorecard",
+        "/api/v1/catalog",
+        "/api/v1/policy",
+        "/api/v1/providers",
+        "/api/v1/providers/audit",
         "/api/v1/repos/gh-main/hangar",
     ]
     bodies = []
@@ -261,8 +274,13 @@ def test_no_secret_in_responses_posture_or_logs(fa: TestClient) -> None:
         # Store a live credential + webhook secret, then exercise every read path.
         r = fa.post(
             "/api/v1/providers",
-            json={"provider_type": "github", "label": "gh:live", "scope": "org · 0 repos",
-                  "credential": TOKEN, "webhook_secret": "per-connection-hook-secret"},
+            json={
+                "provider_type": "github",
+                "label": "gh:live",
+                "scope": "org · 0 repos",
+                "credential": TOKEN,
+                "webhook_secret": "per-connection-hook-secret",
+            },
             headers=_proxy("alice"),
         )
         assert r.status_code == 201, r.text

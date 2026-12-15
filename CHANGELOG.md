@@ -12,6 +12,42 @@ is the human-readable summary going forward.
 
 _Changes landing on `main` that have not yet been released._
 
+### Security — operator access boundary (spec 003)
+
+**Upgrade notes — these refuse configurations earlier releases accepted.** Hangar now names
+every problem at startup and exits; fix the listed variables and restart.
+
+- **`HANGAR_ACCESS_MODE` is the selector.** The legacy `HANGAR_FORWARD_AUTH=enabled|disabled`
+  is read only when `HANGAR_ACCESS_MODE` is unset (with a deprecation warning); setting both
+  to different modes, or an unrecognized legacy value, is refused. If your `deploy/.env` still
+  sets `HANGAR_FORWARD_AUTH=enabled`, replace it with `HANGAR_ACCESS_MODE=forward-auth`.
+- **forward-auth** now requires `HANGAR_FORWARD_AUTH_ALLOWED_USER` and proxy trust
+  (`HANGAR_TRUSTED_PROXY_SECRET` of 32+ characters and/or `HANGAR_TRUSTED_PROXY_CIDR`;
+  `0.0.0.0/0` / `::/0` are refused).
+- **oidc** now requires `HANGAR_OIDC_ALLOWED_USERS` and/or `HANGAR_OIDC_ALLOWED_GROUPS`, and a
+  dedicated `HANGAR_SESSION_SECRET` (32+ characters, different from `HANGAR_SECRET_KEY`; it no
+  longer falls back to it — sessions signed by that fallback end once). Sessions must carry an expiry and are
+  re-checked against the current allowlist on every request.
+- **Bind.** `disabled` mode is loopback-only unless `HANGAR_ALLOW_PUBLIC_BIND=true`. The image
+  now starts with `python -m hangar`, which binds `HANGAR_HOST`/`HANGAR_PORT`; the Compose
+  files set `HANGAR_ALLOW_PUBLIC_BIND=true` because the container's published port is the
+  boundary.
+- **Credentials.** A connection now always requires a credential; a credential-less connection
+  is no longer served sample data (#205) — only seeded demo fixtures are, and they are labeled
+  Demo. A connection whose credential is missing or unreadable reports so and fails closed.
+  `HANGAR_SECRET_KEY` values that are neither a Fernet key nor 32+ characters are refused;
+  `HANGAR_SECRET_KEY_PREVIOUS` rotates stored secrets to a new key at startup.
+- **Compose.** `deploy/docker-compose.example.yml` now passes `deploy/.env` through
+  `env_file`, so every documented setting reaches the container.
+
+### Added
+
+- `GET /api/v1/access` — the secret-free access posture (support export), shown as a banner in
+  the UI and in the Add-connection dialog before a provider is connected.
+- `PUT /api/v1/providers/{id}/credential` — replace a connection's credential or replace/clear
+  its webhook secret.
+- `deploy/acceptance/run.sh` — packaged-stack acceptance for the access boundary.
+
 ## Released
 
 - **0.3.11** – 2026-07-07

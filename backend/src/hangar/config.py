@@ -335,9 +335,7 @@ _ALL_ADDRESSES = {ipaddress.ip_network("0.0.0.0/0"), ipaddress.ip_network("::/0"
 
 def _refuse(problems: list[str]) -> None:
     if problems:
-        raise StartupError(
-            "Hangar refuses to start (fail-closed):\n  - " + "\n  - ".join(problems)
-        )
+        raise StartupError("Hangar refuses to start (fail-closed):\n  - " + "\n  - ".join(problems))
 
 
 def validate_startup(settings: Settings) -> list[str]:
@@ -385,7 +383,11 @@ def validate_startup(settings: Settings) -> list[str]:
 
     # --- bind (G7–G9) ---
     # disabled mode is the evaluation boundary: loopback only unless explicitly acknowledged.
-    if mode is AccessMode.disabled and not settings.binds_loopback and not settings.allow_public_bind:
+    if (
+        mode is AccessMode.disabled
+        and not settings.binds_loopback
+        and not settings.allow_public_bind
+    ):
         problems.append(
             f"Access mode 'disabled' (no access control) is bound to {settings.host}, which is "
             "not loopback. Bind HANGAR_HOST=127.0.0.1, choose forward-auth or oidc, or — only "
@@ -451,9 +453,11 @@ def validate_startup(settings: Settings) -> list[str]:
                 "HANGAR_SESSION_SECRET must differ from HANGAR_SECRET_KEY: the session key and "
                 "the credential-encryption key are rotated independently."
             )
-        if settings.oidc_verify_ssl and settings.oidc_ca_bundle and not Path(
-            settings.oidc_ca_bundle
-        ).is_file():
+        if (
+            settings.oidc_verify_ssl
+            and settings.oidc_ca_bundle
+            and not Path(settings.oidc_ca_bundle).is_file()
+        ):
             problems.append(
                 f"HANGAR_OIDC_CA_BUNDLE points to a missing file: {settings.oidc_ca_bundle}. "
                 "Provide a readable PEM CA bundle, or unset it to use the default trust store."

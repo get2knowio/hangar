@@ -62,14 +62,34 @@ def _dis(**kw: object) -> Settings:
 
 REFUSE = [
     ("G1 no selector", lambda: _dis(access_mode_select=None), "HANGAR_ACCESS_MODE"),
-    ("G1 empty selectors", lambda: _dis(access_mode_select="", forward_auth=""), "HANGAR_ACCESS_MODE"),
-    ("G3 unknown legacy", lambda: _dis(access_mode_select=None, forward_auth="yes"), "unrecognized"),
+    (
+        "G1 empty selectors",
+        lambda: _dis(access_mode_select="", forward_auth=""),
+        "HANGAR_ACCESS_MODE",
+    ),
+    (
+        "G3 unknown legacy",
+        lambda: _dis(access_mode_select=None, forward_auth="yes"),
+        "unrecognized",
+    ),
     ("G4 ambiguous", lambda: _dis(forward_auth="enabled"), "Ambiguous"),
-    ("G8 disabled on private LAN bind", lambda: _dis(host="192.168.1.10"), "HANGAR_ALLOW_PUBLIC_BIND"),
+    (
+        "G8 disabled on private LAN bind",
+        lambda: _dis(host="192.168.1.10"),
+        "HANGAR_ALLOW_PUBLIC_BIND",
+    ),
     ("G8 disabled on 0.0.0.0", lambda: _dis(host="0.0.0.0"), "HANGAR_ALLOW_PUBLIC_BIND"),
     ("G8 forward-auth on public", lambda: _fa(host="0.0.0.0"), "HANGAR_ALLOW_PUBLIC_BIND"),
-    ("G10 no allowed user", lambda: _fa(forward_auth_allowed_user=None), "HANGAR_FORWARD_AUTH_ALLOWED_USER"),
-    ("G10 blank allowed user", lambda: _fa(forward_auth_allowed_user="  "), "HANGAR_FORWARD_AUTH_ALLOWED_USER"),
+    (
+        "G10 no allowed user",
+        lambda: _fa(forward_auth_allowed_user=None),
+        "HANGAR_FORWARD_AUTH_ALLOWED_USER",
+    ),
+    (
+        "G10 blank allowed user",
+        lambda: _fa(forward_auth_allowed_user="  "),
+        "HANGAR_FORWARD_AUTH_ALLOWED_USER",
+    ),
     ("G11 no trust", lambda: _fa(trusted_proxy_secret=None), "HANGAR_TRUSTED_PROXY_CIDR"),
     ("G12 all-v4 cidr", lambda: _fa(trusted_proxy_cidr="0.0.0.0/0"), "every address"),
     ("G12 all-v6 cidr", lambda: _fa(trusted_proxy_cidr="::/0"), "every address"),
@@ -121,16 +141,40 @@ def _codes(settings: Settings) -> set[str]:
 
 START = [
     ("G5 agreeing selectors", lambda: _dis(forward_auth="disabled"), "legacy-selector"),
-    ("G6 legacy only", lambda: _dis(access_mode_select=None, forward_auth="disabled"), "legacy-selector"),
-    ("G6 legacy forward-auth alias", lambda: _fa(access_mode_select=None, forward_auth="forward-auth"), "legacy-selector"),
+    (
+        "G6 legacy only",
+        lambda: _dis(access_mode_select=None, forward_auth="disabled"),
+        "legacy-selector",
+    ),
+    (
+        "G6 legacy forward-auth alias",
+        lambda: _fa(access_mode_select=None, forward_auth="forward-auth"),
+        "legacy-selector",
+    ),
     ("G7 disabled loopback", lambda: _dis(), "evaluation-mode"),
     ("G7 disabled localhost", lambda: _dis(host="localhost"), "evaluation-mode"),
-    ("G9 disabled acknowledged", lambda: _dis(host="0.0.0.0", allow_public_bind=True), "public-bind"),
-    ("G9 forward-auth container", lambda: _fa(host="0.0.0.0", allow_public_bind=True), "public-bind"),
-    ("G14 broad cidr no secret", lambda: _fa(trusted_proxy_secret=None, trusted_proxy_cidr="172.16.0.0/12"), "broad-proxy-cidr"),
+    (
+        "G9 disabled acknowledged",
+        lambda: _dis(host="0.0.0.0", allow_public_bind=True),
+        "public-bind",
+    ),
+    (
+        "G9 forward-auth container",
+        lambda: _fa(host="0.0.0.0", allow_public_bind=True),
+        "public-bind",
+    ),
+    (
+        "G14 broad cidr no secret",
+        lambda: _fa(trusted_proxy_secret=None, trusted_proxy_cidr="172.16.0.0/12"),
+        "broad-proxy-cidr",
+    ),
     ("G21 derived key", lambda: _dis(secret_key="h" * 64), "derived-key"),
     ("G23 ignored in disabled", lambda: _dis(forward_auth_allowed_user="alice"), "ignored-setting"),
-    ("G23 ignored in forward-auth", lambda: _fa(oidc_allowed_users="bob@example.com"), "ignored-setting"),
+    (
+        "G23 ignored in forward-auth",
+        lambda: _fa(oidc_allowed_users="bob@example.com"),
+        "ignored-setting",
+    ),
     ("G23 ignored in oidc", lambda: _oidc(trusted_proxy_secret=PROXY_SECRET), "ignored-setting"),
     ("oidc TLS disabled", lambda: _oidc(oidc_verify_ssl=False), "oidc-tls-disabled"),
     ("no key", lambda: _dis(secret_key=None), "no-encryption-key"),
@@ -154,11 +198,15 @@ def test_broad_cidr_with_secret_does_not_warn() -> None:
 def test_complete_protected_configs_start() -> None:
     assert isinstance(validate_startup(_fa()), list)
     assert isinstance(validate_startup(_oidc()), list)
-    assert isinstance(validate_startup(_oidc(oidc_allowed_users=None, oidc_allowed_groups="ops")), list)
+    assert isinstance(
+        validate_startup(_oidc(oidc_allowed_users=None, oidc_allowed_groups="ops")), list
+    )
 
 
 def test_insecure_cookie_allows_http_redirect_for_local_dev() -> None:
-    settings = _oidc(oidc_redirect_url="http://localhost/auth/callback", session_cookie_secure=False)
+    settings = _oidc(
+        oidc_redirect_url="http://localhost/auth/callback", session_cookie_secure=False
+    )
     assert "insecure-cookie" in _codes(settings)
 
 

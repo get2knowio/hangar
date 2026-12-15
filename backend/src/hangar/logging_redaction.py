@@ -30,7 +30,11 @@ SECRET_SETTINGS = (
 
 
 def configured_secrets() -> list[str]:
-    settings = get_settings()
+    try:
+        settings = get_settings()
+    except Exception:  # noqa: BLE001 — a log line must never fail on settings that won't load
+        # (e.g. the startup refusal itself is being logged); registered plaintexts still apply.
+        return []
     values = [getattr(settings, name) for name in SECRET_SETTINGS]
     return [v for v in values if isinstance(v, str) and len(v) >= 8]
 

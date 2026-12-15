@@ -51,8 +51,10 @@ async def _ciphertexts(cid: str) -> tuple[bytes | None, bytes | None]:
 
 def test_replace_credential_and_webhook_secret(client: TestClient) -> None:
     cid = _add(client, webhook_secret="hook-secret-one")
-    r = client.put(f"/api/v1/providers/{cid}/credential",
-                   json={"credential": NEW_TOKEN, "webhook_secret": "hook-secret-two"})
+    r = client.put(
+        f"/api/v1/providers/{cid}/credential",
+        json={"credential": NEW_TOKEN, "webhook_secret": "hook-secret-two"},
+    )
     assert r.status_code == 200, r.text
     assert NEW_TOKEN not in r.text and "hook-secret-two" not in r.text
     assert r.json()["credential_status"] == "ok"
@@ -73,7 +75,10 @@ def test_clear_per_connection_webhook_secret(client: TestClient) -> None:
 def test_replace_requires_something_and_a_known_connection(client: TestClient) -> None:
     cid = _add(client)
     assert client.put(f"/api/v1/providers/{cid}/credential", json={}).status_code == 400
-    assert client.put("/api/v1/providers/nope/credential", json={"credential": "x" * 20}).status_code == 404
+    assert (
+        client.put("/api/v1/providers/nope/credential", json={"credential": "x" * 20}).status_code
+        == 404
+    )
 
 
 def test_replace_without_key_writes_nothing(client: TestClient) -> None:
@@ -90,12 +95,16 @@ def test_key_rotation_reencrypts_every_column(client: TestClient) -> None:
 
     async def _app_reg() -> None:
         async with get_sessionmaker()() as s:
-            s.add(GitHubAppRegistration(
-                base_url="https://github.com", app_id="1", slug="hangar-x",
-                private_key_ciphertext=crypto.encrypt("-----PEM-----"),
-                webhook_secret_ciphertext=crypto.encrypt("app-hook-secret"),
-                client_secret_ciphertext=crypto.encrypt("app-client-secret"),
-            ))
+            s.add(
+                GitHubAppRegistration(
+                    base_url="https://github.com",
+                    app_id="1",
+                    slug="hangar-x",
+                    private_key_ciphertext=crypto.encrypt("-----PEM-----"),
+                    webhook_secret_ciphertext=crypto.encrypt("app-hook-secret"),
+                    client_secret_ciphertext=crypto.encrypt("app-client-secret"),
+                )
+            )
             await s.commit()
 
     _run(_app_reg())
@@ -123,9 +132,15 @@ def test_key_rotation_reencrypts_every_column(client: TestClient) -> None:
             from sqlalchemy import select
 
             reg = (await s.execute(select(GitHubAppRegistration))).scalar_one()
-            return [crypto.decrypt(c) for c in (
-                reg.private_key_ciphertext, reg.webhook_secret_ciphertext, reg.client_secret_ciphertext
-            ) if c is not None]
+            return [
+                crypto.decrypt(c)
+                for c in (
+                    reg.private_key_ciphertext,
+                    reg.webhook_secret_ciphertext,
+                    reg.client_secret_ciphertext,
+                )
+                if c is not None
+            ]
 
     assert _run(_reg_plain()) == ["-----PEM-----", "app-hook-secret", "app-client-secret"]
 
@@ -175,10 +190,39 @@ def test_startup_runs_rotation(monkeypatch) -> None:
 def test_unreadable_webhook_secret_refuses_without_global_fallback(client: TestClient) -> None:
     cid = _add(client, webhook_secret="per-conn-hook")
     get_settings().webhook_secret = "global-secret"
-    get_settings().secret_key = Fernet.generate_key().decode()  # per-connection secret now unreadable
+    get_settings().secret_key = (
+        Fernet.generate_key().decode()
+    )  # per-connection secret now unreadable
     body = b"{}"
     sig = "sha256=" + hmac.new(b"global-secret", body, hashlib.sha256).hexdigest()
-    r = client.post(f"/api/v1/webhooks/{cid}", content=body,
-                    headers={"X-Hub-Signature-256": sig, "X-GitHub-Event": "push"})
+    r = client.post(
+        f"/api/v1/webhooks/{cid}",
+        content=body,
+        headers={"X-Hub-Signature-256": sig, "X-GitHub-Event": "push"},
+    )
     assert r.status_code == 503
     assert r.json()["reason"] == "webhook secret unreadable"
+
+
+def test_blank_credential_is_refused_and_nothing_stored(client: TestClient) -> None:
+    """A whitespace-only credential is no credential (review fix, #205)."""
+    r = client.post(
+        "/api/v1/providers",
+        json={"provider_type": "github", "label": "gh:blank", "scope": "s", "credential": "   "},
+    )
+    assert r.status_code == 400, r.text
+    labels = [c["label"] for c in client.get("/api/v1/providers").json()["connections"]]
+    assert "gh:blank" not in labels
+
+
+def test_replacement_log_names_the_actor_not_the_secret(client: TestClient) -> None:
+    """The credential change is attributed to the operator identity; the value never logs."""
+    from structlog.testing import capture_logs
+
+    cid = _add(client)
+    with capture_logs() as logs:
+        r = client.put(f"/api/v1/providers/{cid}/credential", json={"credential": NEW_TOKEN})
+    assert r.status_code == 200
+    events = [e for e in logs if e["event"] == "connection.credential_replaced"]
+    assert events and events[0]["actor"]
+    assert NEW_TOKEN not in repr(logs)

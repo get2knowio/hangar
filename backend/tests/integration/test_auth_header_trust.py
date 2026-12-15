@@ -10,7 +10,6 @@ from fastapi.testclient import TestClient
 from hangar.auth.forward_auth import _peer_trusted
 from hangar.config import Settings, set_settings
 
-
 # >= 32 characters, as the startup gate requires (spec 003 G13).
 _PROXY_SECRET = "s3cr3t-proxy-s3cr3t-proxy-s3cr3t-proxy"
 

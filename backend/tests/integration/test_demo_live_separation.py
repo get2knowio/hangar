@@ -37,9 +37,14 @@ async def _row(cid: str) -> ConnectionRow:
 
 def test_read_only_connection_without_credential_is_rejected(client: TestClient) -> None:
     """#205 regression: it used to be accepted and served by the demo simulator."""
-    r = client.post("/api/v1/providers", json={
-        "provider_type": "github", "label": "gh:nocred-ro", "scope": "org · 1 repos",
-    })
+    r = client.post(
+        "/api/v1/providers",
+        json={
+            "provider_type": "github",
+            "label": "gh:nocred-ro",
+            "scope": "org · 1 repos",
+        },
+    )
     assert r.status_code == 400, r.text
     assert "requires a credential" in r.json()["detail"]
     cards = client.get("/api/v1/providers").json()["connections"]
@@ -57,9 +62,15 @@ def test_seeded_demo_fixtures_are_labeled_and_simulated(client: TestClient) -> N
 
 
 def test_live_connection_is_never_simulated(client: TestClient) -> None:
-    r = client.post("/api/v1/providers", json={
-        "provider_type": "github", "label": "gh:live", "scope": "org · 0 repos", "credential": TOKEN,
-    })
+    r = client.post(
+        "/api/v1/providers",
+        json={
+            "provider_type": "github",
+            "label": "gh:live",
+            "scope": "org · 0 repos",
+            "credential": TOKEN,
+        },
+    )
     assert r.status_code == 201
     card = r.json()
     assert card["demo"] is False and card["credential_status"] == "ok"
@@ -73,14 +84,21 @@ def test_demo_fixture_cannot_take_a_live_credential(client: TestClient) -> None:
 
 
 def test_credential_cannot_be_reused_from_a_demo_fixture(client: TestClient) -> None:
-    r = client.post("/api/v1/providers", json={
-        "provider_type": "github", "label": "gh:reuse", "scope": "s", "copy_credential_from": "gh-main",
-    })
+    r = client.post(
+        "/api/v1/providers",
+        json={
+            "provider_type": "github",
+            "label": "gh:reuse",
+            "scope": "s",
+            "copy_credential_from": "gh-main",
+        },
+    )
     assert r.status_code == 400
 
 
 def test_live_row_without_credential_fails_closed(client: TestClient) -> None:
     """A legacy live row with no credential (not backfilled) refuses instead of simulating."""
+
     async def _make() -> None:
         async with get_sessionmaker()() as s:
             row = await s.get(ConnectionRow, "gh-labs")
@@ -89,7 +107,9 @@ def test_live_row_without_credential_fails_closed(client: TestClient) -> None:
             await s.commit()
 
     _run(_make())
-    card = next(c for c in client.get("/api/v1/providers").json()["connections"] if c["id"] == "gh-labs")
+    card = next(
+        c for c in client.get("/api/v1/providers").json()["connections"] if c["id"] == "gh-labs"
+    )
     assert card["credential_status"] == "missing"
     repo = client.get("/api/v1/fleet/overview").json()
     assert repo  # reads keep serving cached snapshots
@@ -100,9 +120,15 @@ def test_live_row_without_credential_fails_closed(client: TestClient) -> None:
 
 def test_no_encryption_key_refuses_storage_with_409(monkeypatch, client: TestClient) -> None:
     get_settings().secret_key = None
-    r = client.post("/api/v1/providers", json={
-        "provider_type": "github", "label": "gh:nokey", "scope": "s", "credential": TOKEN,
-    })
+    r = client.post(
+        "/api/v1/providers",
+        json={
+            "provider_type": "github",
+            "label": "gh:nokey",
+            "scope": "s",
+            "credential": TOKEN,
+        },
+    )
     assert r.status_code == 409
     assert "HANGAR_SECRET_KEY" in r.json()["detail"]
     assert TOKEN not in r.text
@@ -111,9 +137,15 @@ def test_no_encryption_key_refuses_storage_with_409(monkeypatch, client: TestCli
 
 
 def test_unreadable_credential_is_named_and_refused(client: TestClient) -> None:
-    r = client.post("/api/v1/providers", json={
-        "provider_type": "github", "label": "gh:rot", "scope": "s", "credential": TOKEN,
-    })
+    r = client.post(
+        "/api/v1/providers",
+        json={
+            "provider_type": "github",
+            "label": "gh:rot",
+            "scope": "s",
+            "credential": TOKEN,
+        },
+    )
     cid = r.json()["id"]
     from cryptography.fernet import Fernet
 
@@ -133,18 +165,30 @@ def test_sync_of_unreadable_connection_is_safe(client: TestClient) -> None:
 
     from hangar.services.sync import SyncService
 
-    cid = client.post("/api/v1/providers", json={
-        "provider_type": "github", "label": "gh:sync-rot", "scope": "s", "credential": TOKEN,
-    }).json()["id"]
+    cid = client.post(
+        "/api/v1/providers",
+        json={
+            "provider_type": "github",
+            "label": "gh:sync-rot",
+            "scope": "s",
+            "credential": TOKEN,
+        },
+    ).json()["id"]
     get_settings().secret_key = Fernet.generate_key().decode()
     assert _run(SyncService().sync_connection(cid)) == 0
 
 
 def test_database_file_holds_no_plaintext_credential(tmp_path: Path, client: TestClient) -> None:
-    client.post("/api/v1/providers", json={
-        "provider_type": "github", "label": "gh:disk", "scope": "s", "credential": TOKEN,
-        "webhook_secret": "disk-webhook-secret-value",
-    })
+    client.post(
+        "/api/v1/providers",
+        json={
+            "provider_type": "github",
+            "label": "gh:disk",
+            "scope": "s",
+            "credential": TOKEN,
+            "webhook_secret": "disk-webhook-secret-value",
+        },
+    )
     db = Path(get_settings().database_url.split("///", 1)[1])
     raw = db.read_bytes()
     assert TOKEN.encode() not in raw
@@ -154,15 +198,22 @@ def test_database_file_holds_no_plaintext_credential(tmp_path: Path, client: Tes
 def test_bulk_remediation_reports_credential_failure_per_target(client: TestClient) -> None:
     async def _make() -> None:
         async with get_sessionmaker()() as s:
-            row = (await s.execute(select(ConnectionRow).where(ConnectionRow.id == "gh-labs"))).scalar_one()
+            row = (
+                await s.execute(select(ConnectionRow).where(ConnectionRow.id == "gh-labs"))
+            ).scalar_one()
             row.is_demo = False
             await s.commit()
 
     _run(_make())
-    r = client.post("/api/v1/checks/license/remediate-batch", json={
-        "targets": [{"connection_id": "gh-labs", "repo_id": LABS_REPO},
-                    {"connection_id": "gh-main", "repo_id": "hangar"}],
-    })
+    r = client.post(
+        "/api/v1/checks/license/remediate-batch",
+        json={
+            "targets": [
+                {"connection_id": "gh-labs", "repo_id": LABS_REPO},
+                {"connection_id": "gh-main", "repo_id": "hangar"},
+            ],
+        },
+    )
     assert r.status_code == 200, r.text
     results = {t["connection_id"]: t for t in r.json()["results"]}
     assert results["gh-labs"]["status"] == "error"
