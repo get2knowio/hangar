@@ -3,6 +3,7 @@
    The link renders only when the rule carries a doc_url. */
 
 import { render, screen } from "@testing-library/react";
+import { MemoryRouter } from "react-router-dom";
 import { describe, expect, it, vi } from "vitest";
 
 const catalogData = vi.hoisted(() => ({
@@ -50,7 +51,11 @@ import { Catalog } from "../../src/screens/Catalog";
 
 describe("Catalog — per-rule reference link", () => {
   it("links a rule that has a doc_url out to its documentation, in a new tab", () => {
-    render(<Catalog />);
+    render(
+      <MemoryRouter>
+        <Catalog />
+      </MemoryRouter>,
+    );
     const link = screen.getByRole("link", { name: /release-please configured/i });
     expect(link).toHaveAttribute("href", "https://github.com/googleapis/release-please");
     expect(link).toHaveAttribute("target", "_blank");
@@ -58,7 +63,11 @@ describe("Catalog — per-rule reference link", () => {
   });
 
   it("renders no reference link for a rule without a doc_url", () => {
-    render(<Catalog />);
+    render(
+      <MemoryRouter>
+        <Catalog />
+      </MemoryRouter>,
+    );
     // Only the one rule with a doc_url should produce a link — the doc_url-less rule adds none.
     expect(screen.getAllByRole("link")).toHaveLength(1);
   });

@@ -5,7 +5,7 @@ import { useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { useToast } from "../app/state";
 import { type BatchTarget, type Scorecard, useRemediateBatch } from "../lib/api";
-import { hygColor, viz, type FindingStatus } from "../lib/status";
+import { formatPct, hygColor, scoreExplanation, viz, type FindingStatus } from "../lib/status";
 import { Modal } from "./Modal";
 
 const CELL = 42;
@@ -115,8 +115,12 @@ export function ScorecardMatrix({ data, failingOnly }: { data: Scorecard; failin
               onClick={() => navigate(`/repos/${row.connection_id}/${row.repo_id}`)}
               style={{ ...stickyCell, padding: "9px 16px", cursor: "pointer", display: "flex", alignItems: "center", gap: 8 }}
             >
-              <span className="mono" style={{ fontSize: 11, fontWeight: 700, color: hygColor(row.hygiene_pct ?? 0), width: 30 }}>
-                {row.hygiene_pct}%
+              <span
+                className="mono"
+                style={{ fontSize: 11, fontWeight: 700, color: hygColor(row.hygiene_pct), width: 30 }}
+                title={scoreExplanation(row.score)}
+              >
+                {formatPct(row.hygiene_pct)}
               </span>
               <span style={{ fontWeight: 600, fontSize: 12, flex: 1, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
                 {row.repo_id}

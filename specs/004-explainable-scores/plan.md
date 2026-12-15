@@ -113,7 +113,7 @@ docs/release/ledger.toml (+ LEDGER.md re-render)
 
 ## Cross-spec coordination
 
-- **Migration** `c05e7a1b9d42` (down_revision `f5a6b7c8d9e0`, the current head). Whichever PR merges second re-points it.
+- **Migration** `c05e7a1b9d42` (down_revision `d9e0f1a2b3c4`, the actual current head (the brief named `f5a6b7c8d9e0`, but `a6b7c8d9e0f1`…`d9e0f1a2b3c4` follow it)). Whichever PR merges second re-points it.
 - `services/sync.py` (`_upsert_repo`) is not in any listed lane. It gets a two-line hunk.
 - `providers/github/app_flow.py`: a docstring count only.
 - `openapi.yaml`: localized additions. The other runs may also edit it, so regenerate `api-types.ts` after merge.

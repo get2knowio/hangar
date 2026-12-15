@@ -81,6 +81,7 @@ def test_scorecard_excludes_suppressed_from_denominator_and_fail_count() -> None
     repo = Repo(
         id="r1", connection_id="c1", fails=["license", "readme"],
         suppressions={"license": "internal tool"},
+        evaluated=[c.id for c in enabled_checks(policy)],
     )
     data = build_scorecard([repo], {"c1": conn}, policy, {})
 
@@ -175,14 +176,20 @@ async def test_connection_owner_persisted_and_overridable(session) -> None:
     assert custom.owner == "acme-inc"
 
 
-def test_empty_fleet_compliance_is_zero() -> None:
-    """An empty fleet reports 0% compliance, not a misleading 100% (#9)."""
+def test_empty_fleet_compliance_is_not_measured() -> None:
+    """An empty fleet has no compliance figure — neither a misleading 100% (#9) nor a 0% that
+    implies a measured failure (spec 004): null with a structured reason."""
     from hangar.services.overview import build_overview
     from hangar.services.scorecard import build_scorecard
 
     policy = default_policy()
-    assert build_overview([], {}, policy, {}, synced="never")["summary"]["compliance_pct"] == 0
-    assert build_scorecard([], {}, policy, {})["compliance_pct"] == 0
+    summary = build_overview([], {}, policy, {}, synced="never")["summary"]
+    assert summary["compliance_pct"] is None
+    assert summary["compliance_unmeasured_reason"] == "no_repos"
+    assert summary["measured_repo_count"] == 0
+    card = build_scorecard([], {}, policy, {})
+    assert card["compliance_pct"] is None
+    assert card["compliance_unmeasured_reason"] == "no_repos"
 
 
 def test_pr_list_not_fabricated_for_live_connections() -> None:

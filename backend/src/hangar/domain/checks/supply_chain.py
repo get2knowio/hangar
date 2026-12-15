@@ -45,9 +45,16 @@ CHECKS: list[Check] = [
         evidence_fail="No lockfile committed",
     ),
     Check(
-        id="dep_review", label="Dependency review enabled", group=_G,
+        # Workflow presence ONLY. Whether the dependency graph the action needs is enabled is a
+        # separate fact Hangar does not read (blind spot, #110) — the label and pass evidence
+        # say so rather than implying dependency review actually runs (spec 004).
+        id="dep_review", label="Dependency review workflow present", group=_G,
         tier=RemediationTier.link, required_capabilities=caps_for_tier(RemediationTier.link),
         evidence_fail="Dependency-review action absent",
+        evidence_pass=(
+            "Dependency-review action found in a workflow; whether the dependency graph it "
+            "needs is enabled is not verified (#110)"
+        ),
         doc_url="https://github.com/actions/dependency-review-action",
     ),
     # FR-009 addition (data definition, not in the prototype's 20-check seed):

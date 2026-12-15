@@ -7,7 +7,7 @@ import { RepoTable } from "../components/RepoTable";
 import { StatTile } from "../components/widgets";
 import { useConnection } from "../app/state";
 import { useOverview, useProviders } from "../lib/api";
-import type { Tone } from "../lib/status";
+import { unmeasuredLabel, type Tone } from "../lib/status";
 
 export function Overview() {
   const { active } = useConnection();
@@ -62,7 +62,10 @@ export function Overview() {
       <div style={{ display: "flex", alignItems: "baseline", justifyContent: "space-between", marginBottom: 4 }}>
         <h1 style={{ margin: 0, fontSize: 22, fontWeight: 700, letterSpacing: "-0.02em" }}>Fleet overview</h1>
         <span style={{ fontSize: 12, color: "var(--muted)" }}>
-          {data.summary?.repo_count} repos · {data.summary?.compliance_pct}% compliant
+          {data.summary?.repo_count} repos ·{" "}
+          {data.summary?.compliance_pct == null
+            ? `compliance not measured (${unmeasuredLabel(data.summary?.compliance_unmeasured_reason)})`
+            : `${data.summary.compliance_pct}% compliant`}
         </span>
       </div>
       <p style={{ margin: "0 0 20px", fontSize: 13, color: "var(--muted)" }}>

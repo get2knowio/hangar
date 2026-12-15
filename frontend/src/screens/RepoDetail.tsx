@@ -1,12 +1,24 @@
 /* Repo drill-down (/repos/:connectionId/:id) — header, activity strip, grouped policy checks with the
    remediation control + remediation-pending overlay (Story 3; FR-005a, FR-011–FR-018). */
 
-import { useNavigate, useParams } from "react-router-dom";
+import { Link, useNavigate, useParams } from "react-router-dom";
 import { ErrorState } from "../components/ErrorState";
 import { RemediationControl } from "../components/RemediationControl";
 import { TierBadge } from "../components/widgets";
 import { useRepoDetail } from "../lib/api";
-import { ciViz, hygColor, toneColor, viz, type FindingStatus, type Tone } from "../lib/status";
+import {
+  ciViz,
+  determinationLabel,
+  formatPct,
+  hygColor,
+  toneColor,
+  unknownReasonLabel,
+  unmeasuredLabel,
+  viz,
+  type FindingStatus,
+  type Tone,
+  type UnknownReason,
+} from "../lib/status";
 
 const ALERT_COLOR: Record<string, { color: string; bg: string }> = {
   critical: { color: "var(--fail)", bg: "var(--fail-bg)" },
@@ -61,12 +73,13 @@ export function RepoDetail() {
           <p style={{ margin: "6px 0 0", fontSize: 13, color: "var(--muted)" }}>{data.description}</p>
         </div>
         <div style={{ flex: "none", textAlign: "right" }}>
-          <div className="mono" style={{ fontSize: 34, fontWeight: 700, lineHeight: 1, color: hygColor(data.hygiene_pct ?? 0) }}>
-            {data.hygiene_pct}%
+          <div className="mono" style={{ fontSize: 34, fontWeight: 700, lineHeight: 1, color: hygColor(data.hygiene_pct) }}>
+            {formatPct(data.hygiene_pct)}
           </div>
           <div style={{ fontSize: 10, color: "var(--muted)", textTransform: "uppercase", letterSpacing: "0.06em", marginTop: 3 }}>
             hygiene · {data.pass_count}
           </div>
+          <ScoreBreakdownLine score={data.score} />
         </div>
       </div>
 
@@ -183,6 +196,17 @@ export function RepoDetail() {
                     <div style={{ display: "flex", alignItems: "center", gap: 9 }}>
                       <span style={{ fontWeight: 600, fontSize: 13 }}>{c.label}</span>
                       <TierBadge label={c.tier_label ?? ""} />
+                      <span data-testid={`determination-${c.id}`} style={{ fontSize: 10, color: v.color }}>
+                        {determinationLabel(c.determination, c.unknown_reason)}
+                      </span>
+                      <Link
+                        to={`/catalog#check-${c.id}`}
+                        className="mono"
+                        style={{ fontSize: 10, color: "var(--muted)" }}
+                        title="How this check is observed on each provider"
+                      >
+                        {c.id}
+                      </Link>
                     </div>
                     <div style={{ fontSize: 11, color: "var(--muted)", marginTop: 2 }}>{c.evidence}</div>
                   </div>
@@ -193,6 +217,39 @@ export function RepoDetail() {
           </div>
         </div>
       ))}
+    </div>
+  );
+}
+
+type RepoScore = NonNullable<ReturnType<typeof useRepoDetail>["data"]>["score"];
+
+/** The numerator, denominator, coverage and unknown reasons behind the headline score (spec 004). */
+function ScoreBreakdownLine({ score }: { score: RepoScore }) {
+  if (!score) return null;
+  const unknownBy = Object.entries(score.unknown_by_reason ?? {}).filter(([, n]) => (n ?? 0) > 0);
+  return (
+    <div data-testid="score-breakdown" style={{ fontSize: 11, color: "var(--muted)", marginTop: 6, lineHeight: 1.5 }}>
+      {score.measured ? (
+        <div>
+          {score.numerator} ÷ {score.denominator} scored · coverage {score.coverage_pct}%
+        </div>
+      ) : (
+        <div>Not measured: {unmeasuredLabel(score.unmeasured_reason)}</div>
+      )}
+      {(score.pending ?? 0) + (score.remediated ?? 0) > 0 && (
+        <div>
+          {score.remediated ? `${score.remediated} fixed awaiting re-read` : ""}
+          {score.remediated && score.pending ? " · " : ""}
+          {score.pending ? `${score.pending} fix PR open` : ""}
+        </div>
+      )}
+      {unknownBy.length > 0 && (
+        <div>
+          {score.unknown} unknown:{" "}
+          {unknownBy.map(([r, n]) => `${n} ${unknownReasonLabel(r as UnknownReason).toLowerCase()}`).join(", ")}
+        </div>
+      )}
+      {score.stale && <div style={{ color: "var(--warn)" }}>stale: last read is older than the sync interval</div>}
     </div>
   );
 }

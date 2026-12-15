@@ -12,25 +12,27 @@ from datetime import UTC, datetime
 
 from hangar.domain.checks import GROUPS
 from hangar.domain.models import (
+    Determination,
     FindingStatus,
     Policy,
     ProviderConnection,
     RemediationTier,
     Repo,
     Tone,
+    UnknownReason,
     kind_for_tier,
+    status_for,
     tier_label,
 )
 from hangar.domain.policy import (
     RemediationMap,
-    effective_status,
+    breakdown_from,
+    determination,
     enabled_checks,
     evidence_for,
-    hygiene,
-    pass_count,
-    scored_checks,
 )
 from hangar.providers.base import provider_name
+from hangar.services.sync import is_stale
 
 _DEP_TITLES = ["actions/checkout to v4.2", "vite to 5.4.8", "fastapi to 0.115",
                "pydantic to 2.9", "ruff to 0.6.9"]
@@ -120,19 +122,16 @@ def build_repo_detail(
     rem_pr_numbers: dict[tuple[str, str, str], int | None],
 ) -> dict:
     checks = enabled_checks(policy)
-    # Scored denominator excludes this repo's .hangar.json opt-outs — a suppressed check is
-    # still shown in its group, just not counted toward the pass fraction.
-    scored = len(scored_checks(repo, policy))
-    suppressed_count = sum(1 for c in checks if c.id in repo.suppressions)
-    hyg = hygiene(repo, policy, remediations)
-    pc = pass_count(repo, policy, remediations)
     read_only = not connection.writes
 
     groups = []
+    dets: list[tuple[Determination, UnknownReason | None]] = []
     for g in GROUPS:
         group_checks = []
         for c in (x for x in checks if x.group == g):
-            status = effective_status(repo, c.id, remediations)
+            det, reason = determination(repo, c.id, remediations)
+            dets.append((det, reason))
+            status = status_for(det)
             tier = c.tier_for(connection.granted_capabilities)
             primary, secondary = _actions(status, tier, connection.provider_type)
             key = (repo.connection_id, repo.id, c.id)
@@ -141,11 +140,15 @@ def build_repo_detail(
                 "id": c.id,
                 "label": c.label,
                 "status": status.value,
+                # What the status rests on (verified pass vs a recorded-but-unverified fix,
+                # and why an unknown is unknown) — structured, never parsed from evidence.
+                "determination": det.value,
+                "unknown_reason": reason.value if reason else None,
                 # Structured remediation kind the client sends back — the UI must not
                 # reverse-engineer it from the action label (Constitution VII).
                 "kind": kind_for_tier(tier).value,
                 "tier_label": tier_label(tier),
-                "evidence": evidence_for(repo, c.id, status),
+                "evidence": evidence_for(repo, c.id, det, reason),
                 "suppressed_reason": repo.suppressions.get(c.id)
                 if status is FindingStatus.suppressed
                 else None,
@@ -157,14 +160,25 @@ def build_repo_detail(
         if group_checks:
             groups.append({"group": g, "checks": group_checks})
 
+    # Same breakdown function the overview and scorecard use, so the three figures agree.
+    score = breakdown_from(
+        dets,
+        stale=is_stale(repo.last_evaluated_at),
+        awaiting_evaluation=repo.evaluated is None,
+    )
+    suppressed_count = score.suppressed
+
     ci = repo.ci_status.value
     return {
         "id": repo.id,
         "connection_label": connection.label,
         "description": repo.description,
         "read_only": read_only,
-        "hygiene_pct": hyg,
-        "pass_count": f"{pc}/{scored} scored"
+        "hygiene_pct": score.score_pct,
+        "score": score.model_dump(mode="json"),
+        "last_evaluated_at": repo.last_evaluated_at.isoformat() if repo.last_evaluated_at else None,
+        # Display only; logic reads ``score``.
+        "pass_count": f"{score.numerator}/{score.denominator} scored"
         + (f" · {suppressed_count} suppressed" if suppressed_count else ""),
         "suppressed_count": suppressed_count,
         "open_prs": repo.open_prs,

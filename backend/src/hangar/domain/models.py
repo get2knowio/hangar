@@ -89,6 +89,59 @@ class FindingStatus(StrEnum):
     suppressed = "suppressed"  # opted out for this repo via .hangar.json — not scored
 
 
+class UnknownReason(StrEnum):
+    """Why a check is ``unknown`` — each has its own evidence text (honest state)."""
+
+    missing_permission = "missing_permission"  # capability not granted, or the read was refused
+    unavailable = "unavailable"                # the platform has no equivalent feature
+    undeterminable = "undeterminable"          # the read succeeded but cannot decide the check
+    not_evaluated = "not_evaluated"            # no detector reported this check
+
+
+class Determination(StrEnum):
+    """What a finding's status rests on — distinct from the display ``FindingStatus``.
+
+    ``remediated`` is a fix Hangar recorded (remediation overlay) that no provider read has
+    confirmed yet; it is never presented as a ``verified_pass``.
+    """
+
+    verified_pass = "verified_pass"
+    remediated = "remediated"
+    pending = "pending"
+    working = "working"
+    fail = "fail"
+    unknown = "unknown"
+    suppressed = "suppressed"
+
+
+_DETERMINATION_STATUS: dict[Determination, FindingStatus] = {
+    Determination.verified_pass: FindingStatus.passing,
+    Determination.remediated: FindingStatus.passing,
+    Determination.pending: FindingStatus.pending,
+    Determination.working: FindingStatus.working,
+    Determination.fail: FindingStatus.fail,
+    Determination.unknown: FindingStatus.unknown,
+    Determination.suppressed: FindingStatus.suppressed,
+}
+
+
+def status_for(determination: Determination) -> FindingStatus:
+    return _DETERMINATION_STATUS[determination]
+
+
+class UnmeasuredReason(StrEnum):
+    """Why a score is ``null`` rather than a percentage (never a misleading 100 or 0)."""
+
+    no_enabled_checks = "no_enabled_checks"
+    all_suppressed = "all_suppressed"
+    nothing_determined = "nothing_determined"
+    # A snapshot stored before spec 004 recorded what it evaluated: its passes are unknown
+    # until the next sync, so scoring it from its recorded fails alone would read as ~0%.
+    awaiting_evaluation = "awaiting_evaluation"
+    no_repos = "no_repos"
+    no_measured_repos = "no_measured_repos"
+
+
 class CIStatus(StrEnum):
     passing = "pass"
     fail = "fail"
@@ -121,6 +174,9 @@ class Check(BaseModel):
     has_target: bool = False
     default_target: int | None = None
     evidence_fail: str = ""
+    # Evidence shown when the check passes; empty → the generic "Detected". Data, so a check
+    # can say exactly what a pass does (and does not) establish.
+    evidence_pass: str = ""
     # Canonical reference explaining the rule (the tool/spec/docs it validates). Surfaced as a
     # deep-link on the catalog & policy page. None when the rule has no external reference (a
     # Hangar-specific concept). This is the single source of truth — the README mirrors it, and
@@ -258,6 +314,12 @@ class Repo(BaseModel):
     release_pending_days: int | None = None
     fails: list[str] = Field(default_factory=list)
     unknowns: list[str] = Field(default_factory=list)
+    # Check ids the provider's detector evaluated in this interrogation. A check is a pass
+    # only when it is evaluated and neither failed nor unknown — never by omission (#204).
+    # ``None`` = a snapshot stored before this field existed: nothing counts as evaluated.
+    evaluated: list[str] | None = None
+    # check_id -> why it is unknown. A missing entry reads as ``undeterminable``.
+    unknown_reasons: dict[str, UnknownReason] = Field(default_factory=dict)
     # check_id -> reason, from the repo's committed .hangar.json. A suppressed check opts
     # out of scoring for this repo (neither pass nor fail); shown honestly as "suppressed",
     # never a fabricated pass (Constitution VIII). Empty when no config / unreadable.
@@ -269,6 +331,28 @@ class Repo(BaseModel):
     # The most-recent open PRs (capped), captured by the poller for the activity strip.
     pull_requests: list[PullRequestSummary] = Field(default_factory=list)
     last_evaluated_at: datetime | None = None
+
+
+# ---------------------------------------------------------------------- scores
+class ScoreBreakdown(BaseModel):
+    """How a repo's hygiene figure is made (numerator ÷ denominator, plus coverage)."""
+
+    enabled: int = 0
+    suppressed: int = 0
+    denominator: int = 0
+    numerator: int = 0
+    verified_pass: int = 0
+    remediated: int = 0
+    pending: int = 0
+    working: int = 0
+    fail: int = 0
+    unknown: int = 0
+    unknown_by_reason: dict[str, int] = Field(default_factory=dict)
+    coverage_pct: int | None = None
+    measured: bool = False
+    unmeasured_reason: UnmeasuredReason | None = None
+    score_pct: int | None = None
+    stale: bool = False
 
 
 # -------------------------------------------------------------------- findings

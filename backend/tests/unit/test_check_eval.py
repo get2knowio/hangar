@@ -13,16 +13,22 @@ from hangar.domain.policy import (
 
 
 def _repo(fails=None, unknowns=None, suppressions=None) -> Repo:
+    # A snapshot whose detector evaluated the whole catalog: a pass must be *evaluated*, never
+    # implied by omission (#204) — see test_determinations.py for the not-evaluated cases.
     return Repo(
         id="r1",
         connection_id="c1",
         fails=fails or [],
         unknowns=unknowns or [],
         suppressions=suppressions or {},
+        evaluated=[c.id for c in all_checks()],
     )
 
 
-def test_catalog_has_exactly_31_checks() -> None:
+def test_catalog_size_matches_registry_count() -> None:
+    # Renamed from test_catalog_has_exactly_31_checks, which asserted 32 under a stale name
+    # (spec 004). The README/docstring counts are tied to len(CATALOG) in
+    # test_check_inventory.py.
     assert len(CATALOG) == 32
     assert len(all_checks()) == 32
 
@@ -113,8 +119,9 @@ def test_suppressed_check_drops_out_of_the_denominator() -> None:
     assert hygiene(repo2, policy) == expected
 
 
-def test_all_checks_suppressed_scores_100() -> None:
+def test_all_checks_suppressed_is_not_measured() -> None:
+    # Regression (spec 004): this used to score 100, implying a measured, perfect result.
     policy = default_policy()
     repo = _repo(fails=["license"], suppressions={c.id: "" for c in all_checks()})
-    # Empty scored set → 100 (nothing to score), never a divide-by-zero.
-    assert hygiene(repo, policy) == 100
+    # Empty scored set → no figure (None), never 100 and never a divide-by-zero.
+    assert hygiene(repo, policy) is None

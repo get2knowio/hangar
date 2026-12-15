@@ -5,7 +5,7 @@
 import { useMemo, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import type { Overview } from "../lib/api";
-import { ciViz, toneColor } from "../lib/status";
+import { ciViz, scoreExplanation, toneColor } from "../lib/status";
 import { ConnectionBadge, HygieneBar } from "./widgets";
 
 const GRID = "2fr 0.7fr 0.6fr 0.8fr 0.7fr 0.7fr 1fr";
@@ -24,7 +24,8 @@ const COLUMNS: { key: SortKey; label: string; align: Align; val: (r: Row) => num
   { key: "alerts_total", label: "Alerts", align: "right", val: (r) => r.alerts_total ?? 0 },
   // null release (no unreleased commits) sorts below any real day count.
   { key: "release_pending_days", label: "Release", align: "right", val: (r) => r.release_pending_days ?? -1 },
-  { key: "hygiene_pct", label: "Hygiene", align: "right", val: (r) => r.hygiene_pct ?? 0 },
+  // Not-measured repos (null) sort below any real score.
+  { key: "hygiene_pct", label: "Hygiene", align: "right", val: (r) => r.hygiene_pct ?? -1 },
 ];
 
 function releaseColor(days: number | null | undefined): string {
@@ -149,7 +150,7 @@ export function RepoTable({ repos }: { repos: Row[] }) {
             <div className="mono" style={{ textAlign: "right", fontSize: 12, color: releaseColor(rel) }}>
               {rel != null ? `${rel}d` : "–"}
             </div>
-            <HygieneBar pct={r.hygiene_pct ?? 0} />
+            <HygieneBar pct={r.hygiene_pct} title={scoreExplanation(r.score)} />
           </div>
         );
       })}

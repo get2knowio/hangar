@@ -5,7 +5,7 @@
 - **UnknownReason**: `missing_permission`, `unavailable`, `undeterminable`, `not_evaluated`.
 - **Determination**: `verified_pass`, `remediated`, `pending`, `working`, `fail`, `unknown`, `suppressed`.
   - Mapped to `FindingStatus`: `verified_pass`/`remediated` → `pass`; the others map to the same-named status.
-- **UnmeasuredReason**: `no_enabled_checks`, `all_suppressed`, `nothing_determined`, `no_repos`, `no_measured_repos`. The first three apply to a repo, the last two to a fleet.
+- **UnmeasuredReason**: `no_enabled_checks`, `all_suppressed`, `nothing_determined`, `awaiting_evaluation` (a legacy snapshot with `evaluated` NULL, until its next sync), `no_repos`, `no_measured_repos`. The first four apply to a repo, the last two to a fleet.
 
 ## Repo (snapshot), extended
 

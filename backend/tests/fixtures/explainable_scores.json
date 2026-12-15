@@ -1,0 +1,600 @@
+{
+ "_about": "Spec 004 shared fixture. Inputs are provider snapshots as adapters would store them; `expected` is calculated BY HAND (see specs/004-explainable-scores/research.md), never by the code under test. Default policy: all 32 catalog checks enabled. Score = round(numerator / denominator * 100); coverage = round((denominator - unknown) / denominator * 100); fleet = round(mean of measured repos' scores).",
+ "connections": [
+  {
+   "id": "gh-acme",
+   "label": "gh:acme",
+   "provider_type": "github",
+   "caps": [
+    "read_files",
+    "read_settings",
+    "read_alerts",
+    "read_org_policy",
+    "deep_link",
+    "open_pull_request",
+    "write_settings"
+   ]
+  },
+  {
+   "id": "gh-labs",
+   "label": "gh:labs",
+   "provider_type": "github",
+   "caps": [
+    "read_files",
+    "read_settings",
+    "read_alerts",
+    "deep_link"
+   ]
+  },
+  {
+   "id": "gitea-home",
+   "label": "gitea:home",
+   "provider_type": "gitea",
+   "caps": [
+    "read_files",
+    "read_settings",
+    "deep_link"
+   ]
+  }
+ ],
+ "repos": [
+  {
+   "id": "api",
+   "connection_id": "gh-acme",
+   "evaluated": [
+    "dependabot_alerts",
+    "dependabot_security_updates",
+    "dependabot_updates",
+    "cooldown",
+    "lockfile",
+    "dep_review",
+    "actions_pinned_sha",
+    "sbom",
+    "binary_artifacts",
+    "pinned_deps",
+    "release_please",
+    "conventional",
+    "changelog",
+    "release_health",
+    "ci_workflow_green",
+    "ci_tests_on_pr",
+    "signed_releases",
+    "branch_protection",
+    "codeowners",
+    "default_branch",
+    "signed_commits",
+    "security_md",
+    "secret_scanning",
+    "code_scanning",
+    "two_fa",
+    "workflow_permissions",
+    "dangerous_workflow",
+    "license",
+    "readme",
+    "description",
+    "templates",
+    "contributing"
+   ],
+   "fails": [
+    "branch_protection",
+    "cooldown",
+    "license",
+    "sbom"
+   ],
+   "unknowns": [
+    "two_fa"
+   ],
+   "unknown_reasons": {
+    "two_fa": "missing_permission"
+   },
+   "suppressions": {
+    "signed_releases": "Internal tool, nothing is released",
+    "binary_artifacts": ""
+   }
+  },
+  {
+   "id": "api",
+   "connection_id": "gh-labs",
+   "evaluated": [
+    "dependabot_alerts",
+    "dependabot_security_updates",
+    "dependabot_updates",
+    "cooldown",
+    "lockfile",
+    "dep_review",
+    "actions_pinned_sha",
+    "sbom",
+    "binary_artifacts",
+    "release_please",
+    "conventional",
+    "changelog",
+    "release_health",
+    "ci_workflow_green",
+    "ci_tests_on_pr",
+    "signed_releases",
+    "branch_protection",
+    "codeowners",
+    "default_branch",
+    "signed_commits",
+    "security_md",
+    "secret_scanning",
+    "code_scanning",
+    "two_fa",
+    "workflow_permissions",
+    "dangerous_workflow",
+    "license",
+    "readme",
+    "description",
+    "templates",
+    "contributing"
+   ],
+   "fails": [
+    "readme",
+    "templates",
+    "two_fa"
+   ],
+   "unknowns": [
+    "binary_artifacts",
+    "code_scanning"
+   ],
+   "unknown_reasons": {
+    "binary_artifacts": "undeterminable",
+    "code_scanning": "missing_permission"
+   },
+   "suppressions": {}
+  },
+  {
+   "id": "infra",
+   "connection_id": "gitea-home",
+   "evaluated": [
+    "dependabot_updates",
+    "cooldown",
+    "lockfile",
+    "dep_review",
+    "actions_pinned_sha",
+    "sbom",
+    "pinned_deps",
+    "release_please",
+    "conventional",
+    "changelog",
+    "release_health",
+    "ci_workflow_green",
+    "ci_tests_on_pr",
+    "signed_releases",
+    "branch_protection",
+    "codeowners",
+    "default_branch",
+    "security_md",
+    "dangerous_workflow",
+    "license",
+    "readme",
+    "description",
+    "templates",
+    "contributing"
+   ],
+   "fails": [
+    "changelog",
+    "contributing",
+    "license",
+    "sbom"
+   ],
+   "unknowns": [
+    "binary_artifacts",
+    "ci_workflow_green",
+    "code_scanning",
+    "dependabot_alerts",
+    "dependabot_security_updates",
+    "secret_scanning",
+    "signed_commits",
+    "two_fa",
+    "workflow_permissions"
+   ],
+   "unknown_reasons": {
+    "dependabot_alerts": "unavailable",
+    "dependabot_security_updates": "unavailable",
+    "secret_scanning": "unavailable",
+    "code_scanning": "unavailable",
+    "workflow_permissions": "unavailable",
+    "two_fa": "unavailable",
+    "binary_artifacts": "not_evaluated",
+    "signed_commits": "not_evaluated",
+    "ci_workflow_green": "undeterminable"
+   },
+   "suppressions": {}
+  },
+  {
+   "id": "sandbox",
+   "connection_id": "gitea-home",
+   "evaluated": [
+    "dependabot_updates",
+    "cooldown",
+    "lockfile",
+    "dep_review",
+    "actions_pinned_sha",
+    "sbom",
+    "pinned_deps",
+    "release_please",
+    "conventional",
+    "changelog",
+    "release_health",
+    "ci_workflow_green",
+    "ci_tests_on_pr",
+    "signed_releases",
+    "branch_protection",
+    "codeowners",
+    "default_branch",
+    "security_md",
+    "dangerous_workflow",
+    "license",
+    "readme",
+    "description",
+    "templates",
+    "contributing"
+   ],
+   "fails": [
+    "license"
+   ],
+   "unknowns": [
+    "binary_artifacts",
+    "code_scanning",
+    "dependabot_alerts",
+    "dependabot_security_updates",
+    "secret_scanning",
+    "signed_commits",
+    "two_fa",
+    "workflow_permissions"
+   ],
+   "unknown_reasons": {
+    "dependabot_alerts": "unavailable",
+    "dependabot_security_updates": "unavailable",
+    "secret_scanning": "unavailable",
+    "code_scanning": "unavailable",
+    "workflow_permissions": "unavailable",
+    "two_fa": "unavailable",
+    "binary_artifacts": "not_evaluated",
+    "signed_commits": "not_evaluated"
+   },
+   "suppressions": {
+    "dependabot_alerts": "Scratch repo, not scored",
+    "dependabot_security_updates": "Scratch repo, not scored",
+    "dependabot_updates": "Scratch repo, not scored",
+    "cooldown": "Scratch repo, not scored",
+    "lockfile": "Scratch repo, not scored",
+    "dep_review": "Scratch repo, not scored",
+    "actions_pinned_sha": "Scratch repo, not scored",
+    "sbom": "Scratch repo, not scored",
+    "binary_artifacts": "Scratch repo, not scored",
+    "pinned_deps": "Scratch repo, not scored",
+    "release_please": "Scratch repo, not scored",
+    "conventional": "Scratch repo, not scored",
+    "changelog": "Scratch repo, not scored",
+    "release_health": "Scratch repo, not scored",
+    "ci_workflow_green": "Scratch repo, not scored",
+    "ci_tests_on_pr": "Scratch repo, not scored",
+    "signed_releases": "Scratch repo, not scored",
+    "branch_protection": "Scratch repo, not scored",
+    "codeowners": "Scratch repo, not scored",
+    "default_branch": "Scratch repo, not scored",
+    "signed_commits": "Scratch repo, not scored",
+    "security_md": "Scratch repo, not scored",
+    "secret_scanning": "Scratch repo, not scored",
+    "code_scanning": "Scratch repo, not scored",
+    "two_fa": "Scratch repo, not scored",
+    "workflow_permissions": "Scratch repo, not scored",
+    "dangerous_workflow": "Scratch repo, not scored",
+    "license": "Scratch repo, not scored",
+    "readme": "Scratch repo, not scored",
+    "description": "Scratch repo, not scored",
+    "templates": "Scratch repo, not scored",
+    "contributing": "Scratch repo, not scored"
+   }
+  },
+  {
+   "id": "locked",
+   "connection_id": "gh-labs",
+   "evaluated": [
+    "dependabot_alerts",
+    "dependabot_security_updates",
+    "dependabot_updates",
+    "cooldown",
+    "lockfile",
+    "dep_review",
+    "actions_pinned_sha",
+    "sbom",
+    "binary_artifacts",
+    "pinned_deps",
+    "release_please",
+    "conventional",
+    "changelog",
+    "release_health",
+    "ci_workflow_green",
+    "ci_tests_on_pr",
+    "signed_releases",
+    "branch_protection",
+    "codeowners",
+    "default_branch",
+    "signed_commits",
+    "security_md",
+    "secret_scanning",
+    "code_scanning",
+    "two_fa",
+    "workflow_permissions",
+    "dangerous_workflow",
+    "license",
+    "readme",
+    "description",
+    "templates",
+    "contributing"
+   ],
+   "fails": [],
+   "unknowns": [
+    "dependabot_alerts",
+    "dependabot_security_updates",
+    "dependabot_updates",
+    "cooldown",
+    "lockfile",
+    "dep_review",
+    "actions_pinned_sha",
+    "sbom",
+    "binary_artifacts",
+    "pinned_deps",
+    "release_please",
+    "conventional",
+    "changelog",
+    "release_health",
+    "ci_workflow_green",
+    "ci_tests_on_pr",
+    "signed_releases",
+    "branch_protection",
+    "codeowners",
+    "default_branch",
+    "signed_commits",
+    "security_md",
+    "secret_scanning",
+    "code_scanning",
+    "two_fa",
+    "workflow_permissions",
+    "dangerous_workflow",
+    "license",
+    "readme",
+    "description",
+    "templates",
+    "contributing"
+   ],
+   "unknown_reasons": {
+    "dependabot_alerts": "missing_permission",
+    "dependabot_security_updates": "missing_permission",
+    "dependabot_updates": "missing_permission",
+    "cooldown": "missing_permission",
+    "lockfile": "missing_permission",
+    "dep_review": "missing_permission",
+    "actions_pinned_sha": "missing_permission",
+    "sbom": "missing_permission",
+    "binary_artifacts": "missing_permission",
+    "pinned_deps": "missing_permission",
+    "release_please": "missing_permission",
+    "conventional": "missing_permission",
+    "changelog": "missing_permission",
+    "release_health": "missing_permission",
+    "ci_workflow_green": "missing_permission",
+    "ci_tests_on_pr": "missing_permission",
+    "signed_releases": "missing_permission",
+    "branch_protection": "missing_permission",
+    "codeowners": "missing_permission",
+    "default_branch": "missing_permission",
+    "signed_commits": "missing_permission",
+    "security_md": "missing_permission",
+    "secret_scanning": "missing_permission",
+    "code_scanning": "missing_permission",
+    "two_fa": "missing_permission",
+    "workflow_permissions": "missing_permission",
+    "dangerous_workflow": "missing_permission",
+    "license": "missing_permission",
+    "readme": "missing_permission",
+    "description": "missing_permission",
+    "templates": "missing_permission",
+    "contributing": "missing_permission"
+   },
+   "suppressions": {}
+  }
+ ],
+ "remediations": [
+  {
+   "connection_id": "gh-acme",
+   "repo_id": "api",
+   "check_id": "license",
+   "kind": "config_pr",
+   "state": "pr_open",
+   "pr_number": 12,
+   "pr_url": "https://github.com/acme/api/pull/12"
+  },
+  {
+   "connection_id": "gh-acme",
+   "repo_id": "api",
+   "check_id": "cooldown",
+   "kind": "config_pr",
+   "state": "fixed",
+   "pr_number": 11,
+   "pr_url": "https://github.com/acme/api/pull/11"
+  }
+ ],
+ "expected": {
+  "repos": {
+   "gh-acme/api": {
+    "enabled": 32,
+    "suppressed": 2,
+    "denominator": 30,
+    "verified_pass": 25,
+    "remediated": 1,
+    "pending": 1,
+    "working": 0,
+    "fail": 2,
+    "unknown": 1,
+    "numerator": 26,
+    "score_pct": 87,
+    "coverage_pct": 97,
+    "measured": true,
+    "unmeasured_reason": null,
+    "unknown_by_reason": {
+     "missing_permission": 1
+    }
+   },
+   "gh-labs/api": {
+    "enabled": 32,
+    "suppressed": 0,
+    "denominator": 32,
+    "verified_pass": 26,
+    "remediated": 0,
+    "pending": 0,
+    "working": 0,
+    "fail": 3,
+    "unknown": 3,
+    "numerator": 26,
+    "score_pct": 81,
+    "coverage_pct": 91,
+    "measured": true,
+    "unmeasured_reason": null,
+    "unknown_by_reason": {
+     "missing_permission": 1,
+     "not_evaluated": 1,
+     "undeterminable": 1
+    }
+   },
+   "gitea-home/infra": {
+    "enabled": 32,
+    "suppressed": 0,
+    "denominator": 32,
+    "verified_pass": 19,
+    "remediated": 0,
+    "pending": 0,
+    "working": 0,
+    "fail": 4,
+    "unknown": 9,
+    "numerator": 19,
+    "score_pct": 59,
+    "coverage_pct": 72,
+    "measured": true,
+    "unmeasured_reason": null,
+    "unknown_by_reason": {
+     "not_evaluated": 2,
+     "unavailable": 6,
+     "undeterminable": 1
+    }
+   },
+   "gitea-home/sandbox": {
+    "enabled": 32,
+    "suppressed": 32,
+    "denominator": 0,
+    "verified_pass": 0,
+    "remediated": 0,
+    "pending": 0,
+    "working": 0,
+    "fail": 0,
+    "unknown": 0,
+    "numerator": 0,
+    "score_pct": null,
+    "coverage_pct": null,
+    "measured": false,
+    "unmeasured_reason": "all_suppressed",
+    "unknown_by_reason": {}
+   },
+   "gh-labs/locked": {
+    "enabled": 32,
+    "suppressed": 0,
+    "denominator": 32,
+    "verified_pass": 0,
+    "remediated": 0,
+    "pending": 0,
+    "working": 0,
+    "fail": 0,
+    "unknown": 32,
+    "numerator": 0,
+    "score_pct": null,
+    "coverage_pct": 0,
+    "measured": false,
+    "unmeasured_reason": "nothing_determined",
+    "unknown_by_reason": {
+     "missing_permission": 32
+    }
+   }
+  },
+  "fleet": {
+   "repo_count": 5,
+   "measured_repo_count": 3,
+   "compliance_pct": 76,
+   "compliance_unmeasured_reason": null,
+   "clear_count": 1
+  },
+  "check_fail_counts": {
+   "license": 1,
+   "sbom": 2,
+   "two_fa": 1,
+   "branch_protection": 1,
+   "cooldown": 0,
+   "pinned_deps": 0
+  },
+  "catalog_pass_counts": {
+   "license": 1,
+   "cooldown": 3,
+   "pinned_deps": 2,
+   "two_fa": 0,
+   "readme": 2
+  },
+  "findings": {
+   "gh-acme/api": {
+    "license": [
+     "pending",
+     null
+    ],
+    "cooldown": [
+     "remediated",
+     null
+    ],
+    "two_fa": [
+     "unknown",
+     "missing_permission"
+    ],
+    "signed_releases": [
+     "suppressed",
+     null
+    ],
+    "readme": [
+     "verified_pass",
+     null
+    ],
+    "branch_protection": [
+     "fail",
+     null
+    ]
+   },
+   "gh-labs/api": {
+    "license": [
+     "verified_pass",
+     null
+    ],
+    "pinned_deps": [
+     "unknown",
+     "not_evaluated"
+    ],
+    "binary_artifacts": [
+     "unknown",
+     "undeterminable"
+    ]
+   },
+   "gitea-home/infra": {
+    "dependabot_alerts": [
+     "unknown",
+     "unavailable"
+    ],
+    "signed_commits": [
+     "unknown",
+     "not_evaluated"
+    ],
+    "ci_workflow_green": [
+     "unknown",
+     "undeterminable"
+    ]
+   }
+  }
+ }
+}

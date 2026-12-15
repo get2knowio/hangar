@@ -22,9 +22,28 @@ export function ConnectionBadge({ label }: { label: string }) {
   );
 }
 
-export function HygieneBar({ pct, width = 46 }: { pct: number; width?: number }) {
+export function HygieneBar({
+  pct,
+  width = 46,
+  title,
+}: {
+  pct: number | null | undefined;
+  width?: number;
+  title?: string;
+}) {
+  if (pct == null) {
+    // Not measured: no bar and no number — a 0% or 100% would imply a result (spec 004).
+    return (
+      <div
+        title={title}
+        style={{ textAlign: "right", fontSize: 11, color: "var(--muted)", whiteSpace: "nowrap" }}
+      >
+        not measured
+      </div>
+    );
+  }
   return (
-    <div style={{ display: "flex", alignItems: "center", gap: 8, justifyContent: "flex-end", minWidth: 0 }}>
+    <div title={title} style={{ display: "flex", alignItems: "center", gap: 8, justifyContent: "flex-end", minWidth: 0 }}>
       <div
         style={{
           flex: "1 1 0",

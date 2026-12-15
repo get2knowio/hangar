@@ -867,7 +867,7 @@ async def test_secret_scanning_unknown_when_field_absent(respx_mock) -> None:
 async def test_description_fails_on_missing_topics_with_honest_evidence(respx_mock) -> None:
     """A repo with a description but no topics fails the combined check, and the evidence
     does not falsely claim the description is empty (code-review fix)."""
-    from hangar.domain.models import FindingStatus
+    from hangar.domain.models import Determination
     from hangar.domain.policy import evidence_for
 
     adapter = GitHubAdapter()
@@ -877,14 +877,14 @@ async def test_description_fails_on_missing_topics_with_honest_evidence(respx_mo
     repo = await adapter.interrogate(conn, "hangar")
     assert repo is not None
     assert "description" in repo.fails
-    assert evidence_for(repo, "description", FindingStatus.fail) == "Description or topics not set"
+    assert evidence_for(repo, "description", Determination.fail) == "Description or topics not set"
 
 
 @respx.mock(base_url=API, assert_all_called=False)
 async def test_license_evidence_shows_detected_spdx_id(respx_mock) -> None:
     """A passing license finding's evidence is the detected SPDX id, not a generic
     'Detected'. An unidentifiable license (GitHub NOASSERTION) has no id to show."""
-    from hangar.domain.models import FindingStatus
+    from hangar.domain.models import Determination
     from hangar.domain.policy import evidence_for
 
     adapter = GitHubAdapter()
@@ -895,7 +895,7 @@ async def test_license_evidence_shows_detected_spdx_id(respx_mock) -> None:
     repo = await adapter.interrogate(conn, "hangar")
     assert repo is not None
     assert repo.license_spdx == "Apache-2.0"
-    assert evidence_for(repo, "license", FindingStatus.passing) == "Apache-2.0"
+    assert evidence_for(repo, "license", Determination.verified_pass) == "Apache-2.0"
 
     # A LICENSE file GitHub can't map to a known id passes the check but yields no id.
     custom = {**_REPO_JSON, "license": {"spdx_id": "NOASSERTION"}}
@@ -905,7 +905,7 @@ async def test_license_evidence_shows_detected_spdx_id(respx_mock) -> None:
     assert repo2 is not None
     assert "license" not in repo2.fails  # present → passes
     assert repo2.license_spdx is None
-    assert evidence_for(repo2, "license", FindingStatus.passing) == "Detected"
+    assert evidence_for(repo2, "license", Determination.verified_pass) == "Detected"
 
 
 @respx.mock(base_url=API, assert_all_called=False)

@@ -20,8 +20,10 @@ from hangar.domain.models import (
     ProviderConnection,
     PullRequestSummary,
     Repo,
+    UnknownReason,
 )
 from hangar.domain.repo_config import HangarRepoConfig
+from hangar.providers.base import CheckObservation
 from hangar.providers.bots import is_bot_login, pr_kind
 from hangar.providers.gitea.client import _FORBIDDEN, _NOT_FOUND, GiteaClient
 
@@ -112,11 +114,18 @@ async def interrogate_repo(
     description = repo_data.get("description") or ""
 
     fails: list[str] = []
-    unknowns: list[str] = list(_GITHUB_ONLY_UNKNOWN) + list(_UNIMPLEMENTED_UNKNOWN)
+    # Platform gaps are `unavailable`; reads this adapter has not wired are `not_evaluated`
+    # (and left out of `evaluated`) — each says why, never a fabricated pass (#204).
+    unknowns: dict[str, UnknownReason] = {
+        **dict.fromkeys(_GITHUB_ONLY_UNKNOWN, UnknownReason.unavailable),
+        **dict.fromkeys(_UNIMPLEMENTED_UNKNOWN, UnknownReason.not_evaluated),
+    }
+    evaluated: set[str] = {"default_branch", "description"}
     if default_branch != "main":
         fails.append("default_branch")
 
-    (dyn_fails, dyn_unknowns, open_prs, bot_prs, ci, release_pending, pulls, has_topics) = (
+    (dyn_fails, dyn_unknowns, dyn_evaluated, open_prs, bot_prs, ci, release_pending, pulls,
+     has_topics) = (
         await _dynamic_checks(client, owner, repo_ref, default_branch, granted)
     )
     # "Description & topics set" — both are required (matches the catalog evidence string).
@@ -129,7 +138,8 @@ async def interrogate_repo(
         suppressions = await _read_suppressions(client, owner, repo_ref)
 
     fails += dyn_fails
-    unknowns += dyn_unknowns
+    unknowns.update(dyn_unknowns)
+    evaluated |= dyn_evaluated
     return Repo(
         id=repo_ref,
         connection_id=connection.id,
@@ -142,6 +152,8 @@ async def interrogate_repo(
         release_pending_days=release_pending,
         fails=sorted(set(fails)),
         unknowns=sorted(set(unknowns) - set(fails)),
+        evaluated=sorted(evaluated),
+        unknown_reasons={k: v for k, v in unknowns.items() if k not in fails},
         suppressions=suppressions,
         license_spdx=None,  # Gitea exposes no reliable SPDX id
         pull_requests=[PullRequestSummary(**d) for d in pulls],
@@ -154,11 +166,19 @@ async def _dynamic_checks(
     repo_ref: str,
     default_branch: str,
     granted: set[Capability],
-) -> tuple[list[str], list[str], int, int, CIStatus, int | None, list[dict], bool]:
+) -> tuple[
+    list[str], dict[str, UnknownReason], set[str], int, int, CIStatus, int | None, list[dict],
+    bool,
+]:
     """Every check that is read fresh each poll. A 403 on any resource yields ``unknown``
     for the affected check(s) rather than aborting the snapshot (Constitution VI/VIII)."""
     fails: list[str] = []
-    unknowns: list[str] = []
+    unknowns: dict[str, UnknownReason] = {}
+    evaluated: set[str] = set()  # check ids each group evaluates, recorded as it runs
+
+    def _unknown(reason: UnknownReason, *check_ids: str) -> None:
+        for cid in check_ids:
+            unknowns[cid] = reason
 
     can_files = Capability.read_files in granted
     can_settings = Capability.read_settings in granted
@@ -177,9 +197,9 @@ async def _dynamic_checks(
 
     async def _files_group() -> None:
         nonlocal sbom_file
+        evaluated.update([*_FILE_CHECKS, "cooldown", "pinned_deps"])
         if not can_files:
-            unknowns.extend(_FILE_CHECKS)
-            unknowns.extend(["cooldown", "pinned_deps"])
+            _unknown(UnknownReason.missing_permission, *_FILE_CHECKS, "cooldown", "pinned_deps")
             return
 
         async def _one(check_id: str, candidates: list[str]) -> tuple[str, str]:
@@ -193,14 +213,14 @@ async def _dynamic_checks(
 
         statuses = dict(await asyncio.gather(*(_one(c, p) for c, p in _FILE_CHECKS.items())))
         for cid, st in statuses.items():
-            if st == "unknown":
-                unknowns.append(cid)
+            if st == "unknown":  # 403 on the contents read
+                _unknown(UnknownReason.missing_permission, cid)
             elif st == "absent":
                 fails.append(cid)
 
         # cooldown is keyed off the update-bot config so a repo with no bot fails once.
         if statuses.get("dependabot_updates") == "unknown":
-            unknowns.append("cooldown")
+            _unknown(UnknownReason.missing_permission, "cooldown")
         elif statuses.get("dependabot_updates") == "absent":
             fails.append("cooldown")
         elif not await _has_cooldown(client, owner, repo_ref):
@@ -218,14 +238,15 @@ async def _dynamic_checks(
                 break
 
     async def _branch_protection_group() -> None:
+        evaluated.add("branch_protection")
         if not can_settings:
-            unknowns.append("branch_protection")
+            _unknown(UnknownReason.missing_permission, "branch_protection")
             return
         prot = await client.get(
             f"/repos/{owner}/{repo_ref}/branch_protections/{default_branch}"
         )
         if prot is _FORBIDDEN:
-            unknowns.append("branch_protection")
+            _unknown(UnknownReason.missing_permission, "branch_protection")
         elif prot is _NOT_FOUND:
             fails.append("branch_protection")
 
@@ -237,9 +258,11 @@ async def _dynamic_checks(
 
     async def _workflows_group() -> None:
         nonlocal sbom_wf, signing_wf
+        evaluated.update(["dep_review", "conventional", "actions_pinned_sha",
+                          "dangerous_workflow", "ci_tests_on_pr"])
         if not can_files:
-            unknowns.extend(["dep_review", "conventional", "actions_pinned_sha",
-                             "dangerous_workflow", "ci_tests_on_pr"])
+            _unknown(UnknownReason.missing_permission, "dep_review", "conventional",
+                     "actions_pinned_sha", "dangerous_workflow", "ci_tests_on_pr")
             return
         texts = await _workflow_texts(client, owner, repo_ref)
         refs = [r for t in texts for r in _extract_refs(t)]
@@ -264,6 +287,7 @@ async def _dynamic_checks(
 
     async def _release_group() -> None:
         nonlocal release_pending
+        evaluated.add("release_health")
         release_pending = await _release_pending_days(client, owner, repo_ref, default_branch)
         if release_pending is not None and release_pending >= _RELEASE_STALE_DAYS:
             fails.append("release_health")
@@ -274,11 +298,12 @@ async def _dynamic_checks(
 
     async def _ci_group() -> None:
         nonlocal ci
+        evaluated.add("ci_workflow_green")
         ci = await _ci_status(client, owner, repo_ref, default_branch)
         if ci is CIStatus.fail:
             fails.append("ci_workflow_green")
-        elif ci is CIStatus.none:
-            unknowns.append("ci_workflow_green")
+        elif ci is CIStatus.none:  # no runs on the default branch to judge
+            _unknown(UnknownReason.undeterminable, "ci_workflow_green")
 
     await asyncio.gather(
         _files_group(),
@@ -292,15 +317,16 @@ async def _dynamic_checks(
 
     # Combine multi-read checks once, after the gather (race-free). Gitea has no
     # signature-asset feed, so signed_releases rides on the workflow signing signal only.
+    evaluated.update(["sbom", "signed_releases"])
     if can_files:
         if not (sbom_file or sbom_wf):
             fails.append("sbom")
         if not signing_wf:
             fails.append("signed_releases")
     else:
-        unknowns.extend(["sbom", "signed_releases"])
+        _unknown(UnknownReason.missing_permission, "sbom", "signed_releases")
 
-    return fails, unknowns, open_prs, bot_prs, ci, release_pending, pull_details, has_topics
+    return fails, unknowns, evaluated, open_prs, bot_prs, ci, release_pending, pull_details, has_topics
 
 
 async def _read_text(client: GiteaClient, owner: str, repo: str, path: str) -> str | None:
@@ -434,3 +460,98 @@ async def _ci_status(
     if state in ("failure", "error"):
         return CIStatus.fail
     return CIStatus.none
+
+
+# --------------------------------------------------------------------------- inventory
+# What this adapter reads to decide each catalog check (spec 004). Rendered into
+# docs/checks.md and the catalog API; a test fails when a catalog check is missing here or
+# when an interrogation's `evaluated` set disagrees with the `evaluated` flags below.
+_FILES = Capability.read_files
+_NO_FILES = "unknown (missing_permission) without file reads or on a 403"
+_UNAVAILABLE = "always unknown (unavailable): OSS Gitea has no equivalent"
+_NOT_WIRED = "always unknown (not_evaluated): readable on Gitea in principle, not yet wired"
+_WORKFLOWS = "`.gitea/workflows/*` or `.github/workflows/*`"
+
+OBSERVATIONS: dict[str, CheckObservation] = {
+    "dependabot_alerts": CheckObservation(
+        "No vulnerability-alert service on Gitea", None, _UNAVAILABLE, evaluated=False),
+    "dependabot_security_updates": CheckObservation(
+        "No Dependabot security-update service on Gitea", None, _UNAVAILABLE, evaluated=False),
+    "dependabot_updates": CheckObservation(
+        "Contents API: a Dependabot or Renovate config file exists", _FILES, _NO_FILES),
+    "cooldown": CheckObservation(
+        "Contents of the update-bot config: Dependabot `cooldown:` or Renovate `minimumReleaseAge`/`stabilityDays`; no update bot → fail",
+        _FILES, _NO_FILES),
+    "lockfile": CheckObservation(
+        "Contents API: a known lockfile exists (poetry, npm, yarn, pnpm, bun, uv, Cargo)",
+        _FILES, _NO_FILES),
+    "dep_review": CheckObservation(
+        f"{_WORKFLOWS} reference `actions/dependency-review-action`. Workflow presence only (Gitea has no dependency graph)",
+        _FILES, _NO_FILES),
+    "actions_pinned_sha": CheckObservation(
+        f"{_WORKFLOWS}: every `uses:` ref is pinned to a 40-hex commit SHA", _FILES, _NO_FILES),
+    "sbom": CheckObservation(
+        "A committed SBOM file, or a workflow that runs an SBOM generator", _FILES, _NO_FILES),
+    "binary_artifacts": CheckObservation(
+        "Recursive git-tree scan (not yet wired for Gitea)", None, _NOT_WIRED, evaluated=False),
+    "pinned_deps": CheckObservation(
+        "`Dockerfile` `FROM` lines pin by `@sha256` digest; no Dockerfile → pass",
+        _FILES, _NO_FILES),
+    "release_please": CheckObservation(
+        "Contents API: `release-please-config.json` or `.release-please-manifest.json` exists",
+        _FILES, _NO_FILES),
+    "conventional": CheckObservation(
+        f"A PR-title/commitlint action in {_WORKFLOWS} or a commitlint config file",
+        _FILES, _NO_FILES),
+    "changelog": CheckObservation(
+        "Contents API: `CHANGELOG.md` or `CHANGELOG` exists", _FILES, _NO_FILES),
+    "release_health": CheckObservation(
+        "Latest release date vs the default-branch HEAD commit timestamp; fails at ≥ 14 days unreleased",
+        None, "pass when there is no release or no unreleased commit to age"),
+    "ci_workflow_green": CheckObservation(
+        "Combined commit status of the default branch: `success` → pass; `failure`/`error` → fail",
+        None, "unknown (undeterminable) when there is no status, it is pending, or it is unreadable"),
+    "ci_tests_on_pr": CheckObservation(
+        f"{_WORKFLOWS}: at least one workflow triggers `on: pull_request`", _FILES, _NO_FILES),
+    "signed_releases": CheckObservation(
+        f"A signing/provenance action in {_WORKFLOWS} (Gitea exposes no release signature assets)",
+        _FILES, _NO_FILES),
+    "branch_protection": CheckObservation(
+        "`GET /repos/{o}/{r}/branch_protections/{default}`: 200 → pass, 404 → fail",
+        Capability.read_settings,
+        "unknown (missing_permission) without settings reads or on a 403"),
+    "codeowners": CheckObservation(
+        "Contents API: `CODEOWNERS` at the root, `.gitea/`, `.github/` or `docs/`",
+        _FILES, _NO_FILES),
+    "default_branch": CheckObservation(
+        "Repo metadata `default_branch` equals `main`", None, "repo unreadable → snapshot kept"),
+    "signed_commits": CheckObservation(
+        "Branch signed-commit requirement (not yet wired for Gitea)", None, _NOT_WIRED,
+        evaluated=False),
+    "security_md": CheckObservation(
+        "Contents API: `SECURITY.md` at the root or `.github/`", _FILES, _NO_FILES),
+    "secret_scanning": CheckObservation(
+        "No secret-scanning feature on OSS Gitea", None, _UNAVAILABLE, evaluated=False),
+    "code_scanning": CheckObservation(
+        "No code-scanning (CodeQL) analyses on OSS Gitea", None, _UNAVAILABLE, evaluated=False),
+    "two_fa": CheckObservation(
+        "No org-wide 2FA-required flag on Gitea", None, _UNAVAILABLE, evaluated=False),
+    "workflow_permissions": CheckObservation(
+        "No `GITHUB_TOKEN` least-privilege model on Gitea", None, _UNAVAILABLE, evaluated=False),
+    "dangerous_workflow": CheckObservation(
+        f"{_WORKFLOWS} free of script-injection and untrusted-checkout patterns",
+        _FILES, _NO_FILES),
+    "license": CheckObservation(
+        "Contents API: `LICENSE`, `LICENSE.md`, `LICENSE.txt` or `COPYING` (no SPDX id on Gitea)",
+        _FILES, _NO_FILES),
+    "readme": CheckObservation(
+        "Contents API: `README.md`, `README.rst` or `README`", _FILES, _NO_FILES),
+    "description": CheckObservation(
+        "Repo metadata `description` AND at least one topic (`GET …/topics`)", None,
+        "an unreadable topics list counts as no topics"),
+    "templates": CheckObservation(
+        "Contents API: issue/PR templates under `.gitea/` or `.github/`", _FILES, _NO_FILES),
+    "contributing": CheckObservation(
+        "Contents API: `CONTRIBUTING.md` at the root, `.gitea/`, `.github/` or `docs/`",
+        _FILES, _NO_FILES),
+}

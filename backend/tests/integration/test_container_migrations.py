@@ -28,7 +28,7 @@ from hangar.persistence.db import (
     get_engine,
 )
 
-HEAD = "d9e0f1a2b3c4"
+HEAD = "c05e7a1b9d42"
 PRE_RENAME = "b7c8d9e0f1a2"  # down_revision of the dependabot_prs -> bot_prs rename
 
 

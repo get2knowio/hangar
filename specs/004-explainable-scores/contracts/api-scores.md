@@ -7,7 +7,7 @@ The changes are additive or nullable-widening. Frontend types are regenerated wi
 ```yaml
 UnknownReason: { type: string, enum: [missing_permission, unavailable, undeterminable, not_evaluated] }
 Determination: { type: string, enum: [verified_pass, remediated, pending, working, fail, unknown, suppressed] }
-UnmeasuredReason: { type: string, enum: [no_enabled_checks, all_suppressed, nothing_determined, no_repos, no_measured_repos] }
+UnmeasuredReason: { type: string, enum: [no_enabled_checks, all_suppressed, nothing_determined, awaiting_evaluation, no_repos, no_measured_repos] }
 ScoreBreakdown:
   type: object
   required: [enabled, suppressed, denominator, numerator, verified_pass, remediated, pending, working, fail, unknown, unknown_by_reason, coverage_pct, measured, unmeasured_reason, score_pct, stale]

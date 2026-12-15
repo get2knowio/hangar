@@ -73,7 +73,7 @@ The baseline is backend 389 passed and frontend 44 passed.
 
 ### R11: Migration
 
-- **Decision**: Revision `c05e7a1b9d42`, down_revision `f5a6b7c8d9e0`, adding nullable JSON columns `repos.evaluated` and `repos.unknown_reasons`. Downgrade drops them in batch mode.
+- **Decision**: Revision `c05e7a1b9d42`, down_revision `d9e0f1a2b3c4`, adding nullable JSON columns `repos.evaluated` and `repos.unknown_reasons`. Downgrade drops them in batch mode.
 
 ## Hand calculation for the fixture (32 enabled checks)
 
