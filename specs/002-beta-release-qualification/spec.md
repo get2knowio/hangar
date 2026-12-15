@@ -26,6 +26,18 @@ Hangar is about to be announced as a public beta. Before that, the project needs
 
 None of this is a defect that this spec fixes. This spec makes all of it **visible, owned and tracked** so that the later specs (02–13) and the final go/no-go decision work from the same record.
 
+## Clarifications
+
+### Session 2026-12-15
+
+Run unattended. Each question was answered with the recommended option and encoded below.
+
+- Q: Who can make the minimum-beta-scope decision, given this pipeline runs unattended? → A: The decision is recorded as **adopted** from the maintainer's own readiness review (owner `@pofallon`, dated 2026-12-15). It is **ratified by merging this spec's PR**, which mirrors the constitution's "adopted when the PR merges" rule. Any later change requires a new dated decision entry (FR-019, FR-020).
+- Q: Is the human-readable view hand-maintained or generated from the machine-checkable source? → A: **Generated.** The consistency check also fails when the committed view is out of date with the source, so the two cannot drift (FR-015, FR-016).
+- Q: How granular is "every README promise"? → A: One claim per distinct, testable statement in each README section. The check catalog is covered by claims about its **count, tiers, degradation and override behavior**, not one claim per check. The per-check inventory belongs to spec 05 (FR-005).
+- Q: Does this spec file new GitHub issues for the gaps it surfaces, or only link to later specs? → A: Link the later "Before We Announce" spec (02–13) that owns the gap. File a new issue only for gaps that **no later spec owns**, or that are **live user-facing defects today**: the moving registry tags resolving to 0.3.6 qualifies (FR-022).
+- Q: Must the support matrix and the scope decision reference ledger entries by identifier, and must those references be checked? → A: **Yes.** Matrix rows and gating items reference claim identifiers, and the consistency check fails on any reference to an identifier that does not exist (FR-010, FR-015, FR-019).
+
 ## User Scenarios & Testing *(mandatory)*
 
 ### User Story 1 - Know exactly which artifact is the release candidate (Priority: P1)
@@ -165,7 +177,7 @@ The release owner needs to see how in-flight changes (PR #152, the portfolio Pyt
 
 - **FR-013**: Every ledger entry MUST carry: a stable claim identifier, the claim text, its source (spec SC, README section, or other), owner, revision and image digest under test, environment, repeatable steps, expected result, observed result, dated evidence, evidence class, status and linked follow-up.
 - **FR-014**: Status MUST be exactly one of: **verified**, **unverified**, **failed**, **contradicted**. Every entry MUST start as unverified unless evidence recorded under this spec supports another value.
-- **FR-015**: The ledger MUST be machine-checkable. An automated consistency check, run as part of the project's normal test run, MUST reject the ledger when: an entry lacks an owner; a status or evidence class is outside the allowed values; a verified entry lacks an observed result, dated evidence or a revision; a verified packaged or real-provider entry lacks an image digest; a non-verified entry lacks a follow-up; a claim identifier is duplicated; or any of SC-001 through SC-010 has no entry. Each rejection MUST name the claim and the rule it broke.
+- **FR-015**: The ledger MUST be machine-checkable. An automated consistency check, run as part of the project's normal test run, MUST reject the ledger when: an entry lacks an owner; a status or evidence class is outside the allowed values; a verified entry lacks an observed result, dated evidence or a revision; a verified packaged or real-provider entry lacks an image digest; a non-verified entry lacks a follow-up; a claim identifier is duplicated; any of SC-001 through SC-010 has no entry; a support-matrix row or scope-decision gating item references a claim identifier that does not exist; a "supported" matrix row has no verified packaged or real-provider entry; or the committed human-readable view differs from what the source generates. Each rejection MUST name the claim and the rule it broke.
 - **FR-016**: All unverified, failed and contradicted entries MUST be visible in a single human-readable view, grouped by status, without the reader having to run anything.
 - **FR-017**: The ledger procedure MUST document how a later spec adds or updates an entry, including the rule that packaged and real-provider evidence is bound to a digest and must be re-run when the candidate digest changes.
 - **FR-018**: Ledger content MUST NOT contain credentials, tokens, private repository names, internal hostnames or personal data. The procedure MUST say how to record sanitized evidence.
