@@ -19,6 +19,7 @@ from collections.abc import Callable
 from pathlib import Path
 from types import ModuleType
 from typing import Any
+from urllib.parse import urlsplit
 
 import pytest
 
@@ -794,7 +795,7 @@ def test_compare_builds_candidate_from_responses(monkeypatch: pytest.MonkeyPatch
         "linux/arm64": PLAT_ARM,
     }
     # No credentials: GitHub requests carry no Authorization header at all.
-    github_headers = [h for _, u, h in calls if u.startswith("https://api.github.com")]
+    github_headers = [h for _, u, h in calls if urlsplit(u).hostname == "api.github.com"]
     assert github_headers
     assert all("Authorization" not in h and "authorization" not in h for h in github_headers)
     assert all("must-not-be-used" not in str(c) for c in calls)
