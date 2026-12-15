@@ -17,13 +17,14 @@ import socket
 import sys
 import threading
 import time
+from datetime import timedelta
 from pathlib import Path
 from typing import Any
 
 import anyio
 import pytest
 import uvicorn
-from mcp import Client, StdioServerParameters
+from mcp import ClientSession, StdioServerParameters, stdio_client
 
 from tests.integration.agent_support import agent_app, issue
 
@@ -95,8 +96,8 @@ class _Recorder:
 
 
 def _structured(result: Any) -> dict[str, Any]:
-    assert result.structured_content is not None
-    return result.structured_content
+    assert result.structuredContent is not None
+    return result.structuredContent
 
 
 @pytest.fixture
@@ -113,20 +114,28 @@ def test_an_agent_diagnoses_and_verifies_one_repo_over_stdio(hangar, tmp_path) -
     rec = _Recorder([token, live.url])
 
     async def session() -> None:
-        async with Client(_adapter(live.url, token_file), read_timeout_seconds=60) as client:
-            assert "verified_pass" in (client.instructions or "")
+        async with (
+            stdio_client(_adapter(live.url, token_file)) as (read, write),
+            ClientSession(read, write, read_timeout_seconds=timedelta(seconds=60)) as client,
+        ):
+            init = await client.initialize()
+            assert "verified_pass" in (init.instructions or "")
             tools = (await client.list_tools()).tools
             assert [t.name for t in tools] == [
-                "hangar_resolve_repo", "hangar_list_findings", "hangar_get_fix_plan",
+                "hangar_resolve_repo",
+                "hangar_list_findings",
+                "hangar_get_fix_plan",
                 "hangar_verify_fix",
             ]
-            rec.add("tools/list", {"method": "tools/list"},
-                    [{"name": t.name, "readOnlyHint": t.annotations.read_only_hint}
-                     for t in tools])
+            rec.add(
+                "tools/list",
+                {"method": "tools/list"},
+                [{"name": t.name, "readOnlyHint": t.annotations.readOnlyHint} for t in tools],
+            )
 
             args: dict[str, Any] = {"remote_url": "git@github.com:get2knowio/get2know-web.git"}
             res = await client.call_tool("hangar_resolve_repo", args)
-            assert not res.is_error, res
+            assert not res.isError, res
             repo = _structured(res)
             assert (repo["connection_id"], repo["repo_id"]) == ("gh-main", "get2know-web")
             rec.add("hangar_resolve_repo", args, repo)
@@ -140,24 +149,39 @@ def test_an_agent_diagnoses_and_verifies_one_repo_over_stdio(hangar, tmp_path) -
 
             # SC-003 through the real adapter: same answer as the UI's repo detail.
             ui = api.get("/api/v1/repos/gh-main/get2know-web").json()
-            ui_fails = sorted(c["id"] for g in ui["check_groups"] for c in g["checks"]
-                              if c["determination"] == "fail")
+            ui_fails = sorted(
+                c["id"]
+                for g in ui["check_groups"]
+                for c in g["checks"]
+                if c["determination"] == "fail"
+            )
             assert sorted(fails) == ui_fails
 
-            args = {"connection_id": "gh-main", "repo_id": "get2know-web",
-                    "check_id": "security_md", "evaluation_id": page["evaluation_id"]}
+            args = {
+                "connection_id": "gh-main",
+                "repo_id": "get2know-web",
+                "check_id": "security_md",
+                "evaluation_id": page["evaluation_id"],
+            }
             plan = _structured(await client.call_tool("hangar_get_fix_plan", args))
             assert plan["kind"] == "config_pr" and plan["handoff"]["to_operator"] is False
             assert plan["plan_id"] is None and plan["diff_preview"] is None
             rec.add("hangar_get_fix_plan", args, plan)
 
-            args = {"connection_id": "gh-main", "repo_id": "get2know-web",
-                    "check_ids": ["security_md"]}
+            args = {
+                "connection_id": "gh-main",
+                "repo_id": "get2know-web",
+                "check_ids": ["security_md"],
+            }
             started = _structured(await client.call_tool("hangar_verify_fix", args))
             vid = started["verification_id"]
             rec.add("hangar_verify_fix (start)", args, started)
-            poll = {"connection_id": "gh-main", "repo_id": "get2know-web",
-                    "check_ids": ["security_md"], "verification_id": vid}
+            poll = {
+                "connection_id": "gh-main",
+                "repo_id": "get2know-web",
+                "check_ids": ["security_md"],
+                "verification_id": vid,
+            }
             v = started
             for _ in range(50):
                 if v["status"] != "pending":
@@ -166,25 +190,28 @@ def test_an_agent_diagnoses_and_verifies_one_repo_over_stdio(hangar, tmp_path) -
                 v = _structured(await client.call_tool("hangar_verify_fix", poll))
             # The demo read changes nothing upstream: honestly not verified, and simulated.
             assert (v["status"], v["outcome"], v["simulated"]) == (
-                "completed", "not_verified", True)
+                "completed",
+                "not_verified",
+                True,
+            )
             assert v["checks"][0]["verdict"] == "still_failing"
             rec.add("hangar_verify_fix (poll)", poll, v)
 
             # A second read inside the cooldown is refused with a structured error.
             res = await client.call_tool("hangar_verify_fix", args)
-            assert res.is_error and _structured(res)["code"] == "rate_limited"
+            assert res.isError and _structured(res)["code"] == "rate_limited"
             rec.add("hangar_verify_fix (cooldown)", args, _structured(res))
 
             # Bad arguments never reach Hangar; there is no write tool.
             res = await client.call_tool("hangar_open_fix_pr", {})
-            assert res.is_error and _structured(res)["code"] == "unknown_tool"
+            assert res.isError and _structured(res)["code"] == "unknown_tool"
 
             # The operator revokes the token mid-session: the next call fails closed and the
             # tool list empties without restarting the agent.
             assert api.delete(f"/api/v1/access/agent-tokens/{info['id']}").status_code == 200
             args = {"connection_id": "gh-main", "repo_id": "get2know-web"}
             res = await client.call_tool("hangar_list_findings", args)
-            assert res.is_error and _structured(res)["code"] == "invalid_token"
+            assert res.isError and _structured(res)["code"] == "invalid_token"
             rec.add("hangar_list_findings (after revocation)", args, _structured(res))
             assert (await client.list_tools()).tools == []
 
@@ -197,7 +224,7 @@ def test_an_agent_diagnoses_and_verifies_one_repo_over_stdio(hangar, tmp_path) -
             "# Sanitized MCP transcript (spec 008)\n\n"
             "Generated by `backend/tests/integration/test_mcp_stdio.py` with "
             "`HANGAR_WRITE_TRANSCRIPT=1`: the real `python -m hangar.mcp` stdio adapter, "
-            "driven by the MCP SDK's client, against a live Hangar serving **demo/fixture "
+            "driven by the MCP SDK's `ClientSession`, against a live Hangar serving **demo/fixture "
             "data** (`simulated: true`). No provider account was involved; this is not the "
             "real-repository acceptance demo. Tokens, URLs, timestamps and ids are "
             "redacted.\n\n" + text
@@ -214,8 +241,13 @@ def test_the_adapter_refuses_to_start_with_a_rejected_token(hangar, tmp_path) ->
 
     params = _adapter(live.url, token_file)
     proc = subprocess.run(
-        [params.command, *params.args], env=params.env, input="", capture_output=True,
-        text=True, timeout=60, check=False,
+        [params.command, *params.args],
+        env=params.env,
+        input="",
+        capture_output=True,
+        text=True,
+        timeout=60,
+        check=False,
     )
     assert proc.returncode == 2
     assert "invalid_token" in proc.stderr and token not in proc.stderr

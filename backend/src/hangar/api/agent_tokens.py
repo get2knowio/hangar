@@ -38,8 +38,10 @@ async def list_agent_tokens(
     session: AsyncSession = Depends(session_dep), settings: Settings = Depends(settings_dep)
 ) -> AgentTokenList:
     rows = (
-        await session.execute(select(AgentTokenRow).order_by(AgentTokenRow.created_at.desc()))
-    ).scalars().all()
+        (await session.execute(select(AgentTokenRow).order_by(AgentTokenRow.created_at.desc())))
+        .scalars()
+        .all()
+    )
     return AgentTokenList(
         agent_access_enabled=settings.agent_access,
         scopes_available=list(AgentScope),
@@ -65,6 +67,9 @@ async def issue_agent_token(
     if mode is None:  # unreachable past the startup gate; never issue without a mode
         raise HTTPException(status_code=409, detail="No access mode is configured.")
 
+    name = body.name.strip()
+    if not name:
+        raise HTTPException(status_code=422, detail="Name the token (who or what will use it).")
     connection_ids = list(dict.fromkeys(body.connection_ids))
     for cid in connection_ids:
         if await repo_store.get_connection_row(session, cid) is None:
@@ -106,7 +111,7 @@ async def issue_agent_token(
     now = datetime.now(UTC)
     row = AgentTokenRow(
         id=token_id,
-        name=body.name.strip(),
+        name=name,
         token_hash=digest,
         scopes=scopes,
         connection_ids=connection_ids,
@@ -120,8 +125,14 @@ async def issue_agent_token(
     )
     session.add(row)
     await session.commit()
-    log.info("agent_token.issued", token_id=token_id, actor=actor, scopes=scopes,
-             connections=connection_ids, expires_at=row.expires_at.isoformat())
+    log.info(
+        "agent_token.issued",
+        token_id=token_id,
+        actor=actor,
+        scopes=scopes,
+        connections=connection_ids,
+        expires_at=row.expires_at.isoformat(),
+    )
     return IssuedToken(token=plaintext, info=token_info(row, settings, now))
 
 

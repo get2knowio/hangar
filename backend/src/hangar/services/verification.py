@@ -109,28 +109,34 @@ async def request_verification(
     bad = [c for c in wanted if c not in enabled]
     if bad:
         raise agent_http_error(
-            422, AgentErrorCode.invalid_check,
+            422,
+            AgentErrorCode.invalid_check,
             "Not enabled checks in Hangar's policy: " + ", ".join(b[:64] for b in bad[:10]) + ".",
             "Use check_id values returned by hangar_list_findings.",
         )
 
     async with _request_lock:
         recent = (
-            await session.execute(
-                select(AgentVerificationRow)
-                .where(
-                    AgentVerificationRow.connection_id == connection_id,
-                    AgentVerificationRow.repo_id == repo_id,
+            (
+                await session.execute(
+                    select(AgentVerificationRow)
+                    .where(
+                        AgentVerificationRow.connection_id == connection_id,
+                        AgentVerificationRow.repo_id == repo_id,
+                    )
+                    .order_by(AgentVerificationRow.requested_at.desc())
+                    .limit(5)
                 )
-                .order_by(AgentVerificationRow.requested_at.desc())
-                .limit(5)
             )
-        ).scalars().all()
+            .scalars()
+            .all()
+        )
         for prior in recent:
             await _expire_if_stuck(session, prior)
             if prior.status == VerifyStatus.pending.value:
                 raise agent_http_error(
-                    409, AgentErrorCode.verification_in_progress,
+                    409,
+                    AgentErrorCode.verification_in_progress,
                     "A verification of this repository is already running.",
                     "Poll it with hangar_verify_fix(verification_id=…) instead of starting "
                     "another.",
@@ -138,8 +144,7 @@ async def request_verification(
                     retry_after_seconds=POLL_AFTER_SECONDS,
                 )
         done = [
-            r for r in recent
-            if r.completed_at is not None and r.error_code not in _COOLDOWN_EXEMPT
+            r for r in recent if r.completed_at is not None and r.error_code not in _COOLDOWN_EXEMPT
         ]
         if done:
             last = max(done, key=lambda r: _aware(r.completed_at) or _now())
@@ -147,7 +152,8 @@ async def request_verification(
             if elapsed < COOLDOWN_SECONDS:
                 wait = max(1, int(COOLDOWN_SECONDS - elapsed) + 1)
                 raise agent_http_error(
-                    429, AgentErrorCode.rate_limited,
+                    429,
+                    AgentErrorCode.rate_limited,
                     "This repository was verified moments ago; Hangar bounds how often one "
                     "repository is re-read.",
                     f"Reuse the last result or wait {wait} seconds.",
@@ -156,8 +162,10 @@ async def request_verification(
                 )
 
         before = {
-            cid: {"determination": enabled[cid]["determination"],
-                  "unknown_reason": enabled[cid]["unknown_reason"]}
+            cid: {
+                "determination": enabled[cid]["determination"],
+                "unknown_reason": enabled[cid]["unknown_reason"],
+            }
             for cid in wanted
         }
         row = AgentVerificationRow(
@@ -174,8 +182,14 @@ async def request_verification(
         )
         session.add(row)
         await session.commit()
-    log.info("agent.verification_requested", verification=row.id, token=principal.token_id,
-             connection=connection_id, repo=repo_id, checks=wanted)
+    log.info(
+        "agent.verification_requested",
+        verification=row.id,
+        token=principal.token_id,
+        connection=connection_id,
+        repo=repo_id,
+        checks=wanted,
+    )
     return row
 
 
@@ -184,9 +198,14 @@ async def _finish_failed(session: AsyncSession, row: AgentVerificationRow, code:
     row.error_code = code
     row.completed_at = _now()
     await session.commit()
-    log.warning("agent.verification_failed", verification=row.id, reason=code,
-                connection=row.connection_id, repo=row.repo_id,
-                note="cached snapshot left untouched")
+    log.warning(
+        "agent.verification_failed",
+        verification=row.id,
+        reason=code,
+        connection=row.connection_id,
+        repo=row.repo_id,
+        note="cached snapshot left untouched",
+    )
 
 
 async def run_verification(verification_id: str) -> None:
@@ -227,13 +246,18 @@ async def run_verification(verification_id: str) -> None:
                 await _finish_failed(session, row, "timed_out")
                 return
             except Exception as exc:  # noqa: BLE001 - provider outage boundary
-                log.warning("agent.verification_provider_error", verification=row.id,
-                            error_type=type(exc).__name__)
+                log.warning(
+                    "agent.verification_provider_error",
+                    verification=row.id,
+                    error_type=type(exc).__name__,
+                )
                 await _finish_failed(session, row, "provider_unavailable")
                 return
 
-            if snapshot is None or snapshot.id != row.repo_id or (
-                snapshot.connection_id != row.connection_id
+            if (
+                snapshot is None
+                or snapshot.id != row.repo_id
+                or (snapshot.connection_id != row.connection_id)
             ):
                 # The adapter had nothing fresh to report: nothing can be verified.
                 row.status = VerifyStatus.completed.value
@@ -254,12 +278,20 @@ async def run_verification(verification_id: str) -> None:
             fresh = fresh_row.to_domain() if fresh_row is not None else snapshot
             _record_after(row, fresh)
             await session.commit()
-            log.info("agent.verification_completed", verification=row.id,
-                     outcome=row.outcome, connection=row.connection_id, repo=row.repo_id)
+            log.info(
+                "agent.verification_completed",
+                verification=row.id,
+                outcome=row.outcome,
+                connection=row.connection_id,
+                repo=row.repo_id,
+            )
         except Exception as exc:  # noqa: BLE001 - never leave a row pending on a bug
             await session.rollback()
-            log.error("agent.verification_error", verification=verification_id,
-                      error_type=type(exc).__name__)
+            log.error(
+                "agent.verification_error",
+                verification=verification_id,
+                error_type=type(exc).__name__,
+            )
             row = await session.get(AgentVerificationRow, verification_id)
             if row is not None and row.status == VerifyStatus.pending.value:
                 await _finish_failed(session, row, "internal_error")
@@ -285,9 +317,7 @@ def _record_after(row: AgentVerificationRow, fresh: Repo) -> None:
     if any(v is CheckVerdict.still_failing for v in verdicts):
         outcome = VerifyOutcome.not_verified
     elif all(v is CheckVerdict.verified_pass for v in verdicts):
-        outcome = (
-            VerifyOutcome.inconclusive if row.expected_revision else VerifyOutcome.verified
-        )
+        outcome = VerifyOutcome.inconclusive if row.expected_revision else VerifyOutcome.verified
     else:
         outcome = VerifyOutcome.inconclusive
     row.after = after
@@ -295,8 +325,10 @@ def _record_after(row: AgentVerificationRow, fresh: Repo) -> None:
     row.status = VerifyStatus.completed.value
     row.fresh_snapshot = True
     row.evaluated_at = fresh.last_evaluated_at
-    if row.expected_revision and outcome is VerifyOutcome.inconclusive and all(
-        v is CheckVerdict.verified_pass for v in verdicts
+    if (
+        row.expected_revision
+        and outcome is VerifyOutcome.inconclusive
+        and all(v is CheckVerdict.verified_pass for v in verdicts)
     ):
         row.error_code = "revision_unconfirmed"
     row.completed_at = _now()
@@ -314,7 +346,8 @@ async def get_verification(
         or not principal.allows_repo(row.connection_id, row.repo_id)
     ):
         raise agent_http_error(
-            404, AgentErrorCode.verification_not_found,
+            404,
+            AgentErrorCode.verification_not_found,
             "No verification with that id belongs to this agent token.",
             "Start one with hangar_verify_fix (without verification_id).",
         )
@@ -330,13 +363,18 @@ def _note(cid: str, before: dict, after: dict | None, verdict: CheckVerdict | No
         return "A fresh provider read verified this check on the default branch."
     if verdict is CheckVerdict.still_failing:
         if was in (Determination.remediated.value, Determination.pending.value):
-            return ("Still failing in a fresh provider read. Hangar's recorded fix or open pull "
-                    "request is not proof of compliance; the change has not taken effect on "
-                    "the default branch.")
+            return (
+                "Still failing in a fresh provider read. Hangar's recorded fix or open pull "
+                "request is not proof of compliance; the change has not taken effect on "
+                "the default branch."
+            )
         return "Still failing in a fresh provider read."
     if verdict is CheckVerdict.unknown:
-        return ("The fresh read could not decide this check ("
-                + str(after.get("unknown_reason") or "undeterminable") + ").")
+        return (
+            "The fresh read could not decide this check ("
+            + str(after.get("unknown_reason") or "undeterminable")
+            + ")."
+        )
     if verdict is CheckVerdict.suppressed:
         return "The repository opts out of this check in .hangar.json; it is not scored."
     return "No fresh snapshot was available, so this check was not verified."
@@ -351,19 +389,27 @@ async def to_contract(session: AsyncSession, row: AgentVerificationRow) -> Verif
         b = row.before.get(cid, {})
         a = (row.after or {}).get(cid)
         verdict = CheckVerdict(a["verdict"]) if a and a.get("verdict") else None
-        checks.append(CheckVerification(
-            check_id=cid,
-            before=DeterminationView(
-                determination=Determination(b.get("determination", "unknown")),
-                unknown_reason=UnknownReason(b["unknown_reason"]) if b.get("unknown_reason") else None,
-            ),
-            after=DeterminationView(
-                determination=Determination(a["determination"]),
-                unknown_reason=UnknownReason(a["unknown_reason"]) if a.get("unknown_reason") else None,
-            ) if a else None,
-            verdict=verdict,
-            note=_note(cid, b, a, verdict),
-        ))
+        checks.append(
+            CheckVerification(
+                check_id=cid,
+                before=DeterminationView(
+                    determination=Determination(b.get("determination", "unknown")),
+                    unknown_reason=UnknownReason(b["unknown_reason"])
+                    if b.get("unknown_reason")
+                    else None,
+                ),
+                after=DeterminationView(
+                    determination=Determination(a["determination"]),
+                    unknown_reason=UnknownReason(a["unknown_reason"])
+                    if a.get("unknown_reason")
+                    else None,
+                )
+                if a
+                else None,
+                verdict=verdict,
+                note=_note(cid, b, a, verdict),
+            )
+        )
 
     remaining: list[str] = []
     if row.fresh_snapshot:
@@ -371,7 +417,8 @@ async def to_contract(session: AsyncSession, row: AgentVerificationRow) -> Verif
         policy = await repo_store.get_policy(session)
         if repo is not None:
             remaining = [
-                c.id for c in enabled_checks(policy)
+                c.id
+                for c in enabled_checks(policy)
                 if determination(repo, c.id, None)[0] is Determination.fail
             ]
 
@@ -383,11 +430,16 @@ async def to_contract(session: AsyncSession, row: AgentVerificationRow) -> Verif
         retry = max(0, int(left) + 1) if left > 0 else 0
 
     if expected := row.expected_revision:
-        revision = RevisionCheck(expected=expected, observed=None,
-                                 status=RevisionStatus.unconfirmed, reason=REVISION_UNCONFIRMED)
+        revision = RevisionCheck(
+            expected=expected,
+            observed=None,
+            status=RevisionStatus.unconfirmed,
+            reason=REVISION_UNCONFIRMED,
+        )
     else:
-        revision = RevisionCheck(expected=None, observed=None,
-                                 status=RevisionStatus.not_requested, reason=None)
+        revision = RevisionCheck(
+            expected=None, observed=None, status=RevisionStatus.not_requested, reason=None
+        )
 
     return Verification(
         verification_id=row.id,
@@ -411,11 +463,16 @@ async def to_contract(session: AsyncSession, row: AgentVerificationRow) -> Verif
 
 
 def _guidance(row: AgentVerificationRow, status: VerifyStatus, simulated: bool) -> str:
-    sim = (" This is a demo connection: the provider read is simulated, not a real one."
-           if simulated else "")
+    sim = (
+        " This is a demo connection: the provider read is simulated, not a real one."
+        if simulated
+        else ""
+    )
     if status is VerifyStatus.pending:
-        return (f"Hangar is reading this repository now. Poll with verification_id={row.id} "
-                f"after {POLL_AFTER_SECONDS} seconds; polling never starts another read." + sim)
+        return (
+            f"Hangar is reading this repository now. Poll with verification_id={row.id} "
+            f"after {POLL_AFTER_SECONDS} seconds; polling never starts another read." + sim
+        )
     if status is VerifyStatus.failed:
         reasons = {
             "provider_unavailable": "The provider could not be read; Hangar kept its last "
@@ -428,22 +485,34 @@ def _guidance(row: AgentVerificationRow, status: VerifyStatus, simulated: bool) 
             "abandoned": "Hangar stopped tracking this read before it finished; nothing was "
             "verified. Start a new verification.",
         }
-        return reasons.get(row.error_code or "", "The verification failed; nothing was "
-                           "verified. Try again after the cooldown.") + sim
+        return (
+            reasons.get(
+                row.error_code or "",
+                "The verification failed; nothing was verified. Try again after the cooldown.",
+            )
+            + sim
+        )
     outcome = VerifyOutcome(row.outcome) if row.outcome else VerifyOutcome.inconclusive
     if outcome is VerifyOutcome.verified:
-        return ("Every requested check holds a verified pass from a fresh read. Call "
-                "hangar_list_findings for any remaining work." + sim)
+        return (
+            "Every requested check holds a verified pass from a fresh read. Call "
+            "hangar_list_findings for any remaining work." + sim
+        )
     if outcome is VerifyOutcome.not_verified:
-        return ("At least one requested check still fails in a fresh read. Check that the "
-                "change is merged into the default branch, fix it, and verify again after the "
-                "cooldown." + sim)
+        return (
+            "At least one requested check still fails in a fresh read. Check that the "
+            "change is merged into the default branch, fix it, and verify again after the "
+            "cooldown." + sim
+        )
     if row.error_code == "revision_unconfirmed":
-        return ("The fresh read passes, but Hangar cannot confirm it evaluated the expected "
-                "revision. Verify again without expected_revision to accept the current "
-                "default branch." + sim)
+        return (
+            "The fresh read passes, but Hangar cannot confirm it evaluated the expected "
+            "revision. Verify again without expected_revision to accept the current "
+            "default branch." + sim
+        )
     if row.error_code == "no_fresh_snapshot":
-        return ("The provider returned no fresh snapshot, so nothing was verified. Try again "
-                "after the cooldown." + sim)
-    return ("The fresh read could not decide every requested check; see each check's note."
-            + sim)
+        return (
+            "The provider returned no fresh snapshot, so nothing was verified. Try again "
+            "after the cooldown." + sim
+        )
+    return "The fresh read could not decide every requested check; see each check's note." + sim

@@ -39,12 +39,14 @@ class _Input(BaseModel):
 
 class ResolveInput(_Input):
     remote_url: str = Field(
-        min_length=1, max_length=2048,
+        min_length=1,
+        max_length=2048,
         description="The checkout's remote, e.g. the output of `git remote get-url origin`. "
         "Must not contain credentials.",
     )
     connection_id: str | None = Field(
-        default=None, max_length=64,
+        default=None,
+        max_length=64,
         description="Pick one candidate when the remote matches several Hangar connections.",
     )
 
@@ -57,8 +59,9 @@ class ListFindingsInput(_Input):
         description="Which findings to return. Default: confirmed failures only ['fail']. "
         "Counts for every determination are always returned.",
     )
-    cursor: str | None = Field(default=None, max_length=512,
-                               description="next_cursor from the previous page.")
+    cursor: str | None = Field(
+        default=None, max_length=512, description="next_cursor from the previous page."
+    )
     limit: int = Field(default=DEFAULT_PAGE, ge=1, le=MAX_PAGE)
 
 
@@ -67,7 +70,8 @@ class FixPlanInput(_Input):
     repo_id: str = Field(max_length=128)
     check_id: str = Field(max_length=64)
     evaluation_id: str = Field(
-        max_length=64, description="evaluation_id from hangar_list_findings (stale ids are refused)."
+        max_length=64,
+        description="evaluation_id from hangar_list_findings (stale ids are refused).",
     )
 
 
@@ -76,12 +80,14 @@ class VerifyInput(_Input):
     repo_id: str = Field(max_length=128)
     check_ids: list[str] = Field(min_length=1, max_length=MAX_VERIFY_CHECKS)
     expected_revision: str | None = Field(
-        default=None, max_length=64,
+        default=None,
+        max_length=64,
         description="Commit expected on the default branch. Hangar cannot confirm revisions "
         "yet, so passing one makes the outcome at best 'inconclusive'.",
     )
     verification_id: str | None = Field(
-        default=None, max_length=32,
+        default=None,
+        max_length=32,
         description="Poll an existing verification instead of starting a new provider read.",
     )
 
@@ -178,15 +184,21 @@ def _sum_verify(d: dict[str, Any]) -> str:
     parts = []
     for c in d["checks"]:
         after = c["after"]["determination"] if c.get("after") else "?"
-        parts.append(f"{c['check_id']} {c['before']['determination']}→{after}"
-                     + (f" ({c['verdict']})" if c.get("verdict") else ""))
+        parts.append(
+            f"{c['check_id']} {c['before']['determination']}→{after}"
+            + (f" ({c['verdict']})" if c.get("verdict") else "")
+        )
     remaining = d.get("remaining_failures") or []
     rem = f" Remaining failures: {', '.join(remaining)}." if remaining else ""
     outcome = f"/{d['outcome']}" if d.get("outcome") else ""
     err = f" [{d['error_code']}]" if d.get("error_code") else ""
     return (
         f"Verification {d['verification_id']}: {d['status']}{outcome}{err}. "
-        + "; ".join(parts) + "." + rem + " " + d["guidance"]
+        + "; ".join(parts)
+        + "."
+        + rem
+        + " "
+        + d["guidance"]
     )
 
 
@@ -200,9 +212,14 @@ TOOLS: list[ToolSpec] = [
             "guessed from a name. Several matches return ambiguous_remote with candidates; pass "
             "connection_id to choose."
         ),
-        input_model=ResolveInput, output_model=ResolveResult,
-        read_only=True, destructive=False, idempotent=True, open_world=False,
-        handler=_resolve, summarize=_sum_resolve,
+        input_model=ResolveInput,
+        output_model=ResolveResult,
+        read_only=True,
+        destructive=False,
+        idempotent=True,
+        open_world=False,
+        handler=_resolve,
+        summarize=_sum_resolve,
     ),
     ToolSpec(
         name="hangar_list_findings",
@@ -211,12 +228,16 @@ TOOLS: list[ToolSpec] = [
             "Read Hangar's cached assessment of one repository from one consistent snapshot "
             "(evaluation_id). Defaults to confirmed failures, with counts for unknown, "
             "suppressed, working, pending and recorded-but-unverified fixes. An empty failure "
-            "list does not prove compliance: read compliance_established and coverage."
-            + _UNTRUSTED
+            "list does not prove compliance: read compliance_established and coverage." + _UNTRUSTED
         ),
-        input_model=ListFindingsInput, output_model=FindingsPage,
-        read_only=True, destructive=False, idempotent=True, open_world=False,
-        handler=_list, summarize=_sum_list,
+        input_model=ListFindingsInput,
+        output_model=FindingsPage,
+        read_only=True,
+        destructive=False,
+        idempotent=True,
+        open_world=False,
+        handler=_list,
+        summarize=_sum_list,
     ),
     ToolSpec(
         name="hangar_get_fix_plan",
@@ -228,9 +249,14 @@ TOOLS: list[ToolSpec] = [
             "are handed to the operator. Never suppress a finding or weaken policy to raise the "
             "score." + _UNTRUSTED
         ),
-        input_model=FixPlanInput, output_model=FixPlan,
-        read_only=True, destructive=False, idempotent=True, open_world=False,
-        handler=_plan, summarize=_sum_plan,
+        input_model=FixPlanInput,
+        output_model=FixPlan,
+        read_only=True,
+        destructive=False,
+        idempotent=True,
+        open_world=False,
+        handler=_plan,
+        summarize=_sum_plan,
     ),
     ToolSpec(
         name="hangar_verify_fix",
@@ -242,9 +268,14 @@ TOOLS: list[ToolSpec] = [
             "a local test, open PR, recorded remediation or merge alone does not. Use after the "
             "change is on the default branch. One read per repository per minute."
         ),
-        input_model=VerifyInput, output_model=Verification,
-        read_only=False, destructive=False, idempotent=True, open_world=True,
-        handler=_verify, summarize=_sum_verify,
+        input_model=VerifyInput,
+        output_model=Verification,
+        read_only=False,
+        destructive=False,
+        idempotent=True,
+        open_world=True,
+        handler=_verify,
+        summarize=_sum_verify,
     ),
 ]
 

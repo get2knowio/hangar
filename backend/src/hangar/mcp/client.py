@@ -43,9 +43,11 @@ class ToolError(Exception):
 
 
 def _err(code: AgentErrorCode, message: str, action: str) -> ToolError:
-    return ToolError(AgentError(code=code, message=message, action=action).model_dump(
-        mode="json", exclude_none=True
-    ))
+    return ToolError(
+        AgentError(code=code, message=message, action=action).model_dump(
+            mode="json", exclude_none=True
+        )
+    )
 
 
 @dataclass(slots=True)
@@ -144,7 +146,9 @@ class HangarAgentClient:
         url = AGENT_BASE + path
         try:
             async with self._client.stream(
-                method, url, json=json,
+                method,
+                url,
+                json=json,
                 params={k: v for k, v in (params or {}).items() if v is not None},
             ) as resp:
                 body = bytearray()
@@ -200,12 +204,18 @@ class HangarAgentClient:
         )
 
     async def findings(
-        self, connection_id: str, repo_id: str, *, determinations: list[str] | None,
-        cursor: str | None, limit: int,
+        self,
+        connection_id: str,
+        repo_id: str,
+        *,
+        determinations: list[str] | None,
+        cursor: str | None,
+        limit: int,
     ) -> dict[str, Any]:
         c, r = segment(connection_id, "connection_id"), segment(repo_id, "repo_id")
         return await self.request(
-            "GET", f"/repos/{c}/{r}/findings",
+            "GET",
+            f"/repos/{c}/{r}/findings",
             params={
                 "determinations": ",".join(determinations) if determinations else None,
                 "cursor": cursor,
@@ -223,12 +233,16 @@ class HangarAgentClient:
         )
 
     async def verify(
-        self, connection_id: str, repo_id: str, check_ids: list[str],
+        self,
+        connection_id: str,
+        repo_id: str,
+        check_ids: list[str],
         expected_revision: str | None,
     ) -> dict[str, Any]:
         c, r = segment(connection_id, "connection_id"), segment(repo_id, "repo_id")
         return await self.request(
-            "POST", f"/repos/{c}/{r}/verifications",
+            "POST",
+            f"/repos/{c}/{r}/verifications",
             json={"check_ids": check_ids, "expected_revision": expected_revision},
         )
 

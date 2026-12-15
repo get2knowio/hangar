@@ -20,11 +20,23 @@ from hangar import agent_contract as c
 
 CONTRACT = (
     Path(__file__).resolve().parents[3]
-    / "specs" / "001-fleet-control-plane" / "contracts" / "openapi.yaml"
+    / "specs"
+    / "001-fleet-control-plane"
+    / "contracts"
+    / "openapi.yaml"
 )
 REQUESTS = [c.IssueTokenBody, c.ResolveBody, c.VerifyBody]
-RESPONSES = [c.AgentTokenList, c.IssuedToken, c.RevokedToken, c.AgentWhoami, c.ResolveResult,
-             c.FindingsPage, c.FixPlan, c.Verification, c.AgentError]
+RESPONSES = [
+    c.AgentTokenList,
+    c.IssuedToken,
+    c.RevokedToken,
+    c.AgentWhoami,
+    c.ResolveResult,
+    c.FindingsPage,
+    c.FixPlan,
+    c.Verification,
+    c.AgentError,
+]
 SHARED = {"Determination", "UnknownReason", "UnmeasuredReason", "ScoreBreakdown"}
 
 

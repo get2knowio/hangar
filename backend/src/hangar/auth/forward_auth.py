@@ -141,7 +141,6 @@ class ForwardAuthMiddleware(BaseHTTPMiddleware):
         request.state.access_mode = AccessMode.forward_auth.value
         return await call_next(request)
 
-
     async def _dispatch_agent(
         self, request: Request, call_next: RequestResponseEndpoint
     ) -> Response:
@@ -158,17 +157,22 @@ class ForwardAuthMiddleware(BaseHTTPMiddleware):
         path = request.url.path
         if not settings.agent_access:
             return agent_error_response(
-                403, AgentErrorCode.agent_access_disabled,
+                403,
+                AgentErrorCode.agent_access_disabled,
                 "The agent channel is disabled on this Hangar instance.",
                 "Ask the operator to set HANGAR_AGENT_ACCESS=true and restart Hangar.",
             )
         mode = settings.access_mode
         if mode is AccessMode.forward_auth:
             if not _peer_trusted(request, settings):
-                log.warning("agent.untrusted_peer", path=path,
-                            peer=request.client.host if request.client else None)
+                log.warning(
+                    "agent.untrusted_peer",
+                    path=path,
+                    peer=request.client.host if request.client else None,
+                )
                 return agent_error_response(
-                    403, AgentErrorCode.untrusted_peer,
+                    403,
+                    AgentErrorCode.untrusted_peer,
                     "This request did not come through Hangar's trusted proxy.",
                     "Point HANGAR_MCP_URL at the proxy URL the operator uses, not at Hangar "
                     "directly.",
@@ -177,7 +181,8 @@ class ForwardAuthMiddleware(BaseHTTPMiddleware):
             if identity and identity.strip() not in settings.forward_auth_allowed_users_list:
                 log.warning("agent.identity_mismatch", path=path)
                 return agent_error_response(
-                    403, AgentErrorCode.identity_mismatch,
+                    403,
+                    AgentErrorCode.identity_mismatch,
                     "The proxy identified a user who may not use Hangar.",
                     "Use the operator's proxy route for the agent channel.",
                 )
@@ -190,14 +195,16 @@ class ForwardAuthMiddleware(BaseHTTPMiddleware):
         if principal is None:
             log.warning("agent.token_rejected", path=path, reason=reason)
             return agent_error_response(
-                401, AgentErrorCode.invalid_token,
+                401,
+                AgentErrorCode.invalid_token,
                 "The agent token is missing, invalid, expired or revoked.",
                 INVALID_TOKEN_ACTION,
             )
         wait = limiter.check(principal.token_id)
         if wait is not None:
             return agent_error_response(
-                429, AgentErrorCode.rate_limited,
+                429,
+                AgentErrorCode.rate_limited,
                 "This agent token exceeded its request budget.",
                 f"Wait {wait} seconds before calling Hangar again.",
                 retry_after_seconds=wait,

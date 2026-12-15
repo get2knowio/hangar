@@ -37,8 +37,11 @@ def issue(
     days: int = 30,
     headers: dict[str, str] | None = None,
 ) -> tuple[str, dict]:
-    body: dict[str, Any] = {"name": "test agent", "connection_ids": connection_ids,
-                            "expires_in_days": days}
+    body: dict[str, Any] = {
+        "name": "test agent",
+        "connection_ids": connection_ids,
+        "expires_in_days": days,
+    }
     if scopes is not None:
         body["scopes"] = scopes
     if repos is not None:

@@ -141,8 +141,9 @@ def warnings_for(
             "(read-only scopes, expiring, revocable). Revoke unused tokens on the Providers "
             "screen; unset the variable to close the channel."
             + (
-                " The proxy must route /api/v1/agent/ to Hangar; the agent token is the "
-                "credential on that path."
+                " The proxy must route /api/v1/agent/ to Hangar without SSO and must strip "
+                "the identity header on that route; the agent token is the credential there "
+                "(docs/agent-mcp.md)."
                 if mode is AccessMode.forward_auth
                 else ""
             ),

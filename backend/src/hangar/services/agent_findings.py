@@ -138,7 +138,9 @@ def parse_remote(remote: str) -> RemoteIdentity:
             parts = urlsplit(value)
             _ = parts.port  # raises ValueError on a malformed port
         except ValueError as exc:
-            raise RemoteError(AgentErrorCode.invalid_remote, "The remote URL is malformed.") from exc
+            raise RemoteError(
+                AgentErrorCode.invalid_remote, "The remote URL is malformed."
+            ) from exc
         scheme = parts.scheme.lower()
         if scheme not in _URL_SCHEMES:
             raise RemoteError(
@@ -193,7 +195,7 @@ def match_connection(identity: RemoteIdentity, connection: ProviderConnection) -
         return None
     prefix = tuple(s for s in base.path.split("/") if s)
     segs = identity.segments
-    candidates = [segs[len(prefix):]] if segs[: len(prefix)] == prefix else []
+    candidates = [segs[len(prefix) :]] if segs[: len(prefix)] == prefix else []
     if identity.ssh and prefix:
         candidates.append(segs)
     for rest in candidates:
@@ -209,7 +211,9 @@ async def resolve_remote(
         identity = parse_remote(remote_url)
     except RemoteError as exc:
         raise agent_http_error(
-            422, exc.code, exc.message,
+            422,
+            exc.code,
+            exc.message,
             "Pass a credential-free remote, e.g. the output of `git remote get-url origin` "
             "with any user:password@ removed.",
         ) from exc
@@ -228,21 +232,25 @@ async def resolve_remote(
             continue
         # Only the synced inventory — never a guess from the basename.
         repo_rows = (
-            await session.execute(select(RepoRow).where(RepoRow.connection_id == cid))
-        ).scalars().all()
+            (await session.execute(select(RepoRow).where(RepoRow.connection_id == cid)))
+            .scalars()
+            .all()
+        )
         for r in repo_rows:
             if r.id.casefold() == name.casefold() and principal.allows_repo(cid, r.id):
                 matches.append((connection, r))
     if not matches:
         raise agent_http_error(
-            404, AgentErrorCode.repo_not_found,
+            404,
+            AgentErrorCode.repo_not_found,
             "No repository in this token's Hangar inventory matches that remote.",
             "Check the remote, or ask the operator to add/sync the repository and include its "
             "connection in this agent token's scope.",
         )
     if len(matches) > 1:
         raise agent_http_error(
-            409, AgentErrorCode.ambiguous_remote,
+            409,
+            AgentErrorCode.ambiguous_remote,
             "Several connections hold a repository matching that remote.",
             "Call hangar_resolve_repo again with connection_id set to one of the candidates.",
             candidates=[
@@ -284,7 +292,8 @@ class RepoContext:
 
 def repo_not_found() -> Exception:
     return agent_http_error(
-        404, AgentErrorCode.repo_not_found,
+        404,
+        AgentErrorCode.repo_not_found,
         "That repository is not in this token's Hangar inventory.",
         "Resolve the repository with hangar_resolve_repo, or ask the operator to widen the "
         "token's scope.",
@@ -324,7 +333,8 @@ def evaluation_id(ctx: RepoContext) -> str:
     """Digest of everything a finding derives from; changes whenever any finding could."""
     r = ctx.repo
     overlay = sorted(
-        [k[2], v.value] for k, v in ctx.remediations.items()
+        [k[2], v.value]
+        for k, v in ctx.remediations.items()
         if k[0] == r.connection_id and k[1] == r.id
     )
     payload = {
@@ -345,7 +355,8 @@ def evaluation_id(ctx: RepoContext) -> str:
 
 def stale_evaluation(current: str) -> Exception:
     return agent_http_error(
-        409, AgentErrorCode.stale_evaluation,
+        409,
+        AgentErrorCode.stale_evaluation,
         "Hangar's evaluation of this repository changed since that id was issued.",
         "Call hangar_list_findings again and use the new evaluation_id.",
         current_evaluation_id=current,
@@ -390,7 +401,8 @@ def parse_determinations(raw: str | None) -> list[Determination]:
             d = Determination(part)
         except ValueError:
             raise agent_http_error(
-                422, AgentErrorCode.invalid_determination,
+                422,
+                AgentErrorCode.invalid_determination,
                 f"Unknown determination '{part[:40]}'.",
                 "Use any of: " + ", ".join(x.value for x in Determination) + ".",
             ) from None
@@ -414,7 +426,9 @@ def _decode_cursor(cursor: str) -> tuple[str, int, list[str]]:
         return ev, off, [str(f) for f in flt]
     except (ValueError, KeyError, TypeError, binascii.Error, json.JSONDecodeError):
         raise agent_http_error(
-            422, AgentErrorCode.invalid_cursor, "The cursor is not one Hangar issued.",
+            422,
+            AgentErrorCode.invalid_cursor,
+            "The cursor is not one Hangar issued.",
             "Start again without a cursor.",
         ) from None
 
@@ -440,7 +454,9 @@ def _finding(c: dict[str, Any]) -> AgentFinding:
     )
 
 
-def _compliance(score: ScoreBreakdown, counts: DeterminationCounts, stale: bool) -> tuple[bool, str]:
+def _compliance(
+    score: ScoreBreakdown, counts: DeterminationCounts, stale: bool
+) -> tuple[bool, str]:
     reasons = []
     if not score.measured:
         reasons.append(
@@ -478,7 +494,8 @@ async def list_findings(
         c_ev, offset, c_flt = _decode_cursor(cursor)
         if c_flt != [d.value for d in flt]:
             raise agent_http_error(
-                422, AgentErrorCode.invalid_cursor,
+                422,
+                AgentErrorCode.invalid_cursor,
                 "The cursor belongs to a different determinations filter.",
                 "Repeat the original filter with this cursor, or start again without one.",
             )
@@ -491,7 +508,7 @@ async def list_findings(
         field = _COUNT_FIELD[f.determination]
         setattr(counts, field, getattr(counts, field) + 1)
     matching = [f for f in all_findings if f.determination in flt]
-    page = matching[offset: offset + limit]
+    page = matching[offset : offset + limit]
     next_offset = offset + len(page)
     score = ScoreBreakdown.model_validate(ctx.detail["score"])
     fresh = _freshness(ctx.repo)
@@ -567,7 +584,8 @@ async def fix_plan(
     row = next((c for c in ctx.checks if c["id"] == check_id), None)
     if check is None or row is None:
         raise agent_http_error(
-            404, AgentErrorCode.check_not_in_policy,
+            404,
+            AgentErrorCode.check_not_in_policy,
             f"'{check_id[:64]}' is not an enabled check in Hangar's policy.",
             "Use a check_id returned by hangar_list_findings.",
         )
@@ -614,7 +632,8 @@ async def fix_plan(
         ]
         suggested += [
             "Inspect the checkout where the provider looks"
-            + (f": {obs.observation}" if obs else "") + ".",
+            + (f": {obs.observation}" if obs else "")
+            + ".",
             f"Make the smallest change that satisfies the rule: {rule}",
             "Do not invent facts the change must state (owners, contacts, reporting channels, "
             "licences); ask a maintainer to confirm them.",
@@ -626,21 +645,30 @@ async def fix_plan(
     else:
         deep_link = _deep_link(connection, repo, check_id)
         if effective_kind is RemediationKind.settings_patch:
-            reason = ("A repository setting, not a file. Only the operator applies it, from "
-                      "Hangar's repo page (Enable) or the provider's settings.")
+            reason = (
+                "A repository setting, not a file. Only the operator applies it, from "
+                "Hangar's repo page (Enable) or the provider's settings."
+            )
             effects = "Changes a live repository setting immediately; no pull request."
         elif effective_kind is RemediationKind.deep_link:
-            reason = ("Configured in the provider's UI, outside the repository's files; the "
-                      "operator does it there.")
+            reason = (
+                "Configured in the provider's UI, outside the repository's files; the "
+                "operator does it there."
+            )
             effects = "Changes provider configuration directly; no pull request."
         else:
-            reason = ("Hangar reports this check only: it has no automated or linked "
-                      "remediation on this connection. The operator decides what to do.")
+            reason = (
+                "Hangar reports this check only: it has no automated or linked "
+                "remediation on this connection. The operator decides what to do."
+            )
             effects = "None from Hangar."
-        handoff = Handoff(to_operator=True, reason=reason, side_effects=effects,
-                          deep_link_url=deep_link)
-        suggested.append("Tell the operator which setting to change and why; do not change "
-                         "repository files to work around it.")
+        handoff = Handoff(
+            to_operator=True, reason=reason, side_effects=effects, deep_link_url=deep_link
+        )
+        suggested.append(
+            "Tell the operator which setting to change and why; do not change "
+            "repository files to work around it."
+        )
     if det is Determination.unknown and finding.unknown_reason is UnknownReason.missing_permission:
         prerequisites.append(
             "Hangar cannot read this check on this connection (missing permission). The "
@@ -657,8 +685,10 @@ async def fix_plan(
         "the remaining failures.",
     ]
     if not content_change:
-        validation[1] = (f"After the operator applies the change, call hangar_verify_fix with "
-                         f"check_ids=['{check_id}'].")
+        validation[1] = (
+            f"After the operator applies the change, call hangar_verify_fix with "
+            f"check_ids=['{check_id}']."
+        )
 
     return FixPlan(
         evaluation_id=ev,

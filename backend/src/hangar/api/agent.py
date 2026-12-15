@@ -39,7 +39,9 @@ def principal_dep(request: Request) -> AgentPrincipal:
     principal = getattr(request.state, "agent", None)
     if not isinstance(principal, AgentPrincipal):  # unreachable behind the middleware
         raise agent_http_error(
-            401, AgentErrorCode.invalid_token, "No agent token was authenticated.",
+            401,
+            AgentErrorCode.invalid_token,
+            "No agent token was authenticated.",
             "Send the agent token as 'Authorization: Bearer hgr_…'.",
         )
     return principal
@@ -48,7 +50,8 @@ def principal_dep(request: Request) -> AgentPrincipal:
 def _require(principal: AgentPrincipal, scope: AgentScope) -> None:
     if not principal.has(scope):
         raise agent_http_error(
-            403, AgentErrorCode.missing_scope,
+            403,
+            AgentErrorCode.missing_scope,
             f"This agent token lacks the '{scope.value}' scope.",
             f"Ask the operator to issue a token with the '{scope.value}' scope.",
         )
@@ -73,10 +76,14 @@ async def whoami(
     for cid in principal.connection_ids:
         row = await repo_store.get_connection_row(session, cid)
         if row is not None:
-            connections.append(ConnectionScope(
-                connection_id=row.id, connection_label=row.label,
-                provider=row.provider_type, simulated=bool(row.is_demo),
-            ))
+            connections.append(
+                ConnectionScope(
+                    connection_id=row.id,
+                    connection_label=row.label,
+                    provider=row.provider_type,
+                    simulated=bool(row.is_demo),
+                )
+            )
     return AgentWhoami(
         token_id=principal.token_id,
         token_name=principal.token_name,
@@ -84,7 +91,8 @@ async def whoami(
         connections=connections,
         repos=(
             [RepoRef(connection_id=c, repo_id=r) for c, r in sorted(principal.repos)]
-            if principal.repos is not None else None
+            if principal.repos is not None
+            else None
         ),
         expires_at=principal.expires_at,
         tools=[t for t, scope in TOOL_SCOPES.items() if principal.has(scope)],
@@ -113,8 +121,13 @@ async def findings(
     session: AsyncSession = Depends(session_dep),
 ) -> FindingsPage:
     return await agent_findings.list_findings(
-        session, principal, connection_id, repo_id,
-        determinations=determinations, cursor=cursor, limit=limit,
+        session,
+        principal,
+        connection_id,
+        repo_id,
+        determinations=determinations,
+        cursor=cursor,
+        limit=limit,
     )
 
 

@@ -20,7 +20,7 @@ _Changes landing on `main` that have not yet been released._
   `/api/v1/agent/`, inside the same access boundary as the UI, and are bound to the access
   mode and issuer they were created under. In forward-auth deployments the proxy must route
   `/api/v1/agent/` past SSO over the trusted path — see `docs/agent-mcp.md`.
-- **`hangar-mcp` stdio adapter** (`pip install 'hangar[mcp]'`, MCP SDK `mcp~=2.3.0`, MIT) with
+- **`hangar-mcp` stdio adapter** (`pip install 'hangar[mcp]'`, MCP SDK `mcp~=1.30.0`, MIT) with
   four tools: `hangar_resolve_repo`, `hangar_list_findings`, `hangar_get_fix_plan` and
   `hangar_verify_fix`. Verification reports a pass only from a fresh provider read evaluated
   without the remediation overlay. Opening fix PRs from an agent is deferred (#220).

@@ -42,8 +42,9 @@ def test_agent_channel_is_disabled_by_default(client) -> None:
     assert r.status_code == 403
     assert r.json()["detail"]["code"] == "agent_access_disabled"
     assert "HANGAR_AGENT_ACCESS" in r.json()["detail"]["action"]
-    r = client.post("/api/v1/access/agent-tokens",
-                    json={"name": "x", "connection_ids": ["gh-main"]})
+    r = client.post(
+        "/api/v1/access/agent-tokens", json={"name": "x", "connection_ids": ["gh-main"]}
+    )
     assert r.status_code == 409
     assert "HANGAR_AGENT_ACCESS" in r.json()["detail"]
     listing = client.get("/api/v1/access/agent-tokens").json()
@@ -71,19 +72,45 @@ def test_issue_validates_connections_repos_scopes_and_expiry(monkeypatch) -> Non
     with agent_app(monkeypatch) as c:
         url = "/api/v1/access/agent-tokens"
         assert c.post(url, json={"name": "x", "connection_ids": []}).status_code == 422
+        # Review regression: a whitespace-only name used to be stored as an empty name.
+        assert c.post(url, json={"name": "   ", "connection_ids": ["gh-main"]}).status_code == 422
         assert c.post(url, json={"name": "x", "connection_ids": ["nope"]}).status_code == 422
-        assert c.post(url, json={"name": "x", "connection_ids": ["gh-main"],
-                                 "scopes": ["fix:pr"]}).status_code == 422
-        assert c.post(url, json={"name": "x", "connection_ids": ["gh-main"],
-                                 "expires_in_days": 91}).status_code == 422
-        assert c.post(url, json={"name": "x", "connection_ids": ["gh-main"],
-                                 "expires_in_days": 0}).status_code == 422
+        assert (
+            c.post(
+                url, json={"name": "x", "connection_ids": ["gh-main"], "scopes": ["fix:pr"]}
+            ).status_code
+            == 422
+        )
+        assert (
+            c.post(
+                url, json={"name": "x", "connection_ids": ["gh-main"], "expires_in_days": 91}
+            ).status_code
+            == 422
+        )
+        assert (
+            c.post(
+                url, json={"name": "x", "connection_ids": ["gh-main"], "expires_in_days": 0}
+            ).status_code
+            == 422
+        )
         # A repo on a connection outside the token's list is refused.
-        r = c.post(url, json={"name": "x", "connection_ids": ["gh-main"],
-                              "repos": [{"connection_id": "gh-labs", "repo_id": "webhook-lab"}]})
+        r = c.post(
+            url,
+            json={
+                "name": "x",
+                "connection_ids": ["gh-main"],
+                "repos": [{"connection_id": "gh-labs", "repo_id": "webhook-lab"}],
+            },
+        )
         assert r.status_code == 422
-        r = c.post(url, json={"name": "x", "connection_ids": ["gh-main"],
-                              "repos": [{"connection_id": "gh-main", "repo_id": "missing"}]})
+        r = c.post(
+            url,
+            json={
+                "name": "x",
+                "connection_ids": ["gh-main"],
+                "repos": [{"connection_id": "gh-main", "repo_id": "missing"}],
+            },
+        )
         assert r.status_code == 422
 
 
@@ -96,16 +123,23 @@ def test_valid_token_admits_and_reports_scope(monkeypatch) -> None:
         assert body["token_id"] == info["id"]
         assert body["scopes"] == ["findings:read", "verify"]
         assert [x["connection_id"] for x in body["connections"]] == ["gh-main"]
-        assert set(body["tools"]) == {"hangar_resolve_repo", "hangar_list_findings",
-                                      "hangar_get_fix_plan", "hangar_verify_fix"}
+        assert set(body["tools"]) == {
+            "hangar_resolve_repo",
+            "hangar_list_findings",
+            "hangar_get_fix_plan",
+            "hangar_verify_fix",
+        }
 
 
 def test_read_only_token_hides_and_refuses_verify(monkeypatch) -> None:
     with agent_app(monkeypatch) as c:
         token, _ = issue(c, ["gh-main"])
         assert "hangar_verify_fix" not in c.get(WHOAMI, headers=bearer(token)).json()["tools"]
-        r = c.post("/api/v1/agent/repos/gh-main/hola/verifications",
-                   json={"check_ids": ["two_fa"]}, headers=bearer(token))
+        r = c.post(
+            "/api/v1/agent/repos/gh-main/hola/verifications",
+            json={"check_ids": ["two_fa"]},
+            headers=bearer(token),
+        )
         assert r.status_code == 403
         assert r.json()["detail"]["code"] == "missing_scope"
 
@@ -115,8 +149,13 @@ def test_missing_malformed_unknown_and_wrong_secret_tokens_are_401(monkeypatch) 
     with agent_app(monkeypatch) as c:
         token, _ = issue(c, ["gh-main"])
         wrong_secret = token[:-4] + ("AAAA" if not token.endswith("AAAA") else "BBBB")
-        for headers in ({}, bearer("nonsense"), bearer("hgr_at_ffffffffffff_" + "a" * 43),
-                        bearer(wrong_secret), {"Authorization": f"Basic {token}"}):
+        for headers in (
+            {},
+            bearer("nonsense"),
+            bearer("hgr_at_ffffffffffff_" + "a" * 43),
+            bearer(wrong_secret),
+            {"Authorization": f"Basic {token}"},
+        ):
             r = c.get(WHOAMI, headers=headers)
             assert r.status_code == 401, headers
             assert r.json()["detail"]["code"] == "invalid_token"
@@ -186,8 +225,11 @@ def test_forward_auth_agent_requests_still_require_the_trusted_proxy(monkeypatch
         r = c.get(WHOAMI, headers={**_PROXY, "Remote-User": "paul"})
         assert r.status_code == 401
         # Issuing requires the operator: an agent token is not accepted on /access/.
-        r = c.post("/api/v1/access/agent-tokens", headers={**bearer(token), **_PROXY},
-                   json={"name": "x", "connection_ids": ["gh-main"]})
+        r = c.post(
+            "/api/v1/access/agent-tokens",
+            headers={**bearer(token), **_PROXY},
+            json={"name": "x", "connection_ids": ["gh-main"]},
+        )
         assert r.status_code == 401
 
 
@@ -202,8 +244,12 @@ def test_forward_auth_token_dies_when_issuer_leaves_the_allowlist(monkeypatch) -
 def test_token_is_not_accepted_outside_the_agent_prefix(monkeypatch) -> None:
     with agent_app(monkeypatch, **_fa_env()) as c:
         token, _ = issue(c, ["gh-main"], headers={**_PROXY, "Remote-User": "paul"})
-        for path in ("/api/v1/me", "/api/v1/fleet/overview", "/api/v1/providers",
-                     "/api/v1/repos/gh-main/hola"):
+        for path in (
+            "/api/v1/me",
+            "/api/v1/fleet/overview",
+            "/api/v1/providers",
+            "/api/v1/repos/gh-main/hola",
+        ):
             r = c.get(path, headers={**bearer(token), **_PROXY})
             assert r.status_code == 401, path
 
@@ -235,8 +281,12 @@ def _oidc_cookie(payload: dict) -> dict[str, str]:
 def test_oidc_token_bound_to_issuer_groups_and_session_ignored(monkeypatch) -> None:
     import time
 
-    session = {"actor": "alice@example.com", "sub": "u-1", "groups": ["ops"],
-               "exp": time.time() + 3600}
+    session = {
+        "actor": "alice@example.com",
+        "sub": "u-1",
+        "groups": ["ops"],
+        "exp": time.time() + 3600,
+    }
     with agent_app(monkeypatch, **_oidc_env()) as c:
         token, info = issue(c, ["gh-main"], headers=_oidc_cookie(session))
         assert info["issued_by"] == "alice@example.com"
@@ -257,9 +307,11 @@ def test_repo_outside_the_token_scope_is_not_found(monkeypatch) -> None:
         token, _ = issue(c, ["gh-main"], repos=[{"connection_id": "gh-main", "repo_id": "hola"}])
         ok = c.get("/api/v1/agent/repos/gh-main/hola/findings", headers=bearer(token))
         assert ok.status_code == 200
-        for path in ("/api/v1/agent/repos/gh-main/hangar/findings",
-                     "/api/v1/agent/repos/gh-labs/webhook-lab/findings",
-                     "/api/v1/agent/repos/gh-main/does-not-exist/findings"):
+        for path in (
+            "/api/v1/agent/repos/gh-main/hangar/findings",
+            "/api/v1/agent/repos/gh-labs/webhook-lab/findings",
+            "/api/v1/agent/repos/gh-main/does-not-exist/findings",
+        ):
             r = c.get(path, headers=bearer(token))
             assert r.status_code == 404 and r.json()["detail"]["code"] == "repo_not_found"
 

@@ -13,7 +13,7 @@ import sys
 from typing import Any
 
 import anyio
-import mcp_types as types
+from mcp import types
 from mcp.server.lowlevel import Server
 from mcp.server.stdio import stdio_server
 from pydantic import ValidationError
@@ -40,14 +40,14 @@ def tool_definition(spec: ToolSpec) -> types.Tool:
         name=spec.name,
         title=spec.title,
         description=spec.description,
-        input_schema=spec.input_schema(),
-        output_schema=spec.output_schema(),
+        inputSchema=spec.input_schema(),
+        outputSchema=spec.output_schema(),
         annotations=types.ToolAnnotations(
             title=spec.title,
-            read_only_hint=spec.read_only,
-            destructive_hint=spec.destructive,
-            idempotent_hint=spec.idempotent,
-            open_world_hint=spec.open_world,
+            readOnlyHint=spec.read_only,
+            destructiveHint=spec.destructive,
+            idempotentHint=spec.idempotent,
+            openWorldHint=spec.open_world,
         ),
     )
 
@@ -57,7 +57,7 @@ def error_result(error: dict[str, Any]) -> types.CallToolResult:
     if error.get("retry_after_seconds") is not None:
         text += f" (retry after {error['retry_after_seconds']} s)"
     return types.CallToolResult(
-        content=[types.TextContent(text=text)], structured_content=error, is_error=True
+        content=[types.TextContent(type="text", text=text)], structuredContent=error, isError=True
     )
 
 
@@ -79,12 +79,14 @@ async def allowed_tools(client: HangarAgentClient) -> list[ToolSpec]:
     return [t for t in TOOLS if t.name in granted]
 
 
-async def call(client: HangarAgentClient, name: str, arguments: dict[str, Any] | None
-               ) -> types.CallToolResult:
+async def call(
+    client: HangarAgentClient, name: str, arguments: dict[str, Any] | None
+) -> types.CallToolResult:
     spec = TOOLS_BY_NAME.get(name)
     if spec is None:
         return _local_error(
-            AgentErrorCode.unknown_tool, f"There is no Hangar tool named '{name[:64]}'.",
+            AgentErrorCode.unknown_tool,
+            f"There is no Hangar tool named '{name[:64]}'.",
             "List the tools again; this release offers read-only tools only.",
         )
     try:
@@ -95,7 +97,8 @@ async def call(client: HangarAgentClient, name: str, arguments: dict[str, Any] |
             for e in exc.errors()[:5]
         )
         return _local_error(
-            AgentErrorCode.invalid_arguments, f"Invalid arguments: {problems}.",
+            AgentErrorCode.invalid_arguments,
+            f"Invalid arguments: {problems}.",
             "Fix the arguments to match the tool's input schema.",
         )
     try:
@@ -110,27 +113,26 @@ async def call(client: HangarAgentClient, name: str, arguments: dict[str, Any] |
             "Update hangar-mcp to the version matching the Hangar server.",
         )
     return types.CallToolResult(
-        content=[types.TextContent(text=spec.summarize(data))], structured_content=data
+        content=[types.TextContent(type="text", text=spec.summarize(data))],
+        structuredContent=data,
+        isError=False,
     )
 
 
-def build_server(client: HangarAgentClient) -> Server[Any]:
-    async def on_list_tools(
-        ctx: Any, params: types.PaginatedRequestParams | None
-    ) -> types.ListToolsResult:
-        return types.ListToolsResult(tools=[tool_definition(t) for t in await allowed_tools(client)])
+def build_server(client: HangarAgentClient) -> Server[Any, Any]:
+    server: Server[Any, Any] = Server("hangar", version=__version__, instructions=INSTRUCTIONS)
 
-    async def on_call_tool(ctx: Any, params: types.CallToolRequestParams) -> types.CallToolResult:
-        return await call(client, params.name, params.arguments)
+    @server.list_tools()
+    async def _list_tools() -> list[types.Tool]:
+        return [tool_definition(t) for t in await allowed_tools(client)]
 
-    return Server(
-        "hangar",
-        version=__version__,
-        title="Hangar",
-        instructions=INSTRUCTIONS,
-        on_list_tools=on_list_tools,
-        on_call_tool=on_call_tool,
-    )
+    # Arguments are validated by ``call`` against the tool's own model, so a bad argument is a
+    # structured ``invalid_arguments`` result rather than the SDK's free-text error.
+    @server.call_tool(validate_input=False)
+    async def _call_tool(name: str, arguments: dict[str, Any] | None) -> types.CallToolResult:
+        return await call(client, name, arguments)
+
+    return server
 
 
 async def _serve() -> int:

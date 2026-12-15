@@ -91,9 +91,7 @@ class AgentPrincipal:
 
 
 # ------------------------------------------------------------------- error helpers
-def agent_error(
-    code: AgentErrorCode, message: str, action: str, **extra: Any
-) -> dict[str, Any]:
+def agent_error(code: AgentErrorCode, message: str, action: str, **extra: Any) -> dict[str, Any]:
     return AgentError(code=code, message=message, action=action, **extra).model_dump(
         mode="json", exclude_none=True
     )
@@ -134,8 +132,9 @@ class _Window:
 class RateLimiter:
     """Sliding-window request budget per token id (process-local)."""
 
-    def __init__(self, limit: int = RATE_LIMIT_REQUESTS,
-                 window: float = RATE_LIMIT_WINDOW_SECONDS) -> None:
+    def __init__(
+        self, limit: int = RATE_LIMIT_REQUESTS, window: float = RATE_LIMIT_WINDOW_SECONDS
+    ) -> None:
         self.limit = limit
         self.window = window
         self._windows: dict[str, _Window] = {}
@@ -170,8 +169,11 @@ def issuer_still_admitted(row: Any, settings: Settings) -> bool:
         from hangar.auth.oidc import session_admitted
 
         return session_admitted(
-            {"actor": row.issued_by, "sub": row.issuer_sub or "",
-             "groups": list(row.issuer_groups or [])},
+            {
+                "actor": row.issued_by,
+                "sub": row.issuer_sub or "",
+                "groups": list(row.issuer_groups or []),
+            },
             settings,
         )
     return False

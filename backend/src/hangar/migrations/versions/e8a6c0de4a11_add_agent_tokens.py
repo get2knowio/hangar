@@ -54,9 +54,7 @@ def upgrade() -> None:
         sa.Column("error_code", sa.String(length=48), nullable=True),
         sa.Column("before", sa.JSON(), nullable=False),
         sa.Column("after", sa.JSON(), nullable=True),
-        sa.Column(
-            "fresh_snapshot", sa.Boolean(), nullable=False, server_default=sa.false()
-        ),
+        sa.Column("fresh_snapshot", sa.Boolean(), nullable=False, server_default=sa.false()),
         sa.Column("evaluated_at", sa.DateTime(timezone=True), nullable=True),
         sa.Column("requested_at", sa.DateTime(timezone=True), nullable=False),
         sa.Column("completed_at", sa.DateTime(timezone=True), nullable=True),

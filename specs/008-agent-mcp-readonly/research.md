@@ -62,9 +62,16 @@ Anchors from the prompt point at `5ebdb64`; each was re-verified on `main` @ `eb
   and `scheme://user:pass@` credentials.
 
 ### D7 — MCP SDK
-- **Decision**: official `mcp` 2.3.0 (MIT; repository modelcontextprotocol/python-sdk; active
-  releases through 2026), low-level `Server` with `on_list_tools` / `on_call_tool` so the tool
-  list can be filtered per token and output schemas come from our Pydantic models.
+- **Decision**: official `mcp` 1.30.0, pinned `~=1.30.0` (MIT; repository
+  modelcontextprotocol/python-sdk; the 1.x line is still released: 1.29.1 in 2026-08, 1.30.0 in
+  2026-09). It uses the low-level `Server` with `list_tools` / `call_tool(validate_input=False)`,
+  so the tool list can be filtered per token and output schemas come from our Pydantic models.
+- **Rejected: 2.3.0** (the latest release). It depends on `httpx2`. authlib's OIDC client
+  switches to `httpx2` whenever it can import it, so installing the extra into the server's
+  environment (as CI does with `--all-extras`) silently changed the server's OIDC HTTP stack.
+  It also broke three OIDC tests whose respx mocks only intercept `httpx`. This was found by
+  the full gate run and is pinned by `test_the_mcp_extra_does_not_change_the_servers_http_stack`.
+  Revisit 2.x together with Hangar's own move to `httpx2`.
 - **Packaging**: optional extra `hangar[mcp]` + console script `hangar-mcp`; the server image
   is unchanged. CI installs all extras, so the adapter is tested on every PR.
 

@@ -29,20 +29,33 @@ HANGAR_AGENT_ACCESS=true   # deploy/.env, then restart Hangar
 When it is on, `/api/v1/access` reports an `agent-access` warning, so the channel is always
 visible in the access posture.
 
-**Forward-auth deployments.** Agent calls carry no SSO session, so your proxy must route
-`/api/v1/agent/` to Hangar **without** the forward-auth middleware. It must still go over the
-same trusted path: the same proxy, and the same `HANGAR_TRUSTED_PROXY_CIDR` /
-`HANGAR_TRUSTED_PROXY_SECRET`. Hangar still refuses an agent request that does not come from
-the trusted proxy. If the proxy does attach an identity header, Hangar refuses it unless that
-identity is allowed. On that path, the agent token is the credential. Traefik example (a
-second router with a higher priority, and no `forwardauth` middleware):
+**Forward-auth deployments.** Agent calls carry no SSO session. Your proxy must therefore
+route `/api/v1/agent/` to Hangar **without** the forward-auth middleware, but still over the
+same trusted path: the same proxy, with the same `HANGAR_TRUSTED_PROXY_CIDR` and
+`X-Hangar-Proxy-Secret` header (`HANGAR_TRUSTED_PROXY_SECRET`). Hangar refuses an agent
+request that does not come from the trusted proxy, and on that path the agent token is the
+credential.
+
+Because nothing on the agent route authenticates the user, the route **must remove the
+identity header** (`HANGAR_FORWARD_AUTH_USER_HEADER`, default `Remote-User`) from client
+requests. Hangar refuses an agent request that carries a non-allowed identity. However,
+Hangar cannot tell which proxy router forwarded a request. If a proxy ever matched the agent
+route on one spelling of a path and forwarded another (for example `/api/v1/agent/../…`), a
+client-supplied identity header would otherwise reach an operator route. Here is a Traefik
+example: a second router with a higher priority, no SSO middleware, and a headers middleware
+that clears the identity and sets the proxy secret. An empty value removes the header.
 
 ```yaml
 labels:
   - traefik.http.routers.hangar-agent.rule=Host(`hangar.lan`) && PathPrefix(`/api/v1/agent/`)
   - traefik.http.routers.hangar-agent.priority=100
-  - traefik.http.routers.hangar-agent.middlewares=hangar-proxy-secret   # NOT the SSO middleware
+  - traefik.http.routers.hangar-agent.middlewares=hangar-agent-headers   # NOT the SSO middleware
+  - traefik.http.middlewares.hangar-agent-headers.headers.customrequestheaders.Remote-User=
+  - traefik.http.middlewares.hangar-agent-headers.headers.customrequestheaders.X-Hangar-Proxy-Secret=${HANGAR_TRUSTED_PROXY_SECRET}
 ```
+
+Owner review: this proxy rule is the one deployment change the agent channel requires. It is
+the reason the channel is opt-in.
 
 **OIDC deployments.** `/api/v1/agent/` accepts only the bearer token. Session cookies are
 ignored there.

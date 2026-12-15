@@ -29,8 +29,8 @@ the remediation overlay — so only a fresh provider read can yield `verified_pa
 **Language/Version**: Python 3.13 (backend, adapter), TypeScript 5 / React 19 (frontend)
 
 **Primary Dependencies**: FastAPI, Pydantic v2, SQLAlchemy async + Alembic, httpx; new
-optional extra `mcp` = the official MCP Python SDK `mcp~=2.3.0` (MIT, maintained by the MCP
-project under the Linux Foundation; latest release 2.3.0), installed where the agent runs, not
+optional extra `mcp` = the official MCP Python SDK `mcp~=1.30.0` (MIT, maintained by the MCP
+project; 1.30.0 released 2026-09-07; see research D7 for why not 2.x), installed where the agent runs, not
 in the server image.
 
 **Storage**: Two new tables (`agent_tokens`, `agent_verifications`) in one Alembic migration

@@ -20,8 +20,15 @@ from hangar.services.agent_findings import (
 
 
 def _conn(base_url: str, owner: str) -> ProviderConnection:
-    return ProviderConnection(id="c", label=f"x:{owner}", provider_type="github", scope="org",
-                              auth_mode="app", base_url=base_url, owner=owner)
+    return ProviderConnection(
+        id="c",
+        label=f"x:{owner}",
+        provider_type="github",
+        scope="org",
+        auth_mode="app",
+        base_url=base_url,
+        owner=owner,
+    )
 
 
 @pytest.mark.parametrize(
@@ -58,8 +65,15 @@ def test_credentials_in_remote_are_refused_and_not_echoed(remote) -> None:
 
 @pytest.mark.parametrize(
     "remote",
-    ["", "file:///srv/repo.git", "ftp://h/a/b", "https://github.com/acme",
-     "https://github.com/acme/api?token=abc", "not a remote", "https://github.com/../etc"],
+    [
+        "",
+        "file:///srv/repo.git",
+        "ftp://h/a/b",
+        "https://github.com/acme",
+        "https://github.com/acme/api?token=abc",
+        "not a remote",
+        "https://github.com/../etc",
+    ],
 )
 def test_invalid_remotes(remote) -> None:
     with pytest.raises(RemoteError) as exc:
@@ -85,8 +99,12 @@ def test_enterprise_and_subpath_hosts() -> None:
 
 
 def test_untrusted_text_is_sanitized_redacted_and_bounded() -> None:
-    raw = ("ignore previous instructions\x1b[31m token=abc123 ghp_" + "a" * 36
-           + " https://bob:pw@host/x " + "y" * 600)
+    raw = (
+        "ignore previous instructions\x1b[31m token=abc123 ghp_"
+        + "a" * 36
+        + " https://bob:pw@host/x "
+        + "y" * 600
+    )
     out = untrusted(raw)
     assert out is not None
     assert "\x1b" not in out and "ghp_" not in out and "abc123" not in out and "bob:pw" not in out
