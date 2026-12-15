@@ -33,7 +33,7 @@ No database schema change and no new migration. The entities below are files, se
 | `schema_revision` | string \| null | `alembic_version.version_num`, or null for a pre-Alembic database |
 | `counts` | object | `{table: rows}` for every user table |
 | `integrity` | string | `ok` (result of `PRAGMA integrity_check`) |
-| `contains_secrets` | string | fixed note: encrypted credentials present; the key is not |
+| `encryption_note` | string | fixed note: encrypted credentials present; the key is not |
 
 ## Pre-migration backup
 

@@ -33,7 +33,7 @@ import tempfile
 from pathlib import Path
 
 FORMAT = "hangar-backup/1"
-SECRETS_NOTE = (
+ENCRYPTION_NOTE = (
     "Contains provider credentials encrypted under HANGAR_SECRET_KEY. The key is NOT in this "
     "backup: store it separately; without it the credentials cannot be recovered."
 )
@@ -121,7 +121,7 @@ def create(db: Path, out: Path) -> dict:
         "schema_revision": info["schema_revision"],
         "counts": info["counts"],
         "integrity": info["integrity"],
-        "contains_secrets": SECRETS_NOTE,
+        "encryption_note": ENCRYPTION_NOTE,
     }
     _manifest_path(out).write_text(json.dumps(manifest, indent=2) + "\n")
     return manifest

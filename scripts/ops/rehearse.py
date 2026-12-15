@@ -196,7 +196,7 @@ class Rehearsal:
                     return time.monotonic() - start
             except (urllib.error.URLError, ConnectionError, OSError):
                 pass
-            time.sleep(1)
+            time.sleep(0.25)  # the recorded timings are this precise
         raise ScenarioFailed(f"{name} not healthy within {HEALTH_TIMEOUT}s")
 
     def wait_exit(self, name: str) -> tuple[int, float, str]:
@@ -541,10 +541,13 @@ class Rehearsal:
         )
 
     def interrupted_killed(self, record: dict[str, Any]) -> None:
-        vol = self.volume("kill")
-        self.restore(self.pre_upgrade_backup, vol)
+        # Each kill hits a FRESH copy of the pre-upgrade backup, so every start really has a
+        # migration to interrupt. The delays bracket the window the upgrade-1 start needed
+        # (about 1-2 s from `docker run` on the hosted runners); where a kill lands is recorded, not assumed.
         landed: list[dict[str, Any]] = []
-        for delay in (0.5, 1.0, 1.5, 2.0, 2.5, 3.0, 3.5, 4.0, 5.0, 6.0):
+        for n, delay in enumerate((0.3, 0.5, 0.6, 0.7, 0.8, 0.9, 1.0, 1.2, 1.5, 2.0)):
+            vol = self.volume(f"kill{n}")
+            self.restore(self.pre_upgrade_backup, vol)
             name = self.run("kill", self.image, vol, self.new_env())
             time.sleep(delay)
             self.docker("kill", name, check_rc=False)
@@ -563,16 +566,25 @@ class Rehearsal:
                 f"kill at {delay}s left revision {info['schema_revision']}",
             )
             check(self.app_counts(info) == self.baseline, f"kill at {delay}s changed data")
-            landed.append({"delay": delay, "phase": phase, "revision": info["schema_revision"]})
-        name = self.run("kill", self.image, vol, self.new_env())
-        self.wait_healthy(name)
-        self.stop(name)
-        info = self.inspect(vol)
-        check(
-            info["schema_revision"] == self.head and self.app_counts(info) == self.baseline,
-            "did not converge after the kills",
-        )
+            # The next start must converge from wherever the kill left it.
+            name = self.run("kill", self.image, vol, self.new_env())
+            self.wait_healthy(name)
+            self.stop(name)
+            after = self.inspect(vol)
+            check(
+                after["schema_revision"] == self.head and self.app_counts(after) == self.baseline,
+                f"the start after the kill at {delay}s did not converge",
+            )
+            landed.append(
+                {
+                    "delay": delay,
+                    "phase": phase,
+                    "revision": info["schema_revision"],
+                    "hot_journal": info.get("hot_journal", False),
+                }
+            )
         record["details"]["kills"] = landed
+        record["details"]["kills_during_migration"] = sum(k["phase"] == "during" for k in landed)
 
     def unavailable_path(self, record: dict[str, Any]) -> None:
         vol = self.volume("nopath")
@@ -818,7 +830,8 @@ class Rehearsal:
             "image": self.image,
             "previous": self.previous,
             "platform": self.platform,
-            "revision": os.environ.get("GITHUB_SHA"),
+            "revision": os.environ.get("GITHUB_SHA"),  # the tree the image was built from
+            "head": os.environ.get("HEAD_SHA"),  # the pull request's head commit
             "run": (
                 f"{os.environ['GITHUB_SERVER_URL']}/{os.environ['GITHUB_REPOSITORY']}"
                 f"/actions/runs/{os.environ['GITHUB_RUN_ID']}"
@@ -834,11 +847,14 @@ class Rehearsal:
             if secret:
                 check(secret not in text, "a secret reached the report")
         (self.report / "rehearsal-report.json").write_text(text + "\n")
+        ids = self.scenarios[0]["details"] if self.scenarios else {}
         lines = [
             f"# Upgrade & recovery rehearsal — {doc['result'].upper()}",
             "",
             f"- image: `{self.image}` · previous: `{self.previous}` · platform: `{self.platform}`",
-            f"- revision: `{doc['revision']}` · run: {doc['run']}",
+            f"- revision: `{doc['revision']}` · head: `{doc['head']}` · run: {doc['run']}",
+            f"- image ID: `{ids.get('image_id')}` · previous image ID: "
+            f"`{ids.get('previous_image_id')}` · packaged head: `{ids.get('packaged_head')}`",
             "",
             "| Scenario | Result | Seconds | Signals | Key timings |",
             "|---|---|---|---|---|",
@@ -869,10 +885,13 @@ class Rehearsal:
                 "",
                 "## Kill points",
                 "",
-                "| delay (s) | phase reached | revision after |",
-                "|---|---|---|",
+                "| delay (s) | phase reached | revision after the kill | hot journal |",
+                "|---|---|---|---|",
             ]
-            lines += [f"| {k['delay']} | {k['phase']} | {k['revision']} |" for k in kills]
+            lines += [
+                f"| {k['delay']} | {k['phase']} | {k['revision']} | {k['hot_journal']} |"
+                for k in kills
+            ]
         md = "\n".join(lines) + "\n"
         (self.report / "rehearsal-report.md").write_text(md)
         summary = os.environ.get("GITHUB_STEP_SUMMARY")

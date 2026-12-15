@@ -12,7 +12,7 @@ Stdlib Python, Docker required. Runs every scenario below in order against fresh
 | 4 | `restart-noop` | restart: healthy, revision unchanged, no new pre-migration backup |
 | 5 | `upgrade-2` | restore the pre-upgrade backup into a new volume, upgrade again: counts and revision identical to `upgrade-1` |
 | 6 | `interrupted-migration-readonly` | database file read-only: new image exits non-zero with `startup.migration_failed`; database still pre-Alembic with baseline counts; after restoring permissions, converges |
-| 7 | `interrupted-migration-killed` | `docker kill` at several delays after start: each time the database is either pre-Alembic or at head with baseline counts; final start converges |
+| 7 | `interrupted-migration-killed` | ten `docker kill`s at 0.3–2.0 s after `docker run`, each on a fresh copy of the pre-upgrade backup: the database is either pre-Alembic or at head with baseline counts, and the next start converges; the phase each kill reached (before/during/after the migration) and whether it left a hot journal are recorded, not assumed |
 | 8 | `database-unavailable-path` | unopenable database path: exit non-zero with `startup.database_unavailable`; normal start afterwards |
 | 9 | `database-unavailable-locked` | another process holds an exclusive lock: `startup.database_unavailable`; healthy once released |
 | 10 | `wrong-key` | healthy; `startup.credentials_unreadable`; posture `unreadable-credentials`; live connection action 409; restart with the right key → readable |

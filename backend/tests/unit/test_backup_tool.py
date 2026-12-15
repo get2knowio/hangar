@@ -62,7 +62,7 @@ def test_create_writes_verified_copy_and_secret_free_manifest(
     assert manifest["counts"] == {"alembic_version": 1, "audit_log": 5, "connections": 1}
     assert manifest["integrity"] == "ok"
     assert len(manifest["sha256"]) == 64
-    assert "key is NOT in this backup" in manifest["contains_secrets"]
+    assert "key is NOT in this backup" in manifest["encryption_note"]
     on_disk = json.loads((tmp_path / "backups" / "b.db.json").read_text())
     assert on_disk == manifest
     # The manifest never carries row contents (the ciphertext stays inside the database).

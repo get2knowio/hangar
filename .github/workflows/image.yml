@@ -136,6 +136,8 @@ jobs:
       - name: Rehearse upgrade, backup and recovery
         env:
           PLATFORM: ${{ matrix.platform }}
+          # The commit under review (GITHUB_SHA is the merge ref the image was built from).
+          HEAD_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
         run: |
           set -euo pipefail
           python3 scripts/ops/rehearse.py --image hangar:rehearsal --previous "$PREVIOUS_IMAGE" \
