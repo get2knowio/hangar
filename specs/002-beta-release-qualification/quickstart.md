@@ -10,7 +10,7 @@ Open `docs/release/LEDGER.md`. The **Needs attention** section lists every contr
 
 ```bash
 python scripts/release_ledger.py check
-# ledger OK: 41 claims (0 verified, 33 unverified, 1 failed, 7 contradicted), 14 matrix rows
+# ledger OK: <n> claims (<v> verified, <u> unverified, <f> failed, <c> contradicted), <m> matrix rows
 ```
 
 CI runs the same validation through `pytest` (`backend/tests/unit/test_release_ledger.py`). It rejects a malformed ledger or a stale `LEDGER.md`.

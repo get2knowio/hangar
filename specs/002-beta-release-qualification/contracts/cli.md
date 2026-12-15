@@ -47,7 +47,7 @@ python scripts/release_ledger.py compare [--repo get2knowio/hangar] [--image ghc
   - `GET https://api.github.com/repos/{repo}/commits/{tag}` and `/commits/{main-ref}` → SHAs
   - `GET https://api.github.com/repos/{repo}/compare/{tag}...{main_sha}` → `ahead_by`
   - `GET https://ghcr.io/token?scope=repository:{name}:pull` → anonymous pull token
-  - `HEAD`/`GET https://ghcr.io/v2/{name}/manifests/{tag}` with `Accept: application/vnd.oci.image.index.v1+json` → digest and platforms (entries with `unknown/unknown` platforms, which are attestations, are excluded)
+  - `HEAD`/`GET https://ghcr.io/v2/{name}/manifests/{tag}` with `Accept: application/vnd.oci.image.index.v1+json` → index digest, platforms and per-platform manifest digests (`platform_digests`). Entries with `unknown/unknown` platforms are attestations and are excluded.
 - Tags compared: `latest`, the major (`0`), the major.minor (`0.3`) and the full version (`0.3.11`), all derived from the release tag.
 - Prints a TOML `[candidate]` block (fields per schema, `observed` = today in UTC, `candidate_revision` = main SHA) to stdout, for the maintainer to paste in after moving the old `[candidate]` to `[[candidate_history]]`.
 - Never infers a value. Any request that fails yields `digest = "unresolved"` (for a tag), or exit 3 with the error on stderr (for release/commit data). A `GITHUB_TOKEN` env var, if set, is **not** used: the procedure is defined as credential-free (SC-006).

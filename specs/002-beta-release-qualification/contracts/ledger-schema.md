@@ -51,6 +51,7 @@ Each `tags` item:
 | `digest` | string | yes | `sha256:<64 hex>` index digest, or `"unresolved"` if the registry could not be read |
 | `platforms` | array of strings | yes | e.g. `["linux/amd64", "linux/arm64"]` (attestation manifests excluded) |
 | `matches_release` | bool | yes | Whether `digest` equals the release version tag's digest |
+| `platform_digests` | table | yes when `digest` is resolved | `{ "linux/amd64" = "sha256:…", "linux/arm64" = "sha256:…" }`, per-platform manifest digests (US1 AS-1) |
 
 ## `[[claim]]`
 
@@ -154,7 +155,7 @@ Each rule has a stable code. A failure prints `<CODE> <claim-or-object-id>: <mes
 | `L012` | A matrix row that is not `supported`, or an `excluded` decision item, lacks `loses` |
 | `L013` | Decision invariants: exactly one `adopted`, it is first, its `rule` mentions that announcement is blocked, and its `ledger_revision` names the current or a historical candidate |
 | `L014` | A claim with an empty `tests` array has an empty `missing_proof`, or a non-verified claim has an empty `missing_proof` |
-| `L015` | A SHA field is not 40 lowercase hex, or a digest is not `sha256:` + 64 lowercase hex (`"unresolved"` allowed only on candidate tags) |
+| `L015` | A SHA field is not 40 lowercase hex, or a digest (including every `platform_digests` value) is not `sha256:` + 64 lowercase hex (`"unresolved"` allowed only on candidate tag `digest`, with `platform_digests` then empty) |
 | `L016` | A string field matches a secret pattern (`gh[pousr]_[A-Za-z0-9]{20,}`, `github_pat_`, `-----BEGIN`, a Fernet-key-shaped 44-char urlsafe-base64 string ending `=`) (FR-018) |
 | `L017` | The committed `LEDGER.md` differs from `render` output (checked by `check --view docs/release/LEDGER.md` and by the test) |
 | `L018` | Candidate invariants: `candidate_revision` equals `main_commit` or `release_commit`; each tag's `matches_release` agrees with digest equality against the release version tag's digest |
