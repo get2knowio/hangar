@@ -14,19 +14,25 @@ and startup fails loudly on any migration error rather than serving a half-migra
 from __future__ import annotations
 
 import asyncio
+import os
+import sqlite3
+from pathlib import Path
 
 import pytest
 from alembic import command
-from sqlalchemy import inspect, text
-from sqlalchemy.engine import Connection
+from sqlalchemy import event, inspect, text
+from sqlalchemy.engine import Connection, Engine
 
+from hangar.config import get_settings
 from hangar.persistence.db import (
     SchemaMigrationError,
     _alembic_config,
     apply_migrations,
     create_all,
     get_engine,
+    reset_engine,
 )
+from tests.recovery_helpers import columns, load_fixture, revision, table_counts, use_database
 
 HEAD = "c05e7a1b9d42"
 PRE_RENAME = "b7c8d9e0f1a2"  # down_revision of the dependabot_prs -> bot_prs rename
@@ -134,12 +140,155 @@ async def test_managed_db_applies_rename_preserving_data() -> None:
 
 
 async def test_migration_error_fails_loudly(monkeypatch: pytest.MonkeyPatch) -> None:
-    """A failing migration propagates so startup aborts rather than serving a broken schema."""
-    await apply_migrations()  # fresh → managed at head
+    """A failing migration propagates so startup aborts rather than serving a broken schema.
+
+    The database starts below head (at head there is nothing to run, spec 007); the failure
+    surfaces as a SchemaMigrationError that still carries the original cause.
+    """
+    await asyncio.to_thread(command.upgrade, _alembic_config(), PRE_RENAME)
 
     def _boom(*_args: object, **_kwargs: object) -> None:
         raise RuntimeError("migration exploded")
 
     monkeypatch.setattr(command, "upgrade", _boom)
-    with pytest.raises(RuntimeError, match="migration exploded"):
-        await apply_migrations()  # managed → upgrade head → boom must propagate
+    with pytest.raises(SchemaMigrationError, match="migration exploded"):
+        await apply_migrations()  # managed below head → upgrade → boom must propagate
+    assert await _alembic_version() == PRE_RENAME
+
+
+# --- spec 007: atomic startup migration, pre-migration backup, newer-revision refusal ------
+
+
+def _db_path() -> Path:
+    from hangar.persistence.db import sqlite_file
+
+    path = sqlite_file(get_settings().effective_database_url)
+    assert path is not None
+    return path
+
+
+async def test_fresh_database_takes_no_pre_migration_backup() -> None:
+    await apply_migrations()
+    assert not (_db_path().parent / "backups").exists()
+
+
+async def test_legacy_failure_rolls_back_every_ddl_statement(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """An interruption after the reconcile's ALTERs leaves the v0.3.11 schema untouched.
+
+    Without an explicit BEGIN, sqlite3 autocommits each ALTER, so a start killed between the
+    reconcile and the stamp left ``is_demo`` added but never backfilled (spec 007 R2).
+    """
+    db = load_fixture(tmp_path / "legacy" / "hangar.db")
+    use_database(monkeypatch, db)
+    before = table_counts(db)
+    from hangar.persistence import db as db_module
+
+    def _interrupt(_conn: Connection) -> None:
+        raise RuntimeError("interrupted before the stamp")
+
+    monkeypatch.setattr(db_module, "_stamp_head", _interrupt)
+    with pytest.raises(SchemaMigrationError, match="rolled back"):
+        await apply_migrations()
+
+    assert revision(db) is None
+    assert "is_demo" not in columns(db, "connections")
+    assert "evaluated" not in columns(db, "repos")
+    assert table_counts(db) == before
+
+    monkeypatch.undo()
+    use_database(monkeypatch, db)
+    await apply_migrations()  # the retry converges
+    assert revision(db) == HEAD
+    flags = dict(sqlite3.connect(db).execute("SELECT id, is_demo FROM connections").fetchall())
+    assert flags == {"gh-main": 1, "gh-labs": 1, "gitea": 1, "gh-rehearsal-org": 0}
+
+
+async def test_legacy_backfill_is_idempotent_after_an_old_partial_start(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A database an older build left with ``is_demo`` added but not backfilled heals."""
+    db = load_fixture(tmp_path / "legacy" / "hangar.db")
+    conn = sqlite3.connect(db)
+    conn.execute("ALTER TABLE connections ADD COLUMN is_demo BOOLEAN DEFAULT 0 NOT NULL")
+    conn.commit()
+    conn.close()
+    use_database(monkeypatch, db)
+    await apply_migrations()
+    flags = dict(sqlite3.connect(db).execute("SELECT id, is_demo FROM connections").fetchall())
+    assert flags == {"gh-main": 1, "gh-labs": 1, "gitea": 1, "gh-rehearsal-org": 0}
+
+
+async def test_managed_failure_rolls_back_to_the_starting_revision() -> None:
+    """A failure in a LATER revision undoes the earlier ones applied in the same run."""
+    await asyncio.to_thread(command.upgrade, _alembic_config(), PRE_RENAME)
+    async with get_engine().begin() as conn:
+        await conn.run_sync(_insert_pre_rename_repo, 3)
+    await reset_engine()
+
+    def _fail_late(_conn: object, _cursor: object, statement: str, *_args: object) -> None:
+        # The LAST revision's DDL: by then the rename, suppressions and is_demo revisions
+        # have run in the same transaction and must all be undone.
+        if statement.lstrip().upper().startswith("ALTER") and "evaluated" in statement:
+            raise RuntimeError("disk vanished mid-upgrade")
+
+    event.listen(Engine, "before_cursor_execute", _fail_late)
+    try:
+        with pytest.raises(SchemaMigrationError, match="disk vanished"):
+            await apply_migrations()
+    finally:
+        event.remove(Engine, "before_cursor_execute", _fail_late)
+
+    assert await _alembic_version() == PRE_RENAME
+    assert await _has_column("repos", "dependabot_prs")  # the rename was rolled back too
+    assert not await _has_column("repos", "bot_prs")
+    async with get_engine().connect() as conn:
+        kept = (await conn.execute(text("SELECT dependabot_prs FROM repos"))).scalar()
+    assert kept == 3
+    backups = list((_db_path().parent / "backups").glob(f"hangar-pre-migration-{PRE_RENAME}-*"))
+    assert len(backups) == 1
+
+    await reset_engine()
+    await apply_migrations()  # retry without the fault
+    assert await _alembic_version() == HEAD
+
+
+async def test_newer_revision_is_refused_with_the_rollback_procedure() -> None:
+    await apply_migrations()
+    async with get_engine().begin() as conn:
+        await conn.execute(text("UPDATE alembic_version SET version_num = 'ffffffffffff'"))
+    await reset_engine()
+    with pytest.raises(SchemaMigrationError, match="does not know") as info:
+        await apply_migrations()
+    assert "upgrade-rollback.md" in str(info.value)
+    assert await _alembic_version() == "ffffffffffff"
+
+
+async def test_unwritable_backup_location_refuses_to_migrate(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    db = load_fixture(tmp_path / "legacy" / "hangar.db")
+    (db.parent / "backups").write_text("not a directory")
+    use_database(monkeypatch, db)
+    with pytest.raises(SchemaMigrationError, match="pre-migration backup"):
+        await apply_migrations()
+    assert revision(db) is None
+    assert "is_demo" not in columns(db, "connections")
+
+
+async def test_readonly_database_fails_closed_and_unchanged(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The packaged 'interrupted migration' fault: the migration cannot write."""
+    if os.geteuid() == 0:
+        pytest.skip("root ignores file permissions; covered by the packaged rehearsal")
+    db = load_fixture(tmp_path / "legacy" / "hangar.db")
+    db.chmod(0o444)
+    use_database(monkeypatch, db)
+    try:
+        with pytest.raises(SchemaMigrationError):
+            await apply_migrations()
+    finally:
+        db.chmod(0o644)
+    assert revision(db) is None

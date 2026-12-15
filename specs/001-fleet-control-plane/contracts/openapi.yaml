@@ -766,7 +766,7 @@ components:
           type: string
           enum: [evaluation-mode, legacy-selector, public-bind, ignored-setting, broad-proxy-cidr,
                  oidc-tls-disabled, insecure-cookie, derived-redirect, derived-key,
-                 no-encryption-key, unreadable-credentials]
+                 no-encryption-key, unreadable-credentials, provider-isolation]
         message: { type: string }
     AccessPosture:
       type: object

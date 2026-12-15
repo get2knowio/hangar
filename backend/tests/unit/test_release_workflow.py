@@ -245,3 +245,26 @@ def test_dockerfile_uses_only_locked_pinned_inputs() -> None:
     assert "pip install --require-hashes --no-deps" in text
     assert "pip check" in text
     assert "test -s dist/index.html" in text
+
+
+def test_pr_image_workflow_rehearses_upgrade_and_recovery() -> None:
+    """Spec 007: the rehearsal runs on every pull request, per claimed platform, on the image
+    built from the PR and the last release pinned by digest, and keeps its report."""
+    image = _load(WORKFLOWS / "image.yml")
+    assert "pull_request" in image["on"]
+    job = image["jobs"]["rehearsal"]
+    assert _needs(job) == {"platforms"}
+    assert job["strategy"]["matrix"] == "${{ fromJSON(needs.platforms.outputs.matrix) }}"
+    assert job["runs-on"] == "${{ matrix.runner }}"
+    assert re.fullmatch(
+        r"ghcr\.io/get2knowio/hangar@sha256:[0-9a-f]{64}", job["env"]["PREVIOUS_IMAGE"]
+    )
+    builds = [s for s in job["steps"] if s.get("uses", "").startswith("docker/build-push-action@")]
+    assert len(builds) == 1 and builds[0]["with"]["tags"] == "hangar:rehearsal"
+    # Reads the shared cache but never writes it: the smoke job owns the cache.
+    assert "cache-to" not in builds[0]["with"]
+    run = next(s["run"] for s in job["steps"] if "rehearse.py" in s.get("run", ""))
+    assert "--image hangar:rehearsal" in run and '--previous "$PREVIOUS_IMAGE"' in run
+    keep = next(s for s in job["steps"] if s.get("uses", "").startswith("actions/upload-artifact@"))
+    assert keep["if"] == "${{ !cancelled() }}"
+    assert "if" not in next(s for s in job["steps"] if "rehearse.py" in s.get("run", ""))
