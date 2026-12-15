@@ -20,6 +20,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 from starlette.middleware.sessions import SessionMiddleware
 
+from hangar import __version__
 from hangar.api import api_router
 from hangar.auth.forward_auth import ForwardAuthMiddleware
 from hangar.auth.oidc_routes import router as oidc_router
@@ -80,7 +81,7 @@ def create_app() -> FastAPI:
 
     app = FastAPI(
         title="Hangar Fleet Control Plane API",
-        version="0.1.0",
+        version=__version__,
         lifespan=lifespan,
     )
 
