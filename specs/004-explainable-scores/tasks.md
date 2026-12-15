@@ -70,10 +70,10 @@ description: "Task list for spec 004: explainable scores"
 
 ## Phase 9: Polish
 
-- [ ] T029 Ledger: update SC-002, SC-005, README-HONEST-UNKNOWN, README-CATALOG-COUNT, README-TIERS-DEGRADE and README-HANGAR-JSON (tests, implementation, missing_proof; status changes only with real evidence); add claims for spec 004 (EXPLAIN-*); then `render --write` and `check`.
+- [X] T029 Ledger: update SC-002, SC-005, README-HONEST-UNKNOWN, README-CATALOG-COUNT, README-TIERS-DEGRADE and README-HANGAR-JSON (tests, implementation, missing_proof; status changes only with real evidence); add claims for spec 004 (EXPLAIN-*); then `render --write` and `check`.
 - [X] T030 Point the CLAUDE.md SPECKIT block at `specs/004-explainable-scores/plan.md`.
-- [ ] T031 Run the gates: `ruff check . && mypy && pytest`; `ruff check ../scripts`; `ruff format --check` on touched files; frontend `npm run lint && npm run build && npm test`; `python scripts/release_ledger.py check`; `python scripts/check_inventory.py check`.
-- [ ] T032 File deferred-work issues (with the footer) for anything not done, e.g. real-provider evidence for reasons; record their numbers here.
+- [X] T031 Run the gates: `ruff check . && mypy && pytest`; `ruff check ../scripts`; `ruff format --check` on touched files; frontend `npm run lint && npm run build && npm test`; `python scripts/release_ledger.py check`; `python scripts/check_inventory.py check`.
+- [X] T032 File deferred-work issues (with the footer) for anything not done, e.g. real-provider evidence for reasons; record their numbers here. Filed: #212 (real-provider evidence for reasons, `.hangar.json` and the upgrade), #213 (Gitea Deep-link for unavailable checks), #214 (order-dependent token assertion in `test_github_live`). PR: #215.
 
 ## Dependencies & Execution Order
 
