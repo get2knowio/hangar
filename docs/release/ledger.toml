@@ -162,15 +162,32 @@ implementation = [
   "backend/src/hangar/api/fleet.py",
   "backend/src/hangar/services/overview.py",
   "frontend/src/screens/Overview.tsx",
+  "scripts/perf/seed_overview_fleet.py",
+  "frontend/tests/perf/overview.perf.spec.ts",
+  ".github/workflows/overview-perf.yml",
 ]
-missing_proof = "Packaged run against ~500 repositories spread over several real connections, timing page load in a browser (the existing test inserts 500 rows into one connection and times only the JSON API). Discovery is unpaginated (GitHub per_page=100 at adapter.py:258-268, Gitea limit=50), so one connection never exceeds 100/50 repos."
+missing_proof = "A packaged run on the documented SQLite host with ~500 repos cached from several REAL connections (#225). Spec 006 adds a browser timing (frontend/tests/perf/overview.perf.spec.ts, run in CI by .github/workflows/overview-perf.yml) against the production SPA build served by a source checkout, with a seeded fixture fleet on demo-flagged connections; discovery is now paginated (GitHub 100/page, Gitea 50/page) up to HANGAR_DISCOVERY_MAX_REPOS."
 status = "unverified"
-follow_up = ["spec 04"]
+follow_up = ["#225"]
 
 [[claim.tests]]
 path = "backend/tests/integration/test_overview_perf.py"
 names = []
 class = "mocked"
+
+[[claim.tests]]
+path = "backend/tests/integration/test_reads_make_no_provider_calls.py"
+names = []
+class = "mocked"
+
+[[claim.evidence]]
+date = 2026-12-15
+class = "mocked"
+environment = "Local source checkout of branch 006-honest-fleet-freshness: production SPA build served by uvicorn on :8106, seeded SQLite database, system Chrome; no packaged image, no real provider"
+steps = "HANGAR_DATABASE_URL=sqlite+aiosqlite:///perf.db python scripts/perf/seed_overview_fleet.py --repos 500 --connections 4; uvicorn hangar.main:app --port 8106 with HANGAR_STATIC_DIR=frontend/dist; cd frontend && HANGAR_PERF_CHROME=/usr/bin/google-chrome npx playwright test -c playwright.perf.config.ts"
+expected = "Three cold browser contexts each reach a usable overview (tiles, '500 repos', first row) in under 5000 ms with no POST to the API."
+observed = "993 / 957 / 937 ms on Linux 6.18.44 (4 x Intel Xeon @ 2.10GHz, 16 GiB RAM), Chrome for Testing 158.0.8127.88, SQLite, 500 repos across 4 connections. The run fails as expected when told to expect 499 repos. Fixture data on demo-flagged connections, source checkout (not the packaged image)."
+revision = "669a8c87cb761510cd11d03fff4c0018839cacfd"
 
 [[claim]]
 id = "SC-002"
@@ -237,10 +254,28 @@ journey = "An operator creates a repo in a connected scope and sees it in Hangar
 owner = "@pofallon"
 role = "product"
 implementation = ["backend/src/hangar/services/sync.py:118-180"]
-missing_proof = "A real-provider run creating a repository and observing it after one sync cycle (sync is faked in tests; discovery has respx coverage only). Discovery is capped and allowlisted connections never add new repos."
+missing_proof = "A real-provider run creating, renaming, archiving and deleting repositories and observing each after one sync cycle (#225). Mocked proof now covers full pagination, rename by provider id, archived and deleted repos leaving the fleet only on a complete listing, and new repos observed first under the per-cycle budget. Allowlisted connections still never add new repos (by design)."
 status = "unverified"
-follow_up = ["spec 04"]
-tests = []
+follow_up = ["#225"]
+
+[[claim.tests]]
+path = "backend/tests/integration/test_discovery_reconcile.py"
+names = []
+class = "mocked"
+
+[[claim.tests]]
+path = "backend/tests/integration/test_sync_budget_and_overlap.py"
+names = ["test_new_repos_are_observed_before_previously_observed_ones", "test_every_repo_is_observed_within_ceil_n_over_budget_cycles"]
+class = "mocked"
+
+[[claim.evidence]]
+date = 2026-12-15
+class = "mocked"
+environment = "Worktree of branch 006-honest-fleet-freshness, hermetic pytest with respx-mocked GitHub/Gitea and scripted providers on a per-test SQLite database; no packaged image, no real provider"
+steps = "cd backend && pytest tests/integration/test_discovery_reconcile.py tests/integration/test_sync_budget_and_overlap.py"
+expected = "A repo listed by an authoritative discovery is observed within one cycle (or ceil(N/budget) cycles past the budget); nothing is pruned from a partial listing."
+observed = "All pass: GitHub 3-page (250) and Gitea 3-page (107) discovery; deleted and archived repos leave only on a complete listing; a rename keeps snapshot and remediation state; a failed page, the cap, a forbidden org listing and a missing owner prune nothing; a never-attempted repo goes first."
+revision = "669a8c87cb761510cd11d03fff4c0018839cacfd"
 
 [[claim]]
 id = "SC-004"
@@ -478,10 +513,13 @@ implementation = [
   "backend/src/hangar/services/sync.py",
   "backend/src/hangar/api/system.py",
   "frontend/src/app/Topbar.tsx",
+  "backend/src/hangar/services/freshness.py",
+  "frontend/src/lib/freshness.ts",
+  "frontend/src/screens/Providers.tsx",
 ]
-missing_proof = "A packaged run with the provider blocked, showing last-sync per connection. `last_sync_at` bumps even when every interrogation fails, the Topbar shows the newest sync across connections, and ETags are memory-only."
+missing_proof = "A packaged run with the provider blocked, showing last attempt, last success and coverage per connection (#225). Fixed in spec 006 and proven mocked: last_sync_at advances only on an ok attempt, every attempt is recorded with its outcome and reason, the Topbar shows the OLDEST success plus an 'N stale' chip, and the Providers card shows the three facts. ETags remain memory-only (#226)."
 status = "unverified"
-follow_up = ["spec 04"]
+follow_up = ["#225"]
 beta_gating = true
 
 [[claim.tests]]
@@ -499,6 +537,25 @@ path = "backend/tests/unit/test_honest_state.py"
 names = []
 class = "mocked"
 
+[[claim.tests]]
+path = "backend/tests/integration/test_sync_freshness.py"
+names = []
+class = "mocked"
+
+[[claim.tests]]
+path = "frontend/tests/unit/freshness.test.tsx"
+names = []
+class = "mocked"
+
+[[claim.evidence]]
+date = 2026-12-15
+class = "mocked"
+environment = "Worktree of branch 006-honest-fleet-freshness, hermetic pytest with respx-mocked GitHub/Gitea and scripted providers on a per-test SQLite database; no packaged image, no real provider"
+steps = "cd backend && pytest tests/integration/test_sync_freshness.py; cd frontend && npm test"
+expected = "Failures never advance last success, never drop the last good snapshot, and are visible per connection and per repo."
+observed = "All pass: discovery failure, unreadable credential, quota at discovery, one bad repo among healthy ones and an all-failing cycle keep the snapshots and record a failed or partial attempt without advancing last_sync_at (regression); coverage counts fresh/stale/failing; the SPA reports a refresh as successful only when every live attempt ended ok."
+revision = "669a8c87cb761510cd11d03fff4c0018839cacfd"
+
 [[claim]]
 id = "SC-010"
 title = "No provider bursts on the read path"
@@ -509,9 +566,9 @@ journey = "An operator opens the dashboard repeatedly."
 owner = "@pofallon"
 role = "operator"
 implementation = ["backend/src/hangar/providers/github/adapter.py:205-250"]
-missing_proof = "A call-count and quota measurement on a real provider across several poll cycles. Only /repos/{o}/{r} is conditional (about 18 other GETs per repo per cycle are not), the repo-picker GET is live, and no call-count test exists."
+missing_proof = "A call-count and quota measurement on a real provider across several poll cycles (#225). Mocked measurement now exists: last_attempt.requests equals the HTTP requests respx saw, 1 listing request per 100 repos plus 65 per interrogated repo; dashboard reads make no provider request. At 65 requests per repo, the default budget of 500 repos per cycle can exceed GitHub's 5,000 requests/hour; a rate limit now stops the cycle and backs off instead of being recorded as a permission unknown (#226)."
 status = "unverified"
-follow_up = ["spec 04"]
+follow_up = ["#225", "#226"]
 beta_gating = true
 
 [[claim.tests]]
@@ -523,6 +580,30 @@ class = "mocked"
 path = "backend/tests/integration/test_github_live.py"
 names = []
 class = "mocked"
+
+[[claim.tests]]
+path = "backend/tests/integration/test_request_measurement.py"
+names = []
+class = "mocked"
+
+[[claim.tests]]
+path = "backend/tests/integration/test_reads_make_no_provider_calls.py"
+names = []
+class = "mocked"
+
+[[claim.tests]]
+path = "backend/tests/integration/test_sync_budget_and_overlap.py"
+names = []
+class = "mocked"
+
+[[claim.evidence]]
+date = 2026-12-15
+class = "mocked"
+environment = "Worktree of branch 006-honest-fleet-freshness, hermetic pytest with respx-mocked GitHub/Gitea and scripted providers on a per-test SQLite database; no packaged image, no real provider"
+steps = "cd backend && pytest -s tests/integration/test_request_measurement.py tests/integration/test_reads_make_no_provider_calls.py tests/integration/test_sync_budget_and_overlap.py"
+expected = "Requests per cycle are measured, not estimated; reads cause none; quota exhaustion stops the cycle with bounded retries."
+observed = "Meter equals respx's request count for fleets of 1, 100 and 250 repos: listing pages 1/2/3, 65 requests per interrogated repo (full 250-repo cycle = 16,253). A second cycle revalidates every listing page with 304s. Nine dashboard read endpoints, three times each, made 0 provider requests. A rate-limited 403 raises after 1 request (no hour-long retry sleep) and is not recorded as forbidden."
+revision = "669a8c87cb761510cd11d03fff4c0018839cacfd"
 
 [[claim]]
 id = "README-IMAGE-MULTIARCH"
@@ -602,9 +683,9 @@ implementation = [
   "backend/src/hangar/services/sync.py",
   "backend/src/hangar/api/fleet.py",
 ]
-missing_proof = "A packaged run counting provider calls during page loads. The repo-picker GET is live."
+missing_proof = "A packaged run counting provider calls during page loads (#225). Mocked: overview, scorecard, catalog, policy, providers, audit, health and repo detail make 0 provider requests with live GitHub and Gitea connections. The repo picker GET stays live by design (an explicit listing the operator opens)."
 status = "unverified"
-follow_up = ["spec 04"]
+follow_up = ["#225"]
 
 [[claim.tests]]
 path = "backend/tests/unit/test_provider_resilience.py"
@@ -613,6 +694,11 @@ class = "mocked"
 
 [[claim.tests]]
 path = "backend/tests/integration/test_readpath_scope.py"
+names = []
+class = "mocked"
+
+[[claim.tests]]
+path = "backend/tests/integration/test_reads_make_no_provider_calls.py"
 names = []
 class = "mocked"
 
@@ -625,9 +711,9 @@ journey = "An operator leaves Hangar polling a large fleet."
 owner = "@pofallon"
 role = "operator"
 implementation = ["backend/src/hangar/providers/github/adapter.py:205-250"]
-missing_proof = "A real-provider run measuring rate-limit consumption across consecutive unchanged polls; Gitea has no conditional requests."
+missing_proof = "A real-provider run measuring rate-limit consumption across consecutive unchanged polls (#225). Spec 006 makes the repo listing conditional (a second cycle's listing pages are 304s) but per-repo sub-resource reads are still unconditional (about 64 per repo in the mocked measurement), ETags are memory-only and Gitea sends no conditional requests, so an unchanged poll still costs quota (#226)."
 status = "contradicted"
-follow_up = ["spec 04"]
+follow_up = ["#225", "#226"]
 
 [[claim.tests]]
 path = "backend/tests/integration/test_github_live.py"
@@ -642,6 +728,11 @@ steps = "Read the GitHub adapter's interrogation path (adapter.py:205-250) and c
 expected = "Every request in an unchanged poll is conditional."
 observed = "Only the /repos/{owner}/{repo} request is conditional. About 18 sub-resource GETs per repo per cycle are unconditional, so an unchanged poll does consume quota. ETags are held in memory only. Gitea sends no conditional requests."
 revision = "5ebdb6492a7ac2906151cfc2458889e05f2990de"
+
+[[claim.tests]]
+path = "backend/tests/integration/test_request_measurement.py"
+names = ["test_second_cycle_revalidates_the_listing"]
+class = "mocked"
 
 [[claim]]
 id = "README-CONNECTION-SCOPE"
@@ -1041,10 +1132,11 @@ role = "security"
 implementation = [
   "backend/src/hangar/main.py:122-158",
   "backend/src/hangar/providers/github/adapter.py",
+  "backend/src/hangar/services/webhooks.py",
 ]
-missing_proof = "A packaged run posting signed, unsigned and wrongly signed deliveries. The App manifest disables webhooks, so this path is not reachable from the built-in flow."
+missing_proof = "A packaged run posting signed, unsigned, wrongly signed and redelivered deliveries to a real provider webhook (#225). Mocked: a delivery signed for another connection or with a wrong secret is refused 401; duplicate and out-of-order deliveries are idempotent (counts never negative, bot counts correct); a missed delivery is reconciled by the next poll. The App manifest still disables webhooks."
 status = "unverified"
-follow_up = ["spec 04"]
+follow_up = ["#225"]
 
 [[claim.tests]]
 path = "backend/tests/integration/test_security_fixes.py"
@@ -1058,6 +1150,11 @@ class = "mocked"
 
 [[claim.tests]]
 path = "backend/tests/unit/test_gitea_webhook_signature.py"
+names = []
+class = "mocked"
+
+[[claim.tests]]
+path = "backend/tests/integration/test_webhook_ordering.py"
 names = []
 class = "mocked"
 

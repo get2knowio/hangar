@@ -66,12 +66,12 @@ description: "Task list for spec 006: honest fleet freshness"
 - [X] T032 [US5] `scripts/perf/seed_overview_fleet.py`: migrate a fresh SQLite DB and insert N repos across K demo-flagged connections with realistic snapshots.
 - [X] T033 [US5] `frontend/playwright.perf.config.ts` + `frontend/tests/perf/overview.perf.spec.ts`: cold context ×3, usable = tiles + "500 repos" + first row, each < 5000 ms, timings attached and printed; optional `HANGAR_PERF_CHROME`.
 - [X] T034 [US5] `.github/workflows/overview-perf.yml`: seed, build SPA, serve on 8106, install Playwright Chromium, run the perf test, upload the report.
-- [ ] T035 [US5] Run locally on port 8106 with the system Chrome; record host and timings in the ledger.
+- [X] T035 [US5] Run locally on port 8106 with the system Chrome; record host and timings in the ledger.
 
 ## Phase 8: Polish
 
-- [ ] T036 Update ledger claims SC-001, SC-003, SC-009, SC-010, README-CACHED-READS, README-ETAG-QUOTA, README-WEBHOOK-HMAC with mocked evidence and honest missing proof; add new claims for this spec; `render --write`, `check`, `check --view`.
-- [ ] T037 File one follow-up issue for real-provider freshness evidence; reference it from the ledger.
+- [X] T036 Update ledger claims SC-001, SC-003, SC-009, SC-010, README-CACHED-READS, README-ETAG-QUOTA, README-WEBHOOK-HMAC with mocked evidence and honest missing proof (the existing claims cover every spec 006 success criterion, so no new claim was added); `render --write`, `check`, `check --view`.
+- [X] T037 File one follow-up issue for real-provider freshness evidence; reference it from the ledger.
 - [X] T038 Point the CLAUDE.md SPECKIT block at this plan.
 - [ ] T039 Run all gates: `ruff check .`, `ruff check ../scripts`, `ruff format --check` on new files, `mypy`, `pytest`; `npm run lint && npm run build && npm test`; `scripts/check_inventory.py check`.
 
