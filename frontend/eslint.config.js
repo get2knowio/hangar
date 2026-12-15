@@ -9,7 +9,7 @@ import globals from "globals";
 import tseslint from "typescript-eslint";
 
 export default tseslint.config(
-  { ignores: ["dist", "src/lib/api-types.ts", "node_modules", "playwright-report"] },
+  { ignores: ["dist", "src/lib/api-types.ts", "node_modules", "playwright-report", "playwright-report-perf", "test-results"] },
   js.configs.recommended,
   ...tseslint.configs.recommended,
   reactHooks.configs.flat["recommended-latest"],

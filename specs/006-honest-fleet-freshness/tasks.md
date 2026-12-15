@@ -63,9 +63,9 @@ description: "Task list for spec 006: honest fleet freshness"
 
 ## Phase 7: US5 — Browser timing (P3)
 
-- [ ] T032 [US5] `scripts/perf/seed_overview_fleet.py`: migrate a fresh SQLite DB and insert N repos across K demo-flagged connections with realistic snapshots.
-- [ ] T033 [US5] `frontend/playwright.perf.config.ts` + `frontend/tests/perf/overview.perf.spec.ts`: cold context ×3, usable = tiles + "500 repos" + first row, each < 5000 ms, timings attached and printed; optional `HANGAR_PERF_CHROME`.
-- [ ] T034 [US5] `.github/workflows/overview-perf.yml`: seed, build SPA, serve on 8106, install Playwright Chromium, run the perf test, upload the report.
+- [X] T032 [US5] `scripts/perf/seed_overview_fleet.py`: migrate a fresh SQLite DB and insert N repos across K demo-flagged connections with realistic snapshots.
+- [X] T033 [US5] `frontend/playwright.perf.config.ts` + `frontend/tests/perf/overview.perf.spec.ts`: cold context ×3, usable = tiles + "500 repos" + first row, each < 5000 ms, timings attached and printed; optional `HANGAR_PERF_CHROME`.
+- [X] T034 [US5] `.github/workflows/overview-perf.yml`: seed, build SPA, serve on 8106, install Playwright Chromium, run the perf test, upload the report.
 - [ ] T035 [US5] Run locally on port 8106 with the system Chrome; record host and timings in the ledger.
 
 ## Phase 8: Polish
