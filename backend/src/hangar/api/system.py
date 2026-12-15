@@ -24,6 +24,9 @@ async def health(
             "id": c.id,
             "last_sync_at": c.last_sync_at.isoformat() if c.last_sync_at else None,
             "stale": is_stale(c.last_sync_at),
+            # Spec 006: the latest attempt and how it ended, separately from the last success.
+            "last_attempt_at": c.last_attempt_at.isoformat() if c.last_attempt_at else None,
+            "last_outcome": (c.last_attempt or {}).get("outcome"),
         }
         for c in connections
     ]

@@ -17,9 +17,19 @@ import hmac
 import json
 from collections.abc import Mapping
 
+import httpx
+
 from hangar.domain.models import Capability, ProviderConnection, RemediationKind, Repo
-from hangar.providers.base import CorrectionRequest, CorrectionResult, RepoListing, WebhookEvent
-from hangar.providers.bots import is_bot_login
+from hangar.providers.base import (
+    CorrectionRequest,
+    CorrectionResult,
+    DiscoveredRepo,
+    Discovery,
+    RepoListing,
+    WebhookEvent,
+    WebhookPullRequest,
+)
+from hangar.providers.bots import is_bot_login, parse_provider_time, pr_kind
 from hangar.providers.gitea.client import _FORBIDDEN, GiteaClient, gitea_web_base
 
 # Files/config Hangar writes via PR for the writable PR-tier checks. Mostly the same paths as
@@ -60,31 +70,76 @@ class GiteaAdapter:
 
         return GiteaClient(connection, timeout=get_settings().github_http_timeout_seconds)
 
-    async def _list_repo_objects(self, connection: ProviderConnection) -> list[dict]:
-        """Raw repo objects in scope (org listing, falling back to the user's)."""
+    _LISTING_PAGE_SIZE = 50
+
+    async def discover_repos(self, connection: ProviderConnection) -> Discovery:
+        """Discover every repo in scope, paginated to ``discovery_max_repos`` (spec 006).
+
+        Org listing first, the user's when the owner is not an org (404). As with GitHub, a
+        listing reached only because the org endpoint was *forbidden* is not authoritative,
+        a later page that fails or reaching the cap makes the listing partial, and 403 on
+        both endpoints raises (undeterminable, not empty).
+        """
+        from hangar.config import get_settings
+
+        cap = get_settings().discovery_max_repos
+        owner = connection.owner
         async with self._client(connection) as client:
-            data = await client.get(
-                f"/orgs/{connection.owner}/repos", {"limit": 50}
-            )
-            if not isinstance(data, list):
-                data = await client.get(
-                    f"/users/{connection.owner}/repos", {"limit": 50}
-                )
-        if data is _FORBIDDEN:
+            result = await self._discover_from(client, f"/orgs/{owner}/repos", cap)
+            authoritative = result is not _FORBIDDEN
+            if not isinstance(result, tuple):
+                result = await self._discover_from(client, f"/users/{owner}/repos", cap)
+        if result is _FORBIDDEN:
             raise RuntimeError(
                 f"Gitea connection '{connection.id}' cannot list repos for owner "
-                f"'{connection.owner}' (403 on both the org and user endpoints); "
+                f"'{owner}' (403 on both the org and user endpoints); "
                 "check the token scope."
             )
-        return data if isinstance(data, list) else []
+        if not isinstance(result, tuple):
+            return Discovery([], complete=False)  # no such owner: never prune on it
+        objects: list[dict] = result[0]
+        complete: bool = result[1]
+        repos = [
+            DiscoveredRepo(
+                name=o["name"],
+                provider_id=str(o["id"]) if o.get("id") is not None else None,
+                archived=bool(o.get("archived")),
+                private=bool(o.get("private")),
+            )
+            for o in objects
+            if o.get("name")
+        ]
+        return Discovery(repos, complete=complete and authoritative)
+
+    async def _discover_from(self, client: GiteaClient, path: str, cap: int) -> object:
+        """Page through one listing endpoint: ``(objects, complete)`` or the first page's
+        sentinel. A failure on a later page yields a partial listing; on the first, raises."""
+        objects: list[dict] = []
+        page = 1
+        while True:
+            try:
+                data = await client.get(path, {"limit": self._LISTING_PAGE_SIZE, "page": page})
+            except httpx.HTTPError:
+                if page == 1:
+                    raise
+                return objects, False
+            if not isinstance(data, list):
+                return data if page == 1 else (objects, False)
+            objects.extend(d for d in data if isinstance(d, dict))
+            if len(objects) >= cap:
+                more = len(objects) > cap or len(data) == self._LISTING_PAGE_SIZE
+                return objects[:cap], not more
+            if len(data) < self._LISTING_PAGE_SIZE:
+                return objects, True
+            page += 1
 
     async def list_repos(self, connection: ProviderConnection) -> list[str]:
-        return [r["name"] for r in await self._list_repo_objects(connection)]
+        return [r.name for r in (await self.discover_repos(connection)).repos]
 
     async def list_repo_listings(self, connection: ProviderConnection) -> list[RepoListing]:
         return [
-            RepoListing(name=r["name"], private=bool(r.get("private")))
-            for r in await self._list_repo_objects(connection)
+            RepoListing(name=r.name, private=r.private)
+            for r in (await self.discover_repos(connection)).repos
         ]
 
     async def interrogate(
@@ -213,16 +268,32 @@ class GiteaAdapter:
         if event == "status":
             # A commit-status event carries the combined state for the head commit.
             state = payload.get("state")
+            at = parse_provider_time(payload.get("updated_at") or payload.get("created_at"))
             if state == "success":
-                return WebhookEvent(repo_name, ci_status="pass")
+                return WebhookEvent(repo_name, ci_status="pass", event_at=at)
             if state in ("failure", "error"):
-                return WebhookEvent(repo_name, ci_status="fail")
+                return WebhookEvent(repo_name, ci_status="fail", event_at=at)
             return None
         if event == "pull_request":
             action = payload.get("action")
-            if action in ("opened", "reopened", "closed"):
-                delta = 1 if action in ("opened", "reopened") else -1
-                login = ((payload.get("pull_request") or {}).get("user") or {}).get("login")
-                return WebhookEvent(repo_name, pr_delta=delta, pr_is_bot=is_bot_login(login))
+            pr = payload.get("pull_request") or {}
+            number = pr.get("number")
+            if action in ("opened", "reopened", "closed") and isinstance(number, int):
+                login = (pr.get("user") or {}).get("login")
+                return WebhookEvent(
+                    repo_name,
+                    pr_number=number,
+                    pr_open=action != "closed",
+                    pr_is_bot=is_bot_login(login),
+                    event_at=parse_provider_time(pr.get("updated_at")),
+                    pr=WebhookPullRequest(
+                        number=number,
+                        title=pr.get("title") or "",
+                        url=pr.get("html_url"),
+                        kind=pr_kind(login),
+                        created_at=pr.get("created_at"),
+                        draft=bool(pr.get("draft")),
+                    ),
+                )
             return None
         return None

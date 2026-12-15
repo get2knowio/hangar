@@ -30,7 +30,17 @@ from hangar.domain.models import (
     RemediationKind,
     Repo,
 )
-from hangar.providers.base import CorrectionRequest, CorrectionResult, RepoListing, WebhookEvent
+from hangar.providers.base import (
+    CorrectionRequest,
+    CorrectionResult,
+    DiscoveredRepo,
+    Discovery,
+    ProviderRateLimited,
+    RepoListing,
+    WebhookEvent,
+    WebhookPullRequest,
+    count_request,
+)
 
 if TYPE_CHECKING:
     from githubkit import (
@@ -38,15 +48,40 @@ if TYPE_CHECKING:
         GitHub,
         TokenAuthStrategy,
     )
+    from githubkit.exception import GitHubException
     from githubkit.retry import RetryChainDecision
+    from githubkit.typing import RetryOption
 
-# Retry policy for the githubkit client: back off and retry on a rate-limit / secondary
-# (concurrency) limit — honoring the server's Retry-After — and on a transient 5xx, before
-# giving up. A little more patient than githubkit's default (rate-limit retried once) because
-# a single homelab token shares GitHub's secondary-limit budget across the whole fleet. When
-# retries are exhausted the call raises and the caller degrades that repo/connection to its
-# last good snapshot (sync.py), so this never blocks the poll cycle indefinitely.
+# Retry policy for the githubkit client (spec 006 FR-018 — bounded). A rate-limit /
+# secondary (concurrency) limit is retried in-request only when GitHub asks to wait at most
+# _MAX_RATE_LIMIT_WAIT and at most twice; a longer wait (a primary quota reset can be an hour
+# away) is NOT slept through — the call fails at once and the adapter raises
+# ProviderRateLimited so the poller stops that connection's cycle and backs off until the
+# reset. A transient 5xx is retried at most twice. Nothing here can stall a cycle for long.
 _RETRY: RetryChainDecision | None = None
+_MAX_RATE_LIMIT_WAIT_SECONDS = 60.0
+_MAX_RATE_LIMIT_RETRIES = 2
+_MAX_SERVER_ERROR_RETRIES = 2
+
+
+class _BoundedRateLimitRetry:
+    """Retry a rate-limit response only for a short wait, a bounded number of times."""
+
+    def __init__(self, max_retry: int, max_wait_seconds: float) -> None:
+        self.max_retry = max_retry
+        self.max_wait_seconds = max_wait_seconds
+
+    def __call__(self, exc: GitHubException, retry_count: int) -> RetryOption:
+        from githubkit.exception import RateLimitExceeded
+        from githubkit.typing import RetryOption
+
+        if (
+            retry_count < self.max_retry
+            and isinstance(exc, RateLimitExceeded)
+            and exc.retry_after.total_seconds() <= self.max_wait_seconds
+        ):
+            return RetryOption(True, exc.retry_after)
+        return RetryOption(False)
 
 
 def _retry_policy() -> RetryChainDecision:
@@ -54,10 +89,32 @@ def _retry_policy() -> RetryChainDecision:
     githubkit at module load — its imports are deferred everywhere else here too."""
     global _RETRY
     if _RETRY is None:
-        from githubkit.retry import RetryChainDecision, RetryRateLimit, RetryServerError
+        from githubkit.retry import RetryChainDecision, RetryServerError
 
-        _RETRY = RetryChainDecision(RetryRateLimit(max_retry=3), RetryServerError(max_retry=2))
+        _RETRY = RetryChainDecision(
+            _BoundedRateLimitRetry(_MAX_RATE_LIMIT_RETRIES, _MAX_RATE_LIMIT_WAIT_SECONDS),
+            RetryServerError(max_retry=_MAX_SERVER_ERROR_RETRIES),
+        )
     return _RETRY
+
+
+def rate_limited_from(exc: Exception) -> ProviderRateLimited | None:
+    """Translate githubkit's rate-limit exception into the neutral ProviderRateLimited.
+
+    githubkit's ``RateLimitExceeded`` is a ``RequestFailed`` with status 403/429, so callers
+    MUST check this before mapping a 403 to "forbidden" — otherwise an exhausted quota is
+    recorded as a ``missing_permission`` determination over the last good snapshot (R1).
+    """
+    from githubkit.exception import RateLimitExceeded, RequestFailed
+
+    if isinstance(exc, RateLimitExceeded):
+        return ProviderRateLimited(
+            f"GitHub rate limit: {type(exc).__name__}",
+            retry_after_seconds=exc.retry_after.total_seconds(),
+        )
+    if isinstance(exc, RequestFailed) and exc.response.status_code == 429:
+        return ProviderRateLimited("GitHub rate limit: 429")
+    return None
 
 
 # ----------------------------------------------------------------- host derivation
@@ -133,6 +190,10 @@ class GitHubAdapter:
         # (connection_id, resource_path) -> ETag, persisted for the process lifetime so
         # the long-lived poller issues genuine conditional requests across cycles.
         self._etags: dict[tuple[str, str], str] = {}
+        # (connection_id, listing path, page) -> (ETag, body): a revalidated (304) listing
+        # page is reused verbatim, so an unchanged listing stays authoritative (spec 006 R5)
+        # — the 304 suppresses re-reading exactly the page it covers (Constitution VI).
+        self._listing_pages: dict[tuple[str, str, int], tuple[str, list]] = {}
 
     def declared_capabilities(self) -> set[Capability]:
         return {
@@ -229,9 +290,14 @@ class GitHubAdapter:
         headers = {}
         if conditional and (etag := self._etags.get(key)) is not None:
             headers["If-None-Match"] = etag
+        count_request()
         try:
             resp = await gh.arequest("GET", path, params=params, headers=headers)
         except RequestFailed as exc:
+            # An exhausted quota is not "forbidden": raise it so the snapshot is kept and the
+            # connection backs off (spec 006 FR-009), never recorded as an unknown.
+            if (limited := rate_limited_from(exc)) is not None:
+                raise limited from exc
             # 404 = resource absent (e.g. a file/ruleset that doesn't exist).
             # 403 = readable repo but this resource/feature is unavailable to the token
             #       (GitHub Advanced Security off, narrower fine-grained scope) → unknown,
@@ -249,41 +315,139 @@ class GitHubAdapter:
             self._etags[key] = new_etag
         return resp.json()
 
-    async def _list_repo_objects(self, connection: ProviderConnection) -> list[dict]:
-        """The raw repo objects in scope (org listing, falling back to the user's).
+    _LISTING_PAGE_SIZE = 100
 
-        Shared by ``list_repos`` (names for the poller) and ``list_repo_listings``
-        (names + visibility for the picker) so both see the same discovery + 403 handling.
-        """
-        gh = self._client(connection)
-        data = await self._conditional_get(
-            gh, connection.id, f"/orgs/{connection.owner}/repos", params={"per_page": 100}
+    async def _listing_page(
+        self, gh: GitHub, connection_id: str, path: str, page: int
+    ) -> object:
+        """GET one listing page conditionally. Returns the list body (a cached body on a
+        304), ``_NOT_FOUND`` / ``_FORBIDDEN``, or raises (5xx, transport, rate limit)."""
+        from githubkit.exception import RequestFailed
+
+        key = (connection_id, path, page)
+        cached = self._listing_pages.get(key)
+        headers = {"If-None-Match": cached[0]} if cached is not None else {}
+        count_request()
+        try:
+            resp = await gh.arequest(
+                "GET", path, params={"per_page": self._LISTING_PAGE_SIZE, "page": page},
+                headers=headers,
+            )
+        except RequestFailed as exc:
+            if (limited := rate_limited_from(exc)) is not None:
+                raise limited from exc
+            if exc.response.status_code == 404:
+                return _NOT_FOUND
+            if exc.response.status_code == 403:
+                return _FORBIDDEN
+            raise
+        if resp.status_code == 304:
+            if cached is None:  # a 304 we cannot act on: refetch unconditionally
+                self._listing_pages.pop(key, None)
+                return await self._listing_page_unconditional(gh, connection_id, path, page)
+            return cached[1]
+        body = resp.json()
+        if isinstance(body, list) and (etag := resp.headers.get("ETag")) is not None:
+            self._listing_pages[key] = (etag, body)
+        return body
+
+    async def _listing_page_unconditional(
+        self, gh: GitHub, connection_id: str, path: str, page: int
+    ) -> object:
+        count_request()
+        resp = await gh.arequest(
+            "GET", path, params={"per_page": self._LISTING_PAGE_SIZE, "page": page}
         )
-        if not isinstance(data, list):
-            # Not an org (404), the org listing is forbidden (403), or unchanged — fall
-            # back to the user's repos (the owner may be a personal account, or the token
-            # may only see user-scoped repos).
-            data = await self._conditional_get(
-                gh, connection.id, f"/users/{connection.owner}/repos", params={"per_page": 100}
+        body = resp.json()
+        if isinstance(body, list) and (etag := resp.headers.get("ETag")) is not None:
+            self._listing_pages[(connection_id, path, page)] = (etag, body)
+        return body
+
+    async def _discover_from(
+        self, gh: GitHub, connection_id: str, path: str, cap: int
+    ) -> object:
+        """Page through one listing endpoint. Returns ``(objects, complete)`` or the first
+        page's ``_NOT_FOUND`` / ``_FORBIDDEN`` sentinel.
+
+        ``complete`` is False when a later page failed or the cap cut the listing short; a
+        failure on the FIRST page propagates (discovery failed outright). A rate limit on any
+        page raises ``ProviderRateLimited``.
+        """
+        from githubkit.exception import RequestFailed
+
+        objects: list[dict] = []
+        page = 1
+        while True:
+            try:
+                data = await self._listing_page(gh, connection_id, path, page)
+            except RequestFailed:
+                if page == 1:
+                    raise
+                return objects, False  # a later page failed: what we have is partial
+            if not isinstance(data, list):
+                if page == 1:
+                    return data
+                return objects, False
+            objects.extend(d for d in data if isinstance(d, dict))
+            if len(objects) >= cap:
+                more = len(objects) > cap or len(data) == self._LISTING_PAGE_SIZE
+                return objects[:cap], not more
+            if len(data) < self._LISTING_PAGE_SIZE:
+                return objects, True
+            page += 1
+
+    async def discover_repos(self, connection: ProviderConnection) -> Discovery:
+        """Discover every repo in scope, paginated to ``discovery_max_repos`` (spec 006).
+
+        Org listing first; when the owner is not an org (404) the user listing is
+        authoritative in its place. When the org listing is *forbidden* (403) the user
+        endpoint still answers (it lists only public repos, even of an org), so its result is
+        used for discovery but is NOT authoritative — a transient 403 must never prune every
+        private repo. Forbidden on both endpoints raises (undeterminable, not empty); no such
+        owner (404 on both) is an empty, non-authoritative listing.
+        """
+        from hangar.config import get_settings
+
+        cap = get_settings().discovery_max_repos
+        gh = self._client(connection)
+        owner = connection.owner
+        result = await self._discover_from(gh, connection.id, f"/orgs/{owner}/repos", cap)
+        authoritative_fallback = True
+        if result is _FORBIDDEN:
+            authoritative_fallback = False
+        if result is _NOT_FOUND or result is _FORBIDDEN:
+            result = await self._discover_from(gh, connection.id, f"/users/{owner}/repos", cap)
+            if result is _FORBIDDEN:
+                raise RuntimeError(
+                    f"GitHub connection '{connection.id}' cannot list repos for owner "
+                    f"'{owner}' (403 on both the org and user endpoints); "
+                    "check the token/installation scope."
+                )
+            if not isinstance(result, tuple):
+                return Discovery([], complete=False)  # no such owner: never prune on it
+        if not isinstance(result, tuple):  # pragma: no cover - sentinels handled above
+            return Discovery([], complete=False)
+        objects: list[dict] = result[0]
+        complete: bool = result[1]
+        repos = [
+            DiscoveredRepo(
+                name=o["name"],
+                provider_id=str(o["id"]) if o.get("id") is not None else None,
+                archived=bool(o.get("archived")),
+                private=bool(o.get("private")),
             )
-        if data is _FORBIDDEN:
-            # Forbidden on BOTH endpoints: the repo list is undeterminable, not empty.
-            # Raise so the poller degrades to "serve last good snapshots" (SC-009) instead
-            # of silently reporting zero repos that looks like an empty org.
-            raise RuntimeError(
-                f"GitHub connection '{connection.id}' cannot list repos for owner "
-                f"'{connection.owner}' (403 on both the org and user endpoints); "
-                "check the token/installation scope."
-            )
-        return data if isinstance(data, list) else []
+            for o in objects
+            if o.get("name")
+        ]
+        return Discovery(repos, complete=complete and authoritative_fallback)
 
     async def list_repos(self, connection: ProviderConnection) -> list[str]:
-        return [r["name"] for r in await self._list_repo_objects(connection)]
+        return [r.name for r in (await self.discover_repos(connection)).repos]
 
     async def list_repo_listings(self, connection: ProviderConnection) -> list[RepoListing]:
         return [
-            RepoListing(name=r["name"], private=bool(r.get("private")))
-            for r in await self._list_repo_objects(connection)
+            RepoListing(name=r.name, private=r.private)
+            for r in (await self.discover_repos(connection)).repos
         ]
 
     async def interrogate(
@@ -430,21 +594,40 @@ class GitHubAdapter:
         repo_name = (payload.get("repository") or {}).get("name")
         if not repo_name:
             return None
+        from hangar.providers.bots import is_bot_login, parse_provider_time, pr_kind
+
         if event in ("check_suite", "workflow_run"):
-            conclusion = (payload.get(event) or {}).get("conclusion")
+            run = payload.get(event) or {}
+            conclusion = run.get("conclusion")
+            # The run's own update time orders CI deliveries (spec 006 FR-021).
+            at = parse_provider_time(run.get("updated_at"))
             if conclusion == "success":
-                return WebhookEvent(repo_name, ci_status="pass")
+                return WebhookEvent(repo_name, ci_status="pass", event_at=at)
             if conclusion == "failure":
-                return WebhookEvent(repo_name, ci_status="fail")
+                return WebhookEvent(repo_name, ci_status="fail", event_at=at)
             return None
         if event == "pull_request":
             action = payload.get("action")
-            if action in ("opened", "reopened", "closed"):
-                from hangar.providers.github.detection import is_bot_login
-
-                delta = 1 if action in ("opened", "reopened") else -1
-                login = ((payload.get("pull_request") or {}).get("user") or {}).get("login")
-                return WebhookEvent(repo_name, pr_delta=delta, pr_is_bot=is_bot_login(login))
+            pr = payload.get("pull_request") or {}
+            number = pr.get("number")
+            if action in ("opened", "reopened", "closed") and isinstance(number, int):
+                login = (pr.get("user") or {}).get("login")
+                return WebhookEvent(
+                    repo_name,
+                    pr_number=number,
+                    pr_open=action != "closed",
+                    pr_is_bot=is_bot_login(login),
+                    # The PR's updated_at is its time for this change (closing updates it).
+                    event_at=parse_provider_time(pr.get("updated_at")),
+                    pr=WebhookPullRequest(
+                        number=number,
+                        title=pr.get("title") or "",
+                        url=pr.get("html_url"),
+                        kind=pr_kind(login),
+                        created_at=pr.get("created_at"),
+                        draft=bool(pr.get("draft")),
+                    ),
+                )
             return None
         # vulnerability/dependabot alert events: reconcile on the next poll (nothing to apply).
         return None

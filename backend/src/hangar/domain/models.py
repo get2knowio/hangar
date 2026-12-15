@@ -235,7 +235,12 @@ class ProviderConnection(BaseModel):
     scope: str
     auth_mode: str
     granted_capabilities: set[Capability] = Field(default_factory=set)
+    # The last SUCCESSFUL observation of the connection (spec 006 FR-002): the finish time of
+    # the latest attempt with outcome ``ok``. Never advanced by a failed or partial attempt.
     last_sync_at: datetime | None = None
+    # The latest attempt whatever its outcome, and its structured summary (SyncAttempt dict).
+    last_attempt_at: datetime | None = None
+    last_attempt: dict | None = None
     has_credential: bool = False  # True when a real provider credential is stored
     # A seeded demo fixture (spec 003, #205): served ONLY by the offline simulator and never
     # given a live credential. A live connection (is_demo False) must carry a credential.
@@ -302,6 +307,44 @@ class PullRequestSummary(BaseModel):
     draft: bool = False
 
 
+class PrMark(BaseModel):
+    """What Hangar knows about one PR, for ordering webhook deliveries (spec 006 FR-020).
+
+    ``at`` is the provider's time for the PR's latest known change (its ``updated_at``), so
+    a duplicate or older delivery can be recognized and ignored.
+    """
+
+    open: bool = True
+    bot: bool = False
+    at: datetime | None = None
+
+
+class SyncOutcome(StrEnum):
+    """How a connection's sync attempt ended (spec 006 FR-001)."""
+
+    ok = "ok"            # authoritative listing and every attempted repo observed
+    partial = "partial"  # something observed, something not (or the listing was partial)
+    failed = "failed"    # nothing observed (discovery or credential failed)
+
+
+class SyncReason(StrEnum):
+    """The most severe cause of a non-``ok`` attempt."""
+
+    provider_error = "provider_error"
+    rate_limited = "rate_limited"
+    credential_unavailable = "credential_unavailable"
+    listing_incomplete = "listing_incomplete"
+    repo_errors = "repo_errors"
+
+
+class SyncErrorCode(StrEnum):
+    """Why a repo's latest sync attempt did not observe it (spec 006 FR-003)."""
+
+    inaccessible = "inaccessible"  # its own resource answered 404/403 although listed
+    error = "error"                # transport error, 5xx or another failure
+    rate_limited = "rate_limited"  # the provider refused for quota
+
+
 class Repo(BaseModel):
     """A watched repository with a normalized snapshot (FR-001, FR-034)."""
 
@@ -333,7 +376,17 @@ class Repo(BaseModel):
     license_spdx: str | None = None
     # The most-recent open PRs (capped), captured by the poller for the activity strip.
     pull_requests: list[PullRequestSummary] = Field(default_factory=list)
+    # Last successful observation (a fresh read or a revalidated 304) — spec 006 FR-003.
     last_evaluated_at: datetime | None = None
+    # Every open PR the poll read, keyed by number (str), for ordering webhook deliveries.
+    # Empty when the adapter does not report it; then PR deliveries are not applied.
+    pr_marks: dict[str, PrMark] = Field(default_factory=dict)
+    # Freshness bookkeeping written by the poller (spec 006): when it last tried this repo,
+    # why that attempt failed (None after a successful observation), and the provider's
+    # stable repo id from discovery (rename matching).
+    last_attempt_at: datetime | None = None
+    sync_error: SyncErrorCode | None = None
+    provider_repo_id: str | None = None
 
 
 # ---------------------------------------------------------------------- scores

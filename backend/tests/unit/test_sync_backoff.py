@@ -63,7 +63,7 @@ async def test_sync_all_skips_connections_still_in_backoff(monkeypatch) -> None:
 
     called: list[str] = []
 
-    async def fake_sync_connection(cid: str) -> int:
+    async def fake_sync_connection(cid: str, *, trigger: str = "manual") -> int:
         called.append(cid)
         return 0
 
@@ -85,7 +85,7 @@ async def test_sync_all_polls_once_backoff_expires(monkeypatch) -> None:
 
     called: list[str] = []
 
-    async def fake_sync_connection(cid: str) -> int:
+    async def fake_sync_connection(cid: str, *, trigger: str = "manual") -> int:
         called.append(cid)
         return 0
 

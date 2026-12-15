@@ -31,8 +31,8 @@ def test_connection_sync_returns_202_and_triggers_that_connection(client) -> Non
 def test_fleet_sync_returns_202_and_triggers_sync_all(client) -> None:
     calls: list[str] = []
 
-    async def fake_sync_all() -> int:
-        calls.append("all")
+    async def fake_sync_all(*, trigger: str = "scheduled") -> int:
+        calls.append(f"all:{trigger}")
         return 0
 
     client.app.state.sync.sync_all = fake_sync_all
@@ -42,7 +42,8 @@ def test_fleet_sync_returns_202_and_triggers_sync_all(client) -> None:
     body = r.json()
     assert body["status"] == "accepted"
     assert body["connection_id"] is None
-    assert calls == ["all"]
+    # A fleet refresh is recorded as operator-triggered on each attempt (spec 006).
+    assert calls == ["all:manual"]
 
 
 def test_connection_card_exposes_machine_readable_last_sync_at(client) -> None:

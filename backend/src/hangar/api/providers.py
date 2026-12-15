@@ -21,6 +21,7 @@ from hangar.providers.github.app_flow import (
 )
 from hangar.providers.registry import provider_for
 from hangar.services import connections as conn_service
+from hangar.services.freshness import connection_freshness, coverage
 from hangar.services.sync import format_relative
 
 router = APIRouter(tags=["providers"])
@@ -32,10 +33,17 @@ async def _connection_card(
     conn: ProviderConnection,
     repo_count: int,
     status: conn_service.CredentialStatus | None = None,
+    cov: dict | None = None,
 ) -> dict:
     if status is None:
         row = await repo_store.get_connection_row(session, conn.id)
         status = conn_service.credential_status(row) if row is not None else "missing"
+    if cov is None:
+        cov = coverage(
+            (at, err)
+            for cid, at, err in await repo_store.repo_freshness_rows(session, conn.id)
+            if cid == conn.id
+        )
     return {
         "id": conn.id,
         "label": conn.label,
@@ -65,6 +73,9 @@ async def _connection_card(
         "last_sync_at": conn.last_sync_at.isoformat() if conn.last_sync_at else None,
         # None ⇒ watching all repos; a list ⇒ the operator's explicit selection.
         "repo_allowlist": conn.repo_allowlist,
+        # Spec 006: last attempt (with its outcome), last success and coverage, separately.
+        # `last_sync_at` above is the last success; `last_success_at` names it explicitly.
+        **connection_freshness(conn, cov),
     }
 
 
@@ -77,12 +88,17 @@ async def list_providers(
     # One query for all repo counts grouped by connection, instead of N per-card queries.
     counts = await repo_store.repo_counts_by_connection(session)
     rows = {r.id: r for r in (await session.execute(select(ConnectionRow))).scalars().all()}
+    # One query for every repo's freshness inputs, grouped here (no per-card query).
+    fresh_rows: dict[str, list] = {}
+    for cid, at, err in await repo_store.repo_freshness_rows(session):
+        fresh_rows.setdefault(cid, []).append((at, err))
     cards = [
         await _connection_card(
             session,
             c,
             counts.get(c.id, 0),
             conn_service.credential_status(rows[c.id]) if c.id in rows else "missing",
+            coverage(fresh_rows.get(c.id, [])),
         )
         for c in conns
     ]
@@ -283,7 +299,7 @@ async def set_connection_repos(
     await repo_store.prune_repos_outside_allowlist(session, connection_id, conn.repo_allowlist)
     sync = getattr(request.app.state, "sync", None)
     if sync is not None:
-        background.add_task(sync.sync_connection, connection_id)
+        background.add_task(sync.sync_connection, connection_id, trigger="allowlist")
     repos = await repo_store.list_repos(session, connection_id)
     return await _connection_card(session, conn, len(repos))
 
@@ -308,7 +324,7 @@ async def trigger_fleet_sync(
     """
     sync = getattr(request.app.state, "sync", None)
     if sync is not None:
-        background.add_task(sync.sync_all)
+        background.add_task(sync.sync_all, trigger="manual")
     return SyncAccepted()
 
 
