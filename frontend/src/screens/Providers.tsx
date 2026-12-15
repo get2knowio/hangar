@@ -8,11 +8,12 @@ import { AuditLog } from "../components/AuditLog";
 import { AddConnectionModal, RemoveConnectionModal, RepoPickerModal } from "../components/ConnectionModals";
 import { ErrorState } from "../components/ErrorState";
 import { useToast } from "../app/state";
-import { useAudit, useProviders, useSyncConnection } from "../lib/api";
+import { useAccess, useAudit, useProviders, useSyncConnection } from "../lib/api";
 
 export function Providers() {
   const { data, isLoading, isError, error, refetch } = useProviders();
   const audit = useAudit();
+  const postureQuery = useAccess();
   const syncConn = useSyncConnection();
   const { show } = useToast();
   const [addOpen, setAddOpen] = useState(false);
@@ -51,9 +52,23 @@ export function Providers() {
     return <div style={{ padding: "24px 28px", color: "var(--muted)" }}>Loading providers…</div>;
   }
 
-  const access = data.access;
-  const enforced = access?.mode === "forward-auth";
-  const allowed = access?.allowed_user ? ` · allowed=${access.allowed_user}` : "";
+  // Spec 003: the banner reports the real posture from GET /access — never a hardcoded
+  // "behind Traefik" claim. Until the posture loads, fall back to the mode /providers reports.
+  const posture = postureQuery.data;
+  const mode = posture?.mode ?? data.access?.mode ?? "disabled";
+  const enforced = mode !== "disabled";
+  const who = posture
+    ? [...posture.identity.allowed_users, ...posture.identity.allowed_groups.map((g) => `group:${g}`)]
+    : [];
+  const trust =
+    mode === "forward-auth" && posture
+      ? [
+          posture.proxy_trust.secret_configured ? "proxy secret" : null,
+          posture.proxy_trust.cidrs.length ? `proxy CIDR ${posture.proxy_trust.cidrs.join(", ")}` : null,
+        ]
+          .filter(Boolean)
+          .join(" + ")
+      : "";
 
   return (
     <div style={{ padding: "24px 28px", maxWidth: 920 }}>
@@ -64,6 +79,7 @@ export function Providers() {
       </p>
 
       <div
+        aria-label="Access mode"
         style={{
           border: "1px solid var(--border)",
           borderRadius: 8,
@@ -78,16 +94,19 @@ export function Providers() {
         <span style={{ width: 9, height: 9, borderRadius: "50%", background: enforced ? "var(--pass)" : "var(--warn)", flex: "none" }} />
         <div style={{ flex: 1 }}>
           <div style={{ fontSize: 13, fontWeight: 600 }}>
-            {enforced ? "Access enforced at the homelab edge — forward-auth" : "Access control disabled (network-trust)"}
+            {mode === "forward-auth"
+              ? "Access enforced by a trusted reverse proxy — forward-auth"
+              : mode === "oidc"
+                ? "Access enforced by OIDC sign-in"
+                : "Access control disabled — evaluation mode"}
           </div>
           <div className="mono" style={{ fontSize: 11, color: "var(--muted)", marginTop: 3 }}>
-            HANGAR_FORWARD_AUTH={enforced ? "enabled" : "disabled"} · header {access?.user_header}
-            {allowed} · fail-closed when unset
+            HANGAR_ACCESS_MODE={mode}
+            {who.length ? ` · allowed=${who.join(", ")}` : ""}
+            {trust ? ` · trusts ${trust}` : ""}
+            {posture ? ` · bind ${posture.bind.host}` : ""} · fail-closed when unset
           </div>
         </div>
-        <span style={{ fontSize: 11, fontWeight: 600, color: "var(--pass)", background: "var(--pass-bg)", borderRadius: 6, padding: "5px 11px" }}>
-          Behind Traefik
-        </span>
       </div>
 
       <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", marginBottom: 10 }}>
@@ -125,6 +144,16 @@ export function Providers() {
               >
                 {cn.write_label}
               </span>
+              {cn.demo && (
+                <span title="Sample data — not a live provider" style={{ fontSize: 10, fontWeight: 700, color: "var(--fg-2)", border: "1px dashed var(--border)", borderRadius: 4, padding: "2px 8px" }}>
+                  Demo
+                </span>
+              )}
+              {(cn.credential_status === "missing" || cn.credential_status === "unreadable") && (
+                <span style={{ fontSize: 11, fontWeight: 600, color: "var(--warn)", background: "var(--warn-bg)", borderRadius: 5, padding: "3px 9px" }}>
+                  {cn.credential_status === "missing" ? "No credential" : "Credential unreadable"}
+                </span>
+              )}
               <span style={{ marginLeft: "auto", fontSize: 11, color: "var(--muted)" }}>synced {cn.synced}</span>
               {(() => {
                 const pending = syncConn.isPending && syncConn.variables === cn.id;
