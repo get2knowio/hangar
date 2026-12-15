@@ -10,29 +10,45 @@ audit entries** with denormalized attribution (clarification).
 from __future__ import annotations
 
 from datetime import UTC, datetime
+from typing import Literal
 
 import structlog
+from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from hangar.config import get_settings
 from hangar.domain.models import Capability, ProviderConnection
 from hangar.persistence import repositories as repo
-from hangar.persistence.crypto import decrypt, encrypt
+from hangar.persistence.crypto import decrypt, encrypt, is_readable
 from hangar.persistence.models import ConnectionRow
 from hangar.providers.registry import get_provider
 
 log = structlog.get_logger(__name__)
 
 
+CredentialStatus = Literal["demo", "ok", "missing", "unreadable"]
+
+
 def attach_credential(connection: ProviderConnection, row: ConnectionRow) -> ProviderConnection:
     """Decrypt and attach the stored credential for live provider calls (FR-032).
 
-    No-op for credential-less (seeded/demo) connections. The token lives only in memory
-    on ``connection.token`` (excluded from serialization/repr).
+    No-op for demo fixtures and for a live row with no credential (``provider_for`` then
+    refuses it). Raises :class:`CredentialUnreadableError` when the ciphertext does not
+    decrypt — never a silent anonymous fallback. The token lives only in memory on
+    ``connection.token`` (excluded from serialization/repr).
     """
-    if row.credential_ciphertext:
+    if row.credential_ciphertext and not row.is_demo:
         connection.token = decrypt(row.credential_ciphertext)
     return connection
+
+
+def credential_status(row: ConnectionRow) -> CredentialStatus:
+    """Secret-free credential state of a connection (spec 003 data-model)."""
+    if row.is_demo:
+        return "demo"
+    if not row.credential_ciphertext:
+        return "missing"
+    return "ok" if is_readable(row.credential_ciphertext) else "unreadable"
 
 
 def webhook_secret_for(row: ConnectionRow) -> str | None:
@@ -40,7 +56,9 @@ def webhook_secret_for(row: ConnectionRow) -> str | None:
 
     A per-connection secret (stored encrypted) takes precedence; otherwise the global
     ``HANGAR_WEBHOOK_SECRET`` applies. Returns None when neither is set (fail-closed:
-    the receiver then refuses the webhook rather than accepting it unsigned)."""
+    the receiver then refuses the webhook rather than accepting it unsigned). A
+    per-connection secret that cannot be decrypted raises — it must NOT fall back to the
+    global secret, which the operator deliberately overrode for this connection."""
     if row.webhook_secret_ciphertext:
         return decrypt(row.webhook_secret_ciphertext)
     return get_settings().webhook_secret
@@ -93,13 +111,13 @@ async def add_connection(
     declares the credential is writable (FR-026). We never assume a token can write just
     because the adapter *could* — a read-only PAT must register as read-only (FR-018).
     """
-    # Fail closed: a writable connection MUST carry a credential. Without one, provider_for
-    # would fall back to the demo simulator and fabricate a "PR opened" outcome + audit
-    # entry for a write that never happened (Constitution III/VIII, FR-026). Refuse it.
-    if writable and not credential:
+    # Fail closed (#205): every live connection MUST carry a credential, read-only included.
+    # Demo fixtures are created only by the seed, never through this path; a credential-less
+    # live connection would otherwise look like a healthy, empty connection.
+    if not credential or not credential.strip():
         raise ValueError(
-            "a writable connection requires a credential; refusing to grant write "
-            "capabilities to a connection that cannot authenticate."
+            "a connection requires a credential (a token, or a GitHub App private key); "
+            "refusing to create a connection that cannot authenticate."
         )
 
     provider = get_provider(provider_type)
@@ -108,7 +126,7 @@ async def add_connection(
     if writable:
         granted |= offered & _WRITE_CAPS
 
-    ciphertext = encrypt(credential) if credential else None
+    ciphertext = encrypt(credential)
     webhook_ciphertext = encrypt(webhook_secret) if webhook_secret else None
     cid = connection_id or _slugify(label, provider_type)
 
@@ -179,11 +197,70 @@ async def credential_for_reuse(
             f"cannot reuse credential from '{source_id}': it is a {row.provider_type} "
             f"connection, not {provider_type}"
         )
-    if not row.credential_ciphertext:
+    if row.is_demo or not row.credential_ciphertext:
         raise ValueError(
             f"cannot reuse credential from '{source_id}': it has no stored credential"
         )
     return decrypt(row.credential_ciphertext)
+
+
+async def replace_credential(
+    session: AsyncSession,
+    connection_id: str,
+    *,
+    credential: str | None = None,
+    webhook_secret: str | None = None,
+    clear_webhook_secret: bool = False,
+    actor: str | None = None,
+) -> ConnectionRow | None:
+    """Replace a live connection's credential and/or replace or clear its webhook secret.
+
+    Returns None for an unknown connection. Raises ValueError for a demo fixture (demo and
+    live credentials never mix) or an empty request, and CredentialEncryptionError when no
+    usable key is configured — in every refusal nothing is written.
+    """
+    row = await session.get(ConnectionRow, connection_id)
+    if row is None:
+        return None
+    if row.is_demo:
+        raise ValueError(
+            f"'{connection_id}' is a demo fixture and cannot hold a live credential; add a "
+            "real connection instead."
+        )
+    if not credential and not webhook_secret and not clear_webhook_secret:
+        raise ValueError(
+            "nothing to change: provide credential, webhook_secret or clear_webhook_secret"
+        )
+    if credential and not credential.strip():
+        raise ValueError("credential must not be blank")
+    # Encrypt everything first so a missing key refuses before any column changes.
+    new_cred = encrypt(credential) if credential else None
+    new_hook = encrypt(webhook_secret) if webhook_secret else None
+    if new_cred is not None:
+        row.credential_ciphertext = new_cred
+    if new_hook is not None:
+        row.webhook_secret_ciphertext = new_hook
+    elif clear_webhook_secret:
+        row.webhook_secret_ciphertext = None
+    await session.commit()
+    hook_change = "cleared" if clear_webhook_secret else "unchanged"
+    log.info(
+        "connection.credential_replaced",
+        id=connection_id,
+        actor=actor,
+        credential=new_cred is not None,
+        webhook_secret="replaced" if new_hook is not None else hook_change,
+    )
+    return row
+
+
+async def credential_counts(session: AsyncSession) -> dict[str, int]:
+    """Count connections by credential status (for the access posture; no secrets)."""
+    counts = {"ok": 0, "missing": 0, "unreadable": 0, "demo": 0}
+    rows = (await session.execute(select(ConnectionRow))).scalars().all()
+    for row in rows:
+        counts[credential_status(row)] += 1
+    return counts
 
 
 async def remove_connection(session: AsyncSession, connection_id: str) -> None:

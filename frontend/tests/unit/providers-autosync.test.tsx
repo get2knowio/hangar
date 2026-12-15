@@ -18,6 +18,7 @@ vi.mock("../../src/lib/api", () => ({
     refetch,
   }),
   useAudit: () => ({ data: [] }),
+  useAccess: () => ({ data: undefined, isError: false }),
   useSyncConnection: () => ({ mutate: syncMutate, isPending: false, variables: undefined }),
   // Only pulled in via the modal components' module import (they aren't rendered here).
   useAddConnection: () => ({ mutate: vi.fn(), isPending: false }),

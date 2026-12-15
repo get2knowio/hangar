@@ -83,6 +83,9 @@ export type RepoCheck = NonNullable<
 >[number];
 export type Health = JSONResponse<"/health", "get">;
 export type Me = JSONResponse<"/me", "get">;
+// The operator-facing access posture (spec 003) — also the support-export shape.
+export type AccessPosture = JSONResponse<"/access", "get">;
+export type AccessWarning = AccessPosture["warnings"][number];
 
 // Derived from the generated contract — no hand-drifted types (Constitution VII).
 type RemediatePath = paths["/repos/{connection_id}/{repo_id}/checks/{check_id}/remediate"]["post"];
@@ -119,6 +122,8 @@ export async function logout(): Promise<void> {
 
 // ---- Query hooks ----
 export const useHealth = () => useQuery({ queryKey: ["health"], queryFn: () => get<Health>("/health") });
+export const useAccess = () =>
+  useQuery({ queryKey: ["access"], queryFn: () => get<AccessPosture>("/access") });
 export const useMe = () => useQuery({ queryKey: ["me"], queryFn: () => get<Me>("/me") });
 
 export const useOverview = (connection: string) =>
@@ -204,6 +209,7 @@ export function useAddConnection() {
       qc.invalidateQueries({ queryKey: ["providers"] });
       qc.invalidateQueries({ queryKey: ["overview"] });
       qc.invalidateQueries({ queryKey: ["scorecard"] });
+      qc.invalidateQueries({ queryKey: ["access"] }); // stored-credential counts changed
     },
   });
 }
@@ -222,6 +228,7 @@ export function useRemoveConnection() {
       qc.invalidateQueries({ queryKey: ["overview"] });
       qc.invalidateQueries({ queryKey: ["scorecard"] });
       qc.invalidateQueries({ queryKey: ["audit"] });
+      qc.invalidateQueries({ queryKey: ["access"] });
     },
   });
 }

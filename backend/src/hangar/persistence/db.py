@@ -136,6 +136,20 @@ def _reconcile_columns(conn: Connection) -> None:
             spec = CreateColumn(column).compile(dialect=dialect)
             conn.execute(text(f'ALTER TABLE "{table.name}" ADD COLUMN {spec}'))
             log.info("schema.reconcile.added_column", table=table.name, column=column.name)
+            if (table.name, column.name) == ("connections", "is_demo"):
+                _backfill_is_demo(conn)
+
+
+def _backfill_is_demo(conn: Connection) -> None:
+    """Mirror migration a7c3e9d1b2f4's backfill on the pre-Alembic reconcile path (spec 003):
+    a row with no stored credential has always been served by the simulator, so it is
+    labeled demo — the honest label — rather than becoming a live connection that fails."""
+    conn.execute(
+        text("UPDATE connections SET is_demo = :t WHERE credential_ciphertext IS NULL").bindparams(
+            t=True
+        )
+    )
+    log.info("schema.reconcile.backfilled", table="connections", column="is_demo")
 
 
 def _migrations_dir() -> Path:

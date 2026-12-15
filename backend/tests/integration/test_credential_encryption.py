@@ -41,21 +41,26 @@ async def test_credential_stored_encrypted_and_round_trips() -> None:
         assert decrypt(bytes(ct)) == plaintext
 
 
-async def test_no_credential_leaves_ciphertext_null() -> None:
+async def test_no_credential_is_refused_and_nothing_stored() -> None:
+    """#205 regression (spec 003): a connection with no credential is refused — it used to be
+    stored with NULL ciphertext and silently served by the demo simulator."""
+    import pytest
+
     await create_all()
     sm = get_sessionmaker()
     async with sm() as session:
-        await conn_service.add_connection(
-            session,
-            provider_type="gitea",
-            label="gitea:no-cred",
-            scope="user · 1 repos",
-            credential=None,
-        )
+        with pytest.raises(ValueError, match="requires a credential"):
+            await conn_service.add_connection(
+                session,
+                provider_type="gitea",
+                label="gitea:no-cred",
+                scope="user · 1 repos",
+                credential=None,
+            )
     async with sm() as session:
         row = (
             await session.execute(
                 select(ConnectionRow).where(ConnectionRow.label == "gitea:no-cred")
             )
-        ).scalar_one()
-        assert row.credential_ciphertext is None
+        ).scalar_one_or_none()
+        assert row is None

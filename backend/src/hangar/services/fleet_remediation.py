@@ -19,6 +19,7 @@ from hangar.domain.checks import CATALOG
 from hangar.domain.models import ProviderConnection, RemediationKind, kind_for_tier
 from hangar.domain.remediation import ReadOnlyCollapse, RemediationService
 from hangar.persistence import repositories as repo_store
+from hangar.persistence.crypto import CredentialEncryptionError, CredentialMissingError
 from hangar.providers.registry import provider_for
 from hangar.services.connections import attach_credential
 
@@ -56,17 +57,25 @@ async def remediate_check_across(
     kind: RemediationKind = kind_for_tier(CATALOG[check_id].tier)
 
     # Each connection is loaded once (credential attached); many targets share one.
-    cache: dict[str, tuple[ProviderConnection, RemediationService] | None] = {}
+    # A string entry is a credential failure (missing/unreadable) — reported per target, safe.
+    cache: dict[str, tuple[ProviderConnection, RemediationService] | str | None] = {}
 
-    async def _load(connection_id: str) -> tuple[ProviderConnection, RemediationService] | None:
+    async def _load(
+        connection_id: str,
+    ) -> tuple[ProviderConnection, RemediationService] | str | None:
         if connection_id not in cache:
             row = await repo_store.get_connection_row(session, connection_id)
             if row is None:
                 cache[connection_id] = None
             else:
                 connection = row.to_domain()
-                attach_credential(connection, row)
-                cache[connection_id] = (connection, RemediationService(provider_for(connection)))
+                try:
+                    attach_credential(connection, row)
+                    provider = provider_for(connection)
+                except (CredentialEncryptionError, CredentialMissingError) as exc:
+                    cache[connection_id] = str(exc)
+                else:
+                    cache[connection_id] = (connection, RemediationService(provider))
         return cache[connection_id]
 
     results: list[TargetResult] = []
@@ -79,6 +88,9 @@ async def remediate_check_across(
         loaded = await _load(connection_id)
         if loaded is None:
             results.append(TargetResult(connection_id, repo_id, "not_found", detail="unknown connection"))
+            continue
+        if isinstance(loaded, str):
+            results.append(TargetResult(connection_id, repo_id, "error", detail=loaded))
             continue
         connection, service = loaded
         repo = await repo_store.get_repo(session, repo_id, connection_id)

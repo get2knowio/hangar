@@ -19,6 +19,8 @@ from urllib.parse import quote
 from pydantic import Field, ValidationInfo, field_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
+from hangar.netif import is_internal, wildcard_bind_addresses
+
 
 class AccessMode(StrEnum):
     forward_auth = "forward-auth"
@@ -83,13 +85,21 @@ class Settings(BaseSettings):
     )
 
     # --- session cookie (OIDC mode) ---
-    session_secret: str | None = Field(default=None, description="signing key; else reuses secret_key")
+    # Dedicated cookie-signing key. Required (>=32 chars, distinct from HANGAR_SECRET_KEY) in
+    # oidc mode; there is deliberately NO fallback to the credential-encryption key, so
+    # rotating one never silently rotates the other.
+    session_secret: str | None = Field(default=None, description="OIDC session signing key")
     session_cookie_name: str = Field(default="hangar_session")
     session_max_age_seconds: int = Field(default=28800)  # 8h
     session_cookie_secure: bool = Field(default=True, description="set false only for local http dev")
 
     # --- crypto (FR-032) ---
     secret_key: str | None = Field(default=None, description="Fernet key for credential encryption")
+    # Decrypt-only previous key, set while rotating HANGAR_SECRET_KEY. At startup every stored
+    # secret readable with it is re-encrypted under the current key (persistence/rotation.py).
+    secret_key_previous: str | None = Field(
+        default=None, description="previous HANGAR_SECRET_KEY, decrypt-only (key rotation)"
+    )
 
     # --- GitHub App "Connect with GitHub" flow (#25) ---
     # The instance's browser-visible base URL (e.g. https://hangar.lan), used to build the
@@ -159,7 +169,8 @@ class Settings(BaseSettings):
     @field_validator("forward_auth")
     @classmethod
     def _normalize_mode(cls, v: str | None) -> str | None:
-        if v is None:
+        # Compose forwards an unset variable as an empty string: empty means "not set".
+        if v is None or not v.strip():
             return None
         v = v.strip().lower()
         if v in {"forward-auth", "forward_auth"}:
@@ -169,7 +180,7 @@ class Settings(BaseSettings):
     @field_validator("access_mode_select")
     @classmethod
     def _normalize_access_mode(cls, v: str | None) -> str | None:
-        if v is None:
+        if v is None or not v.strip():
             return None
         v = v.strip().lower().replace("_", "-")
         if v not in {m.value for m in AccessMode}:
@@ -187,16 +198,31 @@ class Settings(BaseSettings):
         return v
 
     @property
-    def access_mode(self) -> AccessMode | None:
-        # Precedence: the canonical HANGAR_ACCESS_MODE wins; else fall back to the legacy
-        # HANGAR_FORWARD_AUTH (enabled|disabled) so existing deployments are unchanged.
-        if self.access_mode_select:
-            return AccessMode(self.access_mode_select)
+    def legacy_access_mode(self) -> AccessMode | None:
+        """The mode the legacy HANGAR_FORWARD_AUTH selector names, if it names a valid one."""
         if self.forward_auth == "enabled":
             return AccessMode.forward_auth
         if self.forward_auth == "disabled":
             return AccessMode.disabled
-        return None  # fail-closed: nothing chosen
+        return None
+
+    @property
+    def access_mode_source(self) -> str | None:
+        """Which selector decided the mode: the canonical or the legacy variable name."""
+        if self.access_mode_select:
+            return "HANGAR_ACCESS_MODE"
+        if self.legacy_access_mode is not None:
+            return "HANGAR_FORWARD_AUTH"
+        return None
+
+    @property
+    def access_mode(self) -> AccessMode | None:
+        # Precedence: the canonical HANGAR_ACCESS_MODE wins; the legacy HANGAR_FORWARD_AUTH
+        # (enabled|disabled) is consulted only when the canonical selector is unset/empty.
+        # A disagreement between the two is refused by validate_startup (ambiguous).
+        if self.access_mode_select:
+            return AccessMode(self.access_mode_select)
+        return self.legacy_access_mode  # None ⇒ fail-closed: nothing chosen
 
     @property
     def oidc_allowed_users_list(self) -> list[str]:
@@ -212,8 +238,14 @@ class Settings(BaseSettings):
 
     @property
     def effective_session_secret(self) -> str | None:
-        """Cookie-signing key for OIDC sessions — a dedicated secret or the Fernet key."""
-        return self.session_secret or self.secret_key
+        """Cookie-signing key for OIDC sessions — the dedicated secret only (no fallback)."""
+        return self.session_secret or None
+
+    @property
+    def forward_auth_allowed_users_list(self) -> list[str]:
+        if not self.forward_auth_allowed_user or not self.forward_auth_allowed_user.strip():
+            return []
+        return [self.forward_auth_allowed_user.strip()]
 
     @property
     def use_postgres(self) -> bool:
@@ -273,6 +305,14 @@ class Settings(BaseSettings):
         return [ipaddress.ip_network(p.strip(), strict=False) for p in self.trusted_proxy_cidr.split(",")]
 
     @property
+    def binds_loopback(self) -> bool:
+        """True if the configured bind host is a loopback address or ``localhost``."""
+        try:
+            return ipaddress.ip_address(self.host).is_loopback
+        except ValueError:
+            return self.host in {"localhost", "localhost.localdomain"}
+
+    @property
     def binds_public(self) -> bool:
         """True if the configured bind host is not loopback/internal."""
         try:
@@ -281,106 +321,195 @@ class Settings(BaseSettings):
             # A hostname (not a literal IP). Conservatively treat non-localhost names as
             # public so the FR-030 gate fails closed.
             return self.host not in {"localhost", "localhost.localdomain"}
-        # 0.0.0.0 / :: bind to *every* interface — that is a public bind regardless of
-        # how ``is_private`` classifies the unspecified address on a given Python.
+        # 0.0.0.0 / :: bind to *every* interface of the network namespace, so the bind is
+        # public exactly when one of those interfaces is (Constitution III). In a container
+        # on a bridge network they are loopback plus a private address; on a host with a
+        # public address, or when they cannot be read, the bind counts as public.
+        # (``is_private`` on the unspecified address itself varies by Python version.)
         if ip.is_unspecified:
-            return True
-        return not (ip.is_loopback or ip.is_private or ip.is_link_local)
+            addresses = wildcard_bind_addresses(ip)
+            return addresses is None or not all(is_internal(a) for a in addresses)
+        return not is_internal(ip)
+
+
+# Minimum length for operator-supplied shared secrets (proxy secret, session secret, a
+# non-Fernet encryption secret). 32 characters of a generated value is >=128 bits.
+MIN_SECRET_LENGTH = 32
+
+_ALL_ADDRESSES = {ipaddress.ip_network("0.0.0.0/0"), ipaddress.ip_network("::/0")}
+
+
+def _refuse(problems: list[str]) -> None:
+    if problems:
+        raise StartupError("Hangar refuses to start (fail-closed):\n  - " + "\n  - ".join(problems))
 
 
 def validate_startup(settings: Settings) -> list[str]:
-    """Fail-closed startup gate (Constitution III, FR-029/FR-030/FR-031).
+    """Fail-closed startup gate (Constitution III, FR-029/FR-030/FR-031; spec 003).
 
     Returns a list of human-readable *warnings* to log. Raises :class:`StartupError`
-    when the configuration is unsafe to run. This is the single authoritative gate
-    exercised by the auth-mode test suite (T067).
+    naming every variable to fix when the configuration is unsafe, ambiguous or an
+    incomplete protected configuration. The rule table is
+    ``specs/003-operator-access-boundary/contracts/startup-gate.md`` (G1–G24).
     """
-    warnings: list[str] = []
+    # Local imports: both modules import this one.
+    from hangar.auth.posture import startup_warnings
+    from hangar.persistence.crypto import KeyStatus, classify_key
 
-    if settings.access_mode is None:
-        raise StartupError(
-            "HANGAR_FORWARD_AUTH is not set. Choose an access mode explicitly: "
-            "'enabled' (enforce forward-auth at the proxy) or 'disabled' "
-            "(network-trust, homelab only). Hangar refuses to start otherwise (fail-closed)."
+    problems: list[str] = []
+
+    # --- selector (G1–G6) ---
+    if settings.forward_auth is not None and settings.legacy_access_mode is None:
+        problems.append(
+            f"HANGAR_FORWARD_AUTH has an unrecognized value '{settings.forward_auth}'. "
+            "Remove it and set HANGAR_ACCESS_MODE=forward-auth|oidc|disabled."
         )
-
-    if settings.access_mode is AccessMode.forward_auth and not (
-        settings.trusted_proxy_networks or settings.trusted_proxy_secret
+    elif (
+        settings.access_mode_select
+        and settings.legacy_access_mode is not None
+        and settings.legacy_access_mode.value != settings.access_mode_select
     ):
-        warnings.append(
-            "forward-auth is enabled but neither HANGAR_TRUSTED_PROXY_CIDR nor "
-            "HANGAR_TRUSTED_PROXY_SECRET is set — the identity header will NOT be "
-            "trusted from any source and every request will be rejected."
+        problems.append(
+            f"Ambiguous access mode: HANGAR_ACCESS_MODE={settings.access_mode_select} but the "
+            f"legacy HANGAR_FORWARD_AUTH={settings.forward_auth} selects "
+            f"'{settings.legacy_access_mode.value}'. Remove HANGAR_FORWARD_AUTH (deprecated) "
+            "and keep only HANGAR_ACCESS_MODE."
+        )
+    elif settings.access_mode is None:
+        problems.append(
+            "No access mode is set. Set HANGAR_ACCESS_MODE to 'forward-auth' (identity from a "
+            "reverse proxy), 'oidc' (Hangar signs you in with your identity provider) or "
+            "'disabled' (local evaluation on loopback, no access control). The legacy "
+            "HANGAR_FORWARD_AUTH=enabled|disabled is still read when HANGAR_ACCESS_MODE is unset."
+        )
+    _refuse(problems)
+    mode = settings.access_mode
+    if mode is None:  # unreachable: the selector checks above refused already
+        raise StartupError("No access mode is set. Set HANGAR_ACCESS_MODE.")
+
+    # --- bind (G7–G9) ---
+    # disabled mode is the evaluation boundary: loopback only unless explicitly acknowledged.
+    if (
+        mode is AccessMode.disabled
+        and not settings.binds_loopback
+        and not settings.allow_public_bind
+    ):
+        problems.append(
+            f"Access mode 'disabled' (no access control) is bound to {settings.host}, which is "
+            "not loopback. Bind HANGAR_HOST=127.0.0.1, choose forward-auth or oidc, or — only "
+            "when a loopback-only port publish or firewall protects it — set "
+            "HANGAR_ALLOW_PUBLIC_BIND=true."
+        )
+    elif settings.binds_public and not settings.allow_public_bind:
+        problems.append(
+            f"Refusing to bind a public interface ({settings.host}) without "
+            "HANGAR_ALLOW_PUBLIC_BIND=true. Bind to an internal/loopback address instead "
+            "(FR-030)."
         )
 
-    if settings.access_mode is AccessMode.oidc:
+    # --- forward-auth (G10–G13) ---
+    if mode is AccessMode.forward_auth:
+        if not settings.forward_auth_allowed_users_list:
+            problems.append(
+                "forward-auth requires HANGAR_FORWARD_AUTH_ALLOWED_USER: the one identity the "
+                "proxy may admit. Without it every identity the proxy authenticates gets in."
+            )
+        if not (settings.trusted_proxy_networks or settings.trusted_proxy_secret):
+            problems.append(
+                "forward-auth requires proxy trust: set HANGAR_TRUSTED_PROXY_SECRET (sent by the "
+                "proxy as X-Hangar-Proxy-Secret) and/or HANGAR_TRUSTED_PROXY_CIDR (the proxy's "
+                "network). Without either, no identity header can be trusted."
+            )
+        if any(net in _ALL_ADDRESSES for net in settings.trusted_proxy_networks):
+            problems.append(
+                "HANGAR_TRUSTED_PROXY_CIDR covers every address (0.0.0.0/0 or ::/0), so any "
+                "client could forge the identity header. Use the proxy's own network."
+            )
+        if settings.trusted_proxy_secret and len(settings.trusted_proxy_secret) < MIN_SECRET_LENGTH:
+            problems.append(
+                f"HANGAR_TRUSTED_PROXY_SECRET must be at least {MIN_SECRET_LENGTH} characters."
+            )
+
+    # --- oidc (G15–G19) ---
+    if mode is AccessMode.oidc:
         missing = [
             name
             for name, value in (
                 ("HANGAR_OIDC_ISSUER", settings.oidc_issuer),
                 ("HANGAR_OIDC_CLIENT_ID", settings.oidc_client_id),
                 ("HANGAR_OIDC_CLIENT_SECRET", settings.oidc_client_secret),
-                ("HANGAR_SESSION_SECRET/HANGAR_SECRET_KEY", settings.effective_session_secret),
             )
             if not value
         ]
         if missing:
-            raise StartupError(
-                "OIDC access mode requires " + ", ".join(missing) + ". Hangar refuses to "
-                "start without them (fail-closed)."
+            problems.append("oidc requires " + ", ".join(missing) + ".")
+        if not (settings.oidc_allowed_users_list or settings.oidc_allowed_groups_list):
+            problems.append(
+                "oidc requires HANGAR_OIDC_ALLOWED_USERS and/or HANGAR_OIDC_ALLOWED_GROUPS: who "
+                "may enter. Without an allowlist every identity the IdP authenticates gets in."
             )
-        if not settings.session_cookie_secure:
-            warnings.append(
-                "HANGAR_SESSION_COOKIE_SECURE=false — the session cookie will be sent over "
-                "plain HTTP. Use this only for local http:// development."
+        session_secret = settings.session_secret or ""
+        if len(session_secret) < MIN_SECRET_LENGTH:
+            problems.append(
+                f"oidc requires a dedicated HANGAR_SESSION_SECRET of at least "
+                f"{MIN_SECRET_LENGTH} characters (it signs the login cookie)."
             )
-        if not settings.oidc_redirect_url:
-            warnings.append(
-                "HANGAR_OIDC_REDIRECT_URL is unset — the redirect_uri will be derived from "
-                "request headers. Set it explicitly (or run uvicorn with --proxy-headers) "
-                "when Hangar sits behind a TLS-terminating proxy."
+        elif settings.secret_key and session_secret == settings.secret_key:
+            problems.append(
+                "HANGAR_SESSION_SECRET must differ from HANGAR_SECRET_KEY: the session key and "
+                "the credential-encryption key are rotated independently."
             )
-        if not settings.oidc_verify_ssl:
-            warnings.append(
-                "⚠ HANGAR_OIDC_VERIFY_SSL=false — OIDC IdP TLS verification is DISABLED "
-                "(vulnerable to MITM). Use only for local/self-signed testing; prefer "
-                "HANGAR_OIDC_CA_BUNDLE to trust an internal CA instead."
-            )
-        elif settings.oidc_ca_bundle and not Path(settings.oidc_ca_bundle).is_file():
-            raise StartupError(
+        if (
+            settings.oidc_verify_ssl
+            and settings.oidc_ca_bundle
+            and not Path(settings.oidc_ca_bundle).is_file()
+        ):
+            problems.append(
                 f"HANGAR_OIDC_CA_BUNDLE points to a missing file: {settings.oidc_ca_bundle}. "
                 "Provide a readable PEM CA bundle, or unset it to use the default trust store."
             )
+        if (
+            settings.session_cookie_secure
+            and settings.oidc_redirect_url
+            and settings.oidc_redirect_url.lower().startswith("http://")
+        ):
+            problems.append(
+                "HANGAR_OIDC_REDIRECT_URL is http:// but the session cookie is Secure, so the "
+                "browser would never return it. Use the https:// URL (or, for local http "
+                "testing only, HANGAR_SESSION_COOKIE_SECURE=false)."
+            )
 
-    if settings.access_mode is AccessMode.disabled:
-        warnings.append(
-            "⚠ access mode is 'disabled' — access control is OFF (network-trust). "
-            f"All requests are admitted and audited as operator '{settings.operator}'. "
-            "Run this only on a trusted internal network."
+    # --- encryption key (G20–G22) ---
+    if classify_key(settings.secret_key) is KeyStatus.unusable:
+        problems.append(
+            f"HANGAR_SECRET_KEY is not a Fernet key and is shorter than {MIN_SECRET_LENGTH} "
+            "characters, so it cannot protect stored credentials. Generate one with "
+            "python -c 'from cryptography.fernet import Fernet; "
+            "print(Fernet.generate_key().decode())'. To keep reading data stored under the "
+            "old value, move it to HANGAR_SECRET_KEY_PREVIOUS."
+        )
+    if settings.secret_key_previous and not settings.secret_key:
+        problems.append(
+            "HANGAR_SECRET_KEY_PREVIOUS is set but HANGAR_SECRET_KEY is not: set the new key "
+            "to rotate to."
         )
 
-    # Persistence: discrete Postgres selection is fail-closed on a missing secret.
+    # --- persistence (G24): discrete Postgres selection is fail-closed on a missing secret.
+    if settings.use_postgres and not settings.postgres_password:
+        problems.append(
+            "HANGAR_POSTGRES_HOST is set but HANGAR_POSTGRES_PASSWORD is missing. Provide the "
+            "password (or unset HANGAR_POSTGRES_HOST to use SQLite)."
+        )
+
+    _refuse(problems)
+
+    warnings = startup_warnings(settings)
     if settings.use_postgres:
-        if not settings.postgres_password:
-            raise StartupError(
-                "HANGAR_POSTGRES_HOST is set but HANGAR_POSTGRES_PASSWORD is missing. "
-                "Provide the password (or unset HANGAR_POSTGRES_HOST to use SQLite). "
-                "Hangar refuses to start otherwise (fail-closed)."
-            )
         warnings.append(
             f"Persistence: Postgres selected via HANGAR_POSTGRES_* "
             f"({settings.postgres_user}@{settings.postgres_host}:{settings.postgres_port}/"
             f"{settings.postgres_db})."
         )
-
-    # The ONLY authorized override is HANGAR_ALLOW_PUBLIC_BIND (FR-030, Constitution III).
-    if settings.binds_public and not settings.allow_public_bind:
-        raise StartupError(
-            f"Refusing to bind a public interface ({settings.host}) without "
-            "HANGAR_ALLOW_PUBLIC_BIND=1. Bind to an internal/loopback address instead "
-            "(FR-030)."
-        )
-
     return warnings
 
 

@@ -21,9 +21,9 @@ Backend (run from `backend/`):
 
 ```bash
 pip install -e '.[dev]'                  # install with dev tools
-export HANGAR_FORWARD_AUTH=disabled      # required: app is fail-closed and won't start unset
+export HANGAR_ACCESS_MODE=disabled       # required: app is fail-closed and won't start unset
 export HANGAR_SECRET_KEY="$(python -c 'from cryptography.fernet import Fernet; print(Fernet.generate_key().decode())')"
-uvicorn hangar.main:app --reload         # API + /health on :8000
+uvicorn hangar.main:app --reload         # API + /health on :8000 (image runs `python -m hangar`)
 
 pytest                                   # full suite
 pytest tests/integration/test_remediation_pr_first.py   # one file
@@ -101,7 +101,8 @@ Two key request flows:
 - **Connection-scoped everything.** Persistence keys, caches, and overlays are scoped by
   connection; same-named repos across connections must not collide. Webhook lookups resolve
   by `(identifier, connection_id)`, never identifier alone.
-- **Fail closed.** Startup refuses if `HANGAR_FORWARD_AUTH` is unset; credential paths refuse
+- **Fail closed.** Startup refuses if `HANGAR_ACCESS_MODE` is unset, ambiguous with the legacy
+  `HANGAR_FORWARD_AUTH`, or a protected mode is incomplete (spec 003); credential paths refuse
   to act anonymously or with a half-configured credential; webhooks verify HMAC and refuse
   when the secret is unset. Identity headers are trusted only from the proxy CIDR. No
   undocumented env var may weaken a security gate.
@@ -129,6 +130,6 @@ auto-commit hooks are configured in `.specify/extensions.yml`. The block below i
 <!-- SPECKIT START -->
 For additional context about technologies to be used, project structure,
 shell commands, and other important information, read the current plan
-at specs/005-verifiable-release-image/plan.md
+at specs/003-operator-access-boundary/plan.md
 (the product design baseline remains specs/001-fleet-control-plane/plan.md)
 <!-- SPECKIT END -->

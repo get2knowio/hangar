@@ -46,3 +46,20 @@ async def me(request: Request, settings: Settings = Depends(settings_dep)) -> di
         "login_url": "/auth/login",
         "logout_url": "/auth/logout",
     }
+
+
+@router.get("/access")
+async def access_posture(
+    session: AsyncSession = Depends(session_dep),
+    settings: Settings = Depends(settings_dep),
+) -> dict:
+    """The secret-free access posture (spec 003 FR-012) — also the support/diagnostic export.
+
+    Behind the access middleware like every other ``/api/v1`` route. Reports which mode is
+    active, who may enter, which configured restrictions the mode ignores, proxy-trust/TLS
+    state and encryption-key status, and never the value of any secret.
+    """
+    from hangar.auth.posture import build_posture
+    from hangar.services.connections import credential_counts
+
+    return build_posture(settings, await credential_counts(session))

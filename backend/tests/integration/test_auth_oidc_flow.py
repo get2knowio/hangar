@@ -24,7 +24,7 @@ from hangar.config import Settings, set_settings
 
 ISSUER = "https://idp.example.com"
 CLIENT_ID = "hangar"
-SESSION_SECRET = "flow-session-secret"
+SESSION_SECRET = "flow-session-secret-flow-session-secret"
 KID = "test-key"
 
 
@@ -40,6 +40,7 @@ def oidc_app(monkeypatch):
     monkeypatch.setenv("HANGAR_OIDC_CLIENT_ID", CLIENT_ID)
     monkeypatch.setenv("HANGAR_OIDC_CLIENT_SECRET", "shh")
     monkeypatch.setenv("HANGAR_SESSION_SECRET", SESSION_SECRET)
+    monkeypatch.setenv("HANGAR_OIDC_ALLOWED_USERS", "alice@example.com")
     monkeypatch.setenv("HANGAR_SESSION_COOKIE_SECURE", "false")
     monkeypatch.setenv("HANGAR_OIDC_REDIRECT_URL", "http://testserver/auth/callback")
     monkeypatch.setenv("HANGAR_HOST", "127.0.0.1")
@@ -146,9 +147,11 @@ def _claims(email="alice@example.com", sub="user-123", groups=None):
     return c
 
 
-def test_is_admitted_empty_allowlist_admits_all() -> None:
+def test_is_admitted_empty_allowlist_admits_nobody() -> None:
+    """Spec 003: an empty allowlist never means "anyone the IdP authenticates" (the startup
+    gate refuses it; the admission check fails closed as defense in depth)."""
     s = Settings(access_mode_select="oidc")
-    assert is_admitted(_claims(), s) is True
+    assert is_admitted(_claims(), s) is False
 
 
 def test_is_admitted_user_allowlist() -> None:

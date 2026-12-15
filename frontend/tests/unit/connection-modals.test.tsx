@@ -13,7 +13,11 @@ const providersData = vi.hoisted(
   },
 );
 
+// Mutable access posture (GET /access) so a test can model a missing key / ignored settings.
+const accessData = vi.hoisted(() => ({ current: undefined as unknown }));
+
 vi.mock("../../src/lib/api", () => ({
+  useAccess: () => ({ data: accessData.current, isError: false }),
   useAddConnection: () => ({ mutate: addMutate, isPending: false }),
   useProviders: () => ({ data: providersData.current }),
   useConnectionRepos: () => ({ data: null, isLoading: false, isError: false }),
@@ -29,6 +33,7 @@ beforeEach(() => {
   addMutate.mockClear();
   removeMutate.mockReset();
   providersData.current = { connections: [], app_registrations: [] };
+  accessData.current = undefined;
 });
 
 function renderModal() {
@@ -172,6 +177,7 @@ describe("AddConnectionModal — Gitea", () => {
     fireEvent.change(screen.getByPlaceholderText("https://gitea.example.com"), {
       target: { value: "https://gitea.example.com" },
     });
+    fireEvent.change(screen.getByPlaceholderText("ghp_…"), { target: { value: "gitea-token" } });
     fireEvent.click(addBtn);
 
     expect(addMutate).toHaveBeenCalledTimes(1);
@@ -181,5 +187,69 @@ describe("AddConnectionModal — Gitea", () => {
       base_url: "https://gitea.example.com",
       owner: "acme",
     });
+  });
+});
+
+function posture(overrides: Record<string, unknown> = {}) {
+  return {
+    mode: "disabled",
+    selector: "HANGAR_ACCESS_MODE",
+    evaluation: true,
+    bind: { host: "127.0.0.1", public: false, public_bind_allowed: false },
+    identity: { allowed_users: [], allowed_groups: [], user_header: null },
+    proxy_trust: { cidrs: [], secret_configured: false },
+    oidc: null,
+    encryption: { status: "fernet", previous_configured: false, can_store: true },
+    credentials: { ok: 0, missing: 0, unreadable: 0, demo: 0 },
+    ignored: [],
+    warnings: [],
+    ...overrides,
+  };
+}
+
+describe("AddConnectionModal — spec 003 credential and access guards", () => {
+  function fillLabel() {
+    fireEvent.change(screen.getByPlaceholderText("gh:my-org"), { target: { value: "gh:acme" } });
+  }
+
+  it("refuses to submit a connection without a credential (#205: no credential-less live connection)", () => {
+    renderModal();
+    fillLabel();
+    fireEvent.click(screen.getByRole("button", { name: /add connection/i }));
+    expect(addMutate).not.toHaveBeenCalled();
+    expect(screen.getByText(/a connection requires a credential/i)).toBeInTheDocument();
+
+    fireEvent.change(screen.getByPlaceholderText("ghp_…"), { target: { value: "ghp_x" } });
+    fireEvent.click(screen.getByRole("button", { name: /add connection/i }));
+    expect(addMutate).toHaveBeenCalledTimes(1);
+  });
+
+  it("blocks submit and says why when no usable encryption key is configured", () => {
+    accessData.current = posture({
+      encryption: { status: "missing", previous_configured: false, can_store: false },
+    });
+    renderModal();
+    fillLabel();
+    fireEvent.change(screen.getByPlaceholderText("ghp_…"), { target: { value: "ghp_x" } });
+    fireEvent.click(screen.getByRole("button", { name: /add connection/i }));
+    expect(addMutate).not.toHaveBeenCalled();
+    expect(screen.getByText(/cannot store credentials/i)).toBeInTheDocument();
+  });
+
+  it("names ignored restrictions and posture warnings before the provider is connected", () => {
+    accessData.current = posture({
+      ignored: ["HANGAR_FORWARD_AUTH_ALLOWED_USER"],
+      warnings: [
+        {
+          code: "ignored-setting",
+          message: "HANGAR_FORWARD_AUTH_ALLOWED_USER is set but not enforced in disabled mode",
+        },
+      ],
+    });
+    renderModal();
+    const box = screen.getByLabelText("Access before connecting");
+    expect(box).toHaveTextContent("disabled (evaluation)");
+    expect(box).toHaveTextContent("Not enforced in this mode: HANGAR_FORWARD_AUTH_ALLOWED_USER");
+    expect(screen.getByLabelText("Access warnings")).toHaveTextContent("not enforced in disabled mode");
   });
 });

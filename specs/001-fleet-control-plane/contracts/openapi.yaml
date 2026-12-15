@@ -65,6 +65,17 @@ paths:
                   logout_url: { type: string, example: /auth/logout }
         "401": { description: No session (oidc mode, signed out) }
 
+  /access:
+    get:
+      tags: [system]
+      summary: Secret-free access posture — also the support/diagnostic export (spec 003). Gated.
+      description: >
+        Mode, who may enter, which configured restrictions the active mode ignores, proxy
+        trust, OIDC TLS/session state, encryption-key status and credential counts. Never
+        contains the value of any secret.
+      responses:
+        "200": { description: OK, content: { application/json: { schema: { $ref: "#/components/schemas/AccessPosture" } } } }
+
   /auth/info:
     get:
       tags: [auth]
@@ -247,7 +258,7 @@ paths:
                   access:
                     type: object
                     properties:
-                      mode: { type: string, enum: [forward-auth, disabled] }
+                      mode: { type: string, enum: [forward-auth, oidc, disabled] }
                       user_header: { type: string }
                       allowed_user: { type: string, nullable: true }
                       fail_closed: { type: boolean }
@@ -287,6 +298,23 @@ paths:
                   description: "repo names to watch; omit/null ⇒ watch every repo the credential can see"
       responses:
         "201": { description: Created, content: { application/json: { schema: { $ref: "#/components/schemas/ConnectionCard" } } } }
+        "400": { description: "No credential supplied (a live connection must carry one, #205) or invalid input" }
+        "409": { description: "No usable HANGAR_SECRET_KEY — nothing is stored" }
+  /providers/{connection_id}/credential:
+    put:
+      tags: [providers]
+      summary: Replace a live connection's credential and/or replace or clear its webhook secret (spec 003).
+      parameters: [ { name: connection_id, in: path, required: true, schema: { type: string } } ]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/CredentialUpdate" }
+      responses:
+        "200": { description: Updated (no secret in the response), content: { application/json: { schema: { $ref: "#/components/schemas/ConnectionCard" } } } }
+        "400": { description: Demo fixture (cannot hold a live credential) or nothing to change }
+        "404": { description: Unknown connection }
+        "409": { description: No usable HANGAR_SECRET_KEY — nothing is written }
   /providers/{connection_id}:
     delete:
       tags: [providers]
@@ -643,6 +671,11 @@ components:
         type: { type: string, enum: [GitHub, Gitea] }
         provider_type: { type: string, enum: [github, gitea] }
         has_credential: { type: boolean, description: "whether a real credential is stored (reusable by another connection)" }
+        demo: { type: boolean, description: "seeded demo fixture served by the offline simulator; never holds a live credential (spec 003)" }
+        credential_status:
+          type: string
+          enum: [demo, ok, missing, unreadable]
+          description: "secret-free credential state; missing/unreadable connections fail closed"
         scope: { type: string }
         auth_mode: { type: string }
         base_url: { type: string, description: "provider browser host this connection targets (github.com, or a GHES/GHEC enterprise host)" }
@@ -661,6 +694,75 @@ components:
           nullable: true
           items: { type: string }
           description: "operator's repo selection; null ⇒ watching all repos"
+    CredentialUpdate:
+      type: object
+      properties:
+        credential: { type: string, description: "write-only; replacement token or App private-key PEM" }
+        webhook_secret: { type: string, description: "write-only; replacement per-connection webhook HMAC secret" }
+        clear_webhook_secret: { type: boolean, default: false, description: "drop the per-connection webhook secret (the global one then applies)" }
+    AccessWarning:
+      type: object
+      required: [code, message]
+      properties:
+        code:
+          type: string
+          enum: [evaluation-mode, legacy-selector, public-bind, ignored-setting, broad-proxy-cidr,
+                 oidc-tls-disabled, insecure-cookie, derived-redirect, derived-key,
+                 no-encryption-key, unreadable-credentials]
+        message: { type: string }
+    AccessPosture:
+      type: object
+      required: [mode, evaluation, bind, identity, proxy_trust, encryption, credentials, ignored, warnings]
+      properties:
+        mode: { type: string, enum: [forward-auth, oidc, disabled] }
+        selector: { type: string, nullable: true, enum: [HANGAR_ACCESS_MODE, HANGAR_FORWARD_AUTH, null] }
+        evaluation: { type: boolean, description: "true in disabled mode — no access control" }
+        bind:
+          type: object
+          required: [host, public, public_bind_allowed]
+          properties:
+            host: { type: string }
+            public: { type: boolean }
+            public_bind_allowed: { type: boolean }
+        identity:
+          type: object
+          required: [allowed_users, allowed_groups]
+          properties:
+            allowed_users: { type: array, items: { type: string } }
+            allowed_groups: { type: array, items: { type: string } }
+            user_header: { type: string, nullable: true }
+        proxy_trust:
+          type: object
+          required: [cidrs, secret_configured]
+          properties:
+            cidrs: { type: array, items: { type: string } }
+            secret_configured: { type: boolean }
+        oidc:
+          type: object
+          nullable: true
+          properties:
+            issuer: { type: string, nullable: true }
+            redirect_url: { type: string, nullable: true }
+            tls: { type: string, enum: [system, ca-bundle, disabled] }
+            session_max_age_seconds: { type: integer }
+            cookie_secure: { type: boolean }
+        encryption:
+          type: object
+          required: [status, previous_configured, can_store]
+          properties:
+            status: { type: string, enum: [missing, fernet, derived, unusable] }
+            previous_configured: { type: boolean }
+            can_store: { type: boolean }
+        credentials:
+          type: object
+          required: [ok, missing, unreadable, demo]
+          properties:
+            ok: { type: integer }
+            missing: { type: integer }
+            unreadable: { type: integer }
+            demo: { type: integer }
+        ignored: { type: array, items: { type: string }, description: "configured settings the active mode does not enforce" }
+        warnings: { type: array, items: { $ref: "#/components/schemas/AccessWarning" } }
     AppRegistration:
       type: object
       required: [base_url, slug, app_id, delete_app_url]

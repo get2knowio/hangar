@@ -105,13 +105,16 @@ USER hangar
 ENV HANGAR_DATABASE_URL="sqlite+aiosqlite:////data/hangar.db" \
     HANGAR_STATIC_DIR="/app/static"
 
-# The container always binds 0.0.0.0 INTERNALLY; the host-level internal bind
-# (publishing the port only on 127.0.0.1) and HANGAR_ALLOW_PUBLIC_BIND are
-# handled at the compose/host layer, not here. HANGAR_HOST is left to the app
-# default for its own startup safety checks.
+# The container binds 0.0.0.0 INSIDE its own network namespace. `python -m hangar`
+# binds exactly HANGAR_HOST:HANGAR_PORT, so the startup gate checks the address the
+# socket really uses (spec 003). In a bridge network every interface 0.0.0.0 covers is
+# private, so forward-auth and oidc start as is; disabled mode (loopback-only) needs
+# HANGAR_ALLOW_PUBLIC_BIND=true, which the Compose files set (their publish is loopback-only).
+ENV HANGAR_HOST="0.0.0.0" \
+    HANGAR_PORT="8000"
 EXPOSE 8000
 
 HEALTHCHECK --interval=30s --timeout=5s --start-period=20s --retries=3 \
     CMD curl -fsS http://127.0.0.1:8000/health || exit 1
 
-CMD ["uvicorn", "hangar.main:app", "--host", "0.0.0.0", "--port", "8000"]
+CMD ["python", "-m", "hangar"]

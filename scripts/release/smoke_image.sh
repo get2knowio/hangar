@@ -128,12 +128,16 @@ anon_pull() {
 
 run_container() {
   local name="$1" ref="$2"
+  # The image binds 0.0.0.0 inside its own namespace, which the spec 003 startup gate
+  # refuses in disabled mode without the explicit opt-in. The publish stays loopback-only,
+  # as in the Compose files. Older images ignore the variable.
   docker run -d --name "$name" \
     --platform "$PLATFORM" \
     -p "127.0.0.1:$PORT:8000" \
     -v "$VOLUME:/data" \
     -e HANGAR_ACCESS_MODE=disabled \
     -e HANGAR_FORWARD_AUTH=disabled \
+    -e HANGAR_ALLOW_PUBLIC_BIND=true \
     "$ref" >/dev/null
 }
 
