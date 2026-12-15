@@ -9,10 +9,10 @@ Ledger updated 2026-12-15 · schema 1
 | Status | Claims |
 |---|---|
 | verified | 0 |
-| unverified | 22 |
+| unverified | 26 |
 | failed | 1 |
-| contradicted | 12 |
-| total | 35 |
+| contradicted | 10 |
+| total | 37 |
 
 ### Current candidate
 
@@ -32,7 +32,7 @@ Ledger updated 2026-12-15 · schema 1
 
 ## Needs attention
 
-### Contradicted (12)
+### Contradicted (10)
 
 | Claim | Title | Owner | Missing proof | Follow-up |
 |---|---|---|---|---|
@@ -43,11 +43,9 @@ Ledger updated 2026-12-15 · schema 1
 | `README-ETAG-QUOTA` | Conditional requests; an unchanged poll costs no quota | @pofallon | A real-provider run measuring rate-limit consumption across consecutive unchanged polls; Gitea has no conditional requests. | spec 04 |
 | `README-CATALOG-COUNT` | The catalog has 31 checks | @pofallon | README, the app_flow.py:75 docstring and the test name corrected to the real catalog size, with a test that ties the README number to len(CATALOG). | spec 05, spec 11, #110 |
 | `README-GITEA` | Gitea is first-class | @pofallon | One wording chosen and proven by a real-provider run against a Gitea server. Gitea has no conditional requests, a 50-repo discovery cap, a non-detected contributing path and no settings patch. | spec 03, spec 11 |
-| `README-CREDENTIAL-FAILCLOSED` | Credential paths refuse to act anonymously | @pofallon | A test and fix making a read-only connection with no credential an error, then a packaged run. Today it is accepted and served by DemoProvider, so it looks like a healthy empty connection. | spec 02, #205 |
 | `README-PR-FIRST` | Remediation is PR-first and audited | @pofallon | A real-provider run on a disposable repository showing the PR, the branch name and the audit row, including a failed correction. Commits go to a new hangar/<check> branch, the PR content is placeholder markdown (see SC-008), and failures are not audited. | spec 06, #62, #203 |
 | `README-LICENSE` | The license is stated | @pofallon | README names the license (AGPL-3.0) and links LICENSE. | spec 11 |
 | `README-REMEDIATION-VERIFIED` | 'Mark merged' reflects the provider | @pofallon | A real-provider run: the PR is merged (or not) on the provider and Hangar reconciles on the next sync. Today the click alone decides. | spec 06, #62 |
-| `README-COMPOSE-SETTINGS` | Documented settings reach the container | @pofallon | A test or script asserting every setting read by config.py and documented in .env.example is forwarded (or the file uses env_file), then a packaged run with an allowlist set. | spec 02, #206 |
 
 ### Failed (1)
 
@@ -55,7 +53,7 @@ Ledger updated 2026-12-15 · schema 1
 |---|---|---|---|---|
 | `REL-TAGS` | Moving image tags resolve to the latest release | @pofallon | After a release, `compare` shows matches_release = true for latest, major and major.minor, and the workflow publishes moving tags only for the newest version. | spec 08, #202 |
 
-### Unverified (22)
+### Unverified (26)
 
 | Claim | Title | Owner | Missing proof | Follow-up |
 |---|---|---|---|---|
@@ -64,7 +62,7 @@ Ledger updated 2026-12-15 · schema 1
 | `SC-002` | One hygiene figure; every failing check has a remediation path | @pofallon | Packaged run showing a path for every failing check on each provider path. `unknown` lowers the figure, and the Report tier is a note rather than an action, so 'a path' needs a definition and a run. | spec 05 |
 | `SC-003` | A new repository is evaluated within one sync cycle | @pofallon | A real-provider run creating a repository and observing it after one sync cycle (sync is faked in tests; discovery has respx coverage only). Discovery is capped and allowlisted connections never add new repos. | spec 04 |
 | `SC-004` | A second connection is added by configuration only | @pofallon | Packaged run adding a second connection on a fresh instance. Connections are added in the app and stored in the database, while `.env.example` says there is no in-app config UI; slug-from-label ids may collide. | spec 03 |
-| `SC-007` | Fail-closed start; forged identity header denied | @pofallon | Packaged run: the image refuses to start with no access mode, and a forged header sent from outside the trusted proxy network is denied. Tests are function-level under TestClient. The default trusted CIDR 172.16.0.0/12 likely includes the Docker bridge gateway (inferred), the error text names only the legacy HANGAR_FORWARD_AUTH, and the public-bind gate reads settings.host while the container binds 0.0.0.0. | spec 02 |
+| `SC-007` | Fail-closed start; forged identity header denied | @pofallon | A packaged run of deploy/acceptance/run.sh against the built image (and, for oidc, the quickstart's packaged OIDC procedure against a real IdP), recorded with the image digest. Only hermetic TestClient evidence exists. The image now binds HANGAR_HOST through python -m hangar, and the gate names HANGAR_ACCESS_MODE. | #209 |
 | `SC-009` | Outage shows the last good snapshot | @pofallon | A packaged run with the provider blocked, showing last-sync per connection. `last_sync_at` bumps even when every interrogation fails, the Topbar shows the newest sync across connections, and ETags are memory-only. | spec 04 |
 | `SC-010` | No provider bursts on the read path | @pofallon | A call-count and quota measurement on a real provider across several poll cycles. Only /repos/{o}/{r} is conditional (about 18 other GETs per repo per cycle are not), the repo-picker GET is live, and no call-count test exists. | spec 04 |
 | `README-IMAGE-MULTIARCH` | Prebuilt multi-arch image on GHCR | @pofallon | A packaged run of the image on arm64 hardware. arm64 is built under QEMU and never executed. Base images are not digest-pinned and FastAPI reports version 0.1.0. | spec 08 |
@@ -76,11 +74,15 @@ Ledger updated 2026-12-15 · schema 1
 | `README-GITHUB-CONNECT` | Connect with GitHub (own least-privilege App) | @pofallon | A real-provider run of the manifest flow on a disposable account, from the packaged image. All 13 existing tests use respx. The App manifest disables webhooks and defaults to writable. | spec 03 |
 | `README-GITHUB-BYO` | Bring your own GitHub App or PAT | @pofallon | Real-provider runs with a PAT and with an existing App credential. | spec 03 |
 | `README-GITHUB-ENTERPRISE` | GitHub Enterprise (GHES and GHEC-DR) is supported | @pofallon | A real-provider run on a GHES host and on a GHEC-DR tenant. Support rests on URL derivation and one mocked flow test; no GHEC-DR flow or detection test exists. | spec 03 |
-| `README-FAILCLOSED-STARTUP` | Refuses to start without an access mode | @pofallon | A packaged run with no access mode and with each invalid combination. The error text names only the legacy HANGAR_FORWARD_AUTH, and the quickstart defaults to disabled. | spec 02 |
+| `README-FAILCLOSED-STARTUP` | Refuses to start without an access mode | @pofallon | A packaged run of deploy/acceptance/run.sh against the built image (and, for oidc, the quickstart's packaged OIDC procedure against a real IdP), recorded with the image digest. Only hermetic TestClient evidence exists. | #209 |
 | `README-WEBHOOK-HMAC` | Webhook receivers verify HMAC | @pofallon | A packaged run posting signed, unsigned and wrongly signed deliveries. The App manifest disables webhooks, so this path is not reachable from the built-in flow. | spec 04 |
-| `README-ACCESS-MODES` | Forward-auth or OIDC access | @pofallon | Packaged runs of forward-auth and OIDC with an allowlist set through the documented example compose file. An empty allowlist admits every authenticated user (config.py:69), and the example compose drops the allowlists. | spec 02, #206 |
+| `README-CREDENTIAL-FAILCLOSED` | Credential paths refuse to act anonymously | @pofallon | A packaged run of deploy/acceptance/run.sh against the built image (and, for oidc, the quickstart's packaged OIDC procedure against a real IdP), recorded with the image digest. Only hermetic TestClient evidence exists. Provider-side revocation of a still-decryptable credential is not yet surfaced as a connection state. | #209, #210 |
+| `README-ACCESS-MODES` | Forward-auth or OIDC access | @pofallon | A packaged run of deploy/acceptance/run.sh against the built image (and, for oidc, the quickstart's packaged OIDC procedure against a real IdP), recorded with the image digest. Only hermetic TestClient evidence exists. An empty allowlist is now refused at startup and denied at request time. | #209 |
 | `README-LEAST-PRIVILEGE` | Least-privilege scopes | @pofallon | A real-provider run showing the granted permissions of a read-only and a writable App match what the checks need. The manifest may lack administration:write and the read-only set may lack contents, actions and pull_requests read (from GitHub API knowledge, unverified). | spec 03 |
-| `README-ENCRYPTION-AT-REST` | Credentials are Fernet-encrypted at rest | @pofallon | A packaged run reading the persisted database to confirm no plaintext. Any string is accepted as a key (SHA-256 fold, no KDF), and the OIDC session reuses the secret key. | spec 02 |
+| `README-ENCRYPTION-AT-REST` | Credentials are Fernet-encrypted at rest | @pofallon | A packaged run of deploy/acceptance/run.sh against the built image (and, for oidc, the quickstart's packaged OIDC procedure against a real IdP), recorded with the image digest. Only hermetic TestClient evidence exists. Non-Fernet keys of 32+ characters are still accepted through the SHA-256 fold (warned, kept for compatibility). | #209 |
+| `README-COMPOSE-SETTINGS` | Documented settings reach the container | @pofallon | A packaged run of the example compose file with an allowlist set in deploy/.env, recorded with the image digest. The trace test proves the wiring statically only. | #209 |
+| `ACCESS-POSTURE` | Access posture is visible before connecting a provider | @pofallon | A packaged run of deploy/acceptance/run.sh against the built image (and, for oidc, the quickstart's packaged OIDC procedure against a real IdP), recorded with the image digest. Only hermetic TestClient evidence exists. | #209 |
+| `CREDENTIAL-ROTATION` | Stored secrets can be replaced, revoked and rotated | @pofallon | A packaged run of deploy/acceptance/run.sh against the built image (and, for oidc, the quickstart's packaged OIDC procedure against a real IdP), recorded with the image digest. Only hermetic TestClient evidence exists. | #209 |
 
 ## Verified (0)
 
@@ -324,13 +326,24 @@ _None._
 - Traces: SC-007
 - Claim: With the access mode unset Hangar refuses to start, and a request with a forged identity header sent directly to Hangar is denied.
 - Journey: An operator deploys behind a proxy; an attacker reaches the container directly.
-- Implementation: `backend/src/hangar/config.py:291-305`, `backend/src/hangar/auth/forward_auth.py`
+- Implementation: `backend/src/hangar/config.py`, `backend/src/hangar/auth/forward_auth.py`, `backend/src/hangar/__main__.py`, `deploy/Dockerfile`
 - Existing tests:
   - `backend/tests/integration/test_auth_mode.py` [mocked]
   - `backend/tests/integration/test_auth_header_trust.py` [mocked]
   - `backend/tests/integration/test_security_fixes.py` [mocked]
-- Missing proof: Packaged run: the image refuses to start with no access mode, and a forged header sent from outside the trusted proxy network is denied. Tests are function-level under TestClient. The default trusted CIDR 172.16.0.0/12 likely includes the Docker bridge gateway (inferred), the error text names only the legacy HANGAR_FORWARD_AUTH, and the public-bind gate reads settings.host while the container binds 0.0.0.0.
-- Follow-up: spec 02
+  - `backend/tests/unit/test_startup_gate.py` [mocked]
+  - `backend/tests/integration/test_access_acceptance.py` [mocked]
+- Missing proof: A packaged run of deploy/acceptance/run.sh against the built image (and, for oidc, the quickstart's packaged OIDC procedure against a real IdP), recorded with the image digest. Only hermetic TestClient evidence exists. The image now binds HANGAR_HOST through python -m hangar, and the gate names HANGAR_ACCESS_MODE.
+- Follow-up: #209
+- Evidence 1: 2026-12-15 [mocked] revision `37964f3225653f51b43640df12516db48dbd6d8b`
+  - Environment: Source checkout of branch 003-operator-access-boundary, Python 3.13 venv, pytest under TestClient (no Docker daemon, no IdP)
+  - Expected: Unset mode refuses naming HANGAR_ACCESS_MODE; a forged identity header without proxy trust is denied.
+  - Observed: All pass: unset/ambiguous/incomplete configurations raise StartupError naming each variable; a direct request with Remote-User and no proxy secret gets 403; forward-auth without proxy trust or allowed user refuses to start.
+  - Steps:
+
+    ~~~text
+    cd backend && pytest tests/unit/test_startup_gate.py tests/integration/test_access_acceptance.py tests/integration/test_auth_header_trust.py
+    ~~~
 
 ### SC-008 — Corrections are PR-only, audited and idempotent
 
@@ -607,13 +620,23 @@ _None._
 - Source: README § Security posture
 - Claim: Hangar refuses to start unless an access mode is chosen.
 - Journey: An operator starts the container with no access mode set.
-- Implementation: `backend/src/hangar/config.py:291-305`
+- Implementation: `backend/src/hangar/config.py`, `backend/src/hangar/auth/posture.py`, `specs/003-operator-access-boundary/contracts/startup-gate.md`
 - Existing tests:
   - `backend/tests/integration/test_auth_mode.py` [mocked]
   - `backend/tests/integration/test_oidc_tls_trust.py` [mocked]
   - `backend/tests/unit/test_database_url.py` [mocked]
-- Missing proof: A packaged run with no access mode and with each invalid combination. The error text names only the legacy HANGAR_FORWARD_AUTH, and the quickstart defaults to disabled.
-- Follow-up: spec 02
+  - `backend/tests/unit/test_startup_gate.py` [mocked]
+- Missing proof: A packaged run of deploy/acceptance/run.sh against the built image (and, for oidc, the quickstart's packaged OIDC procedure against a real IdP), recorded with the image digest. Only hermetic TestClient evidence exists.
+- Follow-up: #209
+- Evidence 1: 2026-12-15 [mocked] revision `37964f3225653f51b43640df12516db48dbd6d8b`
+  - Environment: Source checkout of branch 003-operator-access-boundary, Python 3.13 venv, pytest under TestClient (no Docker daemon, no IdP)
+  - Expected: Every refusal in contracts/startup-gate.md G1-G24 refuses with the variable named; legacy selector precedence holds.
+  - Observed: All startup-gate cases pass, including legacy-only accepted with a deprecation warning, ambiguous and unknown legacy refused, and disabled mode on a non-loopback bind refused without HANGAR_ALLOW_PUBLIC_BIND.
+  - Steps:
+
+    ~~~text
+    cd backend && pytest tests/unit/test_startup_gate.py
+    ~~~
 
 ### README-WEBHOOK-HMAC — Webhook receivers verify HMAC
 
@@ -631,18 +654,21 @@ _None._
 
 ### README-CREDENTIAL-FAILCLOSED — Credential paths refuse to act anonymously
 
-- Status: **contradicted** · Owner: @pofallon · Role: security · beta-gating
+- Status: **unverified** · Owner: @pofallon · Role: security · beta-gating
 - Source: README § Security posture
 - Claim: Credential paths refuse to act anonymously or half-configured.
 - Journey: An operator adds a connection with a missing or partial credential.
-- Implementation: `backend/src/hangar/services/connections.py:96-101`, `backend/src/hangar/providers/registry.py:34-36`, `backend/src/hangar/persistence/crypto.py`
+- Implementation: `backend/src/hangar/services/connections.py`, `backend/src/hangar/providers/registry.py`, `backend/src/hangar/persistence/crypto.py`, `backend/src/hangar/services/sync.py`
 - Existing tests:
   - `backend/tests/integration/test_security_fixes.py` [mocked]
   - `backend/tests/integration/test_github_live.py` [mocked]
   - `backend/tests/integration/test_remediation_pr_first.py` [mocked]
   - `backend/tests/integration/test_gitea_remediation.py` [mocked]
-- Missing proof: A test and fix making a read-only connection with no credential an error, then a packaged run. Today it is accepted and served by DemoProvider, so it looks like a healthy empty connection.
-- Follow-up: spec 02, #205
+  - `backend/tests/integration/test_demo_live_separation.py` [mocked]
+  - `backend/tests/integration/test_credential_lifecycle.py` [mocked]
+  - `backend/tests/integration/test_credential_encryption.py` [mocked]
+- Missing proof: A packaged run of deploy/acceptance/run.sh against the built image (and, for oidc, the quickstart's packaged OIDC procedure against a real IdP), recorded with the image digest. Only hermetic TestClient evidence exists. Provider-side revocation of a still-decryptable credential is not yet surfaced as a connection state.
+- Follow-up: #209, #210
 - Evidence 1: 2026-12-15 [inspection] revision `5ebdb6492a7ac2906151cfc2458889e05f2990de`
   - Environment: Source checkout of main at the candidate revision (read-only inspection, no product run)
   - Expected: A connection with no credential is rejected.
@@ -652,6 +678,15 @@ _None._
     ~~~text
     Read services/connections.py:96-101 and providers/registry.py:34-36.
     ~~~
+- Evidence 2: 2026-12-15 [mocked] revision `37964f3225653f51b43640df12516db48dbd6d8b`
+  - Environment: Source checkout of branch 003-operator-access-boundary, Python 3.13 venv, pytest under TestClient (no Docker daemon, no IdP)
+  - Expected: A connection with no credential is rejected; a live connection never reaches DemoProvider; missing or unreadable credentials fail closed.
+  - Observed: All pass: POST /providers without a credential (or a blank one) is 400 and stores nothing; only is_demo rows use DemoProvider; a live row with no or unreadable credential raises and sync records the failure instead of serving sample data (#205).
+  - Steps:
+
+    ~~~text
+    cd backend && pytest tests/integration/test_demo_live_separation.py tests/integration/test_credential_lifecycle.py tests/integration/test_credential_encryption.py
+    ~~~
 
 ### README-ACCESS-MODES — Forward-auth or OIDC access
 
@@ -659,14 +694,25 @@ _None._
 - Source: README § Security posture
 - Claim: Access is enforced at the edge via forward-auth or by Hangar as an OIDC client; a git provider is never the login.
 - Journey: An operator restricts who can log in.
-- Implementation: `backend/src/hangar/auth/forward_auth.py`, `backend/src/hangar/auth/oidc.py`, `backend/src/hangar/auth/oidc_routes.py`, `backend/src/hangar/config.py:69`
+- Implementation: `backend/src/hangar/auth/forward_auth.py`, `backend/src/hangar/auth/oidc.py`, `backend/src/hangar/auth/oidc_routes.py`, `backend/src/hangar/config.py`
 - Existing tests:
   - `backend/tests/integration/test_auth_header_trust.py` [mocked]
   - `backend/tests/integration/test_auth_oidc_flow.py` [mocked]
   - `backend/tests/integration/test_auth_oidc_session.py` [mocked]
   - `backend/tests/integration/test_oidc_tls_trust.py` [mocked]
-- Missing proof: Packaged runs of forward-auth and OIDC with an allowlist set through the documented example compose file. An empty allowlist admits every authenticated user (config.py:69), and the example compose drops the allowlists.
-- Follow-up: spec 02, #206
+  - `backend/tests/integration/test_access_acceptance.py` [mocked]
+  - `backend/tests/unit/test_startup_gate.py` [mocked]
+- Missing proof: A packaged run of deploy/acceptance/run.sh against the built image (and, for oidc, the quickstart's packaged OIDC procedure against a real IdP), recorded with the image digest. Only hermetic TestClient evidence exists. An empty allowlist is now refused at startup and denied at request time.
+- Follow-up: #209
+- Evidence 1: 2026-12-15 [mocked] revision `37964f3225653f51b43640df12516db48dbd6d8b`
+  - Environment: Source checkout of branch 003-operator-access-boundary, Python 3.13 venv, pytest under TestClient (no Docker daemon, no IdP)
+  - Expected: The allowlisted identity enters, a second identity is denied, OIDC sessions expire and are re-checked against the current allowlist.
+  - Observed: All pass: forward-auth admits only HANGAR_FORWARD_AUTH_ALLOWED_USER (second identity 403); OIDC sessions without exp, past exp, or whose identity left the allowlist get 401; protected changes need an authorized session.
+  - Steps:
+
+    ~~~text
+    cd backend && pytest tests/integration/test_access_acceptance.py tests/integration/test_auth_oidc_session.py tests/integration/test_auth_oidc_flow.py
+    ~~~
 
 ### README-LEAST-PRIVILEGE — Least-privilege scopes
 
@@ -687,12 +733,23 @@ _None._
 - Source: README § Security posture
 - Claim: Stored credentials (App keys, tokens, webhook secrets) are Fernet-encrypted with HANGAR_SECRET_KEY.
 - Journey: An operator inspects the database file.
-- Implementation: `backend/src/hangar/persistence/crypto.py`
+- Implementation: `backend/src/hangar/persistence/crypto.py`, `backend/src/hangar/persistence/rotation.py`, `backend/src/hangar/logging_redaction.py`
 - Existing tests:
   - `backend/tests/integration/test_credential_encryption.py` [mocked]
   - `backend/tests/unit/test_crypto_key_coercion.py` [mocked]
-- Missing proof: A packaged run reading the persisted database to confirm no plaintext. Any string is accepted as a key (SHA-256 fold, no KDF), and the OIDC session reuses the secret key.
-- Follow-up: spec 02
+  - `backend/tests/unit/test_crypto_keys.py` [mocked]
+  - `backend/tests/integration/test_credential_lifecycle.py` [mocked]
+- Missing proof: A packaged run of deploy/acceptance/run.sh against the built image (and, for oidc, the quickstart's packaged OIDC procedure against a real IdP), recorded with the image digest. Only hermetic TestClient evidence exists. Non-Fernet keys of 32+ characters are still accepted through the SHA-256 fold (warned, kept for compatibility).
+- Follow-up: #209
+- Evidence 1: 2026-12-15 [mocked] revision `37964f3225653f51b43640df12516db48dbd6d8b`
+  - Environment: Source checkout of branch 003-operator-access-boundary, Python 3.13 venv, pytest under TestClient (no Docker daemon, no IdP)
+  - Expected: Credentials are stored only as ciphertext; a usable key is required to store; rotation re-encrypts every column.
+  - Observed: All pass: no key gives 409 and stores nothing; keys that are neither Fernet nor 32+ characters refuse startup; HANGAR_SECRET_KEY_PREVIOUS rotation re-encrypts all five ciphertext columns; the session secret no longer falls back to the encryption key.
+  - Steps:
+
+    ~~~text
+    cd backend && pytest tests/unit/test_crypto_keys.py tests/integration/test_credential_lifecycle.py tests/integration/test_credential_encryption.py
+    ~~~
 
 ### README-PR-FIRST — Remediation is PR-first and audited
 
@@ -762,14 +819,15 @@ _None._
 
 ### README-COMPOSE-SETTINGS — Documented settings reach the container
 
-- Status: **contradicted** · Owner: @pofallon · Role: operator · beta-gating
+- Status: **unverified** · Owner: @pofallon · Role: operator · beta-gating
 - Source: README § Running Hangar (quickstart compose file); deploy/.env.example
 - Claim: The quickstart compose file passes the documented settings through to Hangar.
 - Journey: An operator sets an allowlist in .env and runs the example compose file.
-- Implementation: `deploy/docker-compose.example.yml`, `deploy/.env.example`, `backend/src/hangar/config.py`
-- Existing tests: none
-- Missing proof: A test or script asserting every setting read by config.py and documented in .env.example is forwarded (or the file uses env_file), then a packaged run with an allowlist set.
-- Follow-up: spec 02, #206
+- Implementation: `deploy/docker-compose.example.yml`, `deploy/docker-compose.yml`, `deploy/.env.example`, `backend/src/hangar/config.py`
+- Existing tests:
+  - `backend/tests/unit/test_settings_trace.py` [mocked]
+- Missing proof: A packaged run of the example compose file with an allowlist set in deploy/.env, recorded with the image digest. The trace test proves the wiring statically only.
+- Follow-up: #209
 - Evidence 1: 2026-12-15 [inspection] revision `5ebdb6492a7ac2906151cfc2458889e05f2990de`
   - Environment: Source checkout of main at the candidate revision (read-only inspection, no product run)
   - Expected: Every documented HANGAR_* setting is forwarded.
@@ -778,4 +836,58 @@ _None._
 
     ~~~text
     grep -E '^\s+HANGAR_[A-Z_]+:' deploy/docker-compose.example.yml; compare with deploy/.env.example and backend/src/hangar/config.py.
+    ~~~
+- Evidence 2: 2026-12-15 [mocked] revision `37964f3225653f51b43640df12516db48dbd6d8b`
+  - Environment: Source checkout of branch 003-operator-access-boundary, Python 3.13 venv, pytest under TestClient (no Docker daemon, no IdP)
+  - Expected: Every setting config.py reads is documented in .env.example and CONTRIBUTING and reaches the container in both Compose files.
+  - Observed: All pass: both Compose files load deploy/.env through env_file, so no documented setting is filtered; the explicit environment entries are limited to defaults that .env can override.
+  - Steps:
+
+    ~~~text
+    cd backend && pytest tests/unit/test_settings_trace.py
+    ~~~
+
+### ACCESS-POSTURE — Access posture is visible before connecting a provider
+
+- Status: **unverified** · Owner: @pofallon · Role: security
+- Source: spec 003 FR-012, FR-013
+- Claim: Hangar shows the active access mode, who may enter, ignored restrictions, proxy trust, TLS and encryption-key state, with no secret, in the UI and in GET /api/v1/access (the support export), before a provider is connected.
+- Journey: An operator opens Hangar and the Add-connection dialog and sees whether the instance is protected and whether credentials can be stored.
+- Implementation: `backend/src/hangar/auth/posture.py`, `backend/src/hangar/api/system.py`, `frontend/src/components/AccessNotice.tsx`, `frontend/src/components/ConnectionModals.tsx`
+- Existing tests:
+  - `backend/tests/integration/test_access_posture.py` [mocked]
+  - `frontend/tests/unit/access-banner.test.tsx` [mocked]
+  - `frontend/tests/unit/connection-modals.test.tsx` [mocked]
+- Missing proof: A packaged run of deploy/acceptance/run.sh against the built image (and, for oidc, the quickstart's packaged OIDC procedure against a real IdP), recorded with the image digest. Only hermetic TestClient evidence exists.
+- Follow-up: #209
+- Evidence 1: 2026-12-15 [mocked] revision `37964f3225653f51b43640df12516db48dbd6d8b`
+  - Environment: Source checkout of branch 003-operator-access-boundary, Python 3.13 venv, pytest under TestClient (no Docker daemon, no IdP)
+  - Expected: The posture names mode, allowlist, ignored settings and key status and contains no secret; the UI shows evaluation mode and blocks storing without a key.
+  - Observed: All pass: the posture omits every configured secret value; ignored settings are listed per mode; the banner shows evaluation mode and warnings; the Add-connection dialog lists ignored restrictions and disables submit when can_store is false.
+  - Steps:
+
+    ~~~text
+    cd backend && pytest tests/integration/test_access_posture.py; cd ../frontend && npm test
+    ~~~
+
+### CREDENTIAL-ROTATION — Stored secrets can be replaced, revoked and rotated
+
+- Status: **unverified** · Owner: @pofallon · Role: security
+- Source: spec 003 FR-017, FR-020, FR-021
+- Claim: An operator can replace a connection's credential, replace or clear its webhook secret, and rotate the encryption key with HANGAR_SECRET_KEY_PREVIOUS; unreadable ciphertext is reported without exposing secrets.
+- Journey: An operator rotates a leaked token and the encryption key.
+- Implementation: `backend/src/hangar/services/connections.py`, `backend/src/hangar/persistence/rotation.py`, `backend/src/hangar/api/providers.py`, `backend/src/hangar/main.py`
+- Existing tests:
+  - `backend/tests/integration/test_credential_lifecycle.py` [mocked]
+  - `backend/tests/unit/test_crypto_keys.py` [mocked]
+- Missing proof: A packaged run of deploy/acceptance/run.sh against the built image (and, for oidc, the quickstart's packaged OIDC procedure against a real IdP), recorded with the image digest. Only hermetic TestClient evidence exists.
+- Follow-up: #209
+- Evidence 1: 2026-12-15 [mocked] revision `37964f3225653f51b43640df12516db48dbd6d8b`
+  - Environment: Source checkout of branch 003-operator-access-boundary, Python 3.13 venv, pytest under TestClient (no Docker daemon, no IdP)
+  - Expected: Replacement and rotation work and nothing is written without a usable key; unreadable webhook secrets refuse without falling back.
+  - Observed: All pass: PUT /providers/(id)/credential replaces or clears secrets and never returns them; with no key it is 409 and nothing changes; startup rotation re-encrypts all five columns and counts unreadable ones; an unreadable per-connection webhook secret gets 503 with no global fallback.
+  - Steps:
+
+    ~~~text
+    cd backend && pytest tests/integration/test_credential_lifecycle.py tests/unit/test_crypto_keys.py
     ~~~

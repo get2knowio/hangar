@@ -295,12 +295,14 @@ journey = "An operator deploys behind a proxy; an attacker reaches the container
 owner = "@pofallon"
 role = "security"
 implementation = [
-  "backend/src/hangar/config.py:291-305",
+  "backend/src/hangar/config.py",
   "backend/src/hangar/auth/forward_auth.py",
+  "backend/src/hangar/__main__.py",
+  "deploy/Dockerfile",
 ]
-missing_proof = "Packaged run: the image refuses to start with no access mode, and a forged header sent from outside the trusted proxy network is denied. Tests are function-level under TestClient. The default trusted CIDR 172.16.0.0/12 likely includes the Docker bridge gateway (inferred), the error text names only the legacy HANGAR_FORWARD_AUTH, and the public-bind gate reads settings.host while the container binds 0.0.0.0."
+missing_proof = "A packaged run of deploy/acceptance/run.sh against the built image (and, for oidc, the quickstart's packaged OIDC procedure against a real IdP), recorded with the image digest. Only hermetic TestClient evidence exists. The image now binds HANGAR_HOST through python -m hangar, and the gate names HANGAR_ACCESS_MODE."
 status = "unverified"
-follow_up = ["spec 02"]
+follow_up = ["#209"]
 beta_gating = true
 
 [[claim.tests]]
@@ -317,6 +319,25 @@ class = "mocked"
 path = "backend/tests/integration/test_security_fixes.py"
 names = []
 class = "mocked"
+
+[[claim.tests]]
+path = "backend/tests/unit/test_startup_gate.py"
+names = []
+class = "mocked"
+
+[[claim.tests]]
+path = "backend/tests/integration/test_access_acceptance.py"
+names = []
+class = "mocked"
+
+[[claim.evidence]]
+date = 2026-12-15
+class = "mocked"
+environment = "Source checkout of branch 003-operator-access-boundary, Python 3.13 venv, pytest under TestClient (no Docker daemon, no IdP)"
+steps = "cd backend && pytest tests/unit/test_startup_gate.py tests/integration/test_access_acceptance.py tests/integration/test_auth_header_trust.py"
+expected = "Unset mode refuses naming HANGAR_ACCESS_MODE; a forged identity header without proxy trust is denied."
+observed = "All pass: unset/ambiguous/incomplete configurations raise StartupError naming each variable; a direct request with Remote-User and no proxy secret gets 403; forward-auth without proxy trust or allowed user refuses to start."
+revision = "37964f3225653f51b43640df12516db48dbd6d8b"
 
 [[claim]]
 id = "SC-008"
@@ -809,10 +830,14 @@ source = "README § Security posture"
 journey = "An operator starts the container with no access mode set."
 owner = "@pofallon"
 role = "security"
-implementation = ["backend/src/hangar/config.py:291-305"]
-missing_proof = "A packaged run with no access mode and with each invalid combination. The error text names only the legacy HANGAR_FORWARD_AUTH, and the quickstart defaults to disabled."
+implementation = [
+  "backend/src/hangar/config.py",
+  "backend/src/hangar/auth/posture.py",
+  "specs/003-operator-access-boundary/contracts/startup-gate.md",
+]
+missing_proof = "A packaged run of deploy/acceptance/run.sh against the built image (and, for oidc, the quickstart's packaged OIDC procedure against a real IdP), recorded with the image digest. Only hermetic TestClient evidence exists."
 status = "unverified"
-follow_up = ["spec 02"]
+follow_up = ["#209"]
 
 [[claim.tests]]
 path = "backend/tests/integration/test_auth_mode.py"
@@ -828,6 +853,20 @@ class = "mocked"
 path = "backend/tests/unit/test_database_url.py"
 names = []
 class = "mocked"
+
+[[claim.tests]]
+path = "backend/tests/unit/test_startup_gate.py"
+names = []
+class = "mocked"
+
+[[claim.evidence]]
+date = 2026-12-15
+class = "mocked"
+environment = "Source checkout of branch 003-operator-access-boundary, Python 3.13 venv, pytest under TestClient (no Docker daemon, no IdP)"
+steps = "cd backend && pytest tests/unit/test_startup_gate.py"
+expected = "Every refusal in contracts/startup-gate.md G1-G24 refuses with the variable named; legacy selector precedence holds."
+observed = "All startup-gate cases pass, including legacy-only accepted with a deprecation warning, ambiguous and unknown legacy refused, and disabled mode on a non-loopback bind refused without HANGAR_ALLOW_PUBLIC_BIND."
+revision = "37964f3225653f51b43640df12516db48dbd6d8b"
 
 [[claim]]
 id = "README-WEBHOOK-HMAC"
@@ -869,13 +908,14 @@ journey = "An operator adds a connection with a missing or partial credential."
 owner = "@pofallon"
 role = "security"
 implementation = [
-  "backend/src/hangar/services/connections.py:96-101",
-  "backend/src/hangar/providers/registry.py:34-36",
+  "backend/src/hangar/services/connections.py",
+  "backend/src/hangar/providers/registry.py",
   "backend/src/hangar/persistence/crypto.py",
+  "backend/src/hangar/services/sync.py",
 ]
-missing_proof = "A test and fix making a read-only connection with no credential an error, then a packaged run. Today it is accepted and served by DemoProvider, so it looks like a healthy empty connection."
-status = "contradicted"
-follow_up = ["spec 02", "#205"]
+missing_proof = "A packaged run of deploy/acceptance/run.sh against the built image (and, for oidc, the quickstart's packaged OIDC procedure against a real IdP), recorded with the image digest. Only hermetic TestClient evidence exists. Provider-side revocation of a still-decryptable credential is not yet surfaced as a connection state."
+status = "unverified"
+follow_up = ["#209", "#210"]
 beta_gating = true
 
 [[claim.tests]]
@@ -907,6 +947,30 @@ expected = "A connection with no credential is rejected."
 observed = "add_connection refuses only a writable connection without a credential. provider_for returns DemoProvider for any connection with has_credential false, so a read-only connection with no credential is accepted and served by the demo simulator."
 revision = "5ebdb6492a7ac2906151cfc2458889e05f2990de"
 
+[[claim.tests]]
+path = "backend/tests/integration/test_demo_live_separation.py"
+names = []
+class = "mocked"
+
+[[claim.tests]]
+path = "backend/tests/integration/test_credential_lifecycle.py"
+names = []
+class = "mocked"
+
+[[claim.tests]]
+path = "backend/tests/integration/test_credential_encryption.py"
+names = []
+class = "mocked"
+
+[[claim.evidence]]
+date = 2026-12-15
+class = "mocked"
+environment = "Source checkout of branch 003-operator-access-boundary, Python 3.13 venv, pytest under TestClient (no Docker daemon, no IdP)"
+steps = "cd backend && pytest tests/integration/test_demo_live_separation.py tests/integration/test_credential_lifecycle.py tests/integration/test_credential_encryption.py"
+expected = "A connection with no credential is rejected; a live connection never reaches DemoProvider; missing or unreadable credentials fail closed."
+observed = "All pass: POST /providers without a credential (or a blank one) is 400 and stores nothing; only is_demo rows use DemoProvider; a live row with no or unreadable credential raises and sync records the failure instead of serving sample data (#205)."
+revision = "37964f3225653f51b43640df12516db48dbd6d8b"
+
 [[claim]]
 id = "README-ACCESS-MODES"
 title = "Forward-auth or OIDC access"
@@ -919,11 +983,11 @@ implementation = [
   "backend/src/hangar/auth/forward_auth.py",
   "backend/src/hangar/auth/oidc.py",
   "backend/src/hangar/auth/oidc_routes.py",
-  "backend/src/hangar/config.py:69",
+  "backend/src/hangar/config.py",
 ]
-missing_proof = "Packaged runs of forward-auth and OIDC with an allowlist set through the documented example compose file. An empty allowlist admits every authenticated user (config.py:69), and the example compose drops the allowlists."
+missing_proof = "A packaged run of deploy/acceptance/run.sh against the built image (and, for oidc, the quickstart's packaged OIDC procedure against a real IdP), recorded with the image digest. Only hermetic TestClient evidence exists. An empty allowlist is now refused at startup and denied at request time."
 status = "unverified"
-follow_up = ["spec 02", "#206"]
+follow_up = ["#209"]
 beta_gating = true
 
 [[claim.tests]]
@@ -945,6 +1009,25 @@ class = "mocked"
 path = "backend/tests/integration/test_oidc_tls_trust.py"
 names = []
 class = "mocked"
+
+[[claim.tests]]
+path = "backend/tests/integration/test_access_acceptance.py"
+names = []
+class = "mocked"
+
+[[claim.tests]]
+path = "backend/tests/unit/test_startup_gate.py"
+names = []
+class = "mocked"
+
+[[claim.evidence]]
+date = 2026-12-15
+class = "mocked"
+environment = "Source checkout of branch 003-operator-access-boundary, Python 3.13 venv, pytest under TestClient (no Docker daemon, no IdP)"
+steps = "cd backend && pytest tests/integration/test_access_acceptance.py tests/integration/test_auth_oidc_session.py tests/integration/test_auth_oidc_flow.py"
+expected = "The allowlisted identity enters, a second identity is denied, OIDC sessions expire and are re-checked against the current allowlist."
+observed = "All pass: forward-auth admits only HANGAR_FORWARD_AUTH_ALLOWED_USER (second identity 403); OIDC sessions without exp, past exp, or whose identity left the allowlist get 401; protected changes need an authorized session."
+revision = "37964f3225653f51b43640df12516db48dbd6d8b"
 
 [[claim]]
 id = "README-LEAST-PRIVILEGE"
@@ -977,10 +1060,14 @@ source = "README § Security posture"
 journey = "An operator inspects the database file."
 owner = "@pofallon"
 role = "security"
-implementation = ["backend/src/hangar/persistence/crypto.py"]
-missing_proof = "A packaged run reading the persisted database to confirm no plaintext. Any string is accepted as a key (SHA-256 fold, no KDF), and the OIDC session reuses the secret key."
+implementation = [
+  "backend/src/hangar/persistence/crypto.py",
+  "backend/src/hangar/persistence/rotation.py",
+  "backend/src/hangar/logging_redaction.py",
+]
+missing_proof = "A packaged run of deploy/acceptance/run.sh against the built image (and, for oidc, the quickstart's packaged OIDC procedure against a real IdP), recorded with the image digest. Only hermetic TestClient evidence exists. Non-Fernet keys of 32+ characters are still accepted through the SHA-256 fold (warned, kept for compatibility)."
 status = "unverified"
-follow_up = ["spec 02"]
+follow_up = ["#209"]
 
 [[claim.tests]]
 path = "backend/tests/integration/test_credential_encryption.py"
@@ -991,6 +1078,25 @@ class = "mocked"
 path = "backend/tests/unit/test_crypto_key_coercion.py"
 names = []
 class = "mocked"
+
+[[claim.tests]]
+path = "backend/tests/unit/test_crypto_keys.py"
+names = []
+class = "mocked"
+
+[[claim.tests]]
+path = "backend/tests/integration/test_credential_lifecycle.py"
+names = []
+class = "mocked"
+
+[[claim.evidence]]
+date = 2026-12-15
+class = "mocked"
+environment = "Source checkout of branch 003-operator-access-boundary, Python 3.13 venv, pytest under TestClient (no Docker daemon, no IdP)"
+steps = "cd backend && pytest tests/unit/test_crypto_keys.py tests/integration/test_credential_lifecycle.py tests/integration/test_credential_encryption.py"
+expected = "Credentials are stored only as ciphertext; a usable key is required to store; rotation re-encrypts every column."
+observed = "All pass: no key gives 409 and stores nothing; keys that are neither Fernet nor 32+ characters refuse startup; HANGAR_SECRET_KEY_PREVIOUS rotation re-encrypts all five ciphertext columns; the session secret no longer falls back to the encryption key."
+revision = "37964f3225653f51b43640df12516db48dbd6d8b"
 
 [[claim]]
 id = "README-PR-FIRST"
@@ -1108,14 +1214,14 @@ owner = "@pofallon"
 role = "operator"
 implementation = [
   "deploy/docker-compose.example.yml",
+  "deploy/docker-compose.yml",
   "deploy/.env.example",
   "backend/src/hangar/config.py",
 ]
-missing_proof = "A test or script asserting every setting read by config.py and documented in .env.example is forwarded (or the file uses env_file), then a packaged run with an allowlist set."
-status = "contradicted"
-follow_up = ["spec 02", "#206"]
+missing_proof = "A packaged run of the example compose file with an allowlist set in deploy/.env, recorded with the image digest. The trace test proves the wiring statically only."
+status = "unverified"
+follow_up = ["#209"]
 beta_gating = true
-tests = []
 
 [[claim.evidence]]
 date = 2026-12-15
@@ -1125,6 +1231,99 @@ steps = "grep -E '^\\s+HANGAR_[A-Z_]+:' deploy/docker-compose.example.yml; compa
 expected = "Every documented HANGAR_* setting is forwarded."
 observed = "The example compose file forwards 14 HANGAR_* settings. It drops HANGAR_FORWARD_AUTH, HANGAR_FORWARD_AUTH_ALLOWED_USER, HANGAR_TRUSTED_PROXY_SECRET, HANGAR_ALLOW_PUBLIC_BIND, HANGAR_OPERATOR, HANGAR_OIDC_ALLOWED_USERS, HANGAR_OIDC_ALLOWED_GROUPS, the session tuning, HANGAR_BASE_URL and the Postgres port/db/user/sslmode that config.py reads. deploy/docker-compose.yml uses env_file and is unaffected."
 revision = "5ebdb6492a7ac2906151cfc2458889e05f2990de"
+
+[[claim.tests]]
+path = "backend/tests/unit/test_settings_trace.py"
+names = []
+class = "mocked"
+
+[[claim.evidence]]
+date = 2026-12-15
+class = "mocked"
+environment = "Source checkout of branch 003-operator-access-boundary, Python 3.13 venv, pytest under TestClient (no Docker daemon, no IdP)"
+steps = "cd backend && pytest tests/unit/test_settings_trace.py"
+expected = "Every setting config.py reads is documented in .env.example and CONTRIBUTING and reaches the container in both Compose files."
+observed = "All pass: both Compose files load deploy/.env through env_file, so no documented setting is filtered; the explicit environment entries are limited to defaults that .env can override."
+revision = "37964f3225653f51b43640df12516db48dbd6d8b"
+
+[[claim]]
+id = "ACCESS-POSTURE"
+title = "Access posture is visible before connecting a provider"
+claim = "Hangar shows the active access mode, who may enter, ignored restrictions, proxy trust, TLS and encryption-key state, with no secret, in the UI and in GET /api/v1/access (the support export), before a provider is connected."
+source = "spec 003 FR-012, FR-013"
+journey = "An operator opens Hangar and the Add-connection dialog and sees whether the instance is protected and whether credentials can be stored."
+owner = "@pofallon"
+role = "security"
+implementation = [
+  "backend/src/hangar/auth/posture.py",
+  "backend/src/hangar/api/system.py",
+  "frontend/src/components/AccessNotice.tsx",
+  "frontend/src/components/ConnectionModals.tsx",
+]
+missing_proof = "A packaged run of deploy/acceptance/run.sh against the built image (and, for oidc, the quickstart's packaged OIDC procedure against a real IdP), recorded with the image digest. Only hermetic TestClient evidence exists."
+status = "unverified"
+follow_up = ["#209"]
+
+[[claim.tests]]
+path = "backend/tests/integration/test_access_posture.py"
+names = []
+class = "mocked"
+
+[[claim.tests]]
+path = "frontend/tests/unit/access-banner.test.tsx"
+names = []
+class = "mocked"
+
+[[claim.tests]]
+path = "frontend/tests/unit/connection-modals.test.tsx"
+names = []
+class = "mocked"
+
+[[claim.evidence]]
+date = 2026-12-15
+class = "mocked"
+environment = "Source checkout of branch 003-operator-access-boundary, Python 3.13 venv, pytest under TestClient (no Docker daemon, no IdP)"
+steps = "cd backend && pytest tests/integration/test_access_posture.py; cd ../frontend && npm test"
+expected = "The posture names mode, allowlist, ignored settings and key status and contains no secret; the UI shows evaluation mode and blocks storing without a key."
+observed = "All pass: the posture omits every configured secret value; ignored settings are listed per mode; the banner shows evaluation mode and warnings; the Add-connection dialog lists ignored restrictions and disables submit when can_store is false."
+revision = "37964f3225653f51b43640df12516db48dbd6d8b"
+
+[[claim]]
+id = "CREDENTIAL-ROTATION"
+title = "Stored secrets can be replaced, revoked and rotated"
+claim = "An operator can replace a connection's credential, replace or clear its webhook secret, and rotate the encryption key with HANGAR_SECRET_KEY_PREVIOUS; unreadable ciphertext is reported without exposing secrets."
+source = "spec 003 FR-017, FR-020, FR-021"
+journey = "An operator rotates a leaked token and the encryption key."
+owner = "@pofallon"
+role = "security"
+implementation = [
+  "backend/src/hangar/services/connections.py",
+  "backend/src/hangar/persistence/rotation.py",
+  "backend/src/hangar/api/providers.py",
+  "backend/src/hangar/main.py",
+]
+missing_proof = "A packaged run of deploy/acceptance/run.sh against the built image (and, for oidc, the quickstart's packaged OIDC procedure against a real IdP), recorded with the image digest. Only hermetic TestClient evidence exists."
+status = "unverified"
+follow_up = ["#209"]
+
+[[claim.tests]]
+path = "backend/tests/integration/test_credential_lifecycle.py"
+names = []
+class = "mocked"
+
+[[claim.tests]]
+path = "backend/tests/unit/test_crypto_keys.py"
+names = []
+class = "mocked"
+
+[[claim.evidence]]
+date = 2026-12-15
+class = "mocked"
+environment = "Source checkout of branch 003-operator-access-boundary, Python 3.13 venv, pytest under TestClient (no Docker daemon, no IdP)"
+steps = "cd backend && pytest tests/integration/test_credential_lifecycle.py tests/unit/test_crypto_keys.py"
+expected = "Replacement and rotation work and nothing is written without a usable key; unreadable webhook secrets refuse without falling back."
+observed = "All pass: PUT /providers/(id)/credential replaces or clears secrets and never returns them; with no key it is 409 and nothing changes; startup rotation re-encrypts all five columns and counts unreadable ones; an unreadable per-connection webhook secret gets 503 with no global fallback."
+revision = "37964f3225653f51b43640df12516db48dbd6d8b"
 
 [[matrix]]
 path = "github-app"
