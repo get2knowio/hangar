@@ -1,0 +1,7 @@
+{
+  "_comment": "The platforms Hangar claims. Every entry is built, scanned, smoke-tested on a native runner, signed and verified before a release is promoted (spec 005 FR-008). Workflows read this file; none names a platform itself. Adding a platform here without a native runner is not allowed: emulated runs do not count as proof.",
+  "platforms": [
+    {"platform": "linux/amd64", "runner": "ubuntu-24.04"},
+    {"platform": "linux/arm64", "runner": "ubuntu-24.04-arm"}
+  ]
+}

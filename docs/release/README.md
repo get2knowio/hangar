@@ -12,6 +12,8 @@ Current state: open [`LEDGER.md`](LEDGER.md) and read **Needs attention**. No to
 | `LEDGER.md` | **Generated** from `ledger.toml` by `render --write`. Never edit it by hand. |
 | `../../scripts/release_ledger.py` | Standard-library-only tool: `check`, `render`, `compare`. |
 | `../../backend/tests/unit/test_release_ledger.py` | Runs `check` against the committed ledger on every pull request and proves each rule rejects a broken ledger. |
+| `image-verification.md` | How releases are gated, signed and promoted; verify an image, find the previous known-good digest, roll back, retry, rehearse. Spec 005. |
+| `vulnerability-triage.toml` | Reviewed vulnerability exceptions the release scan honours (each with a reason, a reviewer and an expiry). |
 
 The schema and the rules (L001-L018) are in `specs/002-beta-release-qualification/contracts/ledger-schema.md`.
 

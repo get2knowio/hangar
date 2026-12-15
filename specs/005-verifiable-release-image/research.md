@@ -25,7 +25,7 @@ Observations dated 2026-12-15 at main `0f173cd`. Anchors verified directly in th
 | `backend/src/hangar/providers/github/app_flow.py:144,170,254` | `/providers/github/app/{new,created,installed}` are `include_in_schema=False` but are in the contract |
 | `frontend/src/screens/Overview.tsx:34,63`, `Catalog.tsx:23` | Empty fleet renders "No repositories yet"; `/catalog` renders "Check catalog & policy" with catalog data from the API |
 | `backend/src/hangar/api/catalog.py:66-86` | `PATCH /api/v1/policy` persists `{check_id, enabled}`: a real write the smoke can use to prove data survives a restart |
-| Contract vs app | Contract operations (prefixed `/api/v1`) ⊆ app routes; app-only operations are `GET /api/v1/health` (in schema) and `POST /api/v1/webhooks/{connection_id}`; root `/health` is outside `/api/v1` |
+| Contract vs app | Contract operations (prefixed `/api/v1`, except `/auth/*` which is served at the root, `frontend/src/lib/api.ts:99`) all exist in the app; app-only operations are `POST /api/v1/webhooks/{connection_id}` and the OIDC redirects `GET /auth/login`, `GET /auth/callback`. FastAPI 0.168 nests included routers (`_IncludedRouter`), so the test walks them and cross-checks the walk against `app.openapi()` |
 | Base image digests (Docker Hub API, 2026-12-15) | `node:26-slim` → `sha256:d1bc497dd8ceb2b022365a924f667bca16d1cfe64079911ede70f426a8346818`; `python:3.14-slim` → `sha256:03d49e06b761277805c529646a538515c22d7b1e2240fc62b704b0e027a2ae2e` |
 | uv image (GHCR, anonymous) | `ghcr.io/astral-sh/uv:0.11.32` → `sha256:df4cae8f3a96d175e2e5f992e597550000edbe78fdc2594d5cd8de1a217f504c` |
 
@@ -77,7 +77,7 @@ Observations dated 2026-12-15 at main `0f173cd`. Anchors verified directly in th
 - **Known gap**: the wheel's build backend (hatchling) is resolved at build time, unpinned. Listed as an assurance not provided.
 
 ### R11 — Contract consistency
-- **Decision**: CI frontend step `npm run gen:api && git diff --exit-code -- src/lib/api-types.ts`; backend test comparing contract operations (with the `servers` prefix `/api/v1`) against all app routes (including `include_in_schema=False`), with a two-item reasoned exception list.
+- **Decision**: CI frontend step `npm run gen:api && git diff --exit-code -- src/lib/api-types.ts`; backend test comparing contract operations (with the `servers` prefix `/api/v1`) against all app routes (including `include_in_schema=False`), with a three-item reasoned exception list.
 - **Rationale**: FR-006; the generator matches today, so the gate starts green.
 
 ### R12 — Version consistency
