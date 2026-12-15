@@ -19,7 +19,7 @@ from sqlalchemy.pool import NullPool
 
 # Import models so every table registers on Base.metadata.
 from hangar.persistence import models  # noqa: F401
-from hangar.persistence.db import Base
+from hangar.persistence.db import Base, install_sqlite_transactional_ddl
 
 config = context.config
 
@@ -62,6 +62,10 @@ def _do_run_migrations(connection: Connection) -> None:
         connection=connection,
         target_metadata=target_metadata,
         render_as_batch=True,  # batch mode for SQLite ALTER support
+        # Alembic assumes SQLite DDL is not transactional and commits per revision. With the
+        # explicit BEGIN below it is, so run every pending revision in ONE transaction: a
+        # failure anywhere returns the database to its starting revision (spec 007 FR-006).
+        transactional_ddl=True,
     )
     with context.begin_transaction():
         context.run_migrations()
@@ -70,12 +74,18 @@ def _do_run_migrations(connection: Connection) -> None:
 async def run_migrations_online() -> None:
     """Run migrations in 'online' mode against an async engine."""
     configuration = config.get_section(config.config_ini_section) or {}
-    configuration["sqlalchemy.url"] = _database_url()
+    url = _database_url()
+    configuration["sqlalchemy.url"] = url
     connectable = async_engine_from_config(
         configuration,
         prefix="sqlalchemy.",
         poolclass=NullPool,
     )
+    if url.startswith("sqlite"):
+        # One real transaction for the whole upgrade, DDL included: an interrupted or failing
+        # migration rolls back to the starting revision instead of leaving it half-applied
+        # (spec 007 FR-006; the sqlite3 driver would otherwise autocommit each DDL statement).
+        install_sqlite_transactional_ddl(connectable.sync_engine)
 
     async with connectable.connect() as connection:
         await connection.run_sync(_do_run_migrations)

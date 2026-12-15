@@ -147,6 +147,13 @@ def warnings_for(
             "HANGAR_SECRET_KEY is not set: live provider credentials cannot be stored. Set it "
             "before connecting a provider.",
         )
+    if settings.isolate_providers:
+        add(
+            "provider-isolation",
+            "HANGAR_ISOLATE_PROVIDERS=true: live connections will not contact their providers "
+            "and the background poller is stopped. This is a restore-drill instance; it "
+            "cannot sync or remediate the real fleet.",
+        )
     if credentials and credentials.get("unreadable"):
         add(
             "unreadable-credentials",

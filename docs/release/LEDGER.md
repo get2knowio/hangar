@@ -9,10 +9,10 @@ Ledger updated 2026-12-15 · schema 1
 | Status | Claims |
 |---|---|
 | verified | 0 |
-| unverified | 41 |
+| unverified | 46 |
 | failed | 1 |
 | contradicted | 8 |
-| total | 50 |
+| total | 55 |
 
 ### Current candidate
 
@@ -51,7 +51,7 @@ Ledger updated 2026-12-15 · schema 1
 |---|---|---|---|---|
 | `REL-TAGS` | Moving image tags resolve to the latest release | @pofallon | Spec 005 replaces the workflow: one trigger (tag push), promotion serialized across the repository, and a convergent highest-wins alias rule recomputed from the registry on every promotion (mocked tests cover the #202 burst in any order). The live tags are still stale. The claim stays failed until `compare` shows latest, 0 and 0.3 matching the newest release, after the owner runs `promotion.py realign --apply` or cuts the next release (#216). | spec 08, #202, #216 |
 
-### Unverified (41)
+### Unverified (46)
 
 | Claim | Title | Owner | Missing proof | Follow-up |
 |---|---|---|---|---|
@@ -96,6 +96,11 @@ Ledger updated 2026-12-15 · schema 1
 | `REL-VULN-TRIAGE` | Vulnerabilities are triaged before promotion | @pofallon | A grype report per platform from a release run, attached to the run and summarized in the release record (#216). | spec 08, #216 |
 | `REL-VERSION-SOURCE` | The image reports the version it was released as | @pofallon | The packaged smoke on a released digest comparing /openapi.json with the tag (#216). | spec 08, #216 |
 | `REL-CONTRACT-TYPES` | The API, the OpenAPI contract and the generated types agree | @pofallon | A CI run on the pull request with the new drift step green (#216). | spec 08, #216 |
+| `OPS-BACKUP-RESTORE` | A consistent backup restores into a clean instance with state and audit intact | @pofallon | The packaged rehearsal (image.yml, restore-clean-instance) on a merged revision, and the owner drill on a real replacement host with real provider credentials (#223). | #223 |
+| `OPS-UPGRADE` | Upgrading from the last release preserves every piece of operator state | @pofallon | The packaged rehearsal (image.yml, upgrade-1/upgrade-2/restart-noop) observed passing on a merged revision with the image digest recorded. | #223 |
+| `OPS-STARTUP-FAILSAFE` | Startup fails safe on an unavailable database, a failed migration or the wrong key | @pofallon | The packaged rehearsal (image.yml, interrupted-migration-*, database-unavailable-*, wrong-key, newer-revision-refused) observed passing on a merged revision. | #223 |
+| `OPS-ROLLBACK` | Rollback restores the pre-upgrade backup and runs the previous image | @pofallon | The packaged rehearsal (image.yml, rollback) observed passing on a merged revision. | #223 |
+| `OPS-DRILL-ISOLATION` | A restored drill instance cannot contact production providers | @pofallon | The packaged rehearsal (image.yml, restore-clean-instance isolation checks) observed passing on a merged revision; the owner drill on a replacement host (#223). | #223 |
 
 ## Verified (0)
 
@@ -1147,3 +1152,65 @@ _None._
   - `backend/tests/unit/test_contract_consistency.py` [mocked]
 - Missing proof: A CI run on the pull request with the new drift step green (#216).
 - Follow-up: spec 08, #216
+
+### OPS-BACKUP-RESTORE — A consistent backup restores into a clean instance with state and audit intact
+
+- Status: **unverified** · Owner: @pofallon · Role: operator
+- Source: spec 007 FR-003..FR-005, US1
+- Claim: scripts/ops/backup.sh takes an integrity-checked online backup of a running instance with a checksummed manifest and no key. scripts/ops/restore.sh verifies it and restores it into a clean volume. The restored instance keeps its connections, selections, cached findings, suppressions, pending PRs, policy and audit trail, and its credentials decrypt only with the original key.
+- Journey: An operator loses the host and restores the last backup into a fresh instance.
+- Implementation: `scripts/ops/hangar_backup.py`, `scripts/ops/backup.sh`, `scripts/ops/restore.sh`, `docs/operations/backup-restore.md`
+- Existing tests:
+  - `backend/tests/unit/test_backup_tool.py` [mocked]
+  - `backend/tests/integration/test_upgrade_from_release.py` [mocked]: test_backup_restore_into_a_clean_instance_keeps_state_and_audit_continuity
+- Missing proof: The packaged rehearsal (image.yml, restore-clean-instance) on a merged revision, and the owner drill on a real replacement host with real provider credentials (#223).
+- Follow-up: #223
+
+### OPS-UPGRADE — Upgrading from the last release preserves every piece of operator state
+
+- Status: **unverified** · Owner: @pofallon · Role: operator
+- Source: spec 007 FR-006..FR-008, US2
+- Claim: Starting this image on a v0.3.11 volume writes a pre-migration backup first. It then migrates in one transaction to the packaged head, keeping every seeded row, and the same backup upgraded twice yields identical content. A restart at head migrates nothing and takes no backup.
+- Journey: An operator pulls the new image and restarts Hangar on the existing volume.
+- Implementation: `backend/src/hangar/persistence/db.py`, `backend/src/hangar/migrations/env.py`, `docs/operations/upgrade-rollback.md`
+- Existing tests:
+  - `backend/tests/integration/test_upgrade_from_release.py` [mocked]
+- Missing proof: The packaged rehearsal (image.yml, upgrade-1/upgrade-2/restart-noop) observed passing on a merged revision with the image digest recorded.
+- Follow-up: #223
+
+### OPS-STARTUP-FAILSAFE — Startup fails safe on an unavailable database, a failed migration or the wrong key
+
+- Status: **unverified** · Owner: @pofallon · Role: operator
+- Source: spec 007 FR-009..FR-010, US3
+- Claim: Hangar refuses to start, changing nothing, when the database cannot be opened or is locked (startup.database_unavailable) or when its revision is unknown. A failed migration rolls back completely, leaving the database at its starting revision (startup.migration_failed), so a retry after fixing the cause is safe. A wrong HANGAR_SECRET_KEY leaves stored ciphertext untouched, reports the unreadable credentials (startup.credentials_unreadable) and refuses live provider actions.
+- Journey: An operator's start fails and the logs say what happened and whether a retry is safe.
+- Implementation: `backend/src/hangar/persistence/db.py`, `backend/src/hangar/main.py`, `docs/operations/failure-signals.md`
+- Existing tests:
+  - `backend/tests/integration/test_startup_recovery.py` [mocked]
+  - `backend/tests/integration/test_container_migrations.py` [mocked]
+- Missing proof: The packaged rehearsal (image.yml, interrupted-migration-*, database-unavailable-*, wrong-key, newer-revision-refused) observed passing on a merged revision.
+- Follow-up: #223
+
+### OPS-ROLLBACK — Rollback restores the pre-upgrade backup and runs the previous image
+
+- Status: **unverified** · Owner: @pofallon · Role: operator
+- Source: spec 007 FR-001, FR-018, US4
+- Claim: Restoring the pre-upgrade backup (or the automatic pre-migration backup) and starting the previous image (v0.3.11) brings back the exact pre-upgrade state. An image-only downgrade on an upgraded volume is unsupported and documented as such.
+- Journey: An upgrade misbehaves and the operator goes back to the release they had.
+- Implementation: `scripts/ops/restore.sh`, `docs/operations/upgrade-rollback.md`
+- Existing tests:
+  - `backend/tests/integration/test_upgrade_from_release.py` [mocked]: test_rollback_restores_the_pre_upgrade_state
+- Missing proof: The packaged rehearsal (image.yml, rollback) observed passing on a merged revision.
+- Follow-up: #223
+
+### OPS-DRILL-ISOLATION — A restored drill instance cannot contact production providers
+
+- Status: **unverified** · Owner: @pofallon · Role: security
+- Source: spec 007 FR-011..FR-014, US5
+- Claim: With HANGAR_ISOLATE_PROVIDERS=true every provider call for a live connection is refused with 409: sync, remediation, merges, repo listing, the GitHub App flow and connection removal. The scheduler does not start, and the access posture warns. The setting adds a refusal and weakens no access gate, and any value other than true/false refuses startup.
+- Journey: An operator rehearses recovery from a production backup without touching production repositories.
+- Implementation: `backend/src/hangar/isolation.py`, `backend/src/hangar/providers/registry.py`, `backend/src/hangar/main.py`, `docs/operations/recovery-drill.md`
+- Existing tests:
+  - `backend/tests/integration/test_provider_isolation.py` [mocked]
+- Missing proof: The packaged rehearsal (image.yml, restore-clean-instance isolation checks) observed passing on a merged revision; the owner drill on a replacement host (#223).
+- Follow-up: #223

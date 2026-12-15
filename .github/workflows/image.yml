@@ -98,3 +98,53 @@ jobs:
           name: image-smoke-${{ matrix.slug }}
           path: smoke-report
           if-no-files-found: warn
+
+  rehearsal:
+    # Upgrade, backup and recovery rehearsal against the real images (spec 007,
+    # specs/007-upgrade-backup-recovery/contracts/rehearsal.md): seed the last release, back it
+    # up, upgrade to this image twice, interrupt a migration, make the database unavailable,
+    # start with the wrong key, restore into a clean isolated instance and roll back with the
+    # pre-upgrade backup. Every container publishes on 127.0.0.1 only and contacts no provider.
+    name: Upgrade & recovery rehearsal (${{ matrix.platform }})
+    needs: platforms
+    runs-on: ${{ matrix.runner }}
+    permissions:
+      contents: read
+    strategy:
+      fail-fast: false
+      matrix: ${{ fromJSON(needs.platforms.outputs.matrix) }}
+    env:
+      # The last supported release (v0.3.11), pinned by its multi-platform index digest.
+      PREVIOUS_IMAGE: ghcr.io/get2knowio/hangar@sha256:fd57a43e07e796d204d5b181ac712f8260f8ebbe464522b5a62708dc512c9c77
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@bb05f3f5519dd87d3ba754cc423b652a5edd6d2c # v4.2.0
+
+      - name: Build (native, loaded locally)
+        uses: docker/build-push-action@53b7df96c91f9c12dcc8a07bcb9ccacbed38856a # v7.3.0
+        with:
+          context: .
+          file: deploy/Dockerfile
+          platforms: ${{ matrix.platform }}
+          load: true
+          push: false
+          tags: hangar:rehearsal
+          cache-from: type=gha,scope=image-${{ matrix.slug }}
+
+      - name: Rehearse upgrade, backup and recovery
+        env:
+          PLATFORM: ${{ matrix.platform }}
+        run: |
+          set -euo pipefail
+          python3 scripts/ops/rehearse.py --image hangar:rehearsal --previous "$PREVIOUS_IMAGE" \
+            --platform "$PLATFORM" --report-dir rehearsal-report
+
+      - name: Keep the report
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: rehearsal-${{ matrix.slug }}
+          path: rehearsal-report
+          if-no-files-found: warn
