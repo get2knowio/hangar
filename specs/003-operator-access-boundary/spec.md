@@ -54,6 +54,11 @@ served by the demo simulator). Release-ledger claims owned: `SC-007`,
   comment that exposure is then governed by the loopback-only `ports:` publish. A container
   run without that acknowledgement refuses to start. This is an upgrade-visible change and
   is recorded in the CHANGELOG.
+  *Amended at merge:* Constitution III forbids binding a public **interface**, and a wildcard
+  bind covers every interface of its network namespace, so `0.0.0.0`/`::` counts as public only
+  when one of those interfaces has a public address, or they cannot be read (fail closed). In a
+  bridge-networked container (Hola, Compose) `forward-auth` and `oidc` therefore start without the
+  acknowledgement; `disabled` still needs it, being loopback-only (FR-004).
 - Q: Is `disabled` (evaluation) mode allowed on a non-loopback bind?
   → A: Only with `HANGAR_ALLOW_PUBLIC_BIND=true`, a loud startup warning, and a persistent
   in-app banner. On a loopback bind it starts with the warning and banner only.

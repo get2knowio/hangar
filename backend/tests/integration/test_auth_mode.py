@@ -36,16 +36,21 @@ def test_public_bind_with_allow_does_not_raise() -> None:
     assert isinstance(warnings, list)
 
 
-def test_unspecified_host_is_public_and_trips_gate() -> None:
-    """0.0.0.0 / :: bind to every interface and MUST trip the public-bind gate (FR-030),
-    regardless of how ``ipaddress`` classifies the unspecified address on a given Python
-    (on 3.14 ``is_private`` is True for 0.0.0.0, so ``binds_public`` checks ``is_unspecified``).
-    """
-    for host in ("0.0.0.0", "::"):
-        settings = Settings(access_mode_select="disabled", host=host, allow_public_bind=False)
-        assert settings.binds_public is True, host
-        with pytest.raises(StartupError):
-            validate_startup(settings)
+def test_unspecified_host_is_public_when_an_interface_is(monkeypatch: pytest.MonkeyPatch) -> None:
+    """0.0.0.0 / :: listen on every interface, so the bind is public exactly when one of
+    them is (Constitution III) -- and when they cannot be read, the gate fails closed."""
+    import ipaddress
+
+    import hangar.config as config
+
+    public = {ipaddress.ip_address("127.0.0.1"), ipaddress.ip_address("8.8.8.8")}
+    for found in (public, None):
+        monkeypatch.setattr(config, "wildcard_bind_addresses", lambda _ip, f=found: f)
+        for host in ("0.0.0.0", "::"):
+            settings = Settings(access_mode_select="disabled", host=host, allow_public_bind=False)
+            assert settings.binds_public is True, (host, found)
+            with pytest.raises(StartupError):
+                validate_startup(settings)
     # ...and is allowed once the operator explicitly opts in.
     ok = Settings(access_mode_select="disabled", host="0.0.0.0", allow_public_bind=True)
     assert isinstance(validate_startup(ok), list)

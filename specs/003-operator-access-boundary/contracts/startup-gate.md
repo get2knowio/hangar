@@ -11,7 +11,7 @@ Refuse = raise `StartupError` (process exits non-zero). Warn = returned warning 
 | G5 | both set, agree | start + `legacy-selector` warning |
 | G6 | only legacy set | start + `legacy-selector` warning |
 | G7 | disabled, loopback bind | start + `evaluation-mode` warning |
-| G8 | disabled on a non-loopback bind, or any mode on a public (non-private) bind, without `HANGAR_ALLOW_PUBLIC_BIND` | refuse |
+| G8 | disabled on a non-loopback bind, or any mode on a public (non-private) bind, without `HANGAR_ALLOW_PUBLIC_BIND` (a wildcard `0.0.0.0`/`::` bind is public iff an interface it covers has a public address, or the interfaces cannot be read) | refuse |
 | G9 | the same, acknowledged | start + `public-bind` warning |
 | G10 | forward-auth, no `HANGAR_FORWARD_AUTH_ALLOWED_USER` | refuse |
 | G11 | forward-auth, no CIDR and no secret | refuse |

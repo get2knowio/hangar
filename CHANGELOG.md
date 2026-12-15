@@ -31,7 +31,9 @@ every problem at startup and exits; fix the listed variables and restart.
 - **Bind.** `disabled` mode is loopback-only unless `HANGAR_ALLOW_PUBLIC_BIND=true`. The image
   now starts with `python -m hangar`, which binds `HANGAR_HOST`/`HANGAR_PORT`; the Compose
   files set `HANGAR_ALLOW_PUBLIC_BIND=true` because the container's published port is the
-  boundary.
+  boundary. In `forward-auth` and `oidc` a wildcard bind in a bridge-networked container
+  (Hola, Compose) needs no opt-in: it is refused only if an interface it covers has a public
+  address, or the interfaces cannot be read.
 - **Credentials.** A connection now always requires a credential; a credential-less connection
   is no longer served sample data (#205) — only seeded demo fixtures are, and they are labeled
   Demo. A connection whose credential is missing or unreadable reports so and fails closed.

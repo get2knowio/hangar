@@ -79,7 +79,7 @@ REFUSE = [
         "HANGAR_ALLOW_PUBLIC_BIND",
     ),
     ("G8 disabled on 0.0.0.0", lambda: _dis(host="0.0.0.0"), "HANGAR_ALLOW_PUBLIC_BIND"),
-    ("G8 forward-auth on public", lambda: _fa(host="0.0.0.0"), "HANGAR_ALLOW_PUBLIC_BIND"),
+    ("G8 forward-auth on public", lambda: _fa(host="8.8.8.8"), "HANGAR_ALLOW_PUBLIC_BIND"),
     (
         "G10 no allowed user",
         lambda: _fa(forward_auth_allowed_user=None),

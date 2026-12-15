@@ -107,8 +107,9 @@ ENV HANGAR_DATABASE_URL="sqlite+aiosqlite:////data/hangar.db" \
 
 # The container binds 0.0.0.0 INSIDE its own network namespace. `python -m hangar`
 # binds exactly HANGAR_HOST:HANGAR_PORT, so the startup gate checks the address the
-# socket really uses (spec 003). Running it therefore needs HANGAR_ALLOW_PUBLIC_BIND=true
-# (the Compose files set it; their port publish is loopback-only).
+# socket really uses (spec 003). In a bridge network every interface 0.0.0.0 covers is
+# private, so forward-auth and oidc start as is; disabled mode (loopback-only) needs
+# HANGAR_ALLOW_PUBLIC_BIND=true, which the Compose files set (their publish is loopback-only).
 ENV HANGAR_HOST="0.0.0.0" \
     HANGAR_PORT="8000"
 EXPOSE 8000

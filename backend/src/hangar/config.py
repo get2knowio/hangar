@@ -19,6 +19,8 @@ from urllib.parse import quote
 from pydantic import Field, ValidationInfo, field_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
+from hangar.netif import is_internal, wildcard_bind_addresses
+
 
 class AccessMode(StrEnum):
     forward_auth = "forward-auth"
@@ -319,11 +321,15 @@ class Settings(BaseSettings):
             # A hostname (not a literal IP). Conservatively treat non-localhost names as
             # public so the FR-030 gate fails closed.
             return self.host not in {"localhost", "localhost.localdomain"}
-        # 0.0.0.0 / :: bind to *every* interface — that is a public bind regardless of
-        # how ``is_private`` classifies the unspecified address on a given Python.
+        # 0.0.0.0 / :: bind to *every* interface of the network namespace, so the bind is
+        # public exactly when one of those interfaces is (Constitution III). In a container
+        # on a bridge network they are loopback plus a private address; on a host with a
+        # public address, or when they cannot be read, the bind counts as public.
+        # (``is_private`` on the unspecified address itself varies by Python version.)
         if ip.is_unspecified:
-            return True
-        return not (ip.is_loopback or ip.is_private or ip.is_link_local)
+            addresses = wildcard_bind_addresses(ip)
+            return addresses is None or not all(is_internal(a) for a in addresses)
+        return not is_internal(ip)
 
 
 # Minimum length for operator-supplied shared secrets (proxy secret, session secret, a

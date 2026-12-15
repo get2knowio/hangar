@@ -234,7 +234,7 @@ UI). Full list with comments lives in [`deploy/.env.example`](deploy/.env.exampl
 | `HANGAR_SESSION_SECRET` | oidc² | — | Signs the session cookie: ≥32 characters, different from `HANGAR_SECRET_KEY`. Rotating it signs everyone out. |
 | `HANGAR_SESSION_MAX_AGE_SECONDS` / `HANGAR_SESSION_COOKIE_SECURE` | no | `28800` / `true` | Session lifetime; set `_SECURE=false` only for local http dev. |
 | `HANGAR_SESSION_COOKIE_NAME` | no | `hangar_session` | Name of the OIDC session cookie (rarely changed). |
-| `HANGAR_ALLOW_PUBLIC_BIND` | container | unset (Compose: `true`) | Acknowledges a public bind (any mode) or a non-loopback bind in `disabled`; otherwise refused. |
+| `HANGAR_ALLOW_PUBLIC_BIND` | container | unset (Compose: `true`) | Acknowledges a public bind (any mode) or a non-loopback bind in `disabled`; otherwise refused. A wildcard bind (`0.0.0.0`/`::`) is public only if an interface it covers is, so an authenticated mode in a bridge-networked container does not need it. |
 | `HANGAR_OPERATOR` | no | `local-operator` | Audit actor used in `disabled` mode. |
 | `HANGAR_SECRET_KEY` | **yes** (real providers) | — | Fernet key; encrypts every stored secret at rest (FR-032). Without it no credential can be stored (409); a non-Fernet value must be ≥32 chars. |
 | `HANGAR_SECRET_KEY_PREVIOUS` | rotation | — | The previous key, decrypt-only; at startup every stored secret is re-encrypted under `HANGAR_SECRET_KEY`. |
@@ -446,8 +446,12 @@ ignores, disabled IdP TLS verification, a derived (non-Fernet) key.
 **The bind gate checks the real bind.** `python -m hangar` (what the image runs) binds exactly
 `HANGAR_HOST:HANGAR_PORT`. The image sets `HANGAR_HOST=0.0.0.0` inside its own network
 namespace, so the Compose files set `HANGAR_ALLOW_PUBLIC_BIND=true` and publish the port on
-`127.0.0.1` only. If you run the image another way, either do the same or Hangar refuses to
-start.
+`127.0.0.1` only. A wildcard bind counts as public only when one of the interfaces it covers
+has a public address, or when they cannot be read (Linux `/proc/net`): in a container on a
+bridge network they are loopback and a private address, so `forward-auth` and `oidc` start
+there without the opt-in (this is how Hola runs Hangar). `disabled` still needs it, because
+`disabled` is loopback-only. Run with `--network host` on a machine with a public address and
+Hangar refuses to start without it.
 
 ### OIDC login
 
