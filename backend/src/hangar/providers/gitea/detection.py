@@ -474,9 +474,11 @@ _WORKFLOWS = "`.gitea/workflows/*` or `.github/workflows/*`"
 
 OBSERVATIONS: dict[str, CheckObservation] = {
     "dependabot_alerts": CheckObservation(
-        "No vulnerability-alert service on Gitea", None, _UNAVAILABLE, evaluated=False),
+        "No vulnerability-alert service on Gitea", None, _UNAVAILABLE, evaluated=False,
+        unknown_reason=UnknownReason.unavailable),
     "dependabot_security_updates": CheckObservation(
-        "No Dependabot security-update service on Gitea", None, _UNAVAILABLE, evaluated=False),
+        "No Dependabot security-update service on Gitea", None, _UNAVAILABLE, evaluated=False,
+        unknown_reason=UnknownReason.unavailable),
     "dependabot_updates": CheckObservation(
         "Contents API: a Dependabot or Renovate config file exists", _FILES, _NO_FILES),
     "cooldown": CheckObservation(
@@ -493,7 +495,8 @@ OBSERVATIONS: dict[str, CheckObservation] = {
     "sbom": CheckObservation(
         "A committed SBOM file, or a workflow that runs an SBOM generator", _FILES, _NO_FILES),
     "binary_artifacts": CheckObservation(
-        "Recursive git-tree scan (not yet wired for Gitea)", None, _NOT_WIRED, evaluated=False),
+        "Recursive git-tree scan (not yet wired for Gitea)", None, _NOT_WIRED, evaluated=False,
+        unknown_reason=UnknownReason.not_evaluated),
     "pinned_deps": CheckObservation(
         "`Dockerfile` `FROM` lines pin by `@sha256` digest; no Dockerfile → pass",
         _FILES, _NO_FILES),
@@ -527,17 +530,21 @@ OBSERVATIONS: dict[str, CheckObservation] = {
         "Repo metadata `default_branch` equals `main`", None, "repo unreadable → snapshot kept"),
     "signed_commits": CheckObservation(
         "Branch signed-commit requirement (not yet wired for Gitea)", None, _NOT_WIRED,
-        evaluated=False),
+        evaluated=False, unknown_reason=UnknownReason.not_evaluated),
     "security_md": CheckObservation(
         "Contents API: `SECURITY.md` at the root or `.github/`", _FILES, _NO_FILES),
     "secret_scanning": CheckObservation(
-        "No secret-scanning feature on OSS Gitea", None, _UNAVAILABLE, evaluated=False),
+        "No secret-scanning feature on OSS Gitea", None, _UNAVAILABLE, evaluated=False,
+        unknown_reason=UnknownReason.unavailable),
     "code_scanning": CheckObservation(
-        "No code-scanning (CodeQL) analyses on OSS Gitea", None, _UNAVAILABLE, evaluated=False),
+        "No code-scanning (CodeQL) analyses on OSS Gitea", None, _UNAVAILABLE, evaluated=False,
+        unknown_reason=UnknownReason.unavailable),
     "two_fa": CheckObservation(
-        "No org-wide 2FA-required flag on Gitea", None, _UNAVAILABLE, evaluated=False),
+        "No org-wide 2FA-required flag on Gitea", None, _UNAVAILABLE, evaluated=False,
+        unknown_reason=UnknownReason.unavailable),
     "workflow_permissions": CheckObservation(
-        "No `GITHUB_TOKEN` least-privilege model on Gitea", None, _UNAVAILABLE, evaluated=False),
+        "No `GITHUB_TOKEN` least-privilege model on Gitea", None, _UNAVAILABLE, evaluated=False,
+        unknown_reason=UnknownReason.unavailable),
     "dangerous_workflow": CheckObservation(
         f"{_WORKFLOWS} free of script-injection and untrusted-checkout patterns",
         _FILES, _NO_FILES),

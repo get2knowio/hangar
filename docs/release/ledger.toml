@@ -789,9 +789,14 @@ implementation = [
   "backend/src/hangar/domain/remediation.py",
   "backend/src/hangar/providers/inventory.py",
 ]
-missing_proof = "A matrix run per provider path confirming the tier shown and the tier executed. The raw-API path may send settings_patch to Gitea (unverified). The best action per provider is now generated into docs/checks.md from each adapter's declared capabilities; note it shows `Deep-link` on Gitea for checks Gitea does not have (alerts, scanning), which a run should confirm or correct."
+missing_proof = "A matrix run per provider path confirming the tier shown and the tier executed. The raw-API path may send settings_patch to Gitea (unverified). The best action per provider is generated into docs/checks.md from each adapter's declared capabilities; a check the platform does not have (Gitea: alerts, security updates, scanning, org 2FA, workflow permissions) is now `Report`, not `Deep-link` (#213)."
 status = "unverified"
-follow_up = ["spec 05", "#213"]
+follow_up = ["spec 05"]
+
+[[claim.tests]]
+path = "backend/tests/unit/test_check_inventory.py"
+names = ["test_checks_a_platform_lacks_offer_report_not_deep_link", "test_observation_reasons_match_what_the_adapter_reports"]
+class = "mocked"
 
 [[claim.tests]]
 path = "backend/tests/integration/test_remediation_readonly.py"

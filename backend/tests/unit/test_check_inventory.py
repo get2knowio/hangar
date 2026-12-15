@@ -96,3 +96,35 @@ def test_catalog_endpoint_exposes_per_provider_observations(client: TestClient) 
     assert obs["github"]["capability"] == "read_alerts" and obs["github"]["evaluated"] is True
     assert obs["gitea"]["evaluated"] is False  # platform gap → always unknown there
     assert obs["github"]["best_tier_label"] == "API"
+
+
+def test_checks_a_platform_lacks_offer_report_not_deep_link() -> None:
+    """#213: on a provider that has no such feature there is nothing to link to."""
+    from hangar.domain.models import UnknownReason
+    from hangar.providers.inventory import best_tier_label
+
+    checks = {c.id: c for c in all_checks()}
+    gitea = observations_by_provider()["gitea"]
+    unavailable = {cid for cid, o in gitea.items() if o.unknown_reason is UnknownReason.unavailable}
+    assert unavailable, "Gitea declares platform gaps"
+    for cid in unavailable:
+        assert best_tier_label(checks[cid], "gitea") == "Report", cid
+    # The same check where the platform has it keeps its tier chain.
+    assert best_tier_label(checks["dependabot_alerts"], "github") == "API"
+
+
+def test_observation_reasons_match_what_the_adapter_reports() -> None:
+    """The inventory's reasons are the ones Gitea's detector records at run time."""
+    from hangar.domain.models import UnknownReason
+    from hangar.providers.gitea import detection
+
+    gitea = observations_by_provider()["gitea"]
+    for cid, obs in gitea.items():
+        if not obs.evaluated:
+            assert obs.unknown_reason is not None, cid
+    by_reason = {
+        UnknownReason.unavailable: set(detection._GITHUB_ONLY_UNKNOWN),
+        UnknownReason.not_evaluated: set(detection._UNIMPLEMENTED_UNKNOWN),
+    }
+    for reason, ids in by_reason.items():
+        assert {c for c, o in gitea.items() if o.unknown_reason is reason} == ids, reason
