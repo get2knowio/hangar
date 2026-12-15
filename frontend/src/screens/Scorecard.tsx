@@ -6,6 +6,7 @@ import { ErrorState } from "../components/ErrorState";
 import { ScorecardMatrix } from "../components/ScorecardMatrix";
 import { useConnection } from "../app/state";
 import { useProviders, useScorecard } from "../lib/api";
+import { unmeasuredLabel } from "../lib/status";
 
 export function Scorecard() {
   const { active } = useConnection();
@@ -30,7 +31,12 @@ export function Scorecard() {
       <div style={{ display: "flex", alignItems: "baseline", justifyContent: "space-between", marginBottom: 4 }}>
         <h1 style={{ margin: 0, fontSize: 22, fontWeight: 700, letterSpacing: "-0.02em" }}>Hygiene scorecard</h1>
         <span style={{ fontSize: 12, color: "var(--muted)" }}>
-          {data.compliance_pct}% fleet compliance · {data.clear_count}/{data.repo_count} clear
+          {data.compliance_pct == null
+            ? `Fleet compliance not measured (${unmeasuredLabel(data.compliance_unmeasured_reason)})`
+            : `${data.compliance_pct}% fleet compliance · mean of ${data.measured_repo_count} measured repo${
+                data.measured_repo_count === 1 ? "" : "s"
+              }`}{" "}
+          · {data.clear_count}/{data.repo_count} clear
         </span>
       </div>
       <p style={{ margin: "0 0 16px", fontSize: 13, color: "var(--muted)" }}>
@@ -96,13 +102,19 @@ export function Scorecard() {
           <span style={{ color: "var(--fail)" }}>✕</span> fail
         </span>
         <span>
-          <span style={{ color: "var(--unknown)" }}>○</span> unknown (scope)
+          <span style={{ color: "var(--unknown)" }}>○</span> unknown (hover a repo for the reason)
         </span>
         <span>
           <span style={{ color: "var(--warn)" }}>◐</span> remediation in flight
         </span>
         <span>
           <span style={{ color: "var(--muted)" }}>⊘</span> suppressed (.hangar.json)
+        </span>
+        <span>
+          Score = passes ÷ (enabled − suppressed); unknowns stay in the denominator.{" "}
+          <a href="/catalog" style={{ color: "inherit" }}>
+            Check catalog
+          </a>
         </span>
         <span>Click a repo to drill in →</span>
       </div>

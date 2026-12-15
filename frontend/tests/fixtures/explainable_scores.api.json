@@ -1,0 +1,2407 @@
+{
+ "overview": {
+  "summary": {
+   "repo_count": 5,
+   "compliance_pct": 76,
+   "compliance_unmeasured_reason": null,
+   "measured_repo_count": 3
+  },
+  "compliance_tile": {
+   "label": "Compliance",
+   "value": "76%",
+   "sub": "avg of 3 measured",
+   "tone": "warn",
+   "sub_tone": "neutral"
+  },
+  "repos": [
+   {
+    "id": "api",
+    "connection_id": "gh-acme",
+    "connection_badge": "acme",
+    "hygiene_pct": 87,
+    "score": {
+     "enabled": 32,
+     "suppressed": 2,
+     "denominator": 30,
+     "numerator": 26,
+     "verified_pass": 25,
+     "remediated": 1,
+     "pending": 1,
+     "working": 0,
+     "fail": 2,
+     "unknown": 1,
+     "unknown_by_reason": {
+      "missing_permission": 1
+     },
+     "coverage_pct": 97,
+     "measured": true,
+     "unmeasured_reason": null,
+     "score_pct": 87,
+     "stale": false
+    }
+   },
+   {
+    "id": "api",
+    "connection_id": "gh-labs",
+    "connection_badge": "labs",
+    "hygiene_pct": 81,
+    "score": {
+     "enabled": 32,
+     "suppressed": 0,
+     "denominator": 32,
+     "numerator": 26,
+     "verified_pass": 26,
+     "remediated": 0,
+     "pending": 0,
+     "working": 0,
+     "fail": 3,
+     "unknown": 3,
+     "unknown_by_reason": {
+      "missing_permission": 1,
+      "not_evaluated": 1,
+      "undeterminable": 1
+     },
+     "coverage_pct": 91,
+     "measured": true,
+     "unmeasured_reason": null,
+     "score_pct": 81,
+     "stale": false
+    }
+   },
+   {
+    "id": "infra",
+    "connection_id": "gitea-home",
+    "connection_badge": "home",
+    "hygiene_pct": 59,
+    "score": {
+     "enabled": 32,
+     "suppressed": 0,
+     "denominator": 32,
+     "numerator": 19,
+     "verified_pass": 19,
+     "remediated": 0,
+     "pending": 0,
+     "working": 0,
+     "fail": 4,
+     "unknown": 9,
+     "unknown_by_reason": {
+      "not_evaluated": 2,
+      "unavailable": 6,
+      "undeterminable": 1
+     },
+     "coverage_pct": 72,
+     "measured": true,
+     "unmeasured_reason": null,
+     "score_pct": 59,
+     "stale": false
+    }
+   },
+   {
+    "id": "sandbox",
+    "connection_id": "gitea-home",
+    "connection_badge": "home",
+    "hygiene_pct": null,
+    "score": {
+     "enabled": 32,
+     "suppressed": 32,
+     "denominator": 0,
+     "numerator": 0,
+     "verified_pass": 0,
+     "remediated": 0,
+     "pending": 0,
+     "working": 0,
+     "fail": 0,
+     "unknown": 0,
+     "unknown_by_reason": {},
+     "coverage_pct": null,
+     "measured": false,
+     "unmeasured_reason": "all_suppressed",
+     "score_pct": null,
+     "stale": false
+    }
+   },
+   {
+    "id": "locked",
+    "connection_id": "gh-labs",
+    "connection_badge": "labs",
+    "hygiene_pct": null,
+    "score": {
+     "enabled": 32,
+     "suppressed": 0,
+     "denominator": 32,
+     "numerator": 0,
+     "verified_pass": 0,
+     "remediated": 0,
+     "pending": 0,
+     "working": 0,
+     "fail": 0,
+     "unknown": 32,
+     "unknown_by_reason": {
+      "missing_permission": 32
+     },
+     "coverage_pct": 0,
+     "measured": false,
+     "unmeasured_reason": "nothing_determined",
+     "score_pct": null,
+     "stale": false
+    }
+   }
+  ]
+ },
+ "scorecard": {
+  "compliance_pct": 76,
+  "compliance_unmeasured_reason": null,
+  "measured_repo_count": 3,
+  "clear_count": 1,
+  "repo_count": 5,
+  "groups": [
+   {
+    "label": "Supply chain",
+    "span": 10
+   },
+   {
+    "label": "Release",
+    "span": 7
+   },
+   {
+    "label": "Governance",
+    "span": 4
+   },
+   {
+    "label": "Security",
+    "span": 6
+   },
+   {
+    "label": "Project meta",
+    "span": 5
+   }
+  ],
+  "checks": [
+   {
+    "id": "dependabot_alerts",
+    "label": "Dependabot alerts enabled",
+    "fail_count": 0
+   },
+   {
+    "id": "dependabot_security_updates",
+    "label": "Dependabot security updates enabled",
+    "fail_count": 0
+   },
+   {
+    "id": "dependabot_updates",
+    "label": "Version updates configured",
+    "fail_count": 0
+   },
+   {
+    "id": "cooldown",
+    "label": "Update cooldown ≥ target",
+    "fail_count": 0
+   },
+   {
+    "id": "lockfile",
+    "label": "Lockfile present",
+    "fail_count": 0
+   },
+   {
+    "id": "dep_review",
+    "label": "Dependency review workflow present",
+    "fail_count": 0
+   },
+   {
+    "id": "actions_pinned_sha",
+    "label": "Actions pinned to SHA",
+    "fail_count": 0
+   },
+   {
+    "id": "sbom",
+    "label": "SBOM generated",
+    "fail_count": 2
+   },
+   {
+    "id": "binary_artifacts",
+    "label": "No committed binaries",
+    "fail_count": 0
+   },
+   {
+    "id": "pinned_deps",
+    "label": "Docker base images pinned",
+    "fail_count": 0
+   },
+   {
+    "id": "release_please",
+    "label": "release-please configured",
+    "fail_count": 0
+   },
+   {
+    "id": "conventional",
+    "label": "Conventional commits enforced",
+    "fail_count": 0
+   },
+   {
+    "id": "changelog",
+    "label": "CHANGELOG automated",
+    "fail_count": 1
+   },
+   {
+    "id": "release_health",
+    "label": "Release health / commit age",
+    "fail_count": 0
+   },
+   {
+    "id": "ci_workflow_green",
+    "label": "CI workflow green on default",
+    "fail_count": 0
+   },
+   {
+    "id": "ci_tests_on_pr",
+    "label": "CI runs on pull requests",
+    "fail_count": 0
+   },
+   {
+    "id": "signed_releases",
+    "label": "Releases signed / provenance",
+    "fail_count": 0
+   },
+   {
+    "id": "branch_protection",
+    "label": "Branch protection on default",
+    "fail_count": 1
+   },
+   {
+    "id": "codeowners",
+    "label": "CODEOWNERS present",
+    "fail_count": 0
+   },
+   {
+    "id": "default_branch",
+    "label": "Default branch = main",
+    "fail_count": 0
+   },
+   {
+    "id": "signed_commits",
+    "label": "Signed commits required",
+    "fail_count": 0
+   },
+   {
+    "id": "security_md",
+    "label": "SECURITY.md present",
+    "fail_count": 0
+   },
+   {
+    "id": "secret_scanning",
+    "label": "Secret scanning + push protection",
+    "fail_count": 0
+   },
+   {
+    "id": "code_scanning",
+    "label": "Code scanning (CodeQL)",
+    "fail_count": 0
+   },
+   {
+    "id": "two_fa",
+    "label": "Org 2FA required",
+    "fail_count": 1
+   },
+   {
+    "id": "workflow_permissions",
+    "label": "Workflow permissions least-privilege",
+    "fail_count": 0
+   },
+   {
+    "id": "dangerous_workflow",
+    "label": "No dangerous workflow patterns",
+    "fail_count": 0
+   },
+   {
+    "id": "license",
+    "label": "LICENSE present",
+    "fail_count": 1
+   },
+   {
+    "id": "readme",
+    "label": "README present",
+    "fail_count": 1
+   },
+   {
+    "id": "description",
+    "label": "Description & topics set",
+    "fail_count": 0
+   },
+   {
+    "id": "templates",
+    "label": "Issue / PR templates",
+    "fail_count": 1
+   },
+   {
+    "id": "contributing",
+    "label": "CONTRIBUTING present",
+    "fail_count": 1
+   }
+  ],
+  "rollup": [
+   {
+    "label": "sbom generated",
+    "count": 2
+   },
+   {
+    "label": "changelog automated",
+    "count": 1
+   },
+   {
+    "label": "branch protection on default",
+    "count": 1
+   },
+   {
+    "label": "org 2fa required",
+    "count": 1
+   }
+  ],
+  "rows": [
+   {
+    "repo_id": "api",
+    "connection_id": "gh-acme",
+    "hygiene_pct": 87,
+    "score": {
+     "enabled": 32,
+     "suppressed": 2,
+     "denominator": 30,
+     "numerator": 26,
+     "verified_pass": 25,
+     "remediated": 1,
+     "pending": 1,
+     "working": 0,
+     "fail": 2,
+     "unknown": 1,
+     "unknown_by_reason": {
+      "missing_permission": 1
+     },
+     "coverage_pct": 97,
+     "measured": true,
+     "unmeasured_reason": null,
+     "score_pct": 87,
+     "stale": false
+    },
+    "connection_badge": "gh",
+    "cells": [
+     "pass",
+     "pass",
+     "pass",
+     "pass",
+     "pass",
+     "pass",
+     "pass",
+     "fail",
+     "suppressed",
+     "pass",
+     "pass",
+     "pass",
+     "pass",
+     "pass",
+     "pass",
+     "pass",
+     "suppressed",
+     "fail",
+     "pass",
+     "pass",
+     "pass",
+     "pass",
+     "pass",
+     "pass",
+     "unknown",
+     "pass",
+     "pass",
+     "pending",
+     "pass",
+     "pass",
+     "pass",
+     "pass"
+    ]
+   },
+   {
+    "repo_id": "api",
+    "connection_id": "gh-labs",
+    "hygiene_pct": 81,
+    "score": {
+     "enabled": 32,
+     "suppressed": 0,
+     "denominator": 32,
+     "numerator": 26,
+     "verified_pass": 26,
+     "remediated": 0,
+     "pending": 0,
+     "working": 0,
+     "fail": 3,
+     "unknown": 3,
+     "unknown_by_reason": {
+      "missing_permission": 1,
+      "not_evaluated": 1,
+      "undeterminable": 1
+     },
+     "coverage_pct": 91,
+     "measured": true,
+     "unmeasured_reason": null,
+     "score_pct": 81,
+     "stale": false
+    },
+    "connection_badge": "gh",
+    "cells": [
+     "pass",
+     "pass",
+     "pass",
+     "pass",
+     "pass",
+     "pass",
+     "pass",
+     "pass",
+     "unknown",
+     "unknown",
+     "pass",
+     "pass",
+     "pass",
+     "pass",
+     "pass",
+     "pass",
+     "pass",
+     "pass",
+     "pass",
+     "pass",
+     "pass",
+     "pass",
+     "pass",
+     "unknown",
+     "fail",
+     "pass",
+     "pass",
+     "pass",
+     "fail",
+     "pass",
+     "fail",
+     "pass"
+    ]
+   },
+   {
+    "repo_id": "infra",
+    "connection_id": "gitea-home",
+    "hygiene_pct": 59,
+    "score": {
+     "enabled": 32,
+     "suppressed": 0,
+     "denominator": 32,
+     "numerator": 19,
+     "verified_pass": 19,
+     "remediated": 0,
+     "pending": 0,
+     "working": 0,
+     "fail": 4,
+     "unknown": 9,
+     "unknown_by_reason": {
+      "not_evaluated": 2,
+      "unavailable": 6,
+      "undeterminable": 1
+     },
+     "coverage_pct": 72,
+     "measured": true,
+     "unmeasured_reason": null,
+     "score_pct": 59,
+     "stale": false
+    },
+    "connection_badge": "gitea",
+    "cells": [
+     "unknown",
+     "unknown",
+     "pass",
+     "pass",
+     "pass",
+     "pass",
+     "pass",
+     "fail",
+     "unknown",
+     "pass",
+     "pass",
+     "pass",
+     "fail",
+     "pass",
+     "unknown",
+     "pass",
+     "pass",
+     "pass",
+     "pass",
+     "pass",
+     "unknown",
+     "pass",
+     "unknown",
+     "unknown",
+     "unknown",
+     "unknown",
+     "pass",
+     "fail",
+     "pass",
+     "pass",
+     "pass",
+     "fail"
+    ]
+   },
+   {
+    "repo_id": "sandbox",
+    "connection_id": "gitea-home",
+    "hygiene_pct": null,
+    "score": {
+     "enabled": 32,
+     "suppressed": 32,
+     "denominator": 0,
+     "numerator": 0,
+     "verified_pass": 0,
+     "remediated": 0,
+     "pending": 0,
+     "working": 0,
+     "fail": 0,
+     "unknown": 0,
+     "unknown_by_reason": {},
+     "coverage_pct": null,
+     "measured": false,
+     "unmeasured_reason": "all_suppressed",
+     "score_pct": null,
+     "stale": false
+    },
+    "connection_badge": "gitea",
+    "cells": [
+     "suppressed",
+     "suppressed",
+     "suppressed",
+     "suppressed",
+     "suppressed",
+     "suppressed",
+     "suppressed",
+     "suppressed",
+     "suppressed",
+     "suppressed",
+     "suppressed",
+     "suppressed",
+     "suppressed",
+     "suppressed",
+     "suppressed",
+     "suppressed",
+     "suppressed",
+     "suppressed",
+     "suppressed",
+     "suppressed",
+     "suppressed",
+     "suppressed",
+     "suppressed",
+     "suppressed",
+     "suppressed",
+     "suppressed",
+     "suppressed",
+     "suppressed",
+     "suppressed",
+     "suppressed",
+     "suppressed",
+     "suppressed"
+    ]
+   },
+   {
+    "repo_id": "locked",
+    "connection_id": "gh-labs",
+    "hygiene_pct": null,
+    "score": {
+     "enabled": 32,
+     "suppressed": 0,
+     "denominator": 32,
+     "numerator": 0,
+     "verified_pass": 0,
+     "remediated": 0,
+     "pending": 0,
+     "working": 0,
+     "fail": 0,
+     "unknown": 32,
+     "unknown_by_reason": {
+      "missing_permission": 32
+     },
+     "coverage_pct": 0,
+     "measured": false,
+     "unmeasured_reason": "nothing_determined",
+     "score_pct": null,
+     "stale": false
+    },
+    "connection_badge": "gh",
+    "cells": [
+     "unknown",
+     "unknown",
+     "unknown",
+     "unknown",
+     "unknown",
+     "unknown",
+     "unknown",
+     "unknown",
+     "unknown",
+     "unknown",
+     "unknown",
+     "unknown",
+     "unknown",
+     "unknown",
+     "unknown",
+     "unknown",
+     "unknown",
+     "unknown",
+     "unknown",
+     "unknown",
+     "unknown",
+     "unknown",
+     "unknown",
+     "unknown",
+     "unknown",
+     "unknown",
+     "unknown",
+     "unknown",
+     "unknown",
+     "unknown",
+     "unknown",
+     "unknown"
+    ]
+   }
+  ]
+ },
+ "repo_detail": {
+  "gh-acme/api": {
+   "connection_label": "gh:acme",
+   "hygiene_pct": 87,
+   "pass_count": "26/30 scored · 2 suppressed",
+   "suppressed_count": 2,
+   "score": {
+    "enabled": 32,
+    "suppressed": 2,
+    "denominator": 30,
+    "numerator": 26,
+    "verified_pass": 25,
+    "remediated": 1,
+    "pending": 1,
+    "working": 0,
+    "fail": 2,
+    "unknown": 1,
+    "unknown_by_reason": {
+     "missing_permission": 1
+    },
+    "coverage_pct": 97,
+    "measured": true,
+    "unmeasured_reason": null,
+    "score_pct": 87,
+    "stale": false
+   },
+   "check_groups": [
+    {
+     "group": "Supply chain",
+     "checks": [
+      {
+       "id": "dependabot_alerts",
+       "label": "Dependabot alerts enabled",
+       "status": "pass",
+       "determination": "verified_pass",
+       "unknown_reason": null,
+       "evidence": "Detected",
+       "tier_label": "API"
+      },
+      {
+       "id": "dependabot_security_updates",
+       "label": "Dependabot security updates enabled",
+       "status": "pass",
+       "determination": "verified_pass",
+       "unknown_reason": null,
+       "evidence": "Detected",
+       "tier_label": "API"
+      },
+      {
+       "id": "dependabot_updates",
+       "label": "Version updates configured",
+       "status": "pass",
+       "determination": "verified_pass",
+       "unknown_reason": null,
+       "evidence": "Detected",
+       "tier_label": "API · PR"
+      },
+      {
+       "id": "cooldown",
+       "label": "Update cooldown ≥ target",
+       "status": "pass",
+       "determination": "remediated",
+       "unknown_reason": null,
+       "evidence": "Fix recorded by Hangar; awaiting the next provider read to verify",
+       "tier_label": "API · PR"
+      },
+      {
+       "id": "lockfile",
+       "label": "Lockfile present",
+       "status": "pass",
+       "determination": "verified_pass",
+       "unknown_reason": null,
+       "evidence": "Detected",
+       "tier_label": "Report"
+      },
+      {
+       "id": "dep_review",
+       "label": "Dependency review workflow present",
+       "status": "pass",
+       "determination": "verified_pass",
+       "unknown_reason": null,
+       "evidence": "Dependency-review action found in a workflow; whether the dependency graph it needs is enabled is not verified (#110)",
+       "tier_label": "Deep-link"
+      },
+      {
+       "id": "actions_pinned_sha",
+       "label": "Actions pinned to SHA",
+       "status": "pass",
+       "determination": "verified_pass",
+       "unknown_reason": null,
+       "evidence": "Detected",
+       "tier_label": "Deep-link"
+      },
+      {
+       "id": "sbom",
+       "label": "SBOM generated",
+       "status": "fail",
+       "determination": "fail",
+       "unknown_reason": null,
+       "evidence": "No SBOM file committed and no SBOM-generating workflow",
+       "tier_label": "Report"
+      },
+      {
+       "id": "binary_artifacts",
+       "label": "No committed binaries",
+       "status": "suppressed",
+       "determination": "suppressed",
+       "unknown_reason": null,
+       "evidence": "Suppressed by .hangar.json",
+       "tier_label": "Report"
+      },
+      {
+       "id": "pinned_deps",
+       "label": "Docker base images pinned",
+       "status": "pass",
+       "determination": "verified_pass",
+       "unknown_reason": null,
+       "evidence": "Detected",
+       "tier_label": "Report"
+      }
+     ]
+    },
+    {
+     "group": "Release",
+     "checks": [
+      {
+       "id": "release_please",
+       "label": "release-please configured",
+       "status": "pass",
+       "determination": "verified_pass",
+       "unknown_reason": null,
+       "evidence": "Detected",
+       "tier_label": "API · PR"
+      },
+      {
+       "id": "conventional",
+       "label": "Conventional commits enforced",
+       "status": "pass",
+       "determination": "verified_pass",
+       "unknown_reason": null,
+       "evidence": "Detected",
+       "tier_label": "Deep-link"
+      },
+      {
+       "id": "changelog",
+       "label": "CHANGELOG automated",
+       "status": "pass",
+       "determination": "verified_pass",
+       "unknown_reason": null,
+       "evidence": "Detected",
+       "tier_label": "Report"
+      },
+      {
+       "id": "release_health",
+       "label": "Release health / commit age",
+       "status": "pass",
+       "determination": "verified_pass",
+       "unknown_reason": null,
+       "evidence": "Detected",
+       "tier_label": "Report"
+      },
+      {
+       "id": "ci_workflow_green",
+       "label": "CI workflow green on default",
+       "status": "pass",
+       "determination": "verified_pass",
+       "unknown_reason": null,
+       "evidence": "Detected",
+       "tier_label": "Report"
+      },
+      {
+       "id": "ci_tests_on_pr",
+       "label": "CI runs on pull requests",
+       "status": "pass",
+       "determination": "verified_pass",
+       "unknown_reason": null,
+       "evidence": "Detected",
+       "tier_label": "Report"
+      },
+      {
+       "id": "signed_releases",
+       "label": "Releases signed / provenance",
+       "status": "suppressed",
+       "determination": "suppressed",
+       "unknown_reason": null,
+       "evidence": "Internal tool, nothing is released",
+       "tier_label": "Report"
+      }
+     ]
+    },
+    {
+     "group": "Governance",
+     "checks": [
+      {
+       "id": "branch_protection",
+       "label": "Branch protection on default",
+       "status": "fail",
+       "determination": "fail",
+       "unknown_reason": null,
+       "evidence": "No ruleset on `main`",
+       "tier_label": "Deep-link"
+      },
+      {
+       "id": "codeowners",
+       "label": "CODEOWNERS present",
+       "status": "pass",
+       "determination": "verified_pass",
+       "unknown_reason": null,
+       "evidence": "Detected",
+       "tier_label": "API · PR"
+      },
+      {
+       "id": "default_branch",
+       "label": "Default branch = main",
+       "status": "pass",
+       "determination": "verified_pass",
+       "unknown_reason": null,
+       "evidence": "Detected",
+       "tier_label": "Report"
+      },
+      {
+       "id": "signed_commits",
+       "label": "Signed commits required",
+       "status": "pass",
+       "determination": "verified_pass",
+       "unknown_reason": null,
+       "evidence": "Detected",
+       "tier_label": "Deep-link"
+      }
+     ]
+    },
+    {
+     "group": "Security",
+     "checks": [
+      {
+       "id": "security_md",
+       "label": "SECURITY.md present",
+       "status": "pass",
+       "determination": "verified_pass",
+       "unknown_reason": null,
+       "evidence": "Detected",
+       "tier_label": "API · PR"
+      },
+      {
+       "id": "secret_scanning",
+       "label": "Secret scanning + push protection",
+       "status": "pass",
+       "determination": "verified_pass",
+       "unknown_reason": null,
+       "evidence": "Detected",
+       "tier_label": "Deep-link"
+      },
+      {
+       "id": "code_scanning",
+       "label": "Code scanning (CodeQL)",
+       "status": "pass",
+       "determination": "verified_pass",
+       "unknown_reason": null,
+       "evidence": "Detected",
+       "tier_label": "Deep-link"
+      },
+      {
+       "id": "two_fa",
+       "label": "Org 2FA required",
+       "status": "unknown",
+       "determination": "unknown",
+       "unknown_reason": "missing_permission",
+       "evidence": "Insufficient scope on this connection",
+       "tier_label": "Deep-link"
+      },
+      {
+       "id": "workflow_permissions",
+       "label": "Workflow permissions least-privilege",
+       "status": "pass",
+       "determination": "verified_pass",
+       "unknown_reason": null,
+       "evidence": "Detected",
+       "tier_label": "Deep-link"
+      },
+      {
+       "id": "dangerous_workflow",
+       "label": "No dangerous workflow patterns",
+       "status": "pass",
+       "determination": "verified_pass",
+       "unknown_reason": null,
+       "evidence": "Detected",
+       "tier_label": "Report"
+      }
+     ]
+    },
+    {
+     "group": "Project meta",
+     "checks": [
+      {
+       "id": "license",
+       "label": "LICENSE present",
+       "status": "pending",
+       "determination": "pending",
+       "unknown_reason": null,
+       "evidence": "Correction opened as a pull request",
+       "tier_label": "API · PR"
+      },
+      {
+       "id": "readme",
+       "label": "README present",
+       "status": "pass",
+       "determination": "verified_pass",
+       "unknown_reason": null,
+       "evidence": "Detected",
+       "tier_label": "Report"
+      },
+      {
+       "id": "description",
+       "label": "Description & topics set",
+       "status": "pass",
+       "determination": "verified_pass",
+       "unknown_reason": null,
+       "evidence": "Detected",
+       "tier_label": "Deep-link"
+      },
+      {
+       "id": "templates",
+       "label": "Issue / PR templates",
+       "status": "pass",
+       "determination": "verified_pass",
+       "unknown_reason": null,
+       "evidence": "Detected",
+       "tier_label": "API · PR"
+      },
+      {
+       "id": "contributing",
+       "label": "CONTRIBUTING present",
+       "status": "pass",
+       "determination": "verified_pass",
+       "unknown_reason": null,
+       "evidence": "Detected",
+       "tier_label": "API · PR"
+      }
+     ]
+    }
+   ]
+  },
+  "gh-labs/api": {
+   "connection_label": "gh:labs",
+   "hygiene_pct": 81,
+   "pass_count": "26/32 scored",
+   "suppressed_count": 0,
+   "score": {
+    "enabled": 32,
+    "suppressed": 0,
+    "denominator": 32,
+    "numerator": 26,
+    "verified_pass": 26,
+    "remediated": 0,
+    "pending": 0,
+    "working": 0,
+    "fail": 3,
+    "unknown": 3,
+    "unknown_by_reason": {
+     "missing_permission": 1,
+     "not_evaluated": 1,
+     "undeterminable": 1
+    },
+    "coverage_pct": 91,
+    "measured": true,
+    "unmeasured_reason": null,
+    "score_pct": 81,
+    "stale": false
+   },
+   "check_groups": [
+    {
+     "group": "Supply chain",
+     "checks": [
+      {
+       "id": "dependabot_alerts",
+       "label": "Dependabot alerts enabled",
+       "status": "pass",
+       "determination": "verified_pass",
+       "unknown_reason": null,
+       "evidence": "Detected",
+       "tier_label": "Deep-link"
+      },
+      {
+       "id": "dependabot_security_updates",
+       "label": "Dependabot security updates enabled",
+       "status": "pass",
+       "determination": "verified_pass",
+       "unknown_reason": null,
+       "evidence": "Detected",
+       "tier_label": "Deep-link"
+      },
+      {
+       "id": "dependabot_updates",
+       "label": "Version updates configured",
+       "status": "pass",
+       "determination": "verified_pass",
+       "unknown_reason": null,
+       "evidence": "Detected",
+       "tier_label": "Deep-link"
+      },
+      {
+       "id": "cooldown",
+       "label": "Update cooldown ≥ target",
+       "status": "pass",
+       "determination": "verified_pass",
+       "unknown_reason": null,
+       "evidence": "Detected",
+       "tier_label": "Deep-link"
+      },
+      {
+       "id": "lockfile",
+       "label": "Lockfile present",
+       "status": "pass",
+       "determination": "verified_pass",
+       "unknown_reason": null,
+       "evidence": "Detected",
+       "tier_label": "Report"
+      },
+      {
+       "id": "dep_review",
+       "label": "Dependency review workflow present",
+       "status": "pass",
+       "determination": "verified_pass",
+       "unknown_reason": null,
+       "evidence": "Dependency-review action found in a workflow; whether the dependency graph it needs is enabled is not verified (#110)",
+       "tier_label": "Deep-link"
+      },
+      {
+       "id": "actions_pinned_sha",
+       "label": "Actions pinned to SHA",
+       "status": "pass",
+       "determination": "verified_pass",
+       "unknown_reason": null,
+       "evidence": "Detected",
+       "tier_label": "Deep-link"
+      },
+      {
+       "id": "sbom",
+       "label": "SBOM generated",
+       "status": "pass",
+       "determination": "verified_pass",
+       "unknown_reason": null,
+       "evidence": "Detected",
+       "tier_label": "Report"
+      },
+      {
+       "id": "binary_artifacts",
+       "label": "No committed binaries",
+       "status": "unknown",
+       "determination": "unknown",
+       "unknown_reason": "undeterminable",
+       "evidence": "Could not be determined from the provider's response",
+       "tier_label": "Report"
+      },
+      {
+       "id": "pinned_deps",
+       "label": "Docker base images pinned",
+       "status": "unknown",
+       "determination": "unknown",
+       "unknown_reason": "not_evaluated",
+       "evidence": "Not evaluated: no detector on this provider reports this check",
+       "tier_label": "Report"
+      }
+     ]
+    },
+    {
+     "group": "Release",
+     "checks": [
+      {
+       "id": "release_please",
+       "label": "release-please configured",
+       "status": "pass",
+       "determination": "verified_pass",
+       "unknown_reason": null,
+       "evidence": "Detected",
+       "tier_label": "Deep-link"
+      },
+      {
+       "id": "conventional",
+       "label": "Conventional commits enforced",
+       "status": "pass",
+       "determination": "verified_pass",
+       "unknown_reason": null,
+       "evidence": "Detected",
+       "tier_label": "Deep-link"
+      },
+      {
+       "id": "changelog",
+       "label": "CHANGELOG automated",
+       "status": "pass",
+       "determination": "verified_pass",
+       "unknown_reason": null,
+       "evidence": "Detected",
+       "tier_label": "Report"
+      },
+      {
+       "id": "release_health",
+       "label": "Release health / commit age",
+       "status": "pass",
+       "determination": "verified_pass",
+       "unknown_reason": null,
+       "evidence": "Detected",
+       "tier_label": "Report"
+      },
+      {
+       "id": "ci_workflow_green",
+       "label": "CI workflow green on default",
+       "status": "pass",
+       "determination": "verified_pass",
+       "unknown_reason": null,
+       "evidence": "Detected",
+       "tier_label": "Report"
+      },
+      {
+       "id": "ci_tests_on_pr",
+       "label": "CI runs on pull requests",
+       "status": "pass",
+       "determination": "verified_pass",
+       "unknown_reason": null,
+       "evidence": "Detected",
+       "tier_label": "Report"
+      },
+      {
+       "id": "signed_releases",
+       "label": "Releases signed / provenance",
+       "status": "pass",
+       "determination": "verified_pass",
+       "unknown_reason": null,
+       "evidence": "Detected",
+       "tier_label": "Report"
+      }
+     ]
+    },
+    {
+     "group": "Governance",
+     "checks": [
+      {
+       "id": "branch_protection",
+       "label": "Branch protection on default",
+       "status": "pass",
+       "determination": "verified_pass",
+       "unknown_reason": null,
+       "evidence": "Detected",
+       "tier_label": "Deep-link"
+      },
+      {
+       "id": "codeowners",
+       "label": "CODEOWNERS present",
+       "status": "pass",
+       "determination": "verified_pass",
+       "unknown_reason": null,
+       "evidence": "Detected",
+       "tier_label": "Deep-link"
+      },
+      {
+       "id": "default_branch",
+       "label": "Default branch = main",
+       "status": "pass",
+       "determination": "verified_pass",
+       "unknown_reason": null,
+       "evidence": "Detected",
+       "tier_label": "Report"
+      },
+      {
+       "id": "signed_commits",
+       "label": "Signed commits required",
+       "status": "pass",
+       "determination": "verified_pass",
+       "unknown_reason": null,
+       "evidence": "Detected",
+       "tier_label": "Deep-link"
+      }
+     ]
+    },
+    {
+     "group": "Security",
+     "checks": [
+      {
+       "id": "security_md",
+       "label": "SECURITY.md present",
+       "status": "pass",
+       "determination": "verified_pass",
+       "unknown_reason": null,
+       "evidence": "Detected",
+       "tier_label": "Deep-link"
+      },
+      {
+       "id": "secret_scanning",
+       "label": "Secret scanning + push protection",
+       "status": "pass",
+       "determination": "verified_pass",
+       "unknown_reason": null,
+       "evidence": "Detected",
+       "tier_label": "Deep-link"
+      },
+      {
+       "id": "code_scanning",
+       "label": "Code scanning (CodeQL)",
+       "status": "unknown",
+       "determination": "unknown",
+       "unknown_reason": "missing_permission",
+       "evidence": "Insufficient scope on this connection",
+       "tier_label": "Deep-link"
+      },
+      {
+       "id": "two_fa",
+       "label": "Org 2FA required",
+       "status": "fail",
+       "determination": "fail",
+       "unknown_reason": null,
+       "evidence": "Org 2FA enforcement not on",
+       "tier_label": "Deep-link"
+      },
+      {
+       "id": "workflow_permissions",
+       "label": "Workflow permissions least-privilege",
+       "status": "pass",
+       "determination": "verified_pass",
+       "unknown_reason": null,
+       "evidence": "Detected",
+       "tier_label": "Deep-link"
+      },
+      {
+       "id": "dangerous_workflow",
+       "label": "No dangerous workflow patterns",
+       "status": "pass",
+       "determination": "verified_pass",
+       "unknown_reason": null,
+       "evidence": "Detected",
+       "tier_label": "Report"
+      }
+     ]
+    },
+    {
+     "group": "Project meta",
+     "checks": [
+      {
+       "id": "license",
+       "label": "LICENSE present",
+       "status": "pass",
+       "determination": "verified_pass",
+       "unknown_reason": null,
+       "evidence": "Detected",
+       "tier_label": "Deep-link"
+      },
+      {
+       "id": "readme",
+       "label": "README present",
+       "status": "fail",
+       "determination": "fail",
+       "unknown_reason": null,
+       "evidence": "README.md missing",
+       "tier_label": "Report"
+      },
+      {
+       "id": "description",
+       "label": "Description & topics set",
+       "status": "pass",
+       "determination": "verified_pass",
+       "unknown_reason": null,
+       "evidence": "Detected",
+       "tier_label": "Deep-link"
+      },
+      {
+       "id": "templates",
+       "label": "Issue / PR templates",
+       "status": "fail",
+       "determination": "fail",
+       "unknown_reason": null,
+       "evidence": ".github/ISSUE_TEMPLATE absent",
+       "tier_label": "Deep-link"
+      },
+      {
+       "id": "contributing",
+       "label": "CONTRIBUTING present",
+       "status": "pass",
+       "determination": "verified_pass",
+       "unknown_reason": null,
+       "evidence": "Detected",
+       "tier_label": "Deep-link"
+      }
+     ]
+    }
+   ]
+  },
+  "gitea-home/infra": {
+   "connection_label": "gitea:home",
+   "hygiene_pct": 59,
+   "pass_count": "19/32 scored",
+   "suppressed_count": 0,
+   "score": {
+    "enabled": 32,
+    "suppressed": 0,
+    "denominator": 32,
+    "numerator": 19,
+    "verified_pass": 19,
+    "remediated": 0,
+    "pending": 0,
+    "working": 0,
+    "fail": 4,
+    "unknown": 9,
+    "unknown_by_reason": {
+     "not_evaluated": 2,
+     "unavailable": 6,
+     "undeterminable": 1
+    },
+    "coverage_pct": 72,
+    "measured": true,
+    "unmeasured_reason": null,
+    "score_pct": 59,
+    "stale": false
+   },
+   "check_groups": [
+    {
+     "group": "Supply chain",
+     "checks": [
+      {
+       "id": "dependabot_alerts",
+       "label": "Dependabot alerts enabled",
+       "status": "unknown",
+       "determination": "unknown",
+       "unknown_reason": "unavailable",
+       "evidence": "Not available on this provider",
+       "tier_label": "Deep-link"
+      },
+      {
+       "id": "dependabot_security_updates",
+       "label": "Dependabot security updates enabled",
+       "status": "unknown",
+       "determination": "unknown",
+       "unknown_reason": "unavailable",
+       "evidence": "Not available on this provider",
+       "tier_label": "Deep-link"
+      },
+      {
+       "id": "dependabot_updates",
+       "label": "Version updates configured",
+       "status": "pass",
+       "determination": "verified_pass",
+       "unknown_reason": null,
+       "evidence": "Detected",
+       "tier_label": "Deep-link"
+      },
+      {
+       "id": "cooldown",
+       "label": "Update cooldown ≥ target",
+       "status": "pass",
+       "determination": "verified_pass",
+       "unknown_reason": null,
+       "evidence": "Detected",
+       "tier_label": "Deep-link"
+      },
+      {
+       "id": "lockfile",
+       "label": "Lockfile present",
+       "status": "pass",
+       "determination": "verified_pass",
+       "unknown_reason": null,
+       "evidence": "Detected",
+       "tier_label": "Report"
+      },
+      {
+       "id": "dep_review",
+       "label": "Dependency review workflow present",
+       "status": "pass",
+       "determination": "verified_pass",
+       "unknown_reason": null,
+       "evidence": "Dependency-review action found in a workflow; whether the dependency graph it needs is enabled is not verified (#110)",
+       "tier_label": "Deep-link"
+      },
+      {
+       "id": "actions_pinned_sha",
+       "label": "Actions pinned to SHA",
+       "status": "pass",
+       "determination": "verified_pass",
+       "unknown_reason": null,
+       "evidence": "Detected",
+       "tier_label": "Deep-link"
+      },
+      {
+       "id": "sbom",
+       "label": "SBOM generated",
+       "status": "fail",
+       "determination": "fail",
+       "unknown_reason": null,
+       "evidence": "No SBOM file committed and no SBOM-generating workflow",
+       "tier_label": "Report"
+      },
+      {
+       "id": "binary_artifacts",
+       "label": "No committed binaries",
+       "status": "unknown",
+       "determination": "unknown",
+       "unknown_reason": "not_evaluated",
+       "evidence": "Not evaluated: no detector on this provider reports this check",
+       "tier_label": "Report"
+      },
+      {
+       "id": "pinned_deps",
+       "label": "Docker base images pinned",
+       "status": "pass",
+       "determination": "verified_pass",
+       "unknown_reason": null,
+       "evidence": "Detected",
+       "tier_label": "Report"
+      }
+     ]
+    },
+    {
+     "group": "Release",
+     "checks": [
+      {
+       "id": "release_please",
+       "label": "release-please configured",
+       "status": "pass",
+       "determination": "verified_pass",
+       "unknown_reason": null,
+       "evidence": "Detected",
+       "tier_label": "Deep-link"
+      },
+      {
+       "id": "conventional",
+       "label": "Conventional commits enforced",
+       "status": "pass",
+       "determination": "verified_pass",
+       "unknown_reason": null,
+       "evidence": "Detected",
+       "tier_label": "Deep-link"
+      },
+      {
+       "id": "changelog",
+       "label": "CHANGELOG automated",
+       "status": "fail",
+       "determination": "fail",
+       "unknown_reason": null,
+       "evidence": "No CHANGELOG.md / release notes",
+       "tier_label": "Report"
+      },
+      {
+       "id": "release_health",
+       "label": "Release health / commit age",
+       "status": "pass",
+       "determination": "verified_pass",
+       "unknown_reason": null,
+       "evidence": "Detected",
+       "tier_label": "Report"
+      },
+      {
+       "id": "ci_workflow_green",
+       "label": "CI workflow green on default",
+       "status": "unknown",
+       "determination": "unknown",
+       "unknown_reason": "undeterminable",
+       "evidence": "Could not be determined from the provider's response",
+       "tier_label": "Report"
+      },
+      {
+       "id": "ci_tests_on_pr",
+       "label": "CI runs on pull requests",
+       "status": "pass",
+       "determination": "verified_pass",
+       "unknown_reason": null,
+       "evidence": "Detected",
+       "tier_label": "Report"
+      },
+      {
+       "id": "signed_releases",
+       "label": "Releases signed / provenance",
+       "status": "pass",
+       "determination": "verified_pass",
+       "unknown_reason": null,
+       "evidence": "Detected",
+       "tier_label": "Report"
+      }
+     ]
+    },
+    {
+     "group": "Governance",
+     "checks": [
+      {
+       "id": "branch_protection",
+       "label": "Branch protection on default",
+       "status": "pass",
+       "determination": "verified_pass",
+       "unknown_reason": null,
+       "evidence": "Detected",
+       "tier_label": "Deep-link"
+      },
+      {
+       "id": "codeowners",
+       "label": "CODEOWNERS present",
+       "status": "pass",
+       "determination": "verified_pass",
+       "unknown_reason": null,
+       "evidence": "Detected",
+       "tier_label": "Deep-link"
+      },
+      {
+       "id": "default_branch",
+       "label": "Default branch = main",
+       "status": "pass",
+       "determination": "verified_pass",
+       "unknown_reason": null,
+       "evidence": "Detected",
+       "tier_label": "Report"
+      },
+      {
+       "id": "signed_commits",
+       "label": "Signed commits required",
+       "status": "unknown",
+       "determination": "unknown",
+       "unknown_reason": "not_evaluated",
+       "evidence": "Not evaluated: no detector on this provider reports this check",
+       "tier_label": "Deep-link"
+      }
+     ]
+    },
+    {
+     "group": "Security",
+     "checks": [
+      {
+       "id": "security_md",
+       "label": "SECURITY.md present",
+       "status": "pass",
+       "determination": "verified_pass",
+       "unknown_reason": null,
+       "evidence": "Detected",
+       "tier_label": "Deep-link"
+      },
+      {
+       "id": "secret_scanning",
+       "label": "Secret scanning + push protection",
+       "status": "unknown",
+       "determination": "unknown",
+       "unknown_reason": "unavailable",
+       "evidence": "Not available on this provider",
+       "tier_label": "Deep-link"
+      },
+      {
+       "id": "code_scanning",
+       "label": "Code scanning (CodeQL)",
+       "status": "unknown",
+       "determination": "unknown",
+       "unknown_reason": "unavailable",
+       "evidence": "Not available on this provider",
+       "tier_label": "Deep-link"
+      },
+      {
+       "id": "two_fa",
+       "label": "Org 2FA required",
+       "status": "unknown",
+       "determination": "unknown",
+       "unknown_reason": "unavailable",
+       "evidence": "Not available on this provider",
+       "tier_label": "Deep-link"
+      },
+      {
+       "id": "workflow_permissions",
+       "label": "Workflow permissions least-privilege",
+       "status": "unknown",
+       "determination": "unknown",
+       "unknown_reason": "unavailable",
+       "evidence": "Not available on this provider",
+       "tier_label": "Deep-link"
+      },
+      {
+       "id": "dangerous_workflow",
+       "label": "No dangerous workflow patterns",
+       "status": "pass",
+       "determination": "verified_pass",
+       "unknown_reason": null,
+       "evidence": "Detected",
+       "tier_label": "Report"
+      }
+     ]
+    },
+    {
+     "group": "Project meta",
+     "checks": [
+      {
+       "id": "license",
+       "label": "LICENSE present",
+       "status": "fail",
+       "determination": "fail",
+       "unknown_reason": null,
+       "evidence": "No LICENSE file at repo root",
+       "tier_label": "Deep-link"
+      },
+      {
+       "id": "readme",
+       "label": "README present",
+       "status": "pass",
+       "determination": "verified_pass",
+       "unknown_reason": null,
+       "evidence": "Detected",
+       "tier_label": "Report"
+      },
+      {
+       "id": "description",
+       "label": "Description & topics set",
+       "status": "pass",
+       "determination": "verified_pass",
+       "unknown_reason": null,
+       "evidence": "Detected",
+       "tier_label": "Deep-link"
+      },
+      {
+       "id": "templates",
+       "label": "Issue / PR templates",
+       "status": "pass",
+       "determination": "verified_pass",
+       "unknown_reason": null,
+       "evidence": "Detected",
+       "tier_label": "Deep-link"
+      },
+      {
+       "id": "contributing",
+       "label": "CONTRIBUTING present",
+       "status": "fail",
+       "determination": "fail",
+       "unknown_reason": null,
+       "evidence": "CONTRIBUTING.md missing",
+       "tier_label": "Deep-link"
+      }
+     ]
+    }
+   ]
+  },
+  "gitea-home/sandbox": {
+   "connection_label": "gitea:home",
+   "hygiene_pct": null,
+   "pass_count": "0/0 scored · 32 suppressed",
+   "suppressed_count": 32,
+   "score": {
+    "enabled": 32,
+    "suppressed": 32,
+    "denominator": 0,
+    "numerator": 0,
+    "verified_pass": 0,
+    "remediated": 0,
+    "pending": 0,
+    "working": 0,
+    "fail": 0,
+    "unknown": 0,
+    "unknown_by_reason": {},
+    "coverage_pct": null,
+    "measured": false,
+    "unmeasured_reason": "all_suppressed",
+    "score_pct": null,
+    "stale": false
+   },
+   "check_groups": [
+    {
+     "group": "Supply chain",
+     "checks": [
+      {
+       "id": "dependabot_alerts",
+       "label": "Dependabot alerts enabled",
+       "status": "suppressed",
+       "determination": "suppressed",
+       "unknown_reason": null,
+       "evidence": "Scratch repo, not scored",
+       "tier_label": "Deep-link"
+      },
+      {
+       "id": "dependabot_security_updates",
+       "label": "Dependabot security updates enabled",
+       "status": "suppressed",
+       "determination": "suppressed",
+       "unknown_reason": null,
+       "evidence": "Scratch repo, not scored",
+       "tier_label": "Deep-link"
+      },
+      {
+       "id": "dependabot_updates",
+       "label": "Version updates configured",
+       "status": "suppressed",
+       "determination": "suppressed",
+       "unknown_reason": null,
+       "evidence": "Scratch repo, not scored",
+       "tier_label": "Deep-link"
+      },
+      {
+       "id": "cooldown",
+       "label": "Update cooldown ≥ target",
+       "status": "suppressed",
+       "determination": "suppressed",
+       "unknown_reason": null,
+       "evidence": "Scratch repo, not scored",
+       "tier_label": "Deep-link"
+      },
+      {
+       "id": "lockfile",
+       "label": "Lockfile present",
+       "status": "suppressed",
+       "determination": "suppressed",
+       "unknown_reason": null,
+       "evidence": "Scratch repo, not scored",
+       "tier_label": "Report"
+      },
+      {
+       "id": "dep_review",
+       "label": "Dependency review workflow present",
+       "status": "suppressed",
+       "determination": "suppressed",
+       "unknown_reason": null,
+       "evidence": "Scratch repo, not scored",
+       "tier_label": "Deep-link"
+      },
+      {
+       "id": "actions_pinned_sha",
+       "label": "Actions pinned to SHA",
+       "status": "suppressed",
+       "determination": "suppressed",
+       "unknown_reason": null,
+       "evidence": "Scratch repo, not scored",
+       "tier_label": "Deep-link"
+      },
+      {
+       "id": "sbom",
+       "label": "SBOM generated",
+       "status": "suppressed",
+       "determination": "suppressed",
+       "unknown_reason": null,
+       "evidence": "Scratch repo, not scored",
+       "tier_label": "Report"
+      },
+      {
+       "id": "binary_artifacts",
+       "label": "No committed binaries",
+       "status": "suppressed",
+       "determination": "suppressed",
+       "unknown_reason": null,
+       "evidence": "Scratch repo, not scored",
+       "tier_label": "Report"
+      },
+      {
+       "id": "pinned_deps",
+       "label": "Docker base images pinned",
+       "status": "suppressed",
+       "determination": "suppressed",
+       "unknown_reason": null,
+       "evidence": "Scratch repo, not scored",
+       "tier_label": "Report"
+      }
+     ]
+    },
+    {
+     "group": "Release",
+     "checks": [
+      {
+       "id": "release_please",
+       "label": "release-please configured",
+       "status": "suppressed",
+       "determination": "suppressed",
+       "unknown_reason": null,
+       "evidence": "Scratch repo, not scored",
+       "tier_label": "Deep-link"
+      },
+      {
+       "id": "conventional",
+       "label": "Conventional commits enforced",
+       "status": "suppressed",
+       "determination": "suppressed",
+       "unknown_reason": null,
+       "evidence": "Scratch repo, not scored",
+       "tier_label": "Deep-link"
+      },
+      {
+       "id": "changelog",
+       "label": "CHANGELOG automated",
+       "status": "suppressed",
+       "determination": "suppressed",
+       "unknown_reason": null,
+       "evidence": "Scratch repo, not scored",
+       "tier_label": "Report"
+      },
+      {
+       "id": "release_health",
+       "label": "Release health / commit age",
+       "status": "suppressed",
+       "determination": "suppressed",
+       "unknown_reason": null,
+       "evidence": "Scratch repo, not scored",
+       "tier_label": "Report"
+      },
+      {
+       "id": "ci_workflow_green",
+       "label": "CI workflow green on default",
+       "status": "suppressed",
+       "determination": "suppressed",
+       "unknown_reason": null,
+       "evidence": "Scratch repo, not scored",
+       "tier_label": "Report"
+      },
+      {
+       "id": "ci_tests_on_pr",
+       "label": "CI runs on pull requests",
+       "status": "suppressed",
+       "determination": "suppressed",
+       "unknown_reason": null,
+       "evidence": "Scratch repo, not scored",
+       "tier_label": "Report"
+      },
+      {
+       "id": "signed_releases",
+       "label": "Releases signed / provenance",
+       "status": "suppressed",
+       "determination": "suppressed",
+       "unknown_reason": null,
+       "evidence": "Scratch repo, not scored",
+       "tier_label": "Report"
+      }
+     ]
+    },
+    {
+     "group": "Governance",
+     "checks": [
+      {
+       "id": "branch_protection",
+       "label": "Branch protection on default",
+       "status": "suppressed",
+       "determination": "suppressed",
+       "unknown_reason": null,
+       "evidence": "Scratch repo, not scored",
+       "tier_label": "Deep-link"
+      },
+      {
+       "id": "codeowners",
+       "label": "CODEOWNERS present",
+       "status": "suppressed",
+       "determination": "suppressed",
+       "unknown_reason": null,
+       "evidence": "Scratch repo, not scored",
+       "tier_label": "Deep-link"
+      },
+      {
+       "id": "default_branch",
+       "label": "Default branch = main",
+       "status": "suppressed",
+       "determination": "suppressed",
+       "unknown_reason": null,
+       "evidence": "Scratch repo, not scored",
+       "tier_label": "Report"
+      },
+      {
+       "id": "signed_commits",
+       "label": "Signed commits required",
+       "status": "suppressed",
+       "determination": "suppressed",
+       "unknown_reason": null,
+       "evidence": "Scratch repo, not scored",
+       "tier_label": "Deep-link"
+      }
+     ]
+    },
+    {
+     "group": "Security",
+     "checks": [
+      {
+       "id": "security_md",
+       "label": "SECURITY.md present",
+       "status": "suppressed",
+       "determination": "suppressed",
+       "unknown_reason": null,
+       "evidence": "Scratch repo, not scored",
+       "tier_label": "Deep-link"
+      },
+      {
+       "id": "secret_scanning",
+       "label": "Secret scanning + push protection",
+       "status": "suppressed",
+       "determination": "suppressed",
+       "unknown_reason": null,
+       "evidence": "Scratch repo, not scored",
+       "tier_label": "Deep-link"
+      },
+      {
+       "id": "code_scanning",
+       "label": "Code scanning (CodeQL)",
+       "status": "suppressed",
+       "determination": "suppressed",
+       "unknown_reason": null,
+       "evidence": "Scratch repo, not scored",
+       "tier_label": "Deep-link"
+      },
+      {
+       "id": "two_fa",
+       "label": "Org 2FA required",
+       "status": "suppressed",
+       "determination": "suppressed",
+       "unknown_reason": null,
+       "evidence": "Scratch repo, not scored",
+       "tier_label": "Deep-link"
+      },
+      {
+       "id": "workflow_permissions",
+       "label": "Workflow permissions least-privilege",
+       "status": "suppressed",
+       "determination": "suppressed",
+       "unknown_reason": null,
+       "evidence": "Scratch repo, not scored",
+       "tier_label": "Deep-link"
+      },
+      {
+       "id": "dangerous_workflow",
+       "label": "No dangerous workflow patterns",
+       "status": "suppressed",
+       "determination": "suppressed",
+       "unknown_reason": null,
+       "evidence": "Scratch repo, not scored",
+       "tier_label": "Report"
+      }
+     ]
+    },
+    {
+     "group": "Project meta",
+     "checks": [
+      {
+       "id": "license",
+       "label": "LICENSE present",
+       "status": "suppressed",
+       "determination": "suppressed",
+       "unknown_reason": null,
+       "evidence": "Scratch repo, not scored",
+       "tier_label": "Deep-link"
+      },
+      {
+       "id": "readme",
+       "label": "README present",
+       "status": "suppressed",
+       "determination": "suppressed",
+       "unknown_reason": null,
+       "evidence": "Scratch repo, not scored",
+       "tier_label": "Report"
+      },
+      {
+       "id": "description",
+       "label": "Description & topics set",
+       "status": "suppressed",
+       "determination": "suppressed",
+       "unknown_reason": null,
+       "evidence": "Scratch repo, not scored",
+       "tier_label": "Deep-link"
+      },
+      {
+       "id": "templates",
+       "label": "Issue / PR templates",
+       "status": "suppressed",
+       "determination": "suppressed",
+       "unknown_reason": null,
+       "evidence": "Scratch repo, not scored",
+       "tier_label": "Deep-link"
+      },
+      {
+       "id": "contributing",
+       "label": "CONTRIBUTING present",
+       "status": "suppressed",
+       "determination": "suppressed",
+       "unknown_reason": null,
+       "evidence": "Scratch repo, not scored",
+       "tier_label": "Deep-link"
+      }
+     ]
+    }
+   ]
+  },
+  "gh-labs/locked": {
+   "connection_label": "gh:labs",
+   "hygiene_pct": null,
+   "pass_count": "0/32 scored",
+   "suppressed_count": 0,
+   "score": {
+    "enabled": 32,
+    "suppressed": 0,
+    "denominator": 32,
+    "numerator": 0,
+    "verified_pass": 0,
+    "remediated": 0,
+    "pending": 0,
+    "working": 0,
+    "fail": 0,
+    "unknown": 32,
+    "unknown_by_reason": {
+     "missing_permission": 32
+    },
+    "coverage_pct": 0,
+    "measured": false,
+    "unmeasured_reason": "nothing_determined",
+    "score_pct": null,
+    "stale": false
+   },
+   "check_groups": [
+    {
+     "group": "Supply chain",
+     "checks": [
+      {
+       "id": "dependabot_alerts",
+       "label": "Dependabot alerts enabled",
+       "status": "unknown",
+       "determination": "unknown",
+       "unknown_reason": "missing_permission",
+       "evidence": "Insufficient scope on this connection",
+       "tier_label": "Deep-link"
+      },
+      {
+       "id": "dependabot_security_updates",
+       "label": "Dependabot security updates enabled",
+       "status": "unknown",
+       "determination": "unknown",
+       "unknown_reason": "missing_permission",
+       "evidence": "Insufficient scope on this connection",
+       "tier_label": "Deep-link"
+      },
+      {
+       "id": "dependabot_updates",
+       "label": "Version updates configured",
+       "status": "unknown",
+       "determination": "unknown",
+       "unknown_reason": "missing_permission",
+       "evidence": "Insufficient scope on this connection",
+       "tier_label": "Deep-link"
+      },
+      {
+       "id": "cooldown",
+       "label": "Update cooldown ≥ target",
+       "status": "unknown",
+       "determination": "unknown",
+       "unknown_reason": "missing_permission",
+       "evidence": "Insufficient scope on this connection",
+       "tier_label": "Deep-link"
+      },
+      {
+       "id": "lockfile",
+       "label": "Lockfile present",
+       "status": "unknown",
+       "determination": "unknown",
+       "unknown_reason": "missing_permission",
+       "evidence": "Insufficient scope on this connection",
+       "tier_label": "Report"
+      },
+      {
+       "id": "dep_review",
+       "label": "Dependency review workflow present",
+       "status": "unknown",
+       "determination": "unknown",
+       "unknown_reason": "missing_permission",
+       "evidence": "Insufficient scope on this connection",
+       "tier_label": "Deep-link"
+      },
+      {
+       "id": "actions_pinned_sha",
+       "label": "Actions pinned to SHA",
+       "status": "unknown",
+       "determination": "unknown",
+       "unknown_reason": "missing_permission",
+       "evidence": "Insufficient scope on this connection",
+       "tier_label": "Deep-link"
+      },
+      {
+       "id": "sbom",
+       "label": "SBOM generated",
+       "status": "unknown",
+       "determination": "unknown",
+       "unknown_reason": "missing_permission",
+       "evidence": "Insufficient scope on this connection",
+       "tier_label": "Report"
+      },
+      {
+       "id": "binary_artifacts",
+       "label": "No committed binaries",
+       "status": "unknown",
+       "determination": "unknown",
+       "unknown_reason": "missing_permission",
+       "evidence": "Insufficient scope on this connection",
+       "tier_label": "Report"
+      },
+      {
+       "id": "pinned_deps",
+       "label": "Docker base images pinned",
+       "status": "unknown",
+       "determination": "unknown",
+       "unknown_reason": "missing_permission",
+       "evidence": "Insufficient scope on this connection",
+       "tier_label": "Report"
+      }
+     ]
+    },
+    {
+     "group": "Release",
+     "checks": [
+      {
+       "id": "release_please",
+       "label": "release-please configured",
+       "status": "unknown",
+       "determination": "unknown",
+       "unknown_reason": "missing_permission",
+       "evidence": "Insufficient scope on this connection",
+       "tier_label": "Deep-link"
+      },
+      {
+       "id": "conventional",
+       "label": "Conventional commits enforced",
+       "status": "unknown",
+       "determination": "unknown",
+       "unknown_reason": "missing_permission",
+       "evidence": "Insufficient scope on this connection",
+       "tier_label": "Deep-link"
+      },
+      {
+       "id": "changelog",
+       "label": "CHANGELOG automated",
+       "status": "unknown",
+       "determination": "unknown",
+       "unknown_reason": "missing_permission",
+       "evidence": "Insufficient scope on this connection",
+       "tier_label": "Report"
+      },
+      {
+       "id": "release_health",
+       "label": "Release health / commit age",
+       "status": "unknown",
+       "determination": "unknown",
+       "unknown_reason": "missing_permission",
+       "evidence": "Insufficient scope on this connection",
+       "tier_label": "Report"
+      },
+      {
+       "id": "ci_workflow_green",
+       "label": "CI workflow green on default",
+       "status": "unknown",
+       "determination": "unknown",
+       "unknown_reason": "missing_permission",
+       "evidence": "Insufficient scope on this connection",
+       "tier_label": "Report"
+      },
+      {
+       "id": "ci_tests_on_pr",
+       "label": "CI runs on pull requests",
+       "status": "unknown",
+       "determination": "unknown",
+       "unknown_reason": "missing_permission",
+       "evidence": "Insufficient scope on this connection",
+       "tier_label": "Report"
+      },
+      {
+       "id": "signed_releases",
+       "label": "Releases signed / provenance",
+       "status": "unknown",
+       "determination": "unknown",
+       "unknown_reason": "missing_permission",
+       "evidence": "Insufficient scope on this connection",
+       "tier_label": "Report"
+      }
+     ]
+    },
+    {
+     "group": "Governance",
+     "checks": [
+      {
+       "id": "branch_protection",
+       "label": "Branch protection on default",
+       "status": "unknown",
+       "determination": "unknown",
+       "unknown_reason": "missing_permission",
+       "evidence": "Insufficient scope on this connection",
+       "tier_label": "Deep-link"
+      },
+      {
+       "id": "codeowners",
+       "label": "CODEOWNERS present",
+       "status": "unknown",
+       "determination": "unknown",
+       "unknown_reason": "missing_permission",
+       "evidence": "Insufficient scope on this connection",
+       "tier_label": "Deep-link"
+      },
+      {
+       "id": "default_branch",
+       "label": "Default branch = main",
+       "status": "unknown",
+       "determination": "unknown",
+       "unknown_reason": "missing_permission",
+       "evidence": "Insufficient scope on this connection",
+       "tier_label": "Report"
+      },
+      {
+       "id": "signed_commits",
+       "label": "Signed commits required",
+       "status": "unknown",
+       "determination": "unknown",
+       "unknown_reason": "missing_permission",
+       "evidence": "Insufficient scope on this connection",
+       "tier_label": "Deep-link"
+      }
+     ]
+    },
+    {
+     "group": "Security",
+     "checks": [
+      {
+       "id": "security_md",
+       "label": "SECURITY.md present",
+       "status": "unknown",
+       "determination": "unknown",
+       "unknown_reason": "missing_permission",
+       "evidence": "Insufficient scope on this connection",
+       "tier_label": "Deep-link"
+      },
+      {
+       "id": "secret_scanning",
+       "label": "Secret scanning + push protection",
+       "status": "unknown",
+       "determination": "unknown",
+       "unknown_reason": "missing_permission",
+       "evidence": "Insufficient scope on this connection",
+       "tier_label": "Deep-link"
+      },
+      {
+       "id": "code_scanning",
+       "label": "Code scanning (CodeQL)",
+       "status": "unknown",
+       "determination": "unknown",
+       "unknown_reason": "missing_permission",
+       "evidence": "Insufficient scope on this connection",
+       "tier_label": "Deep-link"
+      },
+      {
+       "id": "two_fa",
+       "label": "Org 2FA required",
+       "status": "unknown",
+       "determination": "unknown",
+       "unknown_reason": "missing_permission",
+       "evidence": "Insufficient scope on this connection",
+       "tier_label": "Deep-link"
+      },
+      {
+       "id": "workflow_permissions",
+       "label": "Workflow permissions least-privilege",
+       "status": "unknown",
+       "determination": "unknown",
+       "unknown_reason": "missing_permission",
+       "evidence": "Insufficient scope on this connection",
+       "tier_label": "Deep-link"
+      },
+      {
+       "id": "dangerous_workflow",
+       "label": "No dangerous workflow patterns",
+       "status": "unknown",
+       "determination": "unknown",
+       "unknown_reason": "missing_permission",
+       "evidence": "Insufficient scope on this connection",
+       "tier_label": "Report"
+      }
+     ]
+    },
+    {
+     "group": "Project meta",
+     "checks": [
+      {
+       "id": "license",
+       "label": "LICENSE present",
+       "status": "unknown",
+       "determination": "unknown",
+       "unknown_reason": "missing_permission",
+       "evidence": "Insufficient scope on this connection",
+       "tier_label": "Deep-link"
+      },
+      {
+       "id": "readme",
+       "label": "README present",
+       "status": "unknown",
+       "determination": "unknown",
+       "unknown_reason": "missing_permission",
+       "evidence": "Insufficient scope on this connection",
+       "tier_label": "Report"
+      },
+      {
+       "id": "description",
+       "label": "Description & topics set",
+       "status": "unknown",
+       "determination": "unknown",
+       "unknown_reason": "missing_permission",
+       "evidence": "Insufficient scope on this connection",
+       "tier_label": "Deep-link"
+      },
+      {
+       "id": "templates",
+       "label": "Issue / PR templates",
+       "status": "unknown",
+       "determination": "unknown",
+       "unknown_reason": "missing_permission",
+       "evidence": "Insufficient scope on this connection",
+       "tier_label": "Deep-link"
+      },
+      {
+       "id": "contributing",
+       "label": "CONTRIBUTING present",
+       "status": "unknown",
+       "determination": "unknown",
+       "unknown_reason": "missing_permission",
+       "evidence": "Insufficient scope on this connection",
+       "tier_label": "Deep-link"
+      }
+     ]
+    }
+   ]
+  }
+ },
+ "catalog_pass_counts": {
+  "dependabot_alerts": 2,
+  "dependabot_security_updates": 2,
+  "dependabot_updates": 3,
+  "cooldown": 3,
+  "lockfile": 3,
+  "dep_review": 3,
+  "actions_pinned_sha": 3,
+  "sbom": 1,
+  "binary_artifacts": 0,
+  "pinned_deps": 2,
+  "release_please": 3,
+  "conventional": 3,
+  "changelog": 2,
+  "release_health": 3,
+  "ci_workflow_green": 2,
+  "ci_tests_on_pr": 3,
+  "signed_releases": 2,
+  "branch_protection": 2,
+  "codeowners": 3,
+  "default_branch": 3,
+  "signed_commits": 2,
+  "security_md": 3,
+  "secret_scanning": 2,
+  "code_scanning": 1,
+  "two_fa": 0,
+  "workflow_permissions": 2,
+  "dangerous_workflow": 3,
+  "license": 1,
+  "readme": 2,
+  "description": 3,
+  "templates": 2,
+  "contributing": 2
+ }
+}

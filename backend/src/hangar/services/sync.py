@@ -208,6 +208,8 @@ class SyncService:
         row.release_pending_days = snapshot.release_pending_days
         row.fails = snapshot.fails
         row.unknowns = snapshot.unknowns
+        row.evaluated = list(snapshot.evaluated) if snapshot.evaluated is not None else None
+        row.unknown_reasons = {k: v.value for k, v in snapshot.unknown_reasons.items()} or None
         row.suppressions = snapshot.suppressions or None
         row.license_spdx = snapshot.license_spdx
         row.pull_requests = [p.model_dump() for p in snapshot.pull_requests]

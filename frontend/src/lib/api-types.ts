@@ -266,7 +266,10 @@ export interface paths {
                         "application/json": {
                             summary: {
                                 repo_count?: number;
-                                compliance_pct?: number;
+                                /** @description mean of MEASURED repos' scores; null when none is measured (spec 004) */
+                                compliance_pct?: number | null;
+                                compliance_unmeasured_reason?: components["schemas"]["UnmeasuredReason"] | null;
+                                measured_repo_count?: number;
                                 /** @example 2m ago */
                                 synced?: string;
                                 /** @description repos with failing default-branch CI */
@@ -333,7 +336,11 @@ export interface paths {
                     };
                     content: {
                         "application/json": {
-                            compliance_pct: number;
+                            /** @description mean of MEASURED repos' scores; null when none is measured (spec 004) */
+                            compliance_pct: number | null;
+                            compliance_unmeasured_reason?: components["schemas"]["UnmeasuredReason"] | null;
+                            measured_repo_count?: number;
+                            /** @description measured repos scoring at least 85 */
                             clear_count?: number;
                             repo_count?: number;
                             groups?: {
@@ -349,7 +356,9 @@ export interface paths {
                                 repo_id?: string;
                                 /** @description owning connection — for connection-scoped drill-in */
                                 connection_id?: string;
-                                hygiene_pct?: number;
+                                /** @description null when not measured */
+                                hygiene_pct?: number | null;
+                                score?: components["schemas"]["ScoreBreakdown"];
                                 connection_badge?: string;
                                 cells?: components["schemas"]["FindingStatus"][];
                             }[];
@@ -1324,6 +1333,63 @@ export interface components {
          */
         Tone: "pass" | "warn" | "fail" | "unknown" | "neutral";
         /**
+         * @description why a check is `unknown` (spec 004): the connection lacks the grant or got a 403; the platform has no such feature; the read could not decide; or no detector reported the check (never a pass by omission).
+         * @enum {string}
+         */
+        UnknownReason: "missing_permission" | "unavailable" | "undeterminable" | "not_evaluated";
+        /**
+         * @description what a finding's status rests on. `remediated` is a fix Hangar recorded that no provider read has confirmed yet — counted in the numerator, never a verified pass.
+         * @enum {string}
+         */
+        Determination: "verified_pass" | "remediated" | "pending" | "working" | "fail" | "unknown" | "suppressed";
+        /**
+         * @description why a score is null rather than a percentage (never a misleading 100 or 0)
+         * @enum {string}
+         */
+        UnmeasuredReason: "no_enabled_checks" | "all_suppressed" | "nothing_determined" | "awaiting_evaluation" | "no_repos" | "no_measured_repos";
+        /** @description how a repo's figure is made — numerator ÷ denominator, plus coverage (spec 004) */
+        ScoreBreakdown: {
+            /** @description checks the policy enables */
+            enabled: number;
+            /** @description enabled checks opted out via .hangar.json */
+            suppressed: number;
+            /** @description enabled − suppressed */
+            denominator: number;
+            /** @description verified_pass + remediated */
+            numerator: number;
+            verified_pass: number;
+            remediated: number;
+            pending: number;
+            working: number;
+            fail: number;
+            /** @description stays in the denominator */
+            unknown: number;
+            unknown_by_reason: {
+                [key: string]: number;
+            };
+            /** @description (denominator − unknown) ÷ denominator; null when the denominator is 0 */
+            coverage_pct: number | null;
+            measured: boolean;
+            unmeasured_reason: components["schemas"]["UnmeasuredReason"] | null;
+            score_pct: number | null;
+            /** @description the snapshot is older than the stale threshold (or never evaluated) */
+            stale: boolean;
+        };
+        /** @description what one provider adapter observes for a check (inventory data, spec 004) */
+        CheckObservation: {
+            provider?: string;
+            provider_name?: string;
+            observation?: string;
+            /** @description grant (capability) required to read it */
+            capability?: string | null;
+            /** @description what is reported when it cannot be read */
+            fallback?: string;
+            /** @description false when this provider never evaluates the check */
+            evaluated?: boolean;
+            /** @description the highest action this provider's adapter allows */
+            best_tier_label?: string;
+        };
+        /**
          * @description effective status incl. remediation overlay (FR-005, FR-005a). `suppressed` = the repo opted out of this check via its committed `.hangar.json`; it is excluded from the score denominator and never shown as a fabricated pass.
          * @enum {string}
          */
@@ -1344,7 +1410,9 @@ export interface components {
             alerts_total?: number;
             alerts_tone?: components["schemas"]["Tone"];
             release_pending_days?: number | null;
-            hygiene_pct?: number;
+            /** @description null when not measured */
+            hygiene_pct?: number | null;
+            score?: components["schemas"]["ScoreBreakdown"];
         };
         CatalogCheck: {
             id?: string;
@@ -1358,6 +1426,7 @@ export interface components {
             target?: number | null;
             pass_count?: number;
             repo_count?: number;
+            observations?: components["schemas"]["CheckObservation"][];
             /**
              * @description Canonical reference for the rule (tool/spec/docs), or null when it has no external reference.
              * @example https://github.com/googleapis/release-please
@@ -1517,8 +1586,15 @@ export interface components {
             connection_label?: string;
             description?: string;
             read_only?: boolean;
-            hygiene_pct?: number;
-            /** @example 14/21 scored · 2 suppressed */
+            /** @description null when not measured */
+            hygiene_pct?: number | null;
+            score?: components["schemas"]["ScoreBreakdown"];
+            /** Format: date-time */
+            last_evaluated_at?: string | null;
+            /**
+             * @description display only — logic reads `score`
+             * @example 14/21 scored · 2 suppressed
+             */
             pass_count?: string;
             /** @description checks this repo opted out of via .hangar.json (excluded from the score denominator) */
             suppressed_count?: number;
@@ -1549,6 +1625,8 @@ export interface components {
                     id?: string;
                     label?: string;
                     status?: components["schemas"]["FindingStatus"];
+                    determination?: components["schemas"]["Determination"];
+                    unknown_reason?: components["schemas"]["UnknownReason"] | null;
                     /**
                      * @description structured remediation kind the client sends back (never parse the action label)
                      * @enum {string}

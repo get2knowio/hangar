@@ -14,7 +14,8 @@ from typing import TypedDict
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from hangar.domain.models import Capability
+from hangar.domain.checks import all_checks
+from hangar.domain.models import Capability, UnknownReason
 from hangar.domain.policy import default_policy
 from hangar.persistence.models import AuditRow, ConnectionRow, PolicyRow, RepoRow
 
@@ -64,6 +65,39 @@ class _Audit(TypedDict):
     check: str
     conn: str
     result: str
+
+
+# The demo's simulated detectors declare what they evaluated, exactly as the live adapters
+# do (#204): a Gitea fixture repo reports the GitHub-only signals as `unavailable` and the
+# reads the Gitea adapter has not wired as `not_evaluated`, never a pass by omission. Every
+# other fixture unknown stands for a scope the demo connection lacks.
+_GITEA_UNAVAILABLE = frozenset({
+    "dependabot_alerts", "dependabot_security_updates", "secret_scanning", "code_scanning",
+    "workflow_permissions", "two_fa",
+})
+_GITEA_NOT_WIRED = frozenset({"binary_artifacts", "signed_commits"})
+
+
+def _seed_determinations(
+    r: _Repo, provider_type: str
+) -> tuple[list[str], list[str], dict[str, str]]:
+    """(evaluated, unknowns, unknown_reasons) for one fixture repo."""
+    not_evaluated: frozenset[str] = frozenset()
+    unavailable: frozenset[str] = frozenset()
+    if provider_type == "gitea":
+        not_evaluated, unavailable = _GITEA_NOT_WIRED, _GITEA_UNAVAILABLE
+    fails = set(r["fails"])
+    unknowns = (set(r["unknowns"]) | not_evaluated | unavailable) - fails
+    reasons: dict[str, str] = {}
+    for cid in unknowns:
+        if cid in not_evaluated:
+            reasons[cid] = UnknownReason.not_evaluated.value
+        elif cid in unavailable:
+            reasons[cid] = UnknownReason.unavailable.value
+        else:
+            reasons[cid] = UnknownReason.missing_permission.value
+    evaluated = [c.id for c in all_checks() if c.id not in not_evaluated | unavailable]
+    return evaluated, sorted(unknowns), dict(sorted(reasons.items()))
 
 
 CONNECTIONS: list[_Conn] = [
@@ -138,15 +172,18 @@ async def seed_if_empty(session: AsyncSession) -> bool:
                 last_sync_at=now - _ago(c["sync"]), created_at=now,
             )
         )
+    provider_of = {c["id"]: c["provider_type"] for c in CONNECTIONS}
     for r in REPOS:
         a = r["alerts"]
+        evaluated, unknowns, reasons = _seed_determinations(r, provider_of[r["conn"]])
         session.add(
             RepoRow(
                 id=r["id"], connection_id=r["conn"], description=r["desc"],
                 default_branch="main", open_prs=r["openPRs"], bot_prs=r["depPRs"],
                 ci_status=r["ci"],
                 alerts={"critical": a["c"], "high": a["h"], "moderate": a["m"], "low": a["l"]},
-                release_pending_days=r["rel"], fails=r["fails"], unknowns=r["unknowns"],
+                release_pending_days=r["rel"], fails=r["fails"], unknowns=unknowns,
+                evaluated=evaluated, unknown_reasons=reasons,
                 last_evaluated_at=now,
             )
         )

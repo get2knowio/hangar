@@ -1,0 +1,109 @@
+/* Spec 004 — every score is explainable. The UI renders the SAME hand-calculated fixture the
+   backend integration test asserts (frontend/tests/fixtures/explainable_scores.api.json, regenerated
+   only by `tests/integration/test_explainable_scores.py --write-golden`), so the numbers an operator
+   sees on Overview, Scorecard and Repo Detail cannot drift from what the API computes. */
+
+import { render, screen, within } from "@testing-library/react";
+import { MemoryRouter, Route, Routes } from "react-router-dom";
+import { describe, expect, it, vi } from "vitest";
+// The golden is written by the backend test; never edit it by hand.
+import goldenJson from "../fixtures/explainable_scores.api.json";
+
+type Golden = {
+  overview: { summary: Record<string, unknown>; repos: Record<string, unknown>[] };
+  scorecard: Record<string, unknown>;
+  repo_detail: Record<string, Record<string, unknown>>;
+};
+
+const golden = vi.hoisted(() => ({ current: null as unknown as Golden }));
+golden.current = goldenJson as unknown as Golden;
+
+vi.mock("../../src/app/state", () => ({
+  useToast: () => ({ show: vi.fn() }),
+  useConnection: () => ({ active: "all" }),
+}));
+vi.mock("../../src/lib/api", () => ({
+  useScorecard: () => ({ data: golden.current.scorecard, isLoading: false, isError: false }),
+  useProviders: () => ({ data: { connections: [] } }),
+  useRemediateBatch: () => ({ mutate: vi.fn(), isPending: false }),
+  useRemediate: () => ({ mutate: vi.fn(), isPending: false }),
+  useMarkMerged: () => ({ mutate: vi.fn(), isPending: false }),
+  useRepoDetail: (connectionId: string, id: string) => ({
+    data: { id, ...golden.current.repo_detail[`${connectionId}/${id}`] },
+    isLoading: false,
+    isError: false,
+  }),
+}));
+
+import { RepoTable } from "../../src/components/RepoTable";
+import { RepoDetail } from "../../src/screens/RepoDetail";
+import { Scorecard } from "../../src/screens/Scorecard";
+
+function renderRepo(connectionId: string, id: string) {
+  render(
+    <MemoryRouter initialEntries={[`/repos/${connectionId}/${id}`]}>
+      <Routes>
+        <Route path="/repos/:connectionId/:id" element={<RepoDetail />} />
+      </Routes>
+    </MemoryRouter>,
+  );
+}
+
+describe("explainable scores — shared hand-calculated fixture", () => {
+  it("Scorecard shows the fleet mean of measured repos, and 'not measured' rows as a dash", () => {
+    render(
+      <MemoryRouter>
+        <Scorecard />
+      </MemoryRouter>,
+    );
+    expect(screen.getByText(/76% fleet compliance · mean of 3 measured repos/)).toBeInTheDocument();
+    expect(screen.getByText(/1\/5 clear/)).toBeInTheDocument();
+    // Five rows: three scored, two (all-suppressed, nothing determined) shown as a dash.
+    expect(screen.getByText("87%")).toBeInTheDocument();
+    expect(screen.getByText("81%")).toBeInTheDocument();
+    expect(screen.getByText("59%")).toBeInTheDocument();
+    const dashes = screen.getAllByText("—");
+    expect(dashes).toHaveLength(2);
+    expect(dashes.map((d) => d.getAttribute("title"))).toEqual(
+      expect.arrayContaining([
+        "Not measured: every check suppressed",
+        "Not measured: nothing could be determined",
+      ]),
+    );
+  });
+
+  it("the Overview repo table never shows 0% or 100% for an unmeasured repo", () => {
+    render(
+      <MemoryRouter>
+        <RepoTable repos={golden.current.overview.repos as never} />
+      </MemoryRouter>,
+    );
+    expect(screen.getAllByText("not measured")).toHaveLength(2);
+    expect(screen.queryByText("0%")).toBeNull();
+    expect(screen.queryByText("100%")).toBeNull();
+    expect(screen.getByText("87%").closest("[title]")).toHaveAttribute(
+      "title",
+      "26 ÷ 30 scored · coverage 97% · 2 suppressed",
+    );
+  });
+
+  it("Repo Detail explains numerator, denominator, coverage and the unknown reason", () => {
+    renderRepo("gh-acme", "api");
+    expect(screen.getByText("87%")).toBeInTheDocument();
+    const breakdown = screen.getByTestId("score-breakdown");
+    expect(within(breakdown).getByText("26 ÷ 30 scored · coverage 97%")).toBeInTheDocument();
+    expect(within(breakdown).getByText(/1 fixed awaiting re-read · 1 fix PR open/)).toBeInTheDocument();
+    expect(within(breakdown).getByText("1 unknown: 1 missing permission")).toBeInTheDocument();
+    // Each finding links to its catalog entry.
+    expect(screen.getByRole("link", { name: "license" })).toHaveAttribute("href", "/catalog#check-license");
+    expect(screen.getByTestId("determination-license")).toHaveTextContent("Fix PR open");
+    expect(screen.getByTestId("determination-cooldown")).toHaveTextContent("Fixed, awaiting re-read");
+  });
+
+  it("an all-suppressed repo reads 'not measured', not 100%", () => {
+    renderRepo("gitea-home", "sandbox");
+    expect(screen.getByText("—")).toBeInTheDocument();
+    expect(screen.getByText("Not measured: every check suppressed")).toBeInTheDocument();
+    expect(screen.queryByText("100%")).toBeNull();
+  });
+});

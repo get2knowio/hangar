@@ -22,8 +22,12 @@ from hangar.domain.models import (
     ProviderConnection,
     PullRequestSummary,
     Repo,
+    UnknownReason,
 )
 from hangar.persistence.db import Base
+
+# An unrecognized stored reason is dropped (reads as "undeterminable") rather than raising.
+_UNKNOWN_REASON_VALUES = frozenset(r.value for r in UnknownReason)
 
 
 class ConnectionRow(Base):
@@ -98,6 +102,11 @@ class RepoRow(Base):
     release_pending_days: Mapped[int | None] = mapped_column(Integer, nullable=True)
     fails: Mapped[list[str]] = mapped_column(JSON, default=list)
     unknowns: Mapped[list[str]] = mapped_column(JSON, default=list)
+    # Check ids the detector evaluated in this snapshot; NULL = a row stored before this
+    # column existed (nothing counts as evaluated — no pass by omission, #204).
+    evaluated: Mapped[list | None] = mapped_column(JSON, nullable=True)
+    # {check_id: UnknownReason} for each unknown; NULL/absent reads as "undeterminable".
+    unknown_reasons: Mapped[dict | None] = mapped_column(JSON, nullable=True)
     # {check_id: reason} opt-outs from the repo's committed .hangar.json; NULL/absent = none.
     suppressions: Mapped[dict | None] = mapped_column(JSON, nullable=True)
     # SPDX id of the detected license (e.g. "MIT"); NULL when absent/unidentifiable.
@@ -125,6 +134,12 @@ class RepoRow(Base):
             release_pending_days=self.release_pending_days,
             fails=list(self.fails or []),
             unknowns=list(self.unknowns or []),
+            evaluated=list(self.evaluated) if self.evaluated is not None else None,
+            unknown_reasons={
+                k: UnknownReason(v)
+                for k, v in (self.unknown_reasons or {}).items()
+                if v in _UNKNOWN_REASON_VALUES
+            },
             suppressions=dict(self.suppressions or {}),
             license_spdx=self.license_spdx,
             pull_requests=[PullRequestSummary(**p) for p in (self.pull_requests or [])],

@@ -9,9 +9,9 @@ Ledger updated 2026-12-15 · schema 1
 | Status | Claims |
 |---|---|
 | verified | 0 |
-| unverified | 39 |
+| unverified | 41 |
 | failed | 1 |
-| contradicted | 10 |
+| contradicted | 8 |
 | total | 50 |
 
 ### Current candidate
@@ -32,16 +32,14 @@ Ledger updated 2026-12-15 · schema 1
 
 ## Needs attention
 
-### Contradicted (10)
+### Contradicted (8)
 
 | Claim | Title | Owner | Missing proof | Follow-up |
 |---|---|---|---|---|
-| `SC-005` | A new check is added as data | @pofallon | A test adding a catalog entry with no adapter detection and asserting it renders `unknown`, not `pass`. Detection lives in adapters, so a data-only check needs adapter work. | spec 05, #204 |
 | `SC-006` | Stand up from the README alone | @pofallon | A second person, with no private instructions, follows the README to a working instance connected to their own provider. | spec 10, spec 11 |
 | `SC-008` | Corrections are PR-only, audited and idempotent | @pofallon | A real-provider run of each PR-tier check producing a valid file in a disposable repository, plus audit rows for failures. Gitea's contributing PR writes a path the check does not detect, and failed corrections are not audited. | spec 06, #203 |
 | `README-QUICKSTART` | Quickstart: one command, no source checkout | @pofallon | A packaged run of the documented command on a clean host that has no checkout, reaching a working instance on 127.0.0.1:8000. | spec 10, spec 11 |
 | `README-ETAG-QUOTA` | Conditional requests; an unchanged poll costs no quota | @pofallon | A real-provider run measuring rate-limit consumption across consecutive unchanged polls; Gitea has no conditional requests. | spec 04 |
-| `README-CATALOG-COUNT` | The catalog has 31 checks | @pofallon | README, the app_flow.py:75 docstring and the test name corrected to the real catalog size, with a test that ties the README number to len(CATALOG). | spec 05, spec 11, #110 |
 | `README-GITEA` | Gitea is first-class | @pofallon | One wording chosen and proven by a real-provider run against a Gitea server. Gitea has no conditional requests, a 50-repo discovery cap, a non-detected contributing path and no settings patch. | spec 03, spec 11 |
 | `README-PR-FIRST` | Remediation is PR-first and audited | @pofallon | A real-provider run on a disposable repository showing the PR, the branch name and the audit row, including a failed correction. Commits go to a new hangar/<check> branch, the PR content is placeholder markdown (see SC-008), and failures are not audited. | spec 06, #62, #203 |
 | `README-LICENSE` | The license is stated | @pofallon | README names the license (AGPL-3.0) and links LICENSE. | spec 11 |
@@ -53,24 +51,26 @@ Ledger updated 2026-12-15 · schema 1
 |---|---|---|---|---|
 | `REL-TAGS` | Moving image tags resolve to the latest release | @pofallon | Spec 005 replaces the workflow: one trigger (tag push), promotion serialized across the repository, and a convergent highest-wins alias rule recomputed from the registry on every promotion (mocked tests cover the #202 burst in any order). The live tags are still stale. The claim stays failed until `compare` shows latest, 0 and 0.3 matching the newest release, after the owner runs `promotion.py realign --apply` or cuts the next release (#216). | spec 08, #202, #216 |
 
-### Unverified (39)
+### Unverified (41)
 
 | Claim | Title | Owner | Missing proof | Follow-up |
 |---|---|---|---|---|
 | `REL-CANDIDATE` | The release candidate is identified and reproducible | @pofallon | A second person repeats `compare` with no credentials and reaches the same digests; the announced revision is chosen (main is 55 commits ahead of v0.3.11, with #152 and 30 dependency PRs pending) and packaged evidence is bound to that digest. Spec 005 makes every future release identifiable (candidate tag, source SHA, index and platform digests in a release-record.json attached to the GitHub Release), but no release has gone through it yet (#216). | spec 08, #216 |
 | `SC-001` | Overview is usable in under 5 s at ~500 repositories | @pofallon | Packaged run against ~500 repositories spread over several real connections, timing page load in a browser (the existing test inserts 500 rows into one connection and times only the JSON API). Discovery is unpaginated (GitHub per_page=100 at adapter.py:258-268, Gitea limit=50), so one connection never exceeds 100/50 repos. | spec 04 |
-| `SC-002` | One hygiene figure; every failing check has a remediation path | @pofallon | Packaged run showing a path for every failing check on each provider path. `unknown` lowers the figure, and the Report tier is a note rather than an action, so 'a path' needs a definition and a run. | spec 05 |
+| `SC-002` | One hygiene figure; every failing check has a remediation path | @pofallon | Packaged run showing a path for every failing check on each provider path. The figure is now defined (docs/scoring.md: mean of measured repos; null with a reason when nothing is measured) and proven equal across Overview, Scorecard and Repo Detail against a hand-calculated fixture (mocked). Still open: the Report tier is a note rather than an action, so 'a path' needs a definition and a packaged run. | spec 05, #215 |
 | `SC-003` | A new repository is evaluated within one sync cycle | @pofallon | A real-provider run creating a repository and observing it after one sync cycle (sync is faked in tests; discovery has respx coverage only). Discovery is capped and allowlisted connections never add new repos. | spec 04 |
 | `SC-004` | A second connection is added by configuration only | @pofallon | Packaged run adding a second connection on a fresh instance. Connections are added in the app and stored in the database, while `.env.example` says there is no in-app config UI; slug-from-label ids may collide. | spec 03 |
+| `SC-005` | A new check is added as data | @pofallon | Re-observe at a candidate revision that includes the #204 fix: a catalog entry with no adapter detection now renders `unknown` / `not_evaluated` (never `pass`) and lowers the score, and docs/checks.md fails its check until the new entry has an observation per provider. Mocked evidence only; detection still needs adapter work for the check to be determined. | spec 05, #204, #215 |
 | `SC-007` | Fail-closed start; forged identity header denied | @pofallon | A packaged run of deploy/acceptance/run.sh against the built image (and, for oidc, the quickstart's packaged OIDC procedure against a real IdP), recorded with the image digest. Only hermetic TestClient evidence exists. The image now binds HANGAR_HOST through python -m hangar, and the gate names HANGAR_ACCESS_MODE. | #209 |
 | `SC-009` | Outage shows the last good snapshot | @pofallon | A packaged run with the provider blocked, showing last-sync per connection. `last_sync_at` bumps even when every interrogation fails, the Topbar shows the newest sync across connections, and ETags are memory-only. | spec 04 |
 | `SC-010` | No provider bursts on the read path | @pofallon | A call-count and quota measurement on a real provider across several poll cycles. Only /repos/{o}/{r} is conditional (about 18 other GETs per repo per cycle are not), the repo-picker GET is live, and no call-count test exists. | spec 04 |
 | `README-IMAGE-MULTIARCH` | Prebuilt multi-arch image on GHCR | @pofallon | A packaged run of a released digest on native amd64 and native arm64 hardware: the release workflow's smoke (linux/amd64) and smoke (linux/arm64) jobs, each with its smoke-result.json bound to the index digest (#216). Spec 005 pins base images by digest, single-sources the version (the API reported 0.1.0) and refuses to publish a platform that did not pass the native smoke, but none of it has run yet. | spec 08, #216 |
 | `README-CACHED-READS` | Reads never hit the provider live | @pofallon | A packaged run counting provider calls during page loads. The repo-picker GET is live. | spec 04 |
 | `README-CONNECTION-SCOPE` | Every connection is scoped and attributed | @pofallon | A packaged run with two connections holding same-named repos, including audit rows. Audit rows store connection_label, not the connection id. | spec 03, spec 07 |
-| `README-HONEST-UNKNOWN` | Undeterminable signals are `unknown` | @pofallon | Tests and a real-provider run for the fall-through case. effective_status passes any check an adapter never reports, and one 'Insufficient scope' message covers platform gaps too. | spec 05, #204 |
-| `README-TIERS-DEGRADE` | Remediation tiers degrade gracefully | @pofallon | A matrix run per provider path confirming the tier shown and the tier executed. The raw-API path may send settings_patch to Gitea (unverified). | spec 05 |
-| `README-HANGAR-JSON` | `.hangar.json` suppressions | @pofallon | A real-provider run committing the file and observing the next sync through the poller. A repo with every check suppressed scores 100. | spec 05 |
+| `README-HONEST-UNKNOWN` | Undeterminable signals are `unknown` | @pofallon | A real-provider run (a token lacking a scope, and a Gitea connection) observing the reasons in Repo Detail. Mocked coverage now exists: a check the adapter never reports is `unknown` / `not_evaluated` (#204), and each unknown carries its reason (missing_permission, unavailable, undeterminable, not_evaluated) with distinct evidence. | spec 05, #204, #215, #212 |
+| `README-CATALOG-COUNT` | The README states the real catalog size | @pofallon | Re-observe at a candidate revision that includes the corrected README: README lines, the app_flow.py docstring and the test name now say 32 and are tied to len(CATALOG) by a test, and docs/checks.md is generated from the registry and checked. | spec 05, spec 11, #110, #215 |
+| `README-TIERS-DEGRADE` | Remediation tiers degrade gracefully | @pofallon | A matrix run per provider path confirming the tier shown and the tier executed. The raw-API path may send settings_patch to Gitea (unverified). The best action per provider is now generated into docs/checks.md from each adapter's declared capabilities; note it shows `Deep-link` on Gitea for checks Gitea does not have (alerts, scanning), which a run should confirm or correct. | spec 05, #213 |
+| `README-HANGAR-JSON` | `.hangar.json` suppressions | @pofallon | A real-provider run committing the file and observing the next sync through the poller. Mocked coverage now drives apply, removal and re-evaluation through SyncService (Gitea adapter), and a repo with every check suppressed reports `not measured` / all_suppressed instead of 100. | spec 05, #215, #212 |
 | `README-GITHUB-CONNECT` | Connect with GitHub (own least-privilege App) | @pofallon | A real-provider run of the manifest flow on a disposable account, from the packaged image. All 13 existing tests use respx. The App manifest disables webhooks and defaults to writable. | spec 03 |
 | `README-GITHUB-BYO` | Bring your own GitHub App or PAT | @pofallon | Real-provider runs with a PAT and with an existing App credential. | spec 03 |
 | `README-GITHUB-ENTERPRISE` | GitHub Enterprise (GHES and GHEC-DR) is supported | @pofallon | A real-provider run on a GHES host and on a GHEC-DR tenant. Support rests on URL derivation and one mocked flow test; no GHEC-DR flow or detection test exists. | spec 03 |
@@ -264,14 +264,24 @@ _None._
 - Traces: SC-002
 - Claim: Fleet hygiene is one visible figure, and 100% of failing checks offer at least one remediation path.
 - Journey: An operator reads the figure and acts on any failing check.
-- Implementation: `backend/src/hangar/services/overview.py`, `backend/src/hangar/domain/policy.py`, `frontend/src/components/RemediationControl.tsx`
+- Implementation: `backend/src/hangar/services/overview.py`, `backend/src/hangar/services/scorecard.py`, `backend/src/hangar/domain/policy.py`, `frontend/src/components/RemediationControl.tsx`, `docs/scoring.md`
 - Existing tests:
   - `backend/tests/unit/test_check_eval.py` [mocked]
+  - `backend/tests/integration/test_explainable_scores.py` [mocked]: test_every_surface_matches_the_hand_calculation_before_and_after_refresh
   - `backend/tests/integration/test_review_fixes.py` [mocked]
   - `backend/tests/integration/test_remediation_readonly.py` [mocked]
   - `frontend/tests/unit/remediation-control.test.tsx` [mocked]
-- Missing proof: Packaged run showing a path for every failing check on each provider path. `unknown` lowers the figure, and the Report tier is a note rather than an action, so 'a path' needs a definition and a run.
-- Follow-up: spec 05
+- Missing proof: Packaged run showing a path for every failing check on each provider path. The figure is now defined (docs/scoring.md: mean of measured repos; null with a reason when nothing is measured) and proven equal across Overview, Scorecard and Repo Detail against a hand-calculated fixture (mocked). Still open: the Report tier is a note rather than an action, so 'a path' needs a definition and a packaged run.
+- Follow-up: spec 05, #215
+- Evidence 1: 2026-12-15 [mocked] revision `dc2a5177bb47304269729a6c65ce551c730d832b`
+  - Environment: Worktree of branch 004-explainable-scores (PR #215), hermetic pytest with respx-mocked providers; no packaged image, no real provider
+  - Expected: One fleet figure, defined and equal on every surface; null with a reason when nothing is measured.
+  - Observed: Overview, Scorecard and Repo Detail report the hand-calculated fixture (fleet 76%, 3 measured, 1 clear; gh-acme/api 26/30 = 87%, coverage 97%) before and after a refresh; empty fleet and all-suppressed repos are null with no_repos / all_suppressed. The remediation-path half of the claim was not exercised.
+  - Steps:
+
+    ~~~text
+    cd backend && pytest tests/integration/test_explainable_scores.py tests/unit/test_determinations.py
+    ~~~
 
 ### SC-003 — A new repository is evaluated within one sync cycle
 
@@ -302,18 +312,20 @@ _None._
 
 ### SC-005 — A new check is added as data
 
-- Status: **contradicted** · Owner: @pofallon · Role: product
+- Status: **unverified** · Owner: @pofallon · Role: product
 - Source: spec 001 SC-005
 - Traces: SC-005
 - Claim: A best-practice check can be added as a data definition without modifying the dashboard UI.
 - Journey: A contributor adds a check to the catalog and it appears in the UI.
-- Implementation: `backend/src/hangar/domain/checks/__init__.py`, `backend/src/hangar/api/catalog.py`, `backend/src/hangar/domain/policy.py:55-78`
+- Implementation: `backend/src/hangar/domain/checks/__init__.py`, `backend/src/hangar/api/catalog.py`, `backend/src/hangar/domain/policy.py`, `backend/src/hangar/providers/inventory.py`, `scripts/check_inventory.py`
 - Existing tests:
   - `backend/tests/unit/test_check_eval.py` [mocked]
   - `backend/tests/unit/test_catalog_doc_urls.py` [mocked]
+  - `backend/tests/unit/test_determinations.py` [mocked]: test_data_only_catalog_check_renders_unknown_and_does_not_raise_score
+  - `backend/tests/unit/test_check_inventory.py` [mocked]: test_every_adapter_declares_exactly_one_observation_per_catalog_check, test_docs_checks_md_matches_the_registry
   - `frontend/tests/e2e/scorecard.spec.ts` [mocked]
-- Missing proof: A test adding a catalog entry with no adapter detection and asserting it renders `unknown`, not `pass`. Detection lives in adapters, so a data-only check needs adapter work.
-- Follow-up: spec 05, #204
+- Missing proof: Re-observe at a candidate revision that includes the #204 fix: a catalog entry with no adapter detection now renders `unknown` / `not_evaluated` (never `pass`) and lowers the score, and docs/checks.md fails its check until the new entry has an observation per provider. Mocked evidence only; detection still needs adapter work for the check to be determined.
+- Follow-up: spec 05, #204, #215
 - Evidence 1: 2026-12-15 [inspection] revision `5ebdb6492a7ac2906151cfc2458889e05f2990de`
   - Environment: Source checkout of main at the candidate revision (read-only inspection, no product run)
   - Expected: A check no adapter reports is `unknown`.
@@ -322,6 +334,15 @@ _None._
 
     ~~~text
     Read backend/src/hangar/domain/policy.py effective_status (lines 55-78).
+    ~~~
+- Evidence 2: 2026-12-15 [mocked] revision `dc2a5177bb47304269729a6c65ce551c730d832b`
+  - Environment: Worktree of branch 004-explainable-scores (PR #215), hermetic pytest with respx-mocked providers; no packaged image, no real provider
+  - Expected: A catalog entry with no adapter detection renders unknown, not pass.
+  - Observed: The monkeypatched data-only check is unknown / not_evaluated, excluded from the numerator, and the repo's score drops; the inventory test fails until every adapter declares an observation for the new id.
+  - Steps:
+
+    ~~~text
+    cd backend && pytest tests/unit/test_determinations.py::test_data_only_catalog_check_renders_unknown_and_does_not_raise_score tests/unit/test_check_inventory.py
     ~~~
 
 ### SC-006 — Stand up from the README alone
@@ -522,25 +543,37 @@ _None._
 - Source: README § How it works
 - Claim: A signal Hangar cannot determine is reported as `unknown`, never a fabricated pass or fail.
 - Journey: An operator uses a token lacking a scope, or a Gitea connection.
-- Implementation: `backend/src/hangar/domain/policy.py`, `backend/src/hangar/providers/github/detection.py`
+- Implementation: `backend/src/hangar/domain/policy.py`, `backend/src/hangar/providers/github/detection.py`, `backend/src/hangar/providers/gitea/detection.py`, `backend/src/hangar/persistence/models.py`
 - Existing tests:
   - `backend/tests/integration/test_github_live.py` [mocked]
   - `backend/tests/integration/test_gitea_interrogate.py` [mocked]
   - `backend/tests/contract/test_scorecard_api.py` [mocked]
-- Missing proof: Tests and a real-provider run for the fall-through case. effective_status passes any check an adapter never reports, and one 'Insufficient scope' message covers platform gaps too.
-- Follow-up: spec 05, #204
+  - `backend/tests/unit/test_determinations.py` [mocked]: test_check_not_evaluated_is_unknown_not_pass, test_evidence_follows_the_unknown_reason
+  - `backend/tests/integration/test_detection_reasons.py` [mocked]
+- Missing proof: A real-provider run (a token lacking a scope, and a Gitea connection) observing the reasons in Repo Detail. Mocked coverage now exists: a check the adapter never reports is `unknown` / `not_evaluated` (#204), and each unknown carries its reason (missing_permission, unavailable, undeterminable, not_evaluated) with distinct evidence.
+- Follow-up: spec 05, #204, #215, #212
+- Evidence 1: 2026-12-15 [mocked] revision `dc2a5177bb47304269729a6c65ce551c730d832b`
+  - Environment: Worktree of branch 004-explainable-scores (PR #215), hermetic pytest with respx-mocked providers; no packaged image, no real provider
+  - Expected: Undeterminable signals are unknown with a reason, never a pass or fail.
+  - Observed: Unreported checks are unknown / not_evaluated (#204); GitHub missing grants are missing_permission, a hidden org 2FA field is unknown (was a fail), Gitea GitHub-only checks are unavailable; each reason has distinct evidence text.
+  - Steps:
 
-### README-CATALOG-COUNT — The catalog has 31 checks
+    ~~~text
+    cd backend && pytest tests/unit/test_determinations.py tests/integration/test_detection_reasons.py
+    ~~~
 
-- Status: **contradicted** · Owner: @pofallon · Role: launch
+### README-CATALOG-COUNT — The README states the real catalog size
+
+- Status: **unverified** · Owner: @pofallon · Role: launch
 - Source: README § What Hangar validates
-- Claim: Hangar evaluates a fleet-wide policy of 31 checks in five areas.
+- Claim: Hangar evaluates a fleet-wide policy of 32 checks in five areas (the README count is tied to len(CATALOG)).
 - Journey: A reader sizes the product from the README.
-- Implementation: `backend/src/hangar/domain/checks/__init__.py`
+- Implementation: `backend/src/hangar/domain/checks/__init__.py`, `scripts/check_inventory.py`, `docs/checks.md`
 - Existing tests:
-  - `backend/tests/unit/test_check_eval.py` [mocked]: test_catalog_has_exactly_31_checks
-- Missing proof: README, the app_flow.py:75 docstring and the test name corrected to the real catalog size, with a test that ties the README number to len(CATALOG).
-- Follow-up: spec 05, spec 11, #110
+  - `backend/tests/unit/test_check_eval.py` [mocked]: test_catalog_size_matches_registry_count
+  - `backend/tests/unit/test_check_inventory.py` [mocked]: test_readme_and_docstring_check_counts_match_the_registry, test_readme_catalog_has_one_row_per_check_label, test_docs_checks_md_matches_the_registry
+- Missing proof: Re-observe at a candidate revision that includes the corrected README: README lines, the app_flow.py docstring and the test name now say 32 and are tied to len(CATALOG) by a test, and docs/checks.md is generated from the registry and checked.
+- Follow-up: spec 05, spec 11, #110, #215
 - Evidence 1: 2026-12-15 [inspection] revision `5ebdb6492a7ac2906151cfc2458889e05f2990de`
   - Environment: Source checkout of main at the candidate revision (read-only inspection, no product run)
   - Expected: The README count equals len(CATALOG).
@@ -550,6 +583,15 @@ _None._
     ~~~text
     python -c 'from hangar.domain.checks import CATALOG; print(len(CATALOG))'; grep -n '31' README.md
     ~~~
+- Evidence 2: 2026-12-15 [mocked] revision `dc2a5177bb47304269729a6c65ce551c730d832b`
+  - Environment: Worktree of branch 004-explainable-scores (PR #215), hermetic pytest with respx-mocked providers; no packaged image, no real provider
+  - Expected: The README count equals len(CATALOG), enforced by a test.
+  - Observed: len(CATALOG) is 32; README lines 54, 77 and 191 and the app_flow.py docstring say 32; test_readme_and_docstring_check_counts_match_the_registry and test_readme_catalog_has_one_row_per_check_label pass; docs/checks.md matches the registry.
+  - Steps:
+
+    ~~~text
+    cd backend && pytest tests/unit/test_check_inventory.py tests/unit/test_check_eval.py::test_catalog_size_matches_registry_count; python scripts/check_inventory.py check
+    ~~~
 
 ### README-TIERS-DEGRADE — Remediation tiers degrade gracefully
 
@@ -557,13 +599,13 @@ _None._
 - Source: README § What Hangar validates
 - Claim: A check's PR or API tier collapses to deep-link, then report, when a connection lacks the capability.
 - Journey: An operator with a read-only token views a failing check.
-- Implementation: `backend/src/hangar/domain/checks/_caps.py`, `backend/src/hangar/domain/remediation.py`
+- Implementation: `backend/src/hangar/domain/checks/_caps.py`, `backend/src/hangar/domain/remediation.py`, `backend/src/hangar/providers/inventory.py`
 - Existing tests:
   - `backend/tests/integration/test_remediation_readonly.py` [mocked]
   - `backend/tests/integration/test_bulk_remediation.py` [mocked]
   - `backend/tests/contract/test_gitea_contract.py` [mocked]
-- Missing proof: A matrix run per provider path confirming the tier shown and the tier executed. The raw-API path may send settings_patch to Gitea (unverified).
-- Follow-up: spec 05
+- Missing proof: A matrix run per provider path confirming the tier shown and the tier executed. The raw-API path may send settings_patch to Gitea (unverified). The best action per provider is now generated into docs/checks.md from each adapter's declared capabilities; note it shows `Deep-link` on Gitea for checks Gitea does not have (alerts, scanning), which a run should confirm or correct.
+- Follow-up: spec 05, #213
 
 ### README-HANGAR-JSON — `.hangar.json` suppressions
 
@@ -571,14 +613,25 @@ _None._
 - Source: README § Repo-level overrides
 - Claim: A repo's .hangar.json ignores checks; suppressed checks show as such, are excluded from the denominator, and apply on the next sync.
 - Journey: A maintainer opts a repo out of a check.
-- Implementation: `backend/src/hangar/domain/repo_config.py`, `backend/src/hangar/providers/github/detection.py`
+- Implementation: `backend/src/hangar/domain/repo_config.py`, `backend/src/hangar/providers/github/detection.py`, `backend/src/hangar/domain/policy.py`, `docs/scoring.md`
 - Existing tests:
   - `backend/tests/unit/test_repo_config.py` [mocked]
   - `backend/tests/unit/test_check_eval.py` [mocked]
   - `backend/tests/integration/test_github_live.py` [mocked]
   - `backend/tests/integration/test_gitea_interrogate.py` [mocked]
-- Missing proof: A real-provider run committing the file and observing the next sync through the poller. A repo with every check suppressed scores 100.
-- Follow-up: spec 05
+  - `backend/tests/integration/test_hangar_json_resync.py` [mocked]
+  - `backend/tests/unit/test_determinations.py` [mocked]: test_all_suppressed_repo_is_not_measured_not_100
+- Missing proof: A real-provider run committing the file and observing the next sync through the poller. Mocked coverage now drives apply, removal and re-evaluation through SyncService (Gitea adapter), and a repo with every check suppressed reports `not measured` / all_suppressed instead of 100.
+- Follow-up: spec 05, #215, #212
+- Evidence 1: 2026-12-15 [mocked] revision `dc2a5177bb47304269729a6c65ce551c730d832b`
+  - Environment: Worktree of branch 004-explainable-scores (PR #215), hermetic pytest with respx-mocked providers; no packaged image, no real provider
+  - Expected: Suppression applies on the next sync, lifts after removal, and an all-suppressed repo implies no result.
+  - Observed: Through SyncService with the Gitea adapter: a committed .hangar.json suppresses security_md (with its reason) and changelog (fallback text), ignores an unknown id; the next sync without the file re-scores both; malformed JSON suppresses nothing; an all-suppressed repo is null / all_suppressed instead of 100.
+  - Steps:
+
+    ~~~text
+    cd backend && pytest tests/integration/test_hangar_json_resync.py tests/unit/test_determinations.py::test_all_suppressed_repo_is_not_measured_not_100
+    ~~~
 
 ### README-GITHUB-CONNECT — Connect with GitHub (own least-privilege App)
 

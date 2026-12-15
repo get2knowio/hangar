@@ -125,7 +125,9 @@ paths:
                     type: object
                     properties:
                       repo_count: { type: integer }
-                      compliance_pct: { type: integer }
+                      compliance_pct: { type: integer, nullable: true, description: "mean of MEASURED repos' scores; null when none is measured (spec 004)" }
+                      compliance_unmeasured_reason: { allOf: [{ $ref: "#/components/schemas/UnmeasuredReason" }], nullable: true }
+                      measured_repo_count: { type: integer }
                       synced: { type: string, example: 2m ago }
                       ci_failing: { type: integer, description: repos with failing default-branch CI }
                       critical_alerts: { type: integer, description: total critical security alerts }
@@ -171,8 +173,10 @@ paths:
                 type: object
                 required: [compliance_pct, checks, rows, rollup]
                 properties:
-                  compliance_pct: { type: integer }
-                  clear_count: { type: integer }
+                  compliance_pct: { type: integer, nullable: true, description: "mean of MEASURED repos' scores; null when none is measured (spec 004)" }
+                  compliance_unmeasured_reason: { allOf: [{ $ref: "#/components/schemas/UnmeasuredReason" }], nullable: true }
+                  measured_repo_count: { type: integer }
+                  clear_count: { type: integer, description: measured repos scoring at least 85 }
                   repo_count: { type: integer }
                   groups:
                     type: array
@@ -187,7 +191,8 @@ paths:
                       properties:
                         repo_id: { type: string }
                         connection_id: { type: string, description: owning connection — for connection-scoped drill-in }
-                        hygiene_pct: { type: integer }
+                        hygiene_pct: { type: integer, nullable: true, description: null when not measured }
+                        score: { $ref: "#/components/schemas/ScoreBreakdown" }
                         connection_badge: { type: string }
                         cells:
                           type: array
@@ -610,6 +615,55 @@ components:
       type: string
       enum: [pass, warn, fail, unknown, neutral]
       description: status-only color token (maps to --pass/--warn/--fail/--unknown)
+    UnknownReason:
+      type: string
+      enum: [missing_permission, unavailable, undeterminable, not_evaluated]
+      description: >-
+        why a check is `unknown` (spec 004): the connection lacks the grant or got a 403;
+        the platform has no such feature; the read could not decide; or no detector reported
+        the check (never a pass by omission).
+    Determination:
+      type: string
+      enum: [verified_pass, remediated, pending, working, fail, unknown, suppressed]
+      description: >-
+        what a finding's status rests on. `remediated` is a fix Hangar recorded that no
+        provider read has confirmed yet — counted in the numerator, never a verified pass.
+    UnmeasuredReason:
+      type: string
+      enum: [no_enabled_checks, all_suppressed, nothing_determined, awaiting_evaluation, no_repos, no_measured_repos]
+      description: why a score is null rather than a percentage (never a misleading 100 or 0)
+    ScoreBreakdown:
+      type: object
+      description: how a repo's figure is made — numerator ÷ denominator, plus coverage (spec 004)
+      required: [enabled, suppressed, denominator, numerator, verified_pass, remediated, pending, working, fail, unknown, unknown_by_reason, coverage_pct, measured, unmeasured_reason, score_pct, stale]
+      properties:
+        enabled: { type: integer, description: checks the policy enables }
+        suppressed: { type: integer, description: enabled checks opted out via .hangar.json }
+        denominator: { type: integer, description: enabled − suppressed }
+        numerator: { type: integer, description: verified_pass + remediated }
+        verified_pass: { type: integer }
+        remediated: { type: integer }
+        pending: { type: integer }
+        working: { type: integer }
+        fail: { type: integer }
+        unknown: { type: integer, description: stays in the denominator }
+        unknown_by_reason: { type: object, additionalProperties: { type: integer } }
+        coverage_pct: { type: integer, nullable: true, description: "(denominator − unknown) ÷ denominator; null when the denominator is 0" }
+        measured: { type: boolean }
+        unmeasured_reason: { allOf: [{ $ref: "#/components/schemas/UnmeasuredReason" }], nullable: true }
+        score_pct: { type: integer, nullable: true }
+        stale: { type: boolean, description: the snapshot is older than the stale threshold (or never evaluated) }
+    CheckObservation:
+      type: object
+      description: what one provider adapter observes for a check (inventory data, spec 004)
+      properties:
+        provider: { type: string }
+        provider_name: { type: string }
+        observation: { type: string }
+        capability: { type: string, nullable: true, description: grant (capability) required to read it }
+        fallback: { type: string, description: what is reported when it cannot be read }
+        evaluated: { type: boolean, description: false when this provider never evaluates the check }
+        best_tier_label: { type: string, description: the highest action this provider's adapter allows }
     FindingStatus:
       type: string
       enum: [pass, fail, unknown, pending, working, suppressed]
@@ -631,7 +685,8 @@ components:
         alerts_total: { type: integer }
         alerts_tone: { $ref: "#/components/schemas/Tone" }
         release_pending_days: { type: integer, nullable: true }
-        hygiene_pct: { type: integer }
+        hygiene_pct: { type: integer, nullable: true, description: null when not measured }
+        score: { $ref: "#/components/schemas/ScoreBreakdown" }
     CatalogCheck:
       type: object
       properties:
@@ -644,6 +699,9 @@ components:
         target: { type: integer, nullable: true }
         pass_count: { type: integer }
         repo_count: { type: integer }
+        observations:
+          type: array
+          items: { $ref: "#/components/schemas/CheckObservation" }
         doc_url:
           type: string
           nullable: true
@@ -807,8 +865,10 @@ components:
         connection_label: { type: string }
         description: { type: string }
         read_only: { type: boolean }
-        hygiene_pct: { type: integer }
-        pass_count: { type: string, example: "14/21 scored · 2 suppressed" }
+        hygiene_pct: { type: integer, nullable: true, description: null when not measured }
+        score: { $ref: "#/components/schemas/ScoreBreakdown" }
+        last_evaluated_at: { type: string, format: date-time, nullable: true }
+        pass_count: { type: string, example: "14/21 scored · 2 suppressed", description: display only — logic reads `score` }
         suppressed_count: { type: integer, description: "checks this repo opted out of via .hangar.json (excluded from the score denominator)" }
         open_prs: { type: integer }
         ci: { type: string, enum: [pass, fail, none] }
@@ -840,6 +900,8 @@ components:
                     id: { type: string }
                     label: { type: string }
                     status: { $ref: "#/components/schemas/FindingStatus" }
+                    determination: { $ref: "#/components/schemas/Determination" }
+                    unknown_reason: { allOf: [{ $ref: "#/components/schemas/UnknownReason" }], nullable: true }
                     kind: { type: string, enum: [report, deep_link, settings_patch, config_pr], description: structured remediation kind the client sends back (never parse the action label) }
                     tier_label: { type: string }
                     evidence: { type: string }

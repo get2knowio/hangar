@@ -1,0 +1,98 @@
+"""Spec 004 — the check inventory and the README are checked against the registry.
+
+A new catalog definition cannot silently invalidate the docs: every adapter must declare an
+observation for it, ``docs/checks.md`` must be regenerated, and every README count and table
+row must match ``len(CATALOG)``.
+"""
+
+from __future__ import annotations
+
+import importlib.util
+import re
+from pathlib import Path
+
+from fastapi.testclient import TestClient
+
+from hangar.domain.checks import CATALOG, all_checks
+from hangar.providers.inventory import observations_by_provider
+
+_ROOT = Path(__file__).resolve().parents[3]
+_README = _ROOT / "README.md"
+_APP_FLOW = _ROOT / "backend" / "src" / "hangar" / "providers" / "github" / "app_flow.py"
+
+
+def _load_script():
+    spec = importlib.util.spec_from_file_location(
+        "check_inventory", _ROOT / "scripts" / "check_inventory.py"
+    )
+    assert spec and spec.loader
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+    return mod
+
+
+def test_every_adapter_declares_exactly_one_observation_per_catalog_check() -> None:
+    for provider, table in observations_by_provider().items():
+        missing = sorted(set(CATALOG) - set(table))
+        extra = sorted(set(table) - set(CATALOG))
+        assert not missing, f"{provider} has no observation for {missing}"
+        assert not extra, f"{provider} documents checks not in the catalog: {extra}"
+
+
+def test_observations_are_described() -> None:
+    for provider, table in observations_by_provider().items():
+        for cid, obs in table.items():
+            assert obs.observation.strip(), (provider, cid)
+            assert obs.fallback.strip(), (provider, cid)
+
+
+def test_docs_checks_md_matches_the_registry() -> None:
+    mod = _load_script()
+    committed = (_ROOT / "docs" / "checks.md").read_text(encoding="utf-8")
+    assert committed == mod.render(), (
+        "docs/checks.md is stale — run `python scripts/check_inventory.py render --write`"
+    )
+    assert mod.main(["check"]) == 0
+
+
+def test_inventory_lists_every_check_and_the_dependency_graph_blind_spot() -> None:
+    text = _load_script().render()
+    for c in all_checks():
+        assert f"`{c.id}`" in text, c.id
+    assert f"**{len(CATALOG)} checks**" in text
+    assert "## Blind spots" in text and "Dependency graph" in text and "#110" in text
+
+
+_COUNT_RE = re.compile(r"\b(\d+)(?:-check\b| checks\b)")
+
+
+def test_readme_and_docstring_check_counts_match_the_registry() -> None:
+    """README-CATALOG-COUNT: every "N checks" / "N-check" mention equals len(CATALOG)."""
+    for path in (_README, _APP_FLOW):
+        counts = [int(m.group(1)) for m in _COUNT_RE.finditer(path.read_text(encoding="utf-8"))]
+        assert counts, f"no check count found in {path.name}"
+        wrong = [n for n in counts if n != len(CATALOG)]
+        assert not wrong, f"{path.name} states {wrong} checks; the catalog has {len(CATALOG)}"
+
+
+def test_readme_catalog_has_one_row_per_check_label() -> None:
+    readme = _README.read_text(encoding="utf-8")
+    section = readme.split("## What Hangar validates", 1)[1].split("\n---", 1)[0]
+    section = section.split("### ", 1)[1]  # the per-group check tables, not the tier legend
+    rows = re.findall(r"^\| \*\*(.+?)\*\* \| `[^`]+` \|", section, flags=re.M)
+    labels = [c.label for c in all_checks()]
+    assert sorted(rows) == sorted(labels), {
+        "missing": sorted(set(labels) - set(rows)),
+        "extra": sorted(set(rows) - set(labels)),
+    }
+
+
+def test_catalog_endpoint_exposes_per_provider_observations(client: TestClient) -> None:
+    body = client.get("/api/v1/catalog").json()
+    by_id = {c["id"]: c for grp in body["groups"] for c in grp["checks"]}
+    assert set(by_id) == set(CATALOG)
+    obs = {o["provider"]: o for o in by_id["dependabot_alerts"]["observations"]}
+    assert set(obs) == set(observations_by_provider())
+    assert obs["github"]["capability"] == "read_alerts" and obs["github"]["evaluated"] is True
+    assert obs["gitea"]["evaluated"] is False  # platform gap → always unknown there
+    assert obs["github"]["best_tier_label"] == "API"

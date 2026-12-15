@@ -61,6 +61,22 @@ class RepoListing:
     private: bool = False
 
 
+@dataclass(frozen=True, slots=True)
+class CheckObservation:
+    """What one adapter reads to decide one catalog check — inventory data (spec 004).
+
+    Each adapter declares one per catalog check (``OBSERVATIONS`` in its ``detection``
+    module); ``docs/checks.md`` and the catalog API are rendered from these, and a test fails
+    when an adapter omits a check. ``evaluated=False`` marks a check the adapter never
+    decides (a platform gap or an unwired read), so it is always ``unknown`` there.
+    """
+
+    observation: str
+    capability: Capability | None
+    fallback: str
+    evaluated: bool = True
+
+
 @dataclass(slots=True)
 class CorrectionResult:
     """Outcome of a ``correct`` call."""

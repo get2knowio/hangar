@@ -51,7 +51,7 @@ one-shot into a standing control plane** — continuous visibility, a declarativ
 
 ```
  connect a provider ──▶ poll & interrogate ──▶ score against policy ──▶ remediate (PR-first)
- (GitHub App / token)   (background, cached,    (31-check catalog,       (operator-triggered,
+ (GitHub App / token)   (background, cached,    (32-check catalog,       (operator-triggered,
                          ETag-conditional)       pass/fail/unknown)        audit-logged)
 ```
 
@@ -74,7 +74,7 @@ action that resolves it.
 
 ## What Hangar validates — the check catalog
 
-Hangar evaluates a fleet-wide **policy** of **31 checks**, grouped into five areas. Each check
+Hangar evaluates a fleet-wide **policy** of **32 checks**, grouped into five areas. Each check
 declares a **remediation tier** — how far Hangar can go toward fixing it — evaluated *per
 connection*, since a provider may support auto-correction on one platform and only a deep-link
 on another:
@@ -98,7 +98,7 @@ platform without that setting).
 | **Version updates configured** | `API · PR` | A [**Dependabot**](https://docs.github.com/en/code-security/dependabot/dependabot-version-updates) (`.github/dependabot.yml`) *or* [**Renovate**](https://docs.renovatebot.com/) (`renovate.json`, `.renovaterc`, …) update config is present. |
 | **Update cooldown ≥ target** | `API · PR` | An update cooldown is configured to the target (default **7 days**) — Dependabot `cooldown` or Renovate `minimumReleaseAge`. |
 | **Lockfile present** | `Report` | A dependency lockfile is committed. |
-| **Dependency review enabled** | `Deep-link` | The [dependency-review action](https://github.com/actions/dependency-review-action) is wired into CI. |
+| **Dependency review workflow present** | `Deep-link` | The [dependency-review action](https://github.com/actions/dependency-review-action) is wired into CI. (Whether the dependency graph it needs is enabled is not verified — [#110](https://github.com/get2knowio/hangar/issues/110).) |
 | **Actions pinned to SHA** | `Deep-link` | Workflows [pin actions to immutable commit SHAs](https://docs.github.com/en/actions/security-for-github-actions/security-guides/security-hardening-for-github-actions), not mutable tags. |
 | **SBOM generated** | `Report` | A [software bill of materials](https://www.cisa.gov/sbom) is committed or emitted by a workflow (CycloneDX/SPDX/syft). |
 | **No committed binaries** | `Report` | No executable/compiled [binary artifacts](https://github.com/ossf/scorecard/blob/main/docs/checks.md#binary-artifacts) are committed to the repo. |
@@ -145,6 +145,9 @@ platform without that setting).
 > **Checks are data.** The catalog lives in `backend/src/hangar/domain/checks/` — adding or
 > changing a rule is a data edit there, never dashboard code. **Detection** (which repos
 > pass / fail / unknown) is done by the provider adapters from read-only interrogation.
+> Every check's id, per-provider observation, required grant, fallback and action are generated
+> from the registry into [`docs/checks.md`](docs/checks.md); how a score is computed and traced is
+> [`docs/scoring.md`](docs/scoring.md).
 
 ---
 
@@ -188,7 +191,7 @@ to a given repo, per repo, in version control — not a blanket global waiver.
   GitHub** flow (Hangar creates *your own* least-privilege GitHub App — no tokens to paste),
   or bring your own App / PAT. GitHub Enterprise (GHES and GHEC data-residency) is supported.
 - **[Gitea](https://about.gitea.com/)** — a first-class provider; because Gitea's REST API is GitHub-shaped, the same
-  31-check catalog, scorecard, and PR-first remediation apply. Signals OSS Gitea has no
+  32-check catalog, scorecard, and PR-first remediation apply. Signals OSS Gitea has no
   equivalent for (alerts, secret/code scanning, workflow-permissions, org 2FA) honestly report
   `unknown` rather than a fabricated result.
 

@@ -1,5 +1,14 @@
 import { describe, expect, it } from "vitest";
-import { ciViz, hygColor, toneColor, viz } from "../../src/lib/status";
+import {
+  ciViz,
+  determinationLabel,
+  formatPct,
+  hygColor,
+  scoreExplanation,
+  toneColor,
+  unmeasuredLabel,
+  viz,
+} from "../../src/lib/status";
 
 describe("viz", () => {
   it("maps each status to the prototype glyph/label", () => {
@@ -40,5 +49,34 @@ describe("toneColor", () => {
     expect(toneColor("fail")).toBe("var(--fail)");
     expect(toneColor("warn")).toBe("var(--warn)");
     expect(toneColor("neutral")).toBe("var(--fg)");
+  });
+});
+
+describe("explainable-score helpers (spec 004)", () => {
+  it("never colours or formats a null score as a result", () => {
+    expect(hygColor(null)).toBe("var(--muted)");
+    expect(formatPct(null)).toBe("—");
+    expect(formatPct(0)).toBe("0%");
+  });
+
+  it("labels each not-measured reason and each determination distinctly", () => {
+    expect(unmeasuredLabel("all_suppressed")).toBe("every check suppressed");
+    expect(unmeasuredLabel("no_repos")).toBe("no repos");
+    expect(determinationLabel("verified_pass")).toBe("Verified pass");
+    expect(determinationLabel("pending")).toBe("Fix PR open");
+    expect(determinationLabel("remediated")).toBe("Fixed, awaiting re-read");
+    expect(determinationLabel("unknown", "missing_permission")).toBe("Missing permission");
+    expect(determinationLabel("unknown", "not_evaluated")).toBe("Not evaluated");
+  });
+
+  it("explains a score as numerator ÷ denominator with coverage", () => {
+    const base = {
+      enabled: 32, suppressed: 2, denominator: 30, numerator: 26, verified_pass: 25, remediated: 1,
+      pending: 1, working: 0, fail: 2, unknown: 1, unknown_by_reason: {}, coverage_pct: 97,
+      measured: true, unmeasured_reason: null, score_pct: 87, stale: false,
+    };
+    expect(scoreExplanation(base)).toBe("26 ÷ 30 scored · coverage 97% · 2 suppressed");
+    expect(scoreExplanation({ ...base, measured: false, unmeasured_reason: "nothing_determined", score_pct: null }))
+      .toBe("Not measured: nothing could be determined");
   });
 });

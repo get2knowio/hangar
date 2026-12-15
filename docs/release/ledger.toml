@@ -183,17 +183,24 @@ owner = "@pofallon"
 role = "product"
 implementation = [
   "backend/src/hangar/services/overview.py",
+  "backend/src/hangar/services/scorecard.py",
   "backend/src/hangar/domain/policy.py",
   "frontend/src/components/RemediationControl.tsx",
+  "docs/scoring.md",
 ]
-missing_proof = "Packaged run showing a path for every failing check on each provider path. `unknown` lowers the figure, and the Report tier is a note rather than an action, so 'a path' needs a definition and a run."
+missing_proof = "Packaged run showing a path for every failing check on each provider path. The figure is now defined (docs/scoring.md: mean of measured repos; null with a reason when nothing is measured) and proven equal across Overview, Scorecard and Repo Detail against a hand-calculated fixture (mocked). Still open: the Report tier is a note rather than an action, so 'a path' needs a definition and a packaged run."
 status = "unverified"
-follow_up = ["spec 05"]
+follow_up = ["spec 05", "#215"]
 beta_gating = true
 
 [[claim.tests]]
 path = "backend/tests/unit/test_check_eval.py"
 names = []
+class = "mocked"
+
+[[claim.tests]]
+path = "backend/tests/integration/test_explainable_scores.py"
+names = ["test_every_surface_matches_the_hand_calculation_before_and_after_refresh"]
 class = "mocked"
 
 [[claim.tests]]
@@ -210,6 +217,15 @@ class = "mocked"
 path = "frontend/tests/unit/remediation-control.test.tsx"
 names = []
 class = "mocked"
+
+[[claim.evidence]]
+date = 2026-12-15
+class = "mocked"
+environment = "Worktree of branch 004-explainable-scores (PR #215), hermetic pytest with respx-mocked providers; no packaged image, no real provider"
+steps = "cd backend && pytest tests/integration/test_explainable_scores.py tests/unit/test_determinations.py"
+expected = "One fleet figure, defined and equal on every surface; null with a reason when nothing is measured."
+observed = "Overview, Scorecard and Repo Detail report the hand-calculated fixture (fleet 76%, 3 measured, 1 clear; gh-acme/api 26/30 = 87%, coverage 97%) before and after a refresh; empty fleet and all-suppressed repos are null with no_repos / all_suppressed. The remediation-path half of the claim was not exercised."
+revision = "dc2a5177bb47304269729a6c65ce551c730d832b"
 
 [[claim]]
 id = "SC-003"
@@ -271,11 +287,13 @@ role = "product"
 implementation = [
   "backend/src/hangar/domain/checks/__init__.py",
   "backend/src/hangar/api/catalog.py",
-  "backend/src/hangar/domain/policy.py:55-78",
+  "backend/src/hangar/domain/policy.py",
+  "backend/src/hangar/providers/inventory.py",
+  "scripts/check_inventory.py",
 ]
-missing_proof = "A test adding a catalog entry with no adapter detection and asserting it renders `unknown`, not `pass`. Detection lives in adapters, so a data-only check needs adapter work."
-status = "contradicted"
-follow_up = ["spec 05", "#204"]
+missing_proof = "Re-observe at a candidate revision that includes the #204 fix: a catalog entry with no adapter detection now renders `unknown` / `not_evaluated` (never `pass`) and lowers the score, and docs/checks.md fails its check until the new entry has an observation per provider. Mocked evidence only; detection still needs adapter work for the check to be determined."
+status = "unverified"
+follow_up = ["spec 05", "#204", "#215"]
 
 [[claim.tests]]
 path = "backend/tests/unit/test_check_eval.py"
@@ -285,6 +303,16 @@ class = "mocked"
 [[claim.tests]]
 path = "backend/tests/unit/test_catalog_doc_urls.py"
 names = []
+class = "mocked"
+
+[[claim.tests]]
+path = "backend/tests/unit/test_determinations.py"
+names = ["test_data_only_catalog_check_renders_unknown_and_does_not_raise_score"]
+class = "mocked"
+
+[[claim.tests]]
+path = "backend/tests/unit/test_check_inventory.py"
+names = ["test_every_adapter_declares_exactly_one_observation_per_catalog_check", "test_docs_checks_md_matches_the_registry"]
 class = "mocked"
 
 [[claim.tests]]
@@ -300,6 +328,15 @@ steps = "Read backend/src/hangar/domain/policy.py effective_status (lines 55-78)
 expected = "A check no adapter reports is `unknown`."
 observed = "effective_status ends with `return FindingStatus.passing` (line 78) for any check not in repo.fails, repo.unknowns or suppressions, so a data-only check with no detection is scored as a pass."
 revision = "5ebdb6492a7ac2906151cfc2458889e05f2990de"
+
+[[claim.evidence]]
+date = 2026-12-15
+class = "mocked"
+environment = "Worktree of branch 004-explainable-scores (PR #215), hermetic pytest with respx-mocked providers; no packaged image, no real provider"
+steps = "cd backend && pytest tests/unit/test_determinations.py::test_data_only_catalog_check_renders_unknown_and_does_not_raise_score tests/unit/test_check_inventory.py"
+expected = "A catalog entry with no adapter detection renders unknown, not pass."
+observed = "The monkeypatched data-only check is unknown / not_evaluated, excluded from the numerator, and the repo's score drops; the inventory test fails until every adapter declares an observation for the new id."
+revision = "dc2a5177bb47304269729a6c65ce551c730d832b"
 
 [[claim]]
 id = "SC-006"
@@ -653,10 +690,12 @@ role = "product"
 implementation = [
   "backend/src/hangar/domain/policy.py",
   "backend/src/hangar/providers/github/detection.py",
+  "backend/src/hangar/providers/gitea/detection.py",
+  "backend/src/hangar/persistence/models.py",
 ]
-missing_proof = "Tests and a real-provider run for the fall-through case. effective_status passes any check an adapter never reports, and one 'Insufficient scope' message covers platform gaps too."
+missing_proof = "A real-provider run (a token lacking a scope, and a Gitea connection) observing the reasons in Repo Detail. Mocked coverage now exists: a check the adapter never reports is `unknown` / `not_evaluated` (#204), and each unknown carries its reason (missing_permission, unavailable, undeterminable, not_evaluated) with distinct evidence."
 status = "unverified"
-follow_up = ["spec 05", "#204"]
+follow_up = ["spec 05", "#204", "#215", "#212"]
 
 [[claim.tests]]
 path = "backend/tests/integration/test_github_live.py"
@@ -673,22 +712,50 @@ path = "backend/tests/contract/test_scorecard_api.py"
 names = []
 class = "mocked"
 
+[[claim.tests]]
+path = "backend/tests/unit/test_determinations.py"
+names = ["test_check_not_evaluated_is_unknown_not_pass", "test_evidence_follows_the_unknown_reason"]
+class = "mocked"
+
+[[claim.tests]]
+path = "backend/tests/integration/test_detection_reasons.py"
+names = []
+class = "mocked"
+
+[[claim.evidence]]
+date = 2026-12-15
+class = "mocked"
+environment = "Worktree of branch 004-explainable-scores (PR #215), hermetic pytest with respx-mocked providers; no packaged image, no real provider"
+steps = "cd backend && pytest tests/unit/test_determinations.py tests/integration/test_detection_reasons.py"
+expected = "Undeterminable signals are unknown with a reason, never a pass or fail."
+observed = "Unreported checks are unknown / not_evaluated (#204); GitHub missing grants are missing_permission, a hidden org 2FA field is unknown (was a fail), Gitea GitHub-only checks are unavailable; each reason has distinct evidence text."
+revision = "dc2a5177bb47304269729a6c65ce551c730d832b"
+
 [[claim]]
 id = "README-CATALOG-COUNT"
-title = "The catalog has 31 checks"
-claim = "Hangar evaluates a fleet-wide policy of 31 checks in five areas."
+title = "The README states the real catalog size"
+claim = "Hangar evaluates a fleet-wide policy of 32 checks in five areas (the README count is tied to len(CATALOG))."
 source = "README § What Hangar validates"
 journey = "A reader sizes the product from the README."
 owner = "@pofallon"
 role = "launch"
-implementation = ["backend/src/hangar/domain/checks/__init__.py"]
-missing_proof = "README, the app_flow.py:75 docstring and the test name corrected to the real catalog size, with a test that ties the README number to len(CATALOG)."
-status = "contradicted"
-follow_up = ["spec 05", "spec 11", "#110"]
+implementation = [
+  "backend/src/hangar/domain/checks/__init__.py",
+  "scripts/check_inventory.py",
+  "docs/checks.md",
+]
+missing_proof = "Re-observe at a candidate revision that includes the corrected README: README lines, the app_flow.py docstring and the test name now say 32 and are tied to len(CATALOG) by a test, and docs/checks.md is generated from the registry and checked."
+status = "unverified"
+follow_up = ["spec 05", "spec 11", "#110", "#215"]
 
 [[claim.tests]]
 path = "backend/tests/unit/test_check_eval.py"
-names = ["test_catalog_has_exactly_31_checks"]
+names = ["test_catalog_size_matches_registry_count"]
+class = "mocked"
+
+[[claim.tests]]
+path = "backend/tests/unit/test_check_inventory.py"
+names = ["test_readme_and_docstring_check_counts_match_the_registry", "test_readme_catalog_has_one_row_per_check_label", "test_docs_checks_md_matches_the_registry"]
 class = "mocked"
 
 [[claim.evidence]]
@@ -699,6 +766,15 @@ steps = "python -c 'from hangar.domain.checks import CATALOG; print(len(CATALOG)
 expected = "The README count equals len(CATALOG)."
 observed = "len(CATALOG) is 32 (10 supply chain, 7 release, 4 governance, 6 security, 5 project meta). README.md says 31 at lines 54, 77 and 191; backend/src/hangar/providers/github/app_flow.py:75 also says 31. test_catalog_has_exactly_31_checks asserts 32."
 revision = "5ebdb6492a7ac2906151cfc2458889e05f2990de"
+
+[[claim.evidence]]
+date = 2026-12-15
+class = "mocked"
+environment = "Worktree of branch 004-explainable-scores (PR #215), hermetic pytest with respx-mocked providers; no packaged image, no real provider"
+steps = "cd backend && pytest tests/unit/test_check_inventory.py tests/unit/test_check_eval.py::test_catalog_size_matches_registry_count; python scripts/check_inventory.py check"
+expected = "The README count equals len(CATALOG), enforced by a test."
+observed = "len(CATALOG) is 32; README lines 54, 77 and 191 and the app_flow.py docstring say 32; test_readme_and_docstring_check_counts_match_the_registry and test_readme_catalog_has_one_row_per_check_label pass; docs/checks.md matches the registry."
+revision = "dc2a5177bb47304269729a6c65ce551c730d832b"
 
 [[claim]]
 id = "README-TIERS-DEGRADE"
@@ -711,10 +787,11 @@ role = "product"
 implementation = [
   "backend/src/hangar/domain/checks/_caps.py",
   "backend/src/hangar/domain/remediation.py",
+  "backend/src/hangar/providers/inventory.py",
 ]
-missing_proof = "A matrix run per provider path confirming the tier shown and the tier executed. The raw-API path may send settings_patch to Gitea (unverified)."
+missing_proof = "A matrix run per provider path confirming the tier shown and the tier executed. The raw-API path may send settings_patch to Gitea (unverified). The best action per provider is now generated into docs/checks.md from each adapter's declared capabilities; note it shows `Deep-link` on Gitea for checks Gitea does not have (alerts, scanning), which a run should confirm or correct."
 status = "unverified"
-follow_up = ["spec 05"]
+follow_up = ["spec 05", "#213"]
 
 [[claim.tests]]
 path = "backend/tests/integration/test_remediation_readonly.py"
@@ -742,10 +819,12 @@ role = "product"
 implementation = [
   "backend/src/hangar/domain/repo_config.py",
   "backend/src/hangar/providers/github/detection.py",
+  "backend/src/hangar/domain/policy.py",
+  "docs/scoring.md",
 ]
-missing_proof = "A real-provider run committing the file and observing the next sync through the poller. A repo with every check suppressed scores 100."
+missing_proof = "A real-provider run committing the file and observing the next sync through the poller. Mocked coverage now drives apply, removal and re-evaluation through SyncService (Gitea adapter), and a repo with every check suppressed reports `not measured` / all_suppressed instead of 100."
 status = "unverified"
-follow_up = ["spec 05"]
+follow_up = ["spec 05", "#215", "#212"]
 
 [[claim.tests]]
 path = "backend/tests/unit/test_repo_config.py"
@@ -766,6 +845,25 @@ class = "mocked"
 path = "backend/tests/integration/test_gitea_interrogate.py"
 names = []
 class = "mocked"
+
+[[claim.tests]]
+path = "backend/tests/integration/test_hangar_json_resync.py"
+names = []
+class = "mocked"
+
+[[claim.tests]]
+path = "backend/tests/unit/test_determinations.py"
+names = ["test_all_suppressed_repo_is_not_measured_not_100"]
+class = "mocked"
+
+[[claim.evidence]]
+date = 2026-12-15
+class = "mocked"
+environment = "Worktree of branch 004-explainable-scores (PR #215), hermetic pytest with respx-mocked providers; no packaged image, no real provider"
+steps = "cd backend && pytest tests/integration/test_hangar_json_resync.py tests/unit/test_determinations.py::test_all_suppressed_repo_is_not_measured_not_100"
+expected = "Suppression applies on the next sync, lifts after removal, and an all-suppressed repo implies no result."
+observed = "Through SyncService with the Gitea adapter: a committed .hangar.json suppresses security_md (with its reason) and changelog (fallback text), ignores an unknown id; the next sync without the file re-scores both; malformed JSON suppresses nothing; an all-suppressed repo is null / all_suppressed instead of 100."
+revision = "dc2a5177bb47304269729a6c65ce551c730d832b"
 
 [[claim]]
 id = "README-GITHUB-CONNECT"

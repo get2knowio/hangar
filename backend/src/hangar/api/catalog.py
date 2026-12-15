@@ -15,6 +15,7 @@ from hangar.domain.checks import GROUPS, all_checks
 from hangar.domain.models import FindingStatus, PolicyEntry, tier_label
 from hangar.domain.policy import effective_status
 from hangar.persistence import repositories as repo_store
+from hangar.providers.inventory import check_observations
 
 router = APIRouter(tags=["catalog"])
 
@@ -47,6 +48,9 @@ async def catalog(session: AsyncSession = Depends(session_dep)) -> dict:
                 "pass_count": passes,
                 "repo_count": total_repos,
                 "doc_url": c.doc_url,
+                # What each provider observes, the grant it needs and the fallback — so a
+                # score traces to catalog evidence (spec 004).
+                "observations": check_observations(c),
             })
         groups.append({"group": g, "checks": checks})
 

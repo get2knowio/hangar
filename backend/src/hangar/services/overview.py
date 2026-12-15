@@ -15,7 +15,8 @@ from hangar.domain.models import (
     Repo,
     Tone,
 )
-from hangar.domain.policy import RemediationMap, hygiene, hygiene_tone
+from hangar.domain.policy import RemediationMap, fleet_score, hygiene_tone, score_breakdown
+from hangar.services.sync import is_stale
 
 
 def _badge_after_colon(label: str) -> str:
@@ -40,10 +41,17 @@ def build_overview(
     crit = s(lambda r: r.alerts.critical)
     alerts_total = s(lambda r: r.alerts.total)
     rel_pending = sum(1 for r in repos if r.release_pending_days is not None)
-    # Hygiene once per repo, reused for the compliance average and the per-row bar.
-    hyg = {r.id: hygiene(r, policy, remediations) for r in repos}
-    # An empty fleet has nothing evaluated — report 0%, never a misleading "100% healthy".
-    compliance = round(sum(hyg.values()) / len(repos)) if repos else 0
+    # One breakdown per repo (connection-scoped key — same-named repos never collide), reused
+    # for the compliance mean and the per-row bar.
+    breakdowns = {
+        (r.connection_id, r.id): score_breakdown(
+            r, policy, remediations, stale=is_stale(r.last_evaluated_at)
+        )
+        for r in repos
+    }
+    # Mean over MEASURED repos only; nothing measured (incl. an empty fleet) is null with a
+    # reason — never a misleading 0% or 100% (spec 004 FR-009).
+    compliance, unmeasured, measured_count = fleet_score(list(breakdowns.values()))
 
     # `tone` colors the value; `sub_tone` colors the sub-label — both structured so the UI
     # never re-derives color by matching tile titles or parsing the value (Constitution VII).
@@ -59,7 +67,10 @@ def build_overview(
          "sub_tone": Tone.fail if crit else Tone.neutral},
         {"label": "Release pending", "value": str(rel_pending), "sub": "unreleased",
          "tone": Tone.neutral, "sub_tone": Tone.neutral},
-        {"label": "Compliance", "value": f"{compliance}%", "sub": "fleet avg",
+        {"label": "Compliance",
+         "value": f"{compliance}%" if compliance is not None else "—",
+         "sub": (f"avg of {measured_count} measured" if compliance is not None
+                 else "not measured"),
          "tone": hygiene_tone(compliance), "sub_tone": Tone.neutral},
     ]
 
@@ -80,7 +91,8 @@ def build_overview(
             "alerts_total": a.total,
             "alerts_tone": Tone.fail if a.critical else (Tone.warn if a.high else Tone.neutral),
             "release_pending_days": r.release_pending_days,
-            "hygiene_pct": hyg[r.id],
+            "hygiene_pct": breakdowns[(r.connection_id, r.id)].score_pct,
+            "score": breakdowns[(r.connection_id, r.id)].model_dump(mode="json"),
         })
 
     feed = _build_feed(repos)
@@ -89,6 +101,8 @@ def build_overview(
         "summary": {
             "repo_count": len(repos),
             "compliance_pct": compliance,
+            "compliance_unmeasured_reason": unmeasured.value if unmeasured else None,
+            "measured_repo_count": measured_count,
             "synced": synced,
             # Structured signals for the sidebar urgency badge — never re-parsed from a
             # display string (FR-001).

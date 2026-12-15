@@ -2,6 +2,8 @@
    cooldown target, per-check pass-rate bar. Edits recompute the scorecard live
    (Constitution IV, SC-005). */
 
+import { useEffect } from "react";
+import { useLocation } from "react-router-dom";
 import { ErrorState } from "../components/ErrorState";
 import { hygColor } from "../lib/status";
 import { useCatalog, usePolicyPatch } from "../lib/api";
@@ -9,6 +11,13 @@ import { useCatalog, usePolicyPatch } from "../lib/api";
 export function Catalog() {
   const { data, isLoading, isError, error, refetch } = useCatalog();
   const patch = usePolicyPatch();
+  const { hash } = useLocation();
+
+  // Repo Detail links each finding to `/catalog#check-<id>`; land on that row once it renders.
+  useEffect(() => {
+    if (!hash || !data) return;
+    document.getElementById(hash.slice(1))?.scrollIntoView?.({ block: "center" });
+  }, [hash, data]);
 
   if (isError) {
     return <ErrorState title="Couldn't load the catalog" error={error} onRetry={refetch} />;
@@ -46,9 +55,23 @@ export function Catalog() {
           </div>
           <div style={{ border: "1px solid var(--border)", borderRadius: 8, overflow: "hidden", background: "var(--surface)" }}>
             {(grp.checks ?? []).map((c) => {
-              const pct = c.repo_count ? Math.round(((c.pass_count ?? 0) / c.repo_count) * 100) : 100;
+              // No repos → nothing measured: a muted empty bar, never a 100% (spec 004).
+              const pct = c.repo_count ? Math.round(((c.pass_count ?? 0) / c.repo_count) * 100) : null;
+              const observations = c.observations ?? [];
               return (
-                <div key={c.id} style={{ display: "flex", alignItems: "center", gap: 14, padding: "12px 16px", borderBottom: "1px solid var(--border-2)" }}>
+                <div
+                  key={c.id}
+                  id={`check-${c.id}`}
+                  style={{
+                    scrollMarginTop: 60,
+                    background: hash === `#check-${c.id}` ? "var(--hover)" : undefined,
+                    display: "flex",
+                    alignItems: "center",
+                    gap: 14,
+                    padding: "12px 16px",
+                    borderBottom: "1px solid var(--border-2)",
+                  }}
+                >
                   <button
                     type="button"
                     role="switch"
@@ -113,6 +136,22 @@ export function Catalog() {
                     <div className="mono" style={{ fontSize: 11, color: "var(--muted)", marginTop: 2 }}>
                       {c.id}
                     </div>
+                    {observations.length > 0 && (
+                      <details style={{ marginTop: 4, fontSize: 11, color: "var(--muted)" }}>
+                        <summary style={{ cursor: "pointer" }}>How it is observed</summary>
+                        <ul style={{ margin: "4px 0 0", paddingLeft: 16, lineHeight: 1.5 }}>
+                          {observations.map((o) => (
+                            <li key={o.provider} data-testid={`observation-${c.id}-${o.provider}`}>
+                              <strong style={{ color: "var(--fg-2)" }}>{o.provider_name}</strong>:{" "}
+                              {o.evaluated ? o.observation : "not evaluated on this provider"}
+                              {o.capability ? ` · needs ${o.capability}` : ""}
+                              {o.fallback ? ` · otherwise ${o.fallback}` : ""}
+                              {o.best_tier_label ? ` · action: ${o.best_tier_label}` : ""}
+                            </li>
+                          ))}
+                        </ul>
+                      </details>
+                    )}
                   </div>
                   {c.has_target && (
                     <div style={{ display: "flex", alignItems: "center", gap: 7 }}>
@@ -142,7 +181,7 @@ export function Catalog() {
                   <div style={{ flex: "none", width: 120, textAlign: "right" }}>
                     <div style={{ display: "flex", alignItems: "center", gap: 7, justifyContent: "flex-end" }}>
                       <div style={{ width: 44, height: 5, background: "var(--border)", borderRadius: 3, overflow: "hidden" }}>
-                        <div style={{ width: `${pct}%`, height: "100%", background: hygColor(pct) }} />
+                        <div style={{ width: `${pct ?? 0}%`, height: "100%", background: hygColor(pct) }} />
                       </div>
                       <span className="mono" style={{ fontSize: 11, color: "var(--fg-2)", width: 42, textAlign: "right" }}>
                         {c.pass_count}/{c.repo_count}
