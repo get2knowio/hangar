@@ -1,30 +1,136 @@
 name: Release
 
-# Build and publish the Hangar container image to GHCR when a version tag is
-# pushed (e.g. `v0.1.0`) or a GitHub Release is published. No image is built or
-# published on ordinary pushes/PRs — that stays in ci.yml.
+# One reviewed commit becomes one identifiable GHCR image set (spec 005).
+#
+# Shape: build ONCE to an immutable candidate tag, gate that exact digest, then promote it by
+# digest. Nothing is rebuilt after a gate passes, and a published version tag never moves.
+#
+#   prepare ─┬─ checks (ci.yml) ───────────────────────────┐
+#            └─ build ─┬─ scan  (per platform, native) ────┤
+#                      └─ smoke (per platform, native) ────┴─ decide ─ sign ─ verify-signature
+#                                                                                    │
+#                                   verify-published ─ publish (serialized) ─────────┘
+#
+# Triggers:
+#   - push of a `v*` tag: the ONLY publishing event. The workflow creates the GitHub Release
+#     itself, so there is no `release:` trigger (two triggers for one version is how two builds
+#     raced for the same tags; see issue #202).
+#   - workflow_dispatch: a rehearsal. Every gate and the promotion plan run; nothing is signed
+#     or promoted. `inject_gate_failure` fails the smoke gate on purpose, to show that a failed
+#     gate stops the run before `decide`.
+#
+# The job graph and permissions are pinned by backend/tests/unit/test_release_workflow.py
+# against specs/005-verifiable-release-image/contracts/release-pipeline.md.
 on:
   push:
     tags:
       - "v*"
-  release:
-    types: [published]
+  workflow_dispatch:
+    inputs:
+      inject_gate_failure:
+        description: "Rehearsal only: fail the smoke gate on purpose"
+        type: boolean
+        default: false
 
-concurrency:
-  group: release-${{ github.ref }}
-  cancel-in-progress: false
+permissions: {}
+
+env:
+  PYTHONDONTWRITEBYTECODE: "1"
 
 jobs:
-  image:
-    name: Build & publish image (GHCR)
-    runs-on: ubuntu-latest
+  prepare:
+    name: Prepare
+    runs-on: ubuntu-24.04
     permissions:
       contents: read
-      packages: write          # push to ghcr.io
+    outputs:
+      image: ${{ steps.ident.outputs.image }}
+      tag: ${{ steps.ident.outputs.tag }}
+      version: ${{ steps.ident.outputs.version }}
+      prerelease: ${{ steps.ident.outputs.prerelease }}
+      candidate_tag: ${{ steps.ident.outputs.candidate_tag }}
+      matrix: ${{ steps.platforms.outputs.matrix }}
+      platforms: ${{ steps.platforms.outputs.csv }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+
+      - name: Identify the release
+        id: ident
+        env:
+          EVENT: ${{ github.event_name }}
+          REF_NAME: ${{ github.ref_name }}
+          REPOSITORY: ${{ github.repository }}
+          RUN_ID: ${{ github.run_id }}
+          RUN_ATTEMPT: ${{ github.run_attempt }}
+        run: |
+          set -euo pipefail
+          if [ "$EVENT" = "push" ]; then
+            # Refuses anything that is not vMAJOR.MINOR.PATCH[-pre] (exit 2).
+            python3 scripts/release/promotion.py classify --tag "$REF_NAME" --github-output "$GITHUB_OUTPUT"
+            version="${REF_NAME#v}"
+            # A release must be a reviewed commit: the tagged commit has to be on main.
+            git fetch --no-tags origin main
+            if ! git merge-base --is-ancestor "$GITHUB_SHA" origin/main; then
+              echo "::error::tag $REF_NAME points at $GITHUB_SHA, which is not on main; refusing to release an unreviewed commit"
+              exit 1
+            fi
+          else
+            # Rehearsal: the version the packages declare. Nothing is published.
+            version="$(python3 -c 'import json; print(json.load(open("frontend/package.json"))["version"])')"
+            python3 scripts/release/promotion.py classify --tag "v$version" --github-output "$GITHUB_OUTPUT"
+          fi
+          python3 scripts/release/promotion.py check-versions --version "$version"
+          {
+            echo "image=ghcr.io/${REPOSITORY,,}"
+            echo "candidate_tag=candidate-${GITHUB_SHA:0:12}-${RUN_ID}-${RUN_ATTEMPT}"
+          } >> "$GITHUB_OUTPUT"
+
+      - name: Vulnerability triage file is valid and unexpired
+        run: python3 scripts/release/vuln_triage.py check --strict
+
+      - name: Claimed platforms
+        id: platforms
+        run: |
+          set -euo pipefail
+          python3 - >> "$GITHUB_OUTPUT" <<'PY'
+          import json
+          entries = json.load(open("deploy/platforms.json"))["platforms"]
+          if not entries:
+              raise SystemExit("deploy/platforms.json claims no platform")
+          include = [
+              {"platform": e["platform"], "runner": e["runner"], "slug": e["platform"].replace("/", "_")}
+              for e in entries
+          ]
+          print("matrix=" + json.dumps({"include": include}))
+          print("csv=" + ",".join(e["platform"] for e in entries))
+          PY
+
+  checks:
+    name: Checks
+    needs: prepare
+    permissions:
+      contents: read
+    uses: ./.github/workflows/ci.yml
+
+  build:
+    name: Build candidate
+    needs: prepare
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+      packages: write # push the candidate tag only
+    outputs:
+      digest: ${{ steps.push.outputs.digest }}
+      platform_digests: ${{ steps.index.outputs.platform_digests }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
-      - name: Set up QEMU (multi-arch)
+      - name: Set up QEMU
+        # Only the runtime stage's package install runs per target platform; the SPA and the
+        # wheel are built natively ($BUILDPLATFORM). Emulation is never platform proof: the
+        # smoke job runs every platform on native hardware.
         uses: docker/setup-qemu-action@96fe6ef7f33517b61c61be40b68a1882f3264fb8 # v4.2.0
 
       - name: Set up Docker Buildx
@@ -37,28 +143,383 @@ jobs:
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
 
-      - name: Derive image tags & labels
+      - name: Labels
         id: meta
         uses: docker/metadata-action@dc802804100637a589fabce1cb79ff13a1411302 # v6.2.0
         with:
-          # ghcr.io/<owner>/<repo>, lowercased automatically.
-          images: ghcr.io/${{ github.repository }}
-          tags: |
-            type=semver,pattern={{version}}
-            type=semver,pattern={{major}}.{{minor}}
-            type=semver,pattern={{major}}
-            # Mark the newest release as :latest (skipped for pre-releases like v1.0.0-rc1).
-            type=raw,value=latest,enable=${{ !contains(github.ref_name, '-') }}
+          images: ${{ needs.prepare.outputs.image }}
+          tags: type=raw,value=${{ needs.prepare.outputs.candidate_tag }}
+          labels: |
+            org.opencontainers.image.version=${{ needs.prepare.outputs.version }}
+            org.opencontainers.image.revision=${{ github.sha }}
 
-      - name: Build & push
+      - name: Build & push the candidate
+        id: push
         uses: docker/build-push-action@53b7df96c91f9c12dcc8a07bcb9ccacbed38856a # v7.3.0
         with:
-          # Build context is the repo root so the Dockerfile can reach backend/ and frontend/.
           context: .
           file: deploy/Dockerfile
-          platforms: linux/amd64,linux/arm64
+          platforms: ${{ needs.prepare.outputs.platforms }}
           push: true
           tags: ${{ steps.meta.outputs.tags }}
           labels: ${{ steps.meta.outputs.labels }}
+          sbom: true
+          provenance: mode=max
           cache-from: type=gha
           cache-to: type=gha,mode=max
+
+      - name: Index carries exactly the claimed platforms
+        id: index
+        env:
+          IMAGE: ${{ needs.prepare.outputs.image }}
+          DIGEST: ${{ steps.push.outputs.digest }}
+          PLATFORMS: ${{ needs.prepare.outputs.platforms }}
+        run: |
+          python3 scripts/release/promotion.py index --repo "$IMAGE" --digest "$DIGEST" \
+            --expect-platforms "$PLATFORMS" --github-output "$GITHUB_OUTPUT"
+
+  scan:
+    name: Scan (${{ matrix.platform }})
+    needs: [prepare, build]
+    runs-on: ${{ matrix.runner }}
+    permissions:
+      contents: read
+    strategy:
+      fail-fast: false
+      matrix: ${{ fromJSON(needs.prepare.outputs.matrix) }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Render the reviewed exceptions for grype
+        run: python3 scripts/release/vuln_triage.py grype-config > "$RUNNER_TEMP/grype.yaml"
+
+      - name: Platform manifest
+        id: ref
+        env:
+          IMAGE: ${{ needs.prepare.outputs.image }}
+          DIGESTS: ${{ needs.build.outputs.platform_digests }}
+          PLATFORM: ${{ matrix.platform }}
+        run: |
+          set -euo pipefail
+          digest="$(python3 -c 'import json,os; print(json.loads(os.environ["DIGESTS"])[os.environ["PLATFORM"]])')"
+          echo "ref=$IMAGE@$digest" >> "$GITHUB_OUTPUT"
+
+      - name: Grype (fails on a fixable high or critical finding)
+        uses: anchore/scan-action@11983a512817154c80a9db660c1a184be7513ed6 # v7.4.3
+        with:
+          image: ${{ steps.ref.outputs.ref }}
+          config: ${{ runner.temp }}/grype.yaml
+          fail-build: true
+          severity-cutoff: high
+          only-fixed: true
+          output-format: json
+          output-file: grype-${{ matrix.slug }}.json
+
+      - name: Keep the report
+        # A step condition only: the job still fails when grype does, and publish needs it.
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: grype-${{ matrix.slug }}
+          path: grype-${{ matrix.slug }}.json
+          if-no-files-found: warn
+
+  smoke:
+    name: Smoke (${{ matrix.platform }})
+    needs: [prepare, build]
+    runs-on: ${{ matrix.runner }}
+    permissions:
+      contents: read
+    strategy:
+      fail-fast: false
+      matrix: ${{ fromJSON(needs.prepare.outputs.matrix) }}
+    steps:
+      - name: Injected gate failure (rehearsal)
+        if: ${{ github.event_name == 'workflow_dispatch' && inputs.inject_gate_failure }}
+        run: |
+          echo "::error::inject_gate_failure is set: failing the smoke gate on purpose; decide, sign and publish must not run"
+          exit 1
+
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Set up Node 26
+        uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
+        with:
+          node-version: "26"
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+
+      - name: Install the browser test runner
+        working-directory: frontend
+        run: |
+          npm ci
+          npx playwright install --with-deps chromium
+
+      - name: Previous stable image (upgrade path)
+        id: previous
+        env:
+          IMAGE: ${{ needs.prepare.outputs.image }}
+        run: |
+          set -euo pipefail
+          latest="$(python3 scripts/release/promotion.py resolve --repo "$IMAGE" --tag latest)"
+          if [ -n "$latest" ]; then echo "ref=$IMAGE@$latest" >> "$GITHUB_OUTPUT"; fi
+
+      - name: Packaged smoke test
+        env:
+          IMAGE: ${{ needs.prepare.outputs.image }}
+          DIGEST: ${{ needs.build.outputs.digest }}
+          PLATFORM: ${{ matrix.platform }}
+          VERSION: ${{ needs.prepare.outputs.version }}
+          PREVIOUS: ${{ steps.previous.outputs.ref }}
+        run: |
+          set -euo pipefail
+          # Pull the index by digest, as a user would; the script checks which platform it got.
+          args=(--image "$IMAGE@$DIGEST" --platform "$PLATFORM" --expect-version "$VERSION"
+                --report-dir smoke-report)
+          if [ -n "$PREVIOUS" ]; then args+=(--previous "$PREVIOUS"); fi
+          scripts/release/smoke_image.sh "${args[@]}"
+
+      - name: Keep the report
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: smoke-${{ matrix.slug }}
+          path: smoke-report
+          if-no-files-found: warn
+
+  decide:
+    name: Decide
+    needs: [prepare, checks, build, scan, smoke]
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Promotion plan (read-only, anonymous)
+        env:
+          EVENT: ${{ github.event_name }}
+          IMAGE: ${{ needs.prepare.outputs.image }}
+          VERSION: ${{ needs.prepare.outputs.version }}
+          DIGEST: ${{ needs.build.outputs.digest }}
+          PRERELEASE: ${{ needs.prepare.outputs.prerelease }}
+        run: |
+          set -euo pipefail
+          args=(plan --repo "$IMAGE" --version "$VERSION" --digest "$DIGEST")
+          if [ "$PRERELEASE" = "true" ]; then args+=(--prerelease); fi
+          rc=0
+          python3 scripts/release/promotion.py "${args[@]}" > plan.json || rc=$?
+          cat plan.json
+          { echo "### Promotion plan"; echo '```json'; cat plan.json; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+          if [ "$rc" -eq 1 ] && [ "$EVENT" = "workflow_dispatch" ]; then
+            # Rehearsing a version that is already published conflicts by design. The rehearsal
+            # publishes nothing; report what a tag push would do and stop.
+            echo "::notice::rehearsal: $VERSION is already published at another digest; a tag push of it would be refused"
+            exit 0
+          fi
+          exit "$rc"
+
+  sign:
+    name: Sign & attest
+    needs: [prepare, build, decide]
+    if: ${{ github.event_name == 'push' }}
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+      packages: write # push the signature and the attestation next to the image
+      id-token: write # keyless signing identity: this workflow at this tag
+      attestations: write
+    steps:
+      - name: Install cosign
+        uses: sigstore/cosign-installer@881c63bd87e38389154debd8331404ce7ca8a3ab # v4.1.4
+
+      - name: Log in to GHCR
+        uses: docker/login-action@dbcb813823bdd20940b903addbd779551569679f # v4.6.0
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: cosign sign (the index and every platform manifest)
+        env:
+          REF: ${{ needs.prepare.outputs.image }}@${{ needs.build.outputs.digest }}
+        run: cosign sign --yes --recursive "$REF"
+
+      - name: Build provenance attestation
+        uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
+        with:
+          subject-name: ${{ needs.prepare.outputs.image }}
+          subject-digest: ${{ needs.build.outputs.digest }}
+          push-to-registry: true
+
+  verify-signature:
+    name: Verify signature (${{ matrix.platform }})
+    needs: [prepare, build, sign]
+    runs-on: ${{ matrix.runner }}
+    permissions:
+      contents: read
+    strategy:
+      fail-fast: false
+      matrix: ${{ fromJSON(needs.prepare.outputs.matrix) }}
+    steps:
+      - name: Install cosign
+        uses: sigstore/cosign-installer@881c63bd87e38389154debd8331404ce7ca8a3ab # v4.1.4
+
+      - name: cosign verify, anonymously, against the exact workflow identity
+        env:
+          IMAGE: ${{ needs.prepare.outputs.image }}
+          INDEX: ${{ needs.build.outputs.digest }}
+          DIGESTS: ${{ needs.build.outputs.platform_digests }}
+          PLATFORM: ${{ matrix.platform }}
+          IDENTITY: https://github.com/${{ github.repository }}/.github/workflows/release.yml@${{ github.ref }}
+        run: |
+          set -euo pipefail
+          export DOCKER_CONFIG="$RUNNER_TEMP/anonymous-docker"
+          mkdir -p "$DOCKER_CONFIG"
+          manifest="$(python3 -c 'import json,os; print(json.loads(os.environ["DIGESTS"])[os.environ["PLATFORM"]])')"
+          for ref in "$IMAGE@$INDEX" "$IMAGE@$manifest"; do
+            cosign verify "$ref" \
+              --certificate-identity "$IDENTITY" \
+              --certificate-oidc-issuer https://token.actions.githubusercontent.com > /dev/null
+            echo "verified $ref"
+          done
+
+  publish:
+    name: Publish
+    needs: [prepare, checks, build, scan, smoke, decide, sign, verify-signature]
+    if: ${{ github.event_name == 'push' }}
+    runs-on: ubuntu-24.04
+    # Every promotion in this repository runs one at a time. The alias rule is convergent
+    # (highest version wins, recomputed from the registry), so the order does not change the
+    # outcome; serializing removes the read-modify-write race. GitHub keeps ONE pending run per
+    # group: a pending run superseded during a burst is cancelled and must be re-run
+    # (docs/release/image-verification.md, "Retries"). Re-runs are idempotent.
+    concurrency:
+      group: ghcr-promotion
+      cancel-in-progress: false
+    permissions:
+      contents: write # create the GitHub Release
+      packages: write # write the version tag and the aliases
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Promote by digest
+        env:
+          GHCR_PUSH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          IMAGE: ${{ needs.prepare.outputs.image }}
+          VERSION: ${{ needs.prepare.outputs.version }}
+          DIGEST: ${{ needs.build.outputs.digest }}
+          PRERELEASE: ${{ needs.prepare.outputs.prerelease }}
+        run: |
+          set -euo pipefail
+          args=(publish --repo "$IMAGE" --version "$VERSION" --digest "$DIGEST"
+                --token-env GHCR_PUSH_TOKEN --out applied-plan.json)
+          if [ "$PRERELEASE" = "true" ]; then args+=(--prerelease); fi
+          python3 scripts/release/promotion.py "${args[@]}"
+
+      - name: Tags resolve to the tested digest
+        env:
+          IMAGE: ${{ needs.prepare.outputs.image }}
+          VERSION: ${{ needs.prepare.outputs.version }}
+          DIGEST: ${{ needs.build.outputs.digest }}
+        run: |
+          set -euo pipefail
+          tags="$(python3 -c '
+          import json, os
+          plan = json.load(open("applied-plan.json"))
+          own = [a["alias"] for a in plan["aliases"] if a["target_digest"] == os.environ["DIGEST"]]
+          print(",".join([os.environ["VERSION"], *own]))
+          ')"
+          python3 scripts/release/promotion.py verify --repo "$IMAGE" --digest "$DIGEST" --tags "$tags"
+
+      - name: Scan reports
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: grype-*
+          path: grype
+          merge-multiple: true
+
+      - name: Release record
+        env:
+          IMAGE: ${{ needs.prepare.outputs.image }}
+          TAG: ${{ needs.prepare.outputs.tag }}
+          DIGEST: ${{ needs.build.outputs.digest }}
+          PLATFORM_DIGESTS: ${{ needs.build.outputs.platform_digests }}
+          CANDIDATE: ${{ needs.prepare.outputs.candidate_tag }}
+          PRERELEASE: ${{ needs.prepare.outputs.prerelease }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+          REPO_SLUG: ${{ github.repository }}
+          GATES: >-
+            {"checks": "${{ needs.checks.result }}", "build": "${{ needs.build.result }}",
+            "scan": "${{ needs.scan.result }}", "smoke": "${{ needs.smoke.result }}",
+            "decide": "${{ needs.decide.result }}", "sign": "${{ needs.sign.result }}",
+            "verify-signature": "${{ needs.verify-signature.result }}"}
+        run: |
+          set -euo pipefail
+          vulns="$(python3 scripts/release/release_record.py summarize-grype grype/*.json)"
+          args=(build --image "$IMAGE" --tag "$TAG" --sha "$GITHUB_SHA" --digest "$DIGEST"
+                --platform-digests "$PLATFORM_DIGESTS" --candidate-tag "$CANDIDATE"
+                --run-url "$RUN_URL" --repo-slug "$REPO_SLUG" --plan applied-plan.json
+                --gates "$GATES" --vulnerabilities "$vulns" --out-dir record)
+          if [ "$PRERELEASE" = "true" ]; then args+=(--prerelease); fi
+          python3 scripts/release/release_record.py "${args[@]}"
+
+      - name: GitHub Release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAG: ${{ needs.prepare.outputs.tag }}
+          DIGEST: ${{ needs.build.outputs.digest }}
+          PRERELEASE: ${{ needs.prepare.outputs.prerelease }}
+        run: |
+          set -euo pipefail
+          if gh release view "$TAG" > /dev/null 2>&1; then
+            # A retry, or a Release drafted by hand: attach the record and change nothing else.
+            gh release upload "$TAG" record/release-record.json record/release-record.md --clobber
+          else
+            flags=(--verify-tag --title "Hangar $TAG" --notes-file record/release-record.md)
+            # GitHub's "Latest" badge follows the `latest` tag: never a prerelease, never a patch
+            # to an older line.
+            owns_latest="$(python3 -c '
+          import json, os
+          plan = json.load(open("applied-plan.json"))
+          print(any(a["alias"] == "latest" and a["target_digest"] == os.environ["DIGEST"] for a in plan["aliases"]))
+          ')"
+            if [ "$PRERELEASE" = "true" ]; then flags+=(--prerelease --latest=false)
+            elif [ "$owns_latest" = "True" ]; then flags+=(--latest)
+            else flags+=(--latest=false); fi
+            gh release create "$TAG" "${flags[@]}" record/release-record.json record/release-record.md
+          fi
+
+  verify-published:
+    name: Verify published (${{ matrix.platform }})
+    needs: [prepare, build, publish]
+    runs-on: ${{ matrix.runner }}
+    permissions:
+      contents: read
+    strategy:
+      fail-fast: false
+      matrix: ${{ fromJSON(needs.prepare.outputs.matrix) }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Install cosign
+        uses: sigstore/cosign-installer@881c63bd87e38389154debd8331404ce7ca8a3ab # v4.1.4
+
+      - name: Anonymous pull by version; digest and signature match
+        env:
+          IMAGE: ${{ needs.prepare.outputs.image }}
+          VERSION: ${{ needs.prepare.outputs.version }}
+          DIGEST: ${{ needs.build.outputs.digest }}
+          PLATFORM: ${{ matrix.platform }}
+          IDENTITY: https://github.com/${{ github.repository }}/.github/workflows/release.yml@${{ github.ref }}
+        run: |
+          set -euo pipefail
+          export DOCKER_CONFIG="$RUNNER_TEMP/anonymous-docker"
+          mkdir -p "$DOCKER_CONFIG"
+          python3 scripts/release/promotion.py verify --repo "$IMAGE" --digest "$DIGEST" --tags "$VERSION"
+          docker pull --platform "$PLATFORM" "$IMAGE:$VERSION"
+          docker image inspect --format '{{json .RepoDigests}}' "$IMAGE:$VERSION" | grep -F "$IMAGE@$DIGEST"
+          cosign verify "$IMAGE:$VERSION" \
+            --certificate-identity "$IDENTITY" \
+            --certificate-oidc-issuer https://token.actions.githubusercontent.com > /dev/null
+          echo "$IMAGE:$VERSION ($PLATFORM) pulls anonymously, is $DIGEST and is signed"

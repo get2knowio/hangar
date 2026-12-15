@@ -5,6 +5,7 @@ from __future__ import annotations
 from datetime import UTC, datetime
 
 from sqlalchemy import delete, func, select
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from hangar.domain.models import (
@@ -114,8 +115,17 @@ async def get_policy(session: AsyncSession) -> Policy:
     row = await session.get(PolicyRow, "default")
     if row is None:
         policy = default_policy()
-        await save_policy(session, policy)
-        return policy
+        try:
+            await save_policy(session, policy)
+            return policy
+        except IntegrityError:
+            # A concurrent first request created the default row between our read and our
+            # insert (seen as a 500 on a fresh install's first page load, spec 005 packaged
+            # smoke). The row now exists: read it instead of failing.
+            await session.rollback()
+            row = await session.get(PolicyRow, "default")
+            if row is None:
+                raise
     return Policy(
         id=row.id,
         name=row.name,

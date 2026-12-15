@@ -65,12 +65,23 @@ implementation = [
   "scripts/release_ledger.py",
   "docs/release/ledger.toml",
   ".github/workflows/release.yml",
+  "scripts/release/promotion.py",
+  "scripts/release/release_record.py",
 ]
-missing_proof = "A second person repeats `compare` with no credentials and reaches the same digests; the announced revision is chosen (main is 55 commits ahead of v0.3.11, with #152 and 30 dependency PRs pending) and packaged evidence is bound to that digest."
+missing_proof = "A second person repeats `compare` with no credentials and reaches the same digests; the announced revision is chosen (main is 55 commits ahead of v0.3.11, with #152 and 30 dependency PRs pending) and packaged evidence is bound to that digest. Spec 005 makes every future release identifiable (candidate tag, source SHA, index and platform digests in a release-record.json attached to the GitHub Release), but no release has gone through it yet (#216)."
 status = "unverified"
-follow_up = ["spec 08"]
+follow_up = ["spec 08", "#216"]
 beta_gating = true
-tests = []
+
+[[claim.tests]]
+path = "backend/tests/unit/test_release_record.py"
+names = []
+class = "mocked"
+
+[[claim.tests]]
+path = "backend/tests/unit/test_release_workflow.py"
+names = ["test_candidate_is_built_once_with_sbom_and_provenance"]
+class = "mocked"
 
 [[claim.evidence]]
 date = 2026-12-15
@@ -90,15 +101,35 @@ journey = "An operator pulls `ghcr.io/get2knowio/hangar:latest` and expects the 
 owner = "@pofallon"
 role = "release"
 implementation = [
-  ".github/workflows/release.yml:6-16",
-  ".github/workflows/release.yml:44-50",
+  ".github/workflows/release.yml",
+  "scripts/release/promotion.py",
+  "docs/release/image-verification.md",
 ]
-missing_proof = "After a release, `compare` shows matches_release = true for latest, major and major.minor, and the workflow publishes moving tags only for the newest version."
+missing_proof = "Spec 005 replaces the workflow: one trigger (tag push), promotion serialized across the repository, and a convergent highest-wins alias rule recomputed from the registry on every promotion (mocked tests cover the #202 burst in any order). The live tags are still stale. The claim stays failed until `compare` shows latest, 0 and 0.3 matching the newest release, after the owner runs `promotion.py realign --apply` or cuts the next release (#216)."
 status = "failed"
 revision = "281f15e6eb5aabc371a8b43b4a8c50d8de9ab5c2"
-follow_up = ["spec 08", "#202"]
+follow_up = ["spec 08", "#202", "#216"]
 beta_gating = true
-tests = []
+
+[[claim.tests]]
+path = "backend/tests/unit/test_release_promotion.py"
+names = [
+  "test_issue_202_burst_in_any_order_ends_on_the_highest",
+  "test_older_patch_after_new_minor_moves_only_its_line",
+  "test_new_major_keeps_old_major_alias",
+  "test_prerelease_writes_only_its_version_tag",
+  "test_legacy_stale_aliases_heal_on_next_promotion",
+]
+class = "mocked"
+
+[[claim.tests]]
+path = "backend/tests/unit/test_release_workflow.py"
+names = [
+  "test_tag_push_is_the_only_publishing_trigger",
+  "test_no_workflow_level_concurrency_or_permissions",
+  "test_promotion_is_serialized_and_never_cancelled",
+]
+class = "mocked"
 
 [[claim.evidence]]
 date = 2026-12-15
@@ -108,6 +139,15 @@ steps = "python scripts/release_ledger.py compare   # compare the digest of late
 expected = "latest, 0 and 0.3 resolve to the same index digest as 0.3.11."
 observed = "latest, 0 and 0.3 resolve to sha256:44449ec0e63c735d335c631ea7d729849dcf334185af5900998d1eacb7910cfc, which is the digest of 0.3.6. 0.3.11 resolves to sha256:fd57a43e07e796d204d5b181ac712f8260f8ebbe464522b5a62708dc512c9c77. release.yml triggers on both push tags and release published, and its concurrency group is per-ref so it does not serialize across versions; v0.3.0-v0.3.11 were published within about 31 seconds. The cause is inferred, not confirmed."
 revision = "281f15e6eb5aabc371a8b43b4a8c50d8de9ab5c2"
+
+[[claim.evidence]]
+date = 2026-12-15
+class = "inspection"
+environment = "Anonymous, read-only GHCR registry API from a development container (no credentials, nothing written)"
+steps = "python scripts/release/promotion.py realign   # dry run: recompute every alias from the published version tags"
+expected = "The dry run names the repair for the stale aliases and writes nothing."
+observed = "The dry run plans `move` for latest, 0 and 0.3 from sha256:44449ec0e63c735d335c631ea7d729849dcf334185af5900998d1eacb7910cfc (0.3.6) to sha256:fd57a43e07e796d204d5b181ac712f8260f8ebbe464522b5a62708dc512c9c77 (0.3.11), and `noop` for 0.1 and 0.2. Nothing was written; the live tags are unchanged, so the claim stays failed."
+revision = "0f173cd31c1e9457d0891958b37c4c8f15ed9fc9"
 
 [[claim]]
 id = "SC-001"
@@ -455,11 +495,30 @@ source = "README § Running Hangar"
 journey = "An operator on amd64 or arm64 pulls the image."
 owner = "@pofallon"
 role = "release"
-implementation = [".github/workflows/release.yml", "deploy/Dockerfile"]
-missing_proof = "A packaged run of the image on arm64 hardware. arm64 is built under QEMU and never executed. Base images are not digest-pinned and FastAPI reports version 0.1.0."
+implementation = [
+  ".github/workflows/release.yml",
+  ".github/workflows/image.yml",
+  "deploy/Dockerfile",
+  "deploy/platforms.json",
+  "scripts/release/smoke_image.sh",
+]
+missing_proof = "A packaged run of a released digest on native amd64 and native arm64 hardware: the release workflow's smoke (linux/amd64) and smoke (linux/arm64) jobs, each with its smoke-result.json bound to the index digest (#216). Spec 005 pins base images by digest, single-sources the version (the API reported 0.1.0) and refuses to publish a platform that did not pass the native smoke, but none of it has run yet."
 status = "unverified"
-follow_up = ["spec 08"]
-tests = []
+follow_up = ["spec 08", "#216"]
+
+[[claim.tests]]
+path = "backend/tests/unit/test_release_workflow.py"
+names = [
+  "test_platforms_file_claims_native_runners",
+  "test_workflows_name_no_platform",
+  "test_dockerfile_uses_only_locked_pinned_inputs",
+]
+class = "mocked"
+
+[[claim.tests]]
+path = "backend/tests/unit/test_release_promotion.py"
+names = ["test_index_cli_refuses_a_missing_claimed_platform"]
+class = "mocked"
 
 [[claim.evidence]]
 date = 2026-12-15
@@ -1325,6 +1384,276 @@ expected = "Replacement and rotation work and nothing is written without a usabl
 observed = "All pass: PUT /providers/(id)/credential replaces or clears secrets and never returns them; with no key it is 409 and nothing changes; startup rotation re-encrypts all five columns and counts unreadable ones; an unreadable per-connection webhook secret gets 503 with no global fallback."
 revision = "37964f3225653f51b43640df12516db48dbd6d8b"
 
+[[claim]]
+id = "REL-PROMOTION-RULE"
+title = "One promotion rule for versions, prereleases and aliases"
+claim = "A tag push is the only publishing event. A version tag is written once. latest, MAJOR and MAJOR.MINOR follow the highest stable version of their line whatever order releases finish in, and prereleases move no alias."
+source = "spec 005 FR-010, FR-011, FR-012"
+journey = "A maintainer pushes several tags at once, or retries a release; operators pulling a moving tag get the newest release of that line."
+owner = "@pofallon"
+role = "release"
+implementation = [".github/workflows/release.yml", "scripts/release/promotion.py"]
+missing_proof = "A real release through the pipeline whose release record shows the alias moves, followed by `compare` (#216)."
+status = "unverified"
+follow_up = ["spec 08", "#216"]
+
+[[claim.tests]]
+path = "backend/tests/unit/test_release_promotion.py"
+names = []
+class = "mocked"
+
+[[claim]]
+id = "REL-IMMUTABLE-VERSION"
+title = "A rebuild cannot replace a tested release"
+claim = "A version tag that exists is never moved: promoting a different digest to it is refused before anything is signed or written, and a retry of the same digest is a no-op. Promotion copies the tested manifest bytes by digest and never rebuilds."
+source = "spec 005 FR-013, FR-014"
+journey = "A maintainer re-runs a release; the image operators already pulled stays the one that passed the gates."
+owner = "@pofallon"
+role = "release"
+implementation = ["scripts/release/promotion.py", ".github/workflows/release.yml"]
+missing_proof = "A re-run of a published release observed as `noop`, and a rehearsal of a published version observed as `conflict`, in Actions (#216)."
+status = "unverified"
+follow_up = ["spec 08", "#216"]
+
+[[claim.tests]]
+path = "backend/tests/unit/test_release_promotion.py"
+names = [
+  "test_retry_with_same_digest_is_a_noop",
+  "test_rebuild_cannot_replace_a_published_version",
+  "test_plan_cli_exits_1_on_conflict",
+  "test_retag_copies_exact_bytes",
+]
+class = "mocked"
+
+[[claim]]
+id = "REL-GATE-BLOCKS"
+title = "A failed gate prevents promotion"
+claim = "publish needs every gate (CI, build, scan, smoke on each platform, decide, sign, signature verification), and nothing upstream of it can be skipped or allowed to fail."
+source = "spec 005 FR-015, SC-004"
+journey = "A gate fails during a release; nothing operators pull changes."
+owner = "@pofallon"
+role = "release"
+implementation = [".github/workflows/release.yml"]
+missing_proof = "A workflow_dispatch rehearsal with inject_gate_failure=true in which smoke fails and decide, sign and publish are skipped, recorded with its run URL (#216)."
+status = "unverified"
+follow_up = ["spec 08", "#216"]
+
+[[claim.tests]]
+path = "backend/tests/unit/test_release_workflow.py"
+names = [
+  "test_job_graph_matches_the_contract",
+  "test_publish_needs_every_gate_and_nothing_upstream_can_be_skipped",
+  "test_gates_cover_the_prompt",
+]
+class = "mocked"
+
+[[claim]]
+id = "REL-REHEARSAL"
+title = "A release can be rehearsed without publishing"
+claim = "workflow_dispatch runs every gate against a real candidate and prints the promotion plan, and signs and promotes nothing."
+source = "spec 005 FR-015"
+journey = "A maintainer checks main is releasable before tagging."
+owner = "@pofallon"
+role = "release"
+implementation = [".github/workflows/release.yml"]
+missing_proof = "A rehearsal run on main with every gate green and sign/publish skipped (#216)."
+status = "unverified"
+follow_up = ["spec 08", "#216"]
+
+[[claim.tests]]
+path = "backend/tests/unit/test_release_workflow.py"
+names = ["test_sign_and_publish_run_only_for_a_tag_push"]
+class = "mocked"
+
+[[claim]]
+id = "REL-LOCKED-INPUTS"
+title = "CI and the image build from the same locked inputs"
+claim = "CI and the image install backend dependencies from backend/uv.lock with pip --require-hashes and frontend dependencies with npm ci; a lockfile that drifted from its manifest fails; base images and the uv image are pinned by digest; the SPA is a real production build."
+source = "spec 005 FR-004, FR-007"
+journey = "A maintainer knows the image runs the dependencies CI tested."
+owner = "@pofallon"
+role = "release"
+implementation = ["deploy/Dockerfile", ".github/workflows/ci.yml", ".github/workflows/image.yml"]
+missing_proof = "A Docker build of deploy/Dockerfile on each platform (image.yml on the pull request, then the release build) (#216)."
+status = "unverified"
+follow_up = ["spec 08", "#216"]
+
+[[claim.tests]]
+path = "backend/tests/unit/test_release_workflow.py"
+names = ["test_dockerfile_uses_only_locked_pinned_inputs", "test_ci_is_reusable_and_gates_contract_and_lock"]
+class = "mocked"
+
+[[claim.evidence]]
+date = 2026-12-15
+class = "inspection"
+environment = "Development container without a Docker daemon; Python 3.13, amd64"
+steps = "Ran the Dockerfile's backend commands by hand: uv export --locked --no-dev --no-emit-project --extra postgres; uv build --wheel; pip install --require-hashes --no-deps -r requirements.txt; pip install --no-deps <wheel>; pip check. Ran the CI install (uv export --locked --all-extras; pip --require-hashes; pip check)."
+expected = "Locked, hash-verified installs succeed and pip check finds no broken requirement."
+observed = "Both installs succeeded and pip check reported 'No broken requirements found'; the wheel carried the 10 migration files and reported version 0.3.11. This is not a container build and not the target Python (3.14), so the claim stays unverified."
+revision = "0f173cd31c1e9457d0891958b37c4c8f15ed9fc9"
+
+[[claim]]
+id = "REL-PACKAGED-SMOKE"
+title = "Every claimed platform is smoke-tested as packaged"
+claim = "On native hardware for each platform in deploy/platforms.json, the candidate is pulled anonymously and checked for platform, upgrade from the current latest, migration to the packaged Alembic head, health, reported version, the SPA in a real browser, a data write, and all of it again after a restart."
+source = "spec 005 FR-008, SC-002"
+journey = "An operator on amd64 or arm64 pulls the image, starts it, upgrades and restarts it."
+owner = "@pofallon"
+role = "release"
+implementation = [
+  "scripts/release/smoke_image.sh",
+  "frontend/tests/packaged/smoke.spec.ts",
+  "frontend/playwright.config.ts",
+  ".github/workflows/release.yml",
+]
+missing_proof = "smoke-result.json from the release run's smoke job on each platform, bound to the released digest (#216). The script has not run against a container: no Docker daemon was available while writing it."
+status = "unverified"
+follow_up = ["spec 08", "#216"]
+
+[[claim.tests]]
+path = "backend/tests/integration/test_policy_first_read_race.py"
+names = []
+class = "mocked"
+
+[[claim]]
+id = "REL-SBOM"
+title = "Each release carries an SBOM"
+claim = "The release image index carries a BuildKit SPDX SBOM per platform, covered by the build provenance."
+source = "spec 005 FR-016"
+journey = "A security reviewer lists what is inside an image."
+owner = "@pofallon"
+role = "security"
+implementation = [".github/workflows/release.yml"]
+missing_proof = "docker buildx imagetools inspect <image>@<digest> --format '{{ json .SBOM }}' on a released digest (#216). The SBOM is not separately signed (see docs/release/image-verification.md)."
+status = "unverified"
+follow_up = ["spec 08", "#216"]
+
+[[claim.tests]]
+path = "backend/tests/unit/test_release_workflow.py"
+names = ["test_candidate_is_built_once_with_sbom_and_provenance"]
+class = "mocked"
+
+[[claim]]
+id = "REL-PROVENANCE"
+title = "Each release carries verifiable build provenance"
+claim = "BuildKit provenance (mode=max) is attached to the index, and a GitHub artifact attestation for the digest is pushed to the registry and verifiable with gh attestation verify."
+source = "spec 005 FR-016, FR-017"
+journey = "A security reviewer checks which workflow and commit built an image."
+owner = "@pofallon"
+role = "security"
+implementation = [".github/workflows/release.yml", "scripts/release/release_record.py"]
+missing_proof = "gh attestation verify oci://<image>@<digest> --repo get2knowio/hangar --bundle-from-oci on a released digest (#216). No SLSA level is claimed."
+status = "unverified"
+follow_up = ["spec 08", "#216"]
+
+[[claim.tests]]
+path = "backend/tests/unit/test_release_record.py"
+names = []
+class = "mocked"
+
+[[claim]]
+id = "REL-SIGNATURE"
+title = "Each release is signed by the release workflow"
+claim = "The index and every platform manifest are signed with cosign keyless signing; the signature verifies anonymously against the identity of release.yml at the release tag, before and after promotion."
+source = "spec 005 FR-016, FR-017"
+journey = "An operator verifies the image they pull came from this repository's release workflow."
+owner = "@pofallon"
+role = "security"
+implementation = [".github/workflows/release.yml", "docs/release/image-verification.md"]
+missing_proof = "cosign verify with the documented identity on a released digest, from a machine with no registry login (#216)."
+status = "unverified"
+follow_up = ["spec 08", "#216"]
+
+[[claim.tests]]
+path = "backend/tests/unit/test_release_workflow.py"
+names = ["test_signature_identity_matches_the_release_record", "test_least_privilege_tokens"]
+class = "mocked"
+
+[[claim]]
+id = "REL-KNOWN-GOOD"
+title = "An operator can identify the previous known-good digest"
+claim = "promotion.py known-good lists each stable version with its digest and names the current and previous known-good releases; only releases whose record matches the registry count, and the release record lists each alias's previous digest."
+source = "spec 005 FR-018, SC-005"
+journey = "An operator rolls back by digest after a bad release."
+owner = "@pofallon"
+role = "operator"
+implementation = ["scripts/release/promotion.py", "docs/release/image-verification.md"]
+missing_proof = "known-good after two releases through the pipeline, showing the first as previous known-good (#216)."
+status = "unverified"
+follow_up = ["spec 08", "#216"]
+
+[[claim.tests]]
+path = "backend/tests/unit/test_release_promotion.py"
+names = ["test_known_good_identifies_previous_promoted_digest"]
+class = "mocked"
+
+[[claim.evidence]]
+date = 2026-12-15
+class = "inspection"
+environment = "Anonymous GitHub REST and GHCR from a development container"
+steps = "python scripts/release/promotion.py known-good"
+expected = "Every published stable version is listed; none is reported known-good without a release record."
+observed = "Versions 0.1.0 to 0.3.11 are listed, all legacy-unverified (no release record exists yet); current resolves to 0.3.6 through the stale latest tag (see REL-TAGS); previous_known_good is null. Correct for today, but the promoted path has not been observed."
+revision = "0f173cd31c1e9457d0891958b37c4c8f15ed9fc9"
+
+[[claim]]
+id = "REL-VULN-TRIAGE"
+title = "Vulnerabilities are triaged before promotion"
+claim = "Each platform image is scanned with grype; a fixable high or critical finding fails the release unless docs/release/vulnerability-triage.toml records a reviewed, unexpired exception; the release record summarizes the findings."
+source = "spec 005 FR-009"
+journey = "A maintainer ships knowing what the image is exposed to; an expired exception blocks the release."
+owner = "@pofallon"
+role = "security"
+implementation = [
+  "scripts/release/vuln_triage.py",
+  "docs/release/vulnerability-triage.toml",
+  ".github/workflows/release.yml",
+]
+missing_proof = "A grype report per platform from a release run, attached to the run and summarized in the release record (#216)."
+status = "unverified"
+follow_up = ["spec 08", "#216"]
+
+[[claim.tests]]
+path = "backend/tests/unit/test_vuln_triage.py"
+names = []
+class = "mocked"
+
+[[claim]]
+id = "REL-VERSION-SOURCE"
+title = "The image reports the version it was released as"
+claim = "The backend version is read from package metadata, the API and OpenAPI report it, and a release refuses a tag that differs from the backend and frontend package versions."
+source = "spec 005 FR-003"
+journey = "An operator reads the version in the UI or API and it matches the tag they pulled."
+owner = "@pofallon"
+role = "release"
+implementation = ["backend/src/hangar/__init__.py", "backend/src/hangar/main.py", "scripts/release/promotion.py"]
+missing_proof = "The packaged smoke on a released digest comparing /openapi.json with the tag (#216)."
+status = "unverified"
+follow_up = ["spec 08", "#216"]
+
+[[claim.tests]]
+path = "backend/tests/unit/test_version_consistency.py"
+names = []
+class = "mocked"
+
+[[claim]]
+id = "REL-CONTRACT-TYPES"
+title = "The API, the OpenAPI contract and the generated types agree"
+claim = "CI fails when regenerating the frontend types from the contract changes them, or when an API route and a contract operation exist on one side only (outside a reasoned exception list)."
+source = "spec 005 FR-006"
+journey = "A maintainer cannot release a frontend built against a stale contract."
+owner = "@pofallon"
+role = "release"
+implementation = [".github/workflows/ci.yml", "backend/tests/unit/test_contract_consistency.py"]
+missing_proof = "A CI run on the pull request with the new drift step green (#216)."
+status = "unverified"
+follow_up = ["spec 08", "#216"]
+
+[[claim.tests]]
+path = "backend/tests/unit/test_contract_consistency.py"
+names = []
+class = "mocked"
+
 [[matrix]]
 path = "github-app"
 provider_version = "untested"
@@ -1548,8 +1877,8 @@ ref = "#152"
 title = "chore: adopt the portfolio Python project standard"
 state = "open"
 observed = 2026-12-15
-affects = ["REL-CANDIDATE", "README-IMAGE-MULTIARCH", "REL-TAGS"]
-requalify = "Not assumed merged. It changes versioning (hatch-vcs), CI gates, release behavior and requires-python. On merge, versioning, CI and release-gate claims re-qualify, and packaged evidence re-runs on the next digest."
+affects = ["REL-CANDIDATE", "README-IMAGE-MULTIARCH", "REL-TAGS", "REL-PROMOTION-RULE", "REL-GATE-BLOCKS", "REL-LOCKED-INPUTS", "REL-VERSION-SOURCE"]
+requalify = "Not assumed merged. It changes versioning (hatch-vcs), CI gates, release behavior and requires-python. On merge, versioning, CI and release-gate claims re-qualify, and packaged evidence re-runs on the next digest. Spec 005 conflicts with it at: the release trigger (#152 keeps release:published; spec 005 publishes only on tag push), workflow concurrency (per-ref vs one ghcr-promotion group on publish), its in-workflow test gate (spec 005 calls ci.yml instead), the CI job layout, the `latest` rule (no '-' in the ref vs highest-wins over all versions), its GitHub Release job (spec 005 creates the Release in publish), the Dockerfile wheel stage (uv export --locked + pip --require-hashes) and backend/src/hangar/__init__.py (both define __version__). Compatible: prerelease tag forms, a dynamic version (check-versions skips a dynamic pyproject version), .dockerignore and dependency groups. Whichever lands second rebases onto the other; spec.md records the reconciliation."
 
 [[pending]]
 ref = "dependabot-backlog"
@@ -1564,5 +1893,5 @@ ref = "release-workflow"
 title = "release.yml double trigger (push tags and release published), tracked by #202"
 state = "open"
 observed = 2026-12-15
-affects = ["REL-TAGS", "README-IMAGE-MULTIARCH"]
-requalify = "A fix to the workflow changes how moving tags are written; re-run `compare` after the next release and update REL-TAGS."
+affects = ["REL-TAGS", "README-IMAGE-MULTIARCH", "REL-PROMOTION-RULE"]
+requalify = "Spec 005 replaces the workflow (single tag-push trigger, serialized convergent promotion). The live aliases stay stale until the owner realigns them or cuts the next release (#216); re-run `compare` then and update REL-TAGS."
