@@ -27,9 +27,7 @@ def upgrade() -> None:
         "connections", sa.Column("last_attempt_at", sa.DateTime(timezone=True), nullable=True)
     )
     op.add_column("connections", sa.Column("last_attempt", sa.JSON(), nullable=True))
-    op.add_column(
-        "repos", sa.Column("last_attempt_at", sa.DateTime(timezone=True), nullable=True)
-    )
+    op.add_column("repos", sa.Column("last_attempt_at", sa.DateTime(timezone=True), nullable=True))
     op.add_column("repos", sa.Column("sync_error", sa.String(length=32), nullable=True))
     op.add_column("repos", sa.Column("provider_repo_id", sa.String(length=64), nullable=True))
     op.add_column("repos", sa.Column("event_state", sa.JSON(), nullable=True))

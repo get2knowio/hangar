@@ -200,11 +200,11 @@ def test_coverage_splits_fresh_stale_failing_and_never_observed() -> None:
     now = datetime.now(UTC)
     cov = coverage(
         [
-            (now - timedelta(seconds=10), None),   # fresh
-            (now - timedelta(days=2), None),       # stale
-            (now, "error"),                        # failing (error wins over recency)
-            (None, None),                          # never observed
-            (None, "inaccessible"),                # failing
+            (now - timedelta(seconds=10), None),  # fresh
+            (now - timedelta(days=2), None),  # stale
+            (now, "error"),  # failing (error wins over recency)
+            (None, None),  # never observed
+            (None, "inaccessible"),  # failing
         ],
         now=now,
     )
@@ -218,11 +218,21 @@ def test_fleet_freshness_reports_the_oldest_success_and_degraded_connections() -
 
     def conn(cid: str, success: datetime | None, outcome: str = "ok") -> ProviderConnection:
         return ProviderConnection(
-            id=cid, label=f"gh:{cid}", provider_type="github", scope="org", auth_mode="x",
-            last_sync_at=success, last_attempt_at=now, last_attempt={"outcome": outcome},
+            id=cid,
+            label=f"gh:{cid}",
+            provider_type="github",
+            scope="org",
+            auth_mode="x",
+            last_sync_at=success,
+            last_attempt_at=now,
+            last_attempt={"outcome": outcome},
         )
 
-    conns = [conn("fresh", now), conn("old", now - timedelta(hours=3)), conn("part", now, "partial")]
+    conns = [
+        conn("fresh", now),
+        conn("old", now - timedelta(hours=3)),
+        conn("part", now, "partial"),
+    ]
     repos = [Repo(id="r", connection_id="fresh", last_evaluated_at=now)]
     ff = fleet_freshness(conns, repos, now=now)
     assert ff["connections"] == 3
@@ -258,4 +268,9 @@ def test_overview_providers_and_health_expose_freshness_separately(client) -> No
 
     row = ov["repos"][0]
     detail = client.get(f"/api/v1/repos/{row['connection_id']}/{row['id']}").json()
-    assert set(detail["freshness"]) == {"last_observed_at", "last_attempt_at", "sync_error", "stale"}
+    assert set(detail["freshness"]) == {
+        "last_observed_at",
+        "last_attempt_at",
+        "sync_error",
+        "stale",
+    }

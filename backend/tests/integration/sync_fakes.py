@@ -67,8 +67,11 @@ class FakeProvider:
         if callable(b):
             return b(previous)  # type: ignore[no-any-return]
         return Repo(
-            id=repo_ref, connection_id=connection.id, description=f"fresh {repo_ref}",
-            open_prs=0, evaluated=["description"],
+            id=repo_ref,
+            connection_id=connection.id,
+            description=f"fresh {repo_ref}",
+            open_prs=0,
+            evaluated=["description"],
         )
 
 
@@ -76,8 +79,12 @@ async def add_live_connection(label: str = "gh:acme", owner: str = "acme") -> st
     await create_all()
     async with get_sessionmaker()() as session:
         conn = await conn_service.add_connection(
-            session, provider_type="github", label=label, scope="org",
-            credential="ghp_faketoken", owner=owner,
+            session,
+            provider_type="github",
+            label=label,
+            scope="org",
+            credential="ghp_faketoken",
+            owner=owner,
         )
         await session.commit()
         return conn.id
@@ -85,9 +92,16 @@ async def add_live_connection(label: str = "gh:acme", owner: str = "acme") -> st
 
 async def put_repo(connection_id: str, name: str, **fields: object) -> None:
     async with get_sessionmaker()() as session:
-        row = RepoRow(id=name, connection_id=connection_id, description=f"cached {name}",
-                      fails=[], unknowns=[], alerts={}, evaluated=["description"],
-                      last_evaluated_at=datetime(2026, 1, 1, tzinfo=UTC))
+        row = RepoRow(
+            id=name,
+            connection_id=connection_id,
+            description=f"cached {name}",
+            fails=[],
+            unknowns=[],
+            alerts={},
+            evaluated=["description"],
+            last_evaluated_at=datetime(2026, 1, 1, tzinfo=UTC),
+        )
         for k, v in fields.items():
             setattr(row, k, v)
         session.add(row)
@@ -96,9 +110,17 @@ async def put_repo(connection_id: str, name: str, **fields: object) -> None:
 
 async def put_remediation(connection_id: str, repo_id: str, check_id: str = "license") -> None:
     async with get_sessionmaker()() as session:
-        session.add(RemediationRow(connection_id=connection_id, repo_id=repo_id,
-                                   check_id=check_id, kind="config_pr", state="pending",
-                                   pr_number=3, pr_url="https://example.invalid/pr/3"))
+        session.add(
+            RemediationRow(
+                connection_id=connection_id,
+                repo_id=repo_id,
+                check_id=check_id,
+                kind="config_pr",
+                state="pending",
+                pr_number=3,
+                pr_url="https://example.invalid/pr/3",
+            )
+        )
         await session.commit()
 
 
@@ -111,7 +133,9 @@ async def repo_names(connection_id: str) -> set[str]:
     from sqlalchemy import select
 
     async with get_sessionmaker()() as session:
-        rows = await session.execute(select(RepoRow.id).where(RepoRow.connection_id == connection_id))
+        rows = await session.execute(
+            select(RepoRow.id).where(RepoRow.connection_id == connection_id)
+        )
         return {n for (n,) in rows.all()}
 
 

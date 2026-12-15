@@ -39,15 +39,27 @@ GITEA_API = f"{GITEA}/api/v1"
 
 def _gh_conn() -> ProviderConnection:
     return ProviderConnection(
-        id="gh-pat", label="gh:acme", provider_type="github", scope="org", auth_mode="PAT",
-        granted_capabilities={Capability.read_files}, has_credential=True, token="ghp_pat",
+        id="gh-pat",
+        label="gh:acme",
+        provider_type="github",
+        scope="org",
+        auth_mode="PAT",
+        granted_capabilities={Capability.read_files},
+        has_credential=True,
+        token="ghp_pat",
     )
 
 
 def _gitea_conn() -> ProviderConnection:
     return ProviderConnection(
-        id="gt", label="gitea:acme", provider_type="gitea", scope="org", auth_mode="token",
-        base_url=GITEA, has_credential=True, token="pat",
+        id="gt",
+        label="gitea:acme",
+        provider_type="gitea",
+        scope="org",
+        auth_mode="token",
+        base_url=GITEA,
+        has_credential=True,
+        token="pat",
     )
 
 
@@ -67,11 +79,15 @@ def _paged(pages: dict[int, httpx.Response]):
 @respx.mock(base_url=API, assert_all_called=False)
 async def test_github_discovers_every_page_regression(respx_mock) -> None:
     # Was: one page, per_page=100 — a 250-repo org showed 100.
-    respx_mock.get(f"{API}/orgs/acme/repos").mock(side_effect=_paged({
-        1: httpx.Response(200, json=_objs(0, 100)),
-        2: httpx.Response(200, json=_objs(100, 100)),
-        3: httpx.Response(200, json=_objs(200, 50, archived=True)),
-    }))
+    respx_mock.get(f"{API}/orgs/acme/repos").mock(
+        side_effect=_paged(
+            {
+                1: httpx.Response(200, json=_objs(0, 100)),
+                2: httpx.Response(200, json=_objs(100, 100)),
+                3: httpx.Response(200, json=_objs(200, 50, archived=True)),
+            }
+        )
+    )
     d = await GitHubAdapter().discover_repos(_gh_conn())
     assert d.complete is True
     assert len(d.repos) == 250
@@ -81,10 +97,14 @@ async def test_github_discovers_every_page_regression(respx_mock) -> None:
 
 @respx.mock(base_url=API, assert_all_called=False)
 async def test_github_failed_later_page_is_partial_not_an_error(respx_mock) -> None:
-    respx_mock.get(f"{API}/orgs/acme/repos").mock(side_effect=_paged({
-        1: httpx.Response(200, json=_objs(0, 100)),
-        2: httpx.Response(502, json={"message": "Bad Gateway"}),
-    }))
+    respx_mock.get(f"{API}/orgs/acme/repos").mock(
+        side_effect=_paged(
+            {
+                1: httpx.Response(200, json=_objs(0, 100)),
+                2: httpx.Response(502, json={"message": "Bad Gateway"}),
+            }
+        )
+    )
     d = await GitHubAdapter().discover_repos(_gh_conn())
     assert d.complete is False and len(d.repos) == 100
 
@@ -92,11 +112,15 @@ async def test_github_failed_later_page_is_partial_not_an_error(respx_mock) -> N
 @respx.mock(base_url=API, assert_all_called=False)
 async def test_github_cap_makes_the_listing_partial(respx_mock, monkeypatch) -> None:
     monkeypatch.setattr(get_settings(), "discovery_max_repos", 150)
-    respx_mock.get(f"{API}/orgs/acme/repos").mock(side_effect=_paged({
-        1: httpx.Response(200, json=_objs(0, 100)),
-        2: httpx.Response(200, json=_objs(100, 100)),
-        3: httpx.Response(200, json=_objs(200, 10)),
-    }))
+    respx_mock.get(f"{API}/orgs/acme/repos").mock(
+        side_effect=_paged(
+            {
+                1: httpx.Response(200, json=_objs(0, 100)),
+                2: httpx.Response(200, json=_objs(100, 100)),
+                3: httpx.Response(200, json=_objs(200, 10)),
+            }
+        )
+    )
     d = await GitHubAdapter().discover_repos(_gh_conn())
     assert d.complete is False and len(d.repos) == 150
 
@@ -125,7 +149,8 @@ async def test_github_forbidden_org_falls_back_but_is_not_authoritative(respx_mo
     # private repo after one transient 403.
     respx_mock.get(f"{API}/orgs/acme/repos").mock(return_value=httpx.Response(403, json={}))
     respx_mock.get(f"{API}/users/acme/repos").mock(
-        return_value=httpx.Response(200, json=_objs(0, 2)))
+        return_value=httpx.Response(200, json=_objs(0, 2))
+    )
     d = await GitHubAdapter().discover_repos(_gh_conn())
     assert [r.name for r in d.repos] == ["r0", "r1"] and d.complete is False
 
@@ -134,7 +159,8 @@ async def test_github_forbidden_org_falls_back_but_is_not_authoritative(respx_mo
 async def test_github_user_owner_listing_is_authoritative(respx_mock) -> None:
     respx_mock.get(f"{API}/orgs/acme/repos").mock(return_value=httpx.Response(404, json={}))
     respx_mock.get(f"{API}/users/acme/repos").mock(
-        return_value=httpx.Response(200, json=_objs(0, 2)))
+        return_value=httpx.Response(200, json=_objs(0, 2))
+    )
     assert (await GitHubAdapter().discover_repos(_gh_conn())).complete is True
 
 
@@ -148,9 +174,13 @@ async def test_github_missing_owner_is_empty_and_never_authoritative(respx_mock)
 
 @respx.mock(base_url=API, assert_all_called=False)
 async def test_github_rate_limited_listing_raises_not_forbidden(respx_mock) -> None:
-    respx_mock.get(f"{API}/orgs/acme/repos").mock(return_value=httpx.Response(
-        403, headers={"X-RateLimit-Remaining": "0", "X-RateLimit-Reset": "4102444800"},
-        json={"message": "API rate limit exceeded"}))
+    respx_mock.get(f"{API}/orgs/acme/repos").mock(
+        return_value=httpx.Response(
+            403,
+            headers={"X-RateLimit-Remaining": "0", "X-RateLimit-Reset": "4102444800"},
+            json={"message": "API rate limit exceeded"},
+        )
+    )
     with pytest.raises(ProviderRateLimited):
         await GitHubAdapter().discover_repos(_gh_conn())
 
@@ -159,11 +189,15 @@ async def test_github_rate_limited_listing_raises_not_forbidden(respx_mock) -> N
 @respx.mock(base_url=GITEA_API, assert_all_called=False)
 async def test_gitea_discovers_every_page_regression(respx_mock) -> None:
     # Was: one page, limit=50.
-    respx_mock.get(f"{GITEA_API}/orgs/acme/repos").mock(side_effect=_paged({
-        1: httpx.Response(200, json=_objs(0, 50)),
-        2: httpx.Response(200, json=_objs(50, 50)),
-        3: httpx.Response(200, json=_objs(100, 7)),
-    }))
+    respx_mock.get(f"{GITEA_API}/orgs/acme/repos").mock(
+        side_effect=_paged(
+            {
+                1: httpx.Response(200, json=_objs(0, 50)),
+                2: httpx.Response(200, json=_objs(50, 50)),
+                3: httpx.Response(200, json=_objs(100, 7)),
+            }
+        )
+    )
     d = await GiteaAdapter().discover_repos(_gitea_conn())
     assert d.complete is True and len(d.repos) == 107
     assert d.repos[0].provider_id == "1000"
@@ -172,7 +206,8 @@ async def test_gitea_discovers_every_page_regression(respx_mock) -> None:
 @respx.mock(base_url=GITEA_API, assert_all_called=False)
 async def test_gitea_rate_limit_raises(respx_mock) -> None:
     respx_mock.get(f"{GITEA_API}/orgs/acme/repos").mock(
-        return_value=httpx.Response(429, headers={"Retry-After": "30"}))
+        return_value=httpx.Response(429, headers={"Retry-After": "30"})
+    )
     with pytest.raises(ProviderRateLimited) as exc:
         await GiteaAdapter().discover_repos(_gitea_conn())
     assert exc.value.retry_after_seconds == 30
@@ -201,8 +236,12 @@ async def test_complete_listing_prunes_deleted_repos_only_on_that_connection(fak
     assert await repo_names(other) == {"gone"}  # never touched
     assert (await connection_row(cid)).last_attempt["pruned"] == 1
     async with get_sessionmaker()() as s:
-        assert await s.get(RemediationRow, {"connection_id": cid, "repo_id": "gone",
-                                            "check_id": "license"}) is None
+        assert (
+            await s.get(
+                RemediationRow, {"connection_id": cid, "repo_id": "gone", "check_id": "license"}
+            )
+            is None
+        )
 
 
 @pytest.mark.parametrize("how", ["incomplete", "discovery_fails", "rate_limited"])
@@ -253,8 +292,9 @@ async def test_rename_keeps_snapshot_and_remediation_state(fake) -> None:
     moved = await repo_row(cid, "new-name")
     assert moved is not None and moved.open_prs == 4  # …the snapshot moved, not dropped
     async with get_sessionmaker()() as s:
-        rem = await s.get(RemediationRow, {"connection_id": cid, "repo_id": "new-name",
-                                           "check_id": "license"})
+        rem = await s.get(
+            RemediationRow, {"connection_id": cid, "repo_id": "new-name", "check_id": "license"}
+        )
         assert rem is not None and rem.state == "pending"
     assert (await connection_row(cid)).last_attempt["renamed"] == 1
 
@@ -281,15 +321,16 @@ async def test_empty_complete_listing_prunes_everything_for_a_live_connection(fa
     assert (await connection_row(cid)).last_attempt["outcome"] == "ok"
 
 
-async def test_demo_connection_prunes_nothing_and_records_no_fresh_observation(client) -> None:
+def test_demo_connection_prunes_nothing_and_records_no_fresh_observation(client) -> None:
     # Seeded demo fixtures: their discovery is never authoritative, and syncing one must not
     # present a fixture as a fresh observation.
     before = client.get("/api/v1/providers").json()["connections"]
     demo = next(c for c in before if c["demo"])
     svc = client.app.state.sync
-    assert await svc.sync_connection(demo["id"]) == 0
-    after = next(c for c in client.get("/api/v1/providers").json()["connections"]
-                 if c["id"] == demo["id"])
+    assert client.portal.call(svc.sync_connection, demo["id"]) == 0
+    after = next(
+        c for c in client.get("/api/v1/providers").json()["connections"] if c["id"] == demo["id"]
+    )
     assert after["repos"] == demo["repos"]
     assert after["last_sync_at"] == demo["last_sync_at"]
     assert after["last_attempt_at"] is None
@@ -316,7 +357,7 @@ async def test_allowlist_still_prunes_outside_the_selection_on_a_partial_listing
 
 
 @respx.mock(base_url=API, assert_all_called=False)
-async def test_end_to_end_github_sync_prunes_a_deleted_repo(respx_mock, client) -> None:
+async def test_end_to_end_github_sync_prunes_a_deleted_repo(respx_mock) -> None:
     """The real GitHub adapter + SyncService: a complete paginated listing reconciles."""
     from tests.integration.test_request_measurement import register_fleet
 

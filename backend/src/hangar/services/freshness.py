@@ -53,7 +53,8 @@ def repo_freshness(repo: Repo, *, now: datetime | None = None) -> dict:
         "sync_error": repo.sync_error.value if repo.sync_error is not None else None,
         "stale": repo_state(
             repo.last_evaluated_at, repo.sync_error.value if repo.sync_error else None, now=now
-        ) != "fresh",
+        )
+        != "fresh",
     }
 
 
@@ -69,7 +70,9 @@ def coverage(
     return out
 
 
-def connection_degraded(conn: ProviderConnection, cov: dict, *, now: datetime | None = None) -> bool:
+def connection_degraded(
+    conn: ProviderConnection, cov: dict, *, now: datetime | None = None
+) -> bool:
     """Degraded: no recent success, or the latest attempt was not ``ok``, or some cached repo
     is not fresh. A demo fixture is never observed, so only its age can degrade it."""
     if is_stale(conn.last_sync_at, now=now):
