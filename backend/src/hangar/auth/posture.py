@@ -134,6 +134,19 @@ def warnings_for(
                 "HANGAR_OIDC_REDIRECT_URL is unset — the redirect URI is derived from request "
                 "headers. Set it to the external https:// callback URL behind a proxy.",
             )
+    if settings.agent_access:
+        add(
+            "agent-access",
+            "HANGAR_AGENT_ACCESS=true: /api/v1/agent/ accepts operator-issued agent tokens "
+            "(read-only scopes, expiring, revocable). Revoke unused tokens on the Providers "
+            "screen; unset the variable to close the channel."
+            + (
+                " The proxy must route /api/v1/agent/ to Hangar; the agent token is the "
+                "credential on that path."
+                if mode is AccessMode.forward_auth
+                else ""
+            ),
+        )
     key = classify_key(settings.secret_key)
     if key is KeyStatus.derived:
         add(

@@ -12,6 +12,21 @@ is the human-readable summary going forward.
 
 _Changes landing on `main` that have not yet been released._
 
+### Added — agent access over MCP, read-only (spec 008)
+
+- **Opt-in agent channel** (`HANGAR_AGENT_ACCESS=true`, off by default). Operators issue
+  scoped, expiring agent tokens on **Providers → Agent access** (shown once; stored as a
+  SHA-256 digest) and revoke them at any time. Tokens are accepted only under
+  `/api/v1/agent/`, inside the same access boundary as the UI, and are bound to the access
+  mode and issuer they were created under. In forward-auth deployments the proxy must route
+  `/api/v1/agent/` past SSO over the trusted path — see `docs/agent-mcp.md`.
+- **`hangar-mcp` stdio adapter** (`pip install 'hangar[mcp]'`, MCP SDK `mcp~=2.3.0`, MIT) with
+  four tools: `hangar_resolve_repo`, `hangar_list_findings`, `hangar_get_fix_plan` and
+  `hangar_verify_fix`. Verification reports a pass only from a fresh provider read evaluated
+  without the remediation overlay. Opening fix PRs from an agent is deferred (#220).
+- **Migration `e8a6c0de4a11`** adds the `agent_tokens` and `agent_verifications` tables
+  (applied automatically at startup).
+
 ### Security — operator access boundary (spec 003)
 
 **Upgrade notes — these refuse configurations earlier releases accepted.** Hangar now names

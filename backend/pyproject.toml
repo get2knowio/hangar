@@ -22,6 +22,9 @@ dependencies = [
 
 [project.optional-dependencies]
 postgres = ["asyncpg>=0.29"]
+# The agent-side MCP stdio adapter (spec 008). Installed where the coding agent runs, not in
+# the server image: `pip install 'hangar[mcp]'` then `hangar-mcp`. MIT-licensed official SDK.
+mcp = ["mcp~=2.3.0"]
 dev = [
     "pytest>=8.3",
     "pytest-asyncio>=0.24",
@@ -29,6 +32,9 @@ dev = [
     "ruff>=0.16.3",
     "mypy>=2.3.0",
 ]
+
+[project.scripts]
+hangar-mcp = "hangar.mcp.__main__:main"
 
 [build-system]
 requires = ["hatchling"]

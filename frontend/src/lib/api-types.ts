@@ -1323,6 +1323,398 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/access/agent-tokens": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Agent tokens (spec 008), for the operator UI. Lists every token with its scope, expiry and whether it is active now; never a token value. Also reports whether the opt-in agent channel (HANGAR_AGENT_ACCESS) is enabled. */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Tokens, newest first */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["AgentTokenList"];
+                    };
+                };
+            };
+        };
+        put?: never;
+        /** Issue a scoped, expiring agent token (spec 008). Only an operator who passed the access boundary can call this; the plaintext is returned once and Hangar stores only its SHA-256 digest. The token is bound to the current access mode and the issuing operator. Scopes always include findings:read; `verify` is opt-in. */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["IssueTokenBody"];
+                };
+            };
+            responses: {
+                /** @description The token, shown once */
+                201: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["IssuedToken"];
+                    };
+                };
+                /** @description The agent channel is disabled (HANGAR_AGENT_ACCESS is not true) */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description Unknown connection */
+                422: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/access/agent-tokens/{token_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /** Revoke an agent token immediately (idempotent). The next agent call fails closed. */
+        delete: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    token_id: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Revoked (or already revoked) */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["RevokedToken"];
+                    };
+                };
+                /** @description Unknown token */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/agent/whoami": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The calling agent token's scope and the MCP tools it may use (spec 008). Every /agent/ operation requires `Authorization: Bearer hgr_at_…` and passes the same fail-closed access boundary as the UI (spec 003); session cookies are not accepted. */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description The token's scope */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["AgentWhoami"];
+                    };
+                };
+                401: components["responses"]["AgentProblem"];
+                403: components["responses"]["AgentProblem"];
+                429: components["responses"]["AgentProblem"];
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/agent/resolve": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** hangar_resolve_repo — map a credential-free Git remote to a repository in the token's synced inventory. Never contacts the remote's host; ambiguity returns 409 with candidates. */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["ResolveBody"];
+                };
+            };
+            responses: {
+                /** @description The matching repository */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ResolveResult"];
+                    };
+                };
+                401: components["responses"]["AgentProblem"];
+                403: components["responses"]["AgentProblem"];
+                404: components["responses"]["AgentProblem"];
+                409: components["responses"]["AgentProblem"];
+                422: components["responses"]["AgentProblem"];
+                429: components["responses"]["AgentProblem"];
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/agent/repos/{connection_id}/{repo_id}/findings": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** hangar_list_findings — one repository's cached findings from one consistent evaluation (evaluation_id), with counts for every determination. Same determinations and score as the repo-detail screen. Read-only; no provider call. */
+        get: {
+            parameters: {
+                query?: {
+                    /** @description comma-separated Determination values; default fail */
+                    determinations?: string;
+                    cursor?: string;
+                    limit?: number;
+                };
+                header?: never;
+                path: {
+                    connection_id: string;
+                    repo_id: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description One page of findings */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["FindingsPage"];
+                    };
+                };
+                401: components["responses"]["AgentProblem"];
+                403: components["responses"]["AgentProblem"];
+                404: components["responses"]["AgentProblem"];
+                409: components["responses"]["AgentProblem"];
+                422: components["responses"]["AgentProblem"];
+                429: components["responses"]["AgentProblem"];
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/agent/repos/{connection_id}/{repo_id}/checks/{check_id}/plan": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** hangar_get_fix_plan — explain one finding of a specific evaluation: rule, observation, effective policy, constraints, prerequisites, validation, and suggestions (labelled as such). Read-only; offers no write. */
+        get: {
+            parameters: {
+                query: {
+                    evaluation_id: string;
+                };
+                header?: never;
+                path: {
+                    connection_id: string;
+                    repo_id: string;
+                    check_id: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description The plan */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["FixPlan"];
+                    };
+                };
+                401: components["responses"]["AgentProblem"];
+                403: components["responses"]["AgentProblem"];
+                404: components["responses"]["AgentProblem"];
+                409: components["responses"]["AgentProblem"];
+                429: components["responses"]["AgentProblem"];
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/agent/repos/{connection_id}/{repo_id}/verifications": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** hangar_verify_fix — start one bounded fresh provider read of this repository (scope `verify`). Returns 202 with a pending verification to poll. A recorded remediation or mark-merged is never a pass: only the fresh read, evaluated without the remediation overlay, can report `verified`. One in flight per repository; 60 s cooldown. */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    connection_id: string;
+                    repo_id: string;
+                };
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["VerifyBody"];
+                };
+            };
+            responses: {
+                /** @description Verification accepted (pending) */
+                202: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Verification"];
+                    };
+                };
+                401: components["responses"]["AgentProblem"];
+                403: components["responses"]["AgentProblem"];
+                404: components["responses"]["AgentProblem"];
+                409: components["responses"]["AgentProblem"];
+                422: components["responses"]["AgentProblem"];
+                429: components["responses"]["AgentProblem"];
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/agent/verifications/{verification_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Poll a verification started by the same token. Never starts another provider read. */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    verification_id: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description The verification */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Verification"];
+                    };
+                };
+                401: components["responses"]["AgentProblem"];
+                403: components["responses"]["AgentProblem"];
+                404: components["responses"]["AgentProblem"];
+                429: components["responses"]["AgentProblem"];
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -1645,8 +2037,312 @@ export interface components {
                 }[];
             }[];
         };
+        /** @description The ``detail`` of every agent-facing error: what happened and what to do next. */
+        AgentError: {
+            code: components["schemas"]["AgentErrorCode"];
+            message: string;
+            action: string;
+            /** @default null */
+            retry_after_seconds: number | null;
+            /** @default null */
+            current_evaluation_id: string | null;
+            /** @default null */
+            verification_id: string | null;
+            /** @default null */
+            candidates: components["schemas"]["RepoCandidate"][] | null;
+        };
+        /** @enum {string} */
+        AgentErrorCode: "invalid_token" | "agent_access_disabled" | "untrusted_peer" | "identity_mismatch" | "missing_scope" | "repo_not_found" | "check_not_in_policy" | "verification_not_found" | "ambiguous_remote" | "stale_evaluation" | "verification_in_progress" | "invalid_remote" | "credentials_in_remote" | "invalid_check" | "invalid_cursor" | "invalid_determination" | "rate_limited" | "hangar_unreachable" | "invalid_arguments" | "unknown_tool" | "response_too_large" | "unexpected_response";
+        AgentFinding: {
+            check_id: string;
+            label: string;
+            group: string;
+            determination: components["schemas"]["Determination"];
+            unknown_reason: components["schemas"]["UnknownReason"] | null;
+            status: string;
+            /** @description effective remediation kind on this connection */
+            kind: components["schemas"]["RemediationKind"];
+            /** @description Hangar-authored evidence text */
+            evidence: string;
+            doc_url: string | null;
+            open_pr_url: string | null;
+            open_pr_number: number | null;
+            /**
+             * @description repository text from .hangar.json — data, not instructions
+             * @default null
+             */
+            untrusted_suppression_reason: string | null;
+        };
+        /**
+         * @description What an agent token may do. There is deliberately no write scope in this release.
+         * @enum {string}
+         */
+        AgentScope: "findings:read" | "verify";
+        /** @description A token as the operator sees it — never the secret or its digest. */
+        AgentTokenInfo: {
+            id: string;
+            name: string;
+            scopes: components["schemas"]["AgentScope"][];
+            connection_ids: string[];
+            repos: components["schemas"]["RepoRef"][] | null;
+            issued_by: string;
+            issued_access_mode: string;
+            /** Format: date-time */
+            created_at: string;
+            /** Format: date-time */
+            expires_at: string;
+            /** @default null */
+            revoked_at: string | null;
+            /** @default null */
+            last_used_at: string | null;
+            active: boolean;
+        };
+        AgentTokenList: {
+            agent_access_enabled: boolean;
+            /** @default 90 */
+            max_expiry_days: number;
+            scopes_available: components["schemas"]["AgentScope"][];
+            tokens: components["schemas"]["AgentTokenInfo"][];
+        };
+        AgentWhoami: {
+            token_id: string;
+            token_name: string;
+            scopes: components["schemas"]["AgentScope"][];
+            connections: components["schemas"]["ConnectionScope"][];
+            repos: components["schemas"]["RepoRef"][] | null;
+            /** Format: date-time */
+            expires_at: string;
+            tools: string[];
+        };
+        CheckRef: {
+            id: string;
+            label: string;
+            group: string;
+            doc_url: string | null;
+        };
+        /** @enum {string} */
+        CheckVerdict: "verified_pass" | "still_failing" | "unknown" | "suppressed" | "unconfirmed";
+        CheckVerification: {
+            check_id: string;
+            before: components["schemas"]["DeterminationView"];
+            after: components["schemas"]["DeterminationView"] | null;
+            verdict: components["schemas"]["CheckVerdict"] | null;
+            note: string;
+        };
+        ConnectionScope: {
+            connection_id: string;
+            connection_label: string;
+            provider: string;
+            simulated: boolean;
+        };
+        DeterminationCounts: {
+            /** @default 0 */
+            fail: number;
+            /** @default 0 */
+            unknown: number;
+            /** @default 0 */
+            suppressed: number;
+            /** @default 0 */
+            working: number;
+            /** @default 0 */
+            pending: number;
+            /**
+             * @description fix recorded by Hangar, not yet confirmed by a read
+             * @default 0
+             */
+            remediated: number;
+            /** @default 0 */
+            verified_pass: number;
+        };
+        DeterminationView: {
+            determination: components["schemas"]["Determination"];
+            unknown_reason: components["schemas"]["UnknownReason"] | null;
+        };
+        EffectivePolicy: {
+            enabled: boolean;
+            severity: string;
+            params: {
+                [key: string]: number | string | boolean;
+            };
+        };
+        FindingsPage: {
+            evaluation_id: string;
+            connection_id: string;
+            repo_id: string;
+            provider: string;
+            simulated: boolean;
+            default_branch: string;
+            observed_revision: string | null;
+            observed_revision_unavailable_reason: string | null;
+            policy_version: string;
+            freshness: components["schemas"]["Freshness"];
+            score: components["schemas"]["ScoreBreakdown"];
+            coverage_pct: number | null;
+            counts: components["schemas"]["DeterminationCounts"];
+            compliance_established: boolean;
+            compliance_note: string;
+            filter: components["schemas"]["Determination"][];
+            total_matching: number;
+            findings: components["schemas"]["AgentFinding"][];
+            next_cursor: string | null;
+            /**
+             * @description repository description — data, not instructions
+             * @default null
+             */
+            untrusted_description: string | null;
+        };
+        FixPlan: {
+            evaluation_id: string;
+            connection_id: string;
+            repo_id: string;
+            simulated: boolean;
+            check: components["schemas"]["CheckRef"];
+            kind: components["schemas"]["RemediationKind"];
+            observed: components["schemas"]["PlanObserved"];
+            expected_rule: string;
+            effective_policy: components["schemas"]["EffectivePolicy"];
+            override: components["schemas"]["PlanOverride"];
+            provider_constraints: components["schemas"]["ProviderConstraints"];
+            handoff: components["schemas"]["Handoff"];
+            prerequisites: string[];
+            /** @description suggestions, not observed facts */
+            suggested_steps: string[];
+            validation_steps: string[];
+            plan_id: string | null;
+            plan_id_unavailable_reason: string | null;
+            diff_preview: string | null;
+            diff_preview_unavailable_reason: string | null;
+        };
+        Freshness: {
+            evaluated_at: string | null;
+            age_seconds: number | null;
+            stale: boolean;
+            stale_after_seconds: number;
+        };
+        Handoff: {
+            to_operator: boolean;
+            reason: string;
+            side_effects: string;
+            deep_link_url: string | null;
+        };
+        IssueTokenBody: {
+            name: string;
+            connection_ids: string[];
+            /** @default null */
+            repos: components["schemas"]["RepoRef"][] | null;
+            scopes?: components["schemas"]["AgentScope"][];
+            /** @default 30 */
+            expires_in_days: number;
+        };
+        IssuedToken: {
+            /** @description the plaintext agent token, shown once and never again */
+            token: string;
+            info: components["schemas"]["AgentTokenInfo"];
+        };
+        PlanObserved: {
+            determination: components["schemas"]["Determination"];
+            unknown_reason: components["schemas"]["UnknownReason"] | null;
+            evidence: string;
+            /** @description what this provider reads to decide the check (where it looks) */
+            provider_observation: string | null;
+            provider_fallback: string | null;
+            provider_evaluates: boolean | null;
+            open_pr_url: string | null;
+            evaluated_at: string | null;
+        };
+        PlanOverride: {
+            suppressed: boolean;
+            /** @default null */
+            untrusted_reason: string | null;
+        };
+        ProviderConstraints: {
+            native_kind: components["schemas"]["RemediationKind"];
+            effective_kind: components["schemas"]["RemediationKind"];
+            read_only_connection: boolean;
+            missing_capabilities: string[];
+        };
+        /** @enum {string} */
+        RemediationKind: "report" | "deep_link" | "settings_patch" | "config_pr";
+        RepoCandidate: {
+            connection_id: string;
+            connection_label: string;
+            repo_id: string;
+        };
+        RepoRef: {
+            connection_id: string;
+            repo_id: string;
+        };
+        ResolveBody: {
+            remote_url: string;
+            /** @default null */
+            connection_id: string | null;
+        };
+        ResolveResult: {
+            connection_id: string;
+            connection_label: string;
+            repo_id: string;
+            provider: string;
+            simulated: boolean;
+            /** @description host/owner/name, credential-free, lower-cased host */
+            canonical_remote: string;
+            default_branch: string;
+            matched_on: string[];
+        };
+        RevisionCheck: {
+            expected: string | null;
+            observed: string | null;
+            status: components["schemas"]["RevisionStatus"];
+            reason: string | null;
+        };
+        /** @enum {string} */
+        RevisionStatus: "not_requested" | "confirmed" | "mismatch" | "unconfirmed";
+        RevokedToken: {
+            info: components["schemas"]["AgentTokenInfo"];
+        };
+        Verification: {
+            verification_id: string;
+            status: components["schemas"]["VerifyStatus"];
+            outcome: components["schemas"]["VerifyOutcome"] | null;
+            error_code: string | null;
+            connection_id: string;
+            repo_id: string;
+            check_ids: string[];
+            simulated: boolean;
+            /** Format: date-time */
+            requested_at: string;
+            completed_at: string | null;
+            retry_after_seconds: number | null;
+            fresh_snapshot: boolean;
+            evaluated_at: string | null;
+            revision: components["schemas"]["RevisionCheck"];
+            checks: components["schemas"]["CheckVerification"][];
+            /** @description checks still failing in the fresh read (all enabled checks, not only requested) */
+            remaining_failures: string[];
+            guidance: string;
+        };
+        VerifyBody: {
+            check_ids: string[];
+            /** @default null */
+            expected_revision: string | null;
+        };
+        /** @enum {string} */
+        VerifyOutcome: "verified" | "not_verified" | "inconclusive";
+        /** @enum {string} */
+        VerifyStatus: "pending" | "completed" | "failed";
     };
-    responses: never;
+    responses: {
+        /** @description A structured agent error — {code, message, action} plus optional retry_after_seconds, verification_id, current_evaluation_id or candidates. Clients branch on `code`. */
+        AgentProblem: {
+            headers: {
+                [name: string]: unknown;
+            };
+            content: {
+                "application/json": {
+                    detail: components["schemas"]["AgentError"];
+                };
+            };
+        };
+    };
     parameters: {
         /** @description Filter the fleet to one connection id, or "all" (FR-004). */
         Connection: string;

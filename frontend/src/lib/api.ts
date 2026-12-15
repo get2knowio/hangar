@@ -7,7 +7,7 @@ import {
   useQuery,
   useQueryClient,
 } from "@tanstack/react-query";
-import type { paths } from "./api-types";
+import type { components, paths } from "./api-types";
 
 const BASE = "/api/v1";
 
@@ -337,4 +337,35 @@ function invalidateFleet(qc: ReturnType<typeof useQueryClient>, connectionId: st
   qc.invalidateQueries({ queryKey: ["scorecard"] });
   qc.invalidateQueries({ queryKey: ["overview"] });
   qc.invalidateQueries({ queryKey: ["audit"] });
+}
+
+// ---- Agent access (spec 008) — operator management of MCP agent tokens ----
+// Types come from the generated contract (components are generated from the server's
+// Pydantic models and pinned by test_agent_contract_sync.py).
+export type AgentTokenList = components["schemas"]["AgentTokenList"];
+export type AgentTokenInfo = components["schemas"]["AgentTokenInfo"];
+export type IssuedAgentToken = components["schemas"]["IssuedToken"];
+export type IssueAgentTokenBody = components["schemas"]["IssueTokenBody"];
+export type RevokedAgentToken = components["schemas"]["RevokedToken"];
+
+export const useAgentTokens = () =>
+  useQuery({ queryKey: ["agent-tokens"], queryFn: () => get<AgentTokenList>("/access/agent-tokens") });
+
+export function useIssueAgentToken() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: async (body: IssueAgentTokenBody) =>
+      (await send<IssuedAgentToken>("POST", "/access/agent-tokens", body)).data,
+    onSuccess: () => qc.invalidateQueries({ queryKey: ["agent-tokens"] }),
+  });
+}
+
+export function useRevokeAgentToken() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: async (tokenId: string) =>
+      (await send<RevokedAgentToken>("DELETE", `/access/agent-tokens/${encodeURIComponent(tokenId)}`))
+        .data,
+    onSuccess: () => qc.invalidateQueries({ queryKey: ["agent-tokens"] }),
+  });
 }

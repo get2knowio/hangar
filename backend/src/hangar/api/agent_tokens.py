@@ -1,0 +1,143 @@
+"""Operator endpoints that issue, list and revoke MCP agent tokens (spec 008).
+
+These sit under ``/api/v1/access/`` — behind the normal spec-003 access boundary, so only an
+operator who has already been admitted can reach them. An agent token is NOT accepted here
+(the middleware honours tokens only under ``/api/v1/agent/``), so an agent can never mint or
+extend its own access.
+"""
+
+from __future__ import annotations
+
+from datetime import UTC, datetime, timedelta
+
+import structlog
+from fastapi import APIRouter, Depends, HTTPException, Request
+from sqlalchemy import select
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from hangar.agent_contract import (
+    AgentScope,
+    AgentTokenList,
+    IssuedToken,
+    IssueTokenBody,
+    RevokedToken,
+)
+from hangar.api.deps import actor_dep, session_dep, settings_dep
+from hangar.auth.agent_tokens import new_token, token_info
+from hangar.config import Settings
+from hangar.persistence import repositories as repo_store
+from hangar.persistence.models import AgentTokenRow
+
+log = structlog.get_logger(__name__)
+
+router = APIRouter(tags=["agent-access"])
+
+
+@router.get("/access/agent-tokens", response_model=AgentTokenList)
+async def list_agent_tokens(
+    session: AsyncSession = Depends(session_dep), settings: Settings = Depends(settings_dep)
+) -> AgentTokenList:
+    rows = (
+        await session.execute(select(AgentTokenRow).order_by(AgentTokenRow.created_at.desc()))
+    ).scalars().all()
+    return AgentTokenList(
+        agent_access_enabled=settings.agent_access,
+        scopes_available=list(AgentScope),
+        tokens=[token_info(r, settings) for r in rows],
+    )
+
+
+@router.post("/access/agent-tokens", response_model=IssuedToken, status_code=201)
+async def issue_agent_token(
+    body: IssueTokenBody,
+    request: Request,
+    session: AsyncSession = Depends(session_dep),
+    settings: Settings = Depends(settings_dep),
+    actor: str = Depends(actor_dep),
+) -> IssuedToken:
+    if not settings.agent_access:
+        raise HTTPException(
+            status_code=409,
+            detail="Agent access is disabled. Set HANGAR_AGENT_ACCESS=true and restart Hangar "
+            "before issuing agent tokens.",
+        )
+    mode = settings.access_mode
+    if mode is None:  # unreachable past the startup gate; never issue without a mode
+        raise HTTPException(status_code=409, detail="No access mode is configured.")
+
+    connection_ids = list(dict.fromkeys(body.connection_ids))
+    for cid in connection_ids:
+        if await repo_store.get_connection_row(session, cid) is None:
+            raise HTTPException(status_code=422, detail=f"Unknown connection '{cid}'.")
+    repos = None
+    if body.repos is not None:
+        repos = []
+        for ref in body.repos:
+            if ref.connection_id not in connection_ids:
+                raise HTTPException(
+                    status_code=422,
+                    detail=f"Repo '{ref.repo_id}' names connection '{ref.connection_id}', "
+                    "which is not in this token's connection list.",
+                )
+            if await repo_store.get_repo(session, ref.repo_id, ref.connection_id) is None:
+                raise HTTPException(
+                    status_code=422,
+                    detail=f"Unknown repo '{ref.repo_id}' on connection '{ref.connection_id}'.",
+                )
+            item = {"connection_id": ref.connection_id, "repo_id": ref.repo_id}
+            if item not in repos:
+                repos.append(item)
+    # findings:read is the floor every agent tool needs; verify is opt-in on top.
+    scopes = [AgentScope.findings_read.value]
+    if AgentScope.verify in body.scopes:
+        scopes.append(AgentScope.verify.value)
+
+    # Record who issued it (and, in oidc mode, the identity the allowlist is checked
+    # against later) so the token dies when the issuer is no longer admitted.
+    issuer_sub = None
+    issuer_groups = None
+    if "session" in request.scope:
+        sess = request.session
+        issuer_sub = str(sess.get("sub")) if sess.get("sub") else None
+        groups = sess.get("groups")
+        issuer_groups = [str(g) for g in groups] if isinstance(groups, list) else None
+
+    token_id, plaintext, digest = new_token()
+    now = datetime.now(UTC)
+    row = AgentTokenRow(
+        id=token_id,
+        name=body.name.strip(),
+        token_hash=digest,
+        scopes=scopes,
+        connection_ids=connection_ids,
+        repos=repos,
+        issued_by=actor,
+        issuer_sub=issuer_sub,
+        issuer_groups=issuer_groups,
+        issued_access_mode=mode.value,
+        created_at=now,
+        expires_at=now + timedelta(days=body.expires_in_days),
+    )
+    session.add(row)
+    await session.commit()
+    log.info("agent_token.issued", token_id=token_id, actor=actor, scopes=scopes,
+             connections=connection_ids, expires_at=row.expires_at.isoformat())
+    return IssuedToken(token=plaintext, info=token_info(row, settings, now))
+
+
+@router.delete("/access/agent-tokens/{token_id}", response_model=RevokedToken)
+async def revoke_agent_token(
+    token_id: str,
+    session: AsyncSession = Depends(session_dep),
+    settings: Settings = Depends(settings_dep),
+    actor: str = Depends(actor_dep),
+) -> RevokedToken:
+    row = await session.get(AgentTokenRow, token_id)
+    if row is None:
+        raise HTTPException(status_code=404, detail="Unknown agent token.")
+    if row.revoked_at is None:
+        row.revoked_at = datetime.now(UTC)
+        row.revoked_by = actor
+        await session.commit()
+        log.info("agent_token.revoked", token_id=token_id, actor=actor)
+    return RevokedToken(info=token_info(row, settings))

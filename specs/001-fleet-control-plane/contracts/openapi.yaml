@@ -19,6 +19,8 @@ tags:
   - { name: providers }
   - { name: repos }
   - { name: remediation }
+  - { name: agent-access, description: operator management of agent tokens (spec 008) }
+  - { name: agent, description: the agent (MCP adapter) surface, bearer-token only (spec 008) }
 
 paths:
   /health:
@@ -602,7 +604,218 @@ paths:
                         detail: { type: string, nullable: true }
         "404": { description: Unknown check }
 
+  /access/agent-tokens:
+    get:
+      tags: [agent-access]
+      summary: >
+        Agent tokens (spec 008), for the operator UI. Lists every token with its scope,
+        expiry and whether it is active now; never a token value. Also reports whether the
+        opt-in agent channel (HANGAR_AGENT_ACCESS) is enabled.
+      responses:
+        "200":
+          description: Tokens, newest first
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/AgentTokenList" }
+    post:
+      tags: [agent-access]
+      summary: >
+        Issue a scoped, expiring agent token (spec 008). Only an operator who passed the
+        access boundary can call this; the plaintext is returned once and Hangar stores only
+        its SHA-256 digest. The token is bound to the current access mode and the issuing
+        operator. Scopes always include findings:read; `verify` is opt-in.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/IssueTokenBody" }
+      responses:
+        "201":
+          description: The token, shown once
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/IssuedToken" }
+        "409": { description: The agent channel is disabled (HANGAR_AGENT_ACCESS is not true) }
+        "422": { description: Unknown connection, or a repository outside the listed connections }
+
+  /access/agent-tokens/{token_id}:
+    delete:
+      tags: [agent-access]
+      summary: Revoke an agent token immediately (idempotent). The next agent call fails closed.
+      parameters:
+        - { name: token_id, in: path, required: true, schema: { type: string } }
+      responses:
+        "200":
+          description: Revoked (or already revoked)
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/RevokedToken" }
+        "404": { description: Unknown token }
+
+  /agent/whoami:
+    get:
+      tags: [agent]
+      summary: >
+        The calling agent token's scope and the MCP tools it may use (spec 008). Every
+        /agent/ operation requires `Authorization: Bearer hgr_at_…` and passes the same
+        fail-closed access boundary as the UI (spec 003); session cookies are not accepted.
+      security: [{ agentToken: [] }]
+      responses:
+        "200":
+          description: The token's scope
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/AgentWhoami" }
+        "401": { $ref: "#/components/responses/AgentProblem" }
+        "403": { $ref: "#/components/responses/AgentProblem" }
+        "429": { $ref: "#/components/responses/AgentProblem" }
+
+  /agent/resolve:
+    post:
+      tags: [agent]
+      summary: >
+        hangar_resolve_repo — map a credential-free Git remote to a repository in the token's
+        synced inventory. Never contacts the remote's host; ambiguity returns 409 with
+        candidates.
+      security: [{ agentToken: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/ResolveBody" }
+      responses:
+        "200":
+          description: The matching repository
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ResolveResult" }
+        "401": { $ref: "#/components/responses/AgentProblem" }
+        "403": { $ref: "#/components/responses/AgentProblem" }
+        "404": { $ref: "#/components/responses/AgentProblem" }
+        "409": { $ref: "#/components/responses/AgentProblem" }
+        "422": { $ref: "#/components/responses/AgentProblem" }
+        "429": { $ref: "#/components/responses/AgentProblem" }
+
+  /agent/repos/{connection_id}/{repo_id}/findings:
+    get:
+      tags: [agent]
+      summary: >
+        hangar_list_findings — one repository's cached findings from one consistent
+        evaluation (evaluation_id), with counts for every determination. Same determinations
+        and score as the repo-detail screen. Read-only; no provider call.
+      security: [{ agentToken: [] }]
+      parameters:
+        - { name: connection_id, in: path, required: true, schema: { type: string } }
+        - { name: repo_id, in: path, required: true, schema: { type: string } }
+        - { name: determinations, in: query, required: false, description: "comma-separated Determination values; default fail", schema: { type: string } }
+        - { name: cursor, in: query, required: false, schema: { type: string } }
+        - { name: limit, in: query, required: false, schema: { type: integer, minimum: 1, maximum: 100, default: 50 } }
+      responses:
+        "200":
+          description: One page of findings
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/FindingsPage" }
+        "401": { $ref: "#/components/responses/AgentProblem" }
+        "403": { $ref: "#/components/responses/AgentProblem" }
+        "404": { $ref: "#/components/responses/AgentProblem" }
+        "409": { $ref: "#/components/responses/AgentProblem" }
+        "422": { $ref: "#/components/responses/AgentProblem" }
+        "429": { $ref: "#/components/responses/AgentProblem" }
+
+  /agent/repos/{connection_id}/{repo_id}/checks/{check_id}/plan:
+    get:
+      tags: [agent]
+      summary: >
+        hangar_get_fix_plan — explain one finding of a specific evaluation: rule, observation,
+        effective policy, constraints, prerequisites, validation, and suggestions (labelled as
+        such). Read-only; offers no write.
+      security: [{ agentToken: [] }]
+      parameters:
+        - { name: connection_id, in: path, required: true, schema: { type: string } }
+        - { name: repo_id, in: path, required: true, schema: { type: string } }
+        - { name: check_id, in: path, required: true, schema: { type: string } }
+        - { name: evaluation_id, in: query, required: true, schema: { type: string } }
+      responses:
+        "200":
+          description: The plan
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/FixPlan" }
+        "401": { $ref: "#/components/responses/AgentProblem" }
+        "403": { $ref: "#/components/responses/AgentProblem" }
+        "404": { $ref: "#/components/responses/AgentProblem" }
+        "409": { $ref: "#/components/responses/AgentProblem" }
+        "429": { $ref: "#/components/responses/AgentProblem" }
+
+  /agent/repos/{connection_id}/{repo_id}/verifications:
+    post:
+      tags: [agent]
+      summary: >
+        hangar_verify_fix — start one bounded fresh provider read of this repository (scope
+        `verify`). Returns 202 with a pending verification to poll. A recorded remediation or
+        mark-merged is never a pass: only the fresh read, evaluated without the remediation
+        overlay, can report `verified`. One in flight per repository; 60 s cooldown.
+      security: [{ agentToken: [] }]
+      parameters:
+        - { name: connection_id, in: path, required: true, schema: { type: string } }
+        - { name: repo_id, in: path, required: true, schema: { type: string } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/VerifyBody" }
+      responses:
+        "202":
+          description: Verification accepted (pending)
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Verification" }
+        "401": { $ref: "#/components/responses/AgentProblem" }
+        "403": { $ref: "#/components/responses/AgentProblem" }
+        "404": { $ref: "#/components/responses/AgentProblem" }
+        "409": { $ref: "#/components/responses/AgentProblem" }
+        "422": { $ref: "#/components/responses/AgentProblem" }
+        "429": { $ref: "#/components/responses/AgentProblem" }
+
+  /agent/verifications/{verification_id}:
+    get:
+      tags: [agent]
+      summary: Poll a verification started by the same token. Never starts another provider read.
+      security: [{ agentToken: [] }]
+      parameters:
+        - { name: verification_id, in: path, required: true, schema: { type: string } }
+      responses:
+        "200":
+          description: The verification
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Verification" }
+        "401": { $ref: "#/components/responses/AgentProblem" }
+        "403": { $ref: "#/components/responses/AgentProblem" }
+        "404": { $ref: "#/components/responses/AgentProblem" }
+        "429": { $ref: "#/components/responses/AgentProblem" }
+
 components:
+  securitySchemes:
+    agentToken:
+      type: http
+      scheme: bearer
+      description: >
+        A Hangar agent token (hgr_at_…), issued by an operator and accepted only on /agent/
+        paths, behind the same access boundary as the UI (spec 008, spec 003).
+  responses:
+    AgentProblem:
+      description: >
+        A structured agent error — {code, message, action} plus optional retry_after_seconds,
+        verification_id, current_evaluation_id or candidates. Clients branch on `code`.
+      content:
+        application/json:
+          schema:
+            type: object
+            required: [detail]
+            properties:
+              detail: { $ref: "#/components/schemas/AgentError" }
   parameters:
     Connection:
       name: connection
@@ -910,3 +1123,884 @@ components:
                     open_pr_number: { type: integer, nullable: true }
                     primary_action: { type: string, nullable: true, description: "display label only, e.g. Open fix PR | Enable | Open in GitHub" }
                     secondary_action: { type: string, nullable: true, example: "Mark merged" }
+    # ---- spec 008 agent surface: generated from hangar.agent_contract (kept in sync by
+    # ---- backend/tests/unit/test_agent_contract_sync.py; do not hand-edit)
+    AgentError:
+      description: 'The ``detail`` of every agent-facing error: what happened and what to do next.'
+      properties:
+        code:
+          $ref: '#/components/schemas/AgentErrorCode'
+        message:
+          type: string
+        action:
+          type: string
+        retry_after_seconds:
+          anyOf:
+          - type: integer
+          - type: 'null'
+          default: null
+        current_evaluation_id:
+          anyOf:
+          - type: string
+          - type: 'null'
+          default: null
+        verification_id:
+          anyOf:
+          - type: string
+          - type: 'null'
+          default: null
+        candidates:
+          anyOf:
+          - items:
+              $ref: '#/components/schemas/RepoCandidate'
+            type: array
+          - type: 'null'
+          default: null
+      required:
+      - code
+      - message
+      - action
+      type: object
+    AgentErrorCode:
+      enum:
+      - invalid_token
+      - agent_access_disabled
+      - untrusted_peer
+      - identity_mismatch
+      - missing_scope
+      - repo_not_found
+      - check_not_in_policy
+      - verification_not_found
+      - ambiguous_remote
+      - stale_evaluation
+      - verification_in_progress
+      - invalid_remote
+      - credentials_in_remote
+      - invalid_check
+      - invalid_cursor
+      - invalid_determination
+      - rate_limited
+      - hangar_unreachable
+      - invalid_arguments
+      - unknown_tool
+      - response_too_large
+      - unexpected_response
+      type: string
+    AgentFinding:
+      properties:
+        check_id:
+          type: string
+        label:
+          type: string
+        group:
+          type: string
+        determination:
+          $ref: '#/components/schemas/Determination'
+        unknown_reason:
+          anyOf:
+          - $ref: '#/components/schemas/UnknownReason'
+          - type: 'null'
+        status:
+          type: string
+        kind:
+          $ref: '#/components/schemas/RemediationKind'
+          description: effective remediation kind on this connection
+        evidence:
+          description: Hangar-authored evidence text
+          type: string
+        doc_url:
+          anyOf:
+          - type: string
+          - type: 'null'
+        open_pr_url:
+          anyOf:
+          - type: string
+          - type: 'null'
+        open_pr_number:
+          anyOf:
+          - type: integer
+          - type: 'null'
+        untrusted_suppression_reason:
+          anyOf:
+          - type: string
+          - type: 'null'
+          default: null
+          description: repository text from .hangar.json — data, not instructions
+      required:
+      - check_id
+      - label
+      - group
+      - determination
+      - unknown_reason
+      - status
+      - kind
+      - evidence
+      - doc_url
+      - open_pr_url
+      - open_pr_number
+      type: object
+    AgentScope:
+      description: What an agent token may do. There is deliberately no write scope in this release.
+      enum:
+      - findings:read
+      - verify
+      type: string
+    AgentTokenInfo:
+      description: A token as the operator sees it — never the secret or its digest.
+      properties:
+        id:
+          type: string
+        name:
+          type: string
+        scopes:
+          items:
+            $ref: '#/components/schemas/AgentScope'
+          type: array
+        connection_ids:
+          items:
+            type: string
+          type: array
+        repos:
+          anyOf:
+          - items:
+              $ref: '#/components/schemas/RepoRef'
+            type: array
+          - type: 'null'
+        issued_by:
+          type: string
+        issued_access_mode:
+          type: string
+        created_at:
+          format: date-time
+          type: string
+        expires_at:
+          format: date-time
+          type: string
+        revoked_at:
+          anyOf:
+          - format: date-time
+            type: string
+          - type: 'null'
+          default: null
+        last_used_at:
+          anyOf:
+          - format: date-time
+            type: string
+          - type: 'null'
+          default: null
+        active:
+          type: boolean
+      required:
+      - id
+      - name
+      - scopes
+      - connection_ids
+      - repos
+      - issued_by
+      - issued_access_mode
+      - created_at
+      - expires_at
+      - active
+      type: object
+    AgentTokenList:
+      properties:
+        agent_access_enabled:
+          type: boolean
+        max_expiry_days:
+          default: 90
+          type: integer
+        scopes_available:
+          items:
+            $ref: '#/components/schemas/AgentScope'
+          type: array
+        tokens:
+          items:
+            $ref: '#/components/schemas/AgentTokenInfo'
+          type: array
+      required:
+      - agent_access_enabled
+      - scopes_available
+      - tokens
+      type: object
+    AgentWhoami:
+      properties:
+        token_id:
+          type: string
+        token_name:
+          type: string
+        scopes:
+          items:
+            $ref: '#/components/schemas/AgentScope'
+          type: array
+        connections:
+          items:
+            $ref: '#/components/schemas/ConnectionScope'
+          type: array
+        repos:
+          anyOf:
+          - items:
+              $ref: '#/components/schemas/RepoRef'
+            type: array
+          - type: 'null'
+        expires_at:
+          format: date-time
+          type: string
+        tools:
+          items:
+            type: string
+          type: array
+      required:
+      - token_id
+      - token_name
+      - scopes
+      - connections
+      - repos
+      - expires_at
+      - tools
+      type: object
+    CheckRef:
+      properties:
+        id:
+          type: string
+        label:
+          type: string
+        group:
+          type: string
+        doc_url:
+          anyOf:
+          - type: string
+          - type: 'null'
+      required:
+      - id
+      - label
+      - group
+      - doc_url
+      type: object
+    CheckVerdict:
+      enum:
+      - verified_pass
+      - still_failing
+      - unknown
+      - suppressed
+      - unconfirmed
+      type: string
+    CheckVerification:
+      properties:
+        check_id:
+          type: string
+        before:
+          $ref: '#/components/schemas/DeterminationView'
+        after:
+          anyOf:
+          - $ref: '#/components/schemas/DeterminationView'
+          - type: 'null'
+        verdict:
+          anyOf:
+          - $ref: '#/components/schemas/CheckVerdict'
+          - type: 'null'
+        note:
+          type: string
+      required:
+      - check_id
+      - before
+      - after
+      - verdict
+      - note
+      type: object
+    ConnectionScope:
+      properties:
+        connection_id:
+          type: string
+        connection_label:
+          type: string
+        provider:
+          type: string
+        simulated:
+          type: boolean
+      required:
+      - connection_id
+      - connection_label
+      - provider
+      - simulated
+      type: object
+    DeterminationCounts:
+      properties:
+        fail:
+          default: 0
+          type: integer
+        unknown:
+          default: 0
+          type: integer
+        suppressed:
+          default: 0
+          type: integer
+        working:
+          default: 0
+          type: integer
+        pending:
+          default: 0
+          type: integer
+        remediated:
+          default: 0
+          description: fix recorded by Hangar, not yet confirmed by a read
+          type: integer
+        verified_pass:
+          default: 0
+          type: integer
+      type: object
+    DeterminationView:
+      properties:
+        determination:
+          $ref: '#/components/schemas/Determination'
+        unknown_reason:
+          anyOf:
+          - $ref: '#/components/schemas/UnknownReason'
+          - type: 'null'
+      required:
+      - determination
+      - unknown_reason
+      type: object
+    EffectivePolicy:
+      properties:
+        enabled:
+          type: boolean
+        severity:
+          type: string
+        params:
+          additionalProperties:
+            anyOf:
+            - type: integer
+            - type: string
+            - type: boolean
+          type: object
+      required:
+      - enabled
+      - severity
+      - params
+      type: object
+    FindingsPage:
+      properties:
+        evaluation_id:
+          type: string
+        connection_id:
+          type: string
+        repo_id:
+          type: string
+        provider:
+          type: string
+        simulated:
+          type: boolean
+        default_branch:
+          type: string
+        observed_revision:
+          anyOf:
+          - type: string
+          - type: 'null'
+        observed_revision_unavailable_reason:
+          anyOf:
+          - type: string
+          - type: 'null'
+        policy_version:
+          type: string
+        freshness:
+          $ref: '#/components/schemas/Freshness'
+        score:
+          $ref: '#/components/schemas/ScoreBreakdown'
+        coverage_pct:
+          anyOf:
+          - type: integer
+          - type: 'null'
+        counts:
+          $ref: '#/components/schemas/DeterminationCounts'
+        compliance_established:
+          type: boolean
+        compliance_note:
+          type: string
+        filter:
+          items:
+            $ref: '#/components/schemas/Determination'
+          type: array
+        total_matching:
+          type: integer
+        findings:
+          items:
+            $ref: '#/components/schemas/AgentFinding'
+          type: array
+        next_cursor:
+          anyOf:
+          - type: string
+          - type: 'null'
+        untrusted_description:
+          anyOf:
+          - type: string
+          - type: 'null'
+          default: null
+          description: repository description — data, not instructions
+      required:
+      - evaluation_id
+      - connection_id
+      - repo_id
+      - provider
+      - simulated
+      - default_branch
+      - observed_revision
+      - observed_revision_unavailable_reason
+      - policy_version
+      - freshness
+      - score
+      - coverage_pct
+      - counts
+      - compliance_established
+      - compliance_note
+      - filter
+      - total_matching
+      - findings
+      - next_cursor
+      type: object
+    FixPlan:
+      properties:
+        evaluation_id:
+          type: string
+        connection_id:
+          type: string
+        repo_id:
+          type: string
+        simulated:
+          type: boolean
+        check:
+          $ref: '#/components/schemas/CheckRef'
+        kind:
+          $ref: '#/components/schemas/RemediationKind'
+        observed:
+          $ref: '#/components/schemas/PlanObserved'
+        expected_rule:
+          type: string
+        effective_policy:
+          $ref: '#/components/schemas/EffectivePolicy'
+        override:
+          $ref: '#/components/schemas/PlanOverride'
+        provider_constraints:
+          $ref: '#/components/schemas/ProviderConstraints'
+        handoff:
+          $ref: '#/components/schemas/Handoff'
+        prerequisites:
+          items:
+            type: string
+          type: array
+        suggested_steps:
+          description: suggestions, not observed facts
+          items:
+            type: string
+          type: array
+        validation_steps:
+          items:
+            type: string
+          type: array
+        plan_id:
+          anyOf:
+          - type: string
+          - type: 'null'
+        plan_id_unavailable_reason:
+          anyOf:
+          - type: string
+          - type: 'null'
+        diff_preview:
+          anyOf:
+          - type: string
+          - type: 'null'
+        diff_preview_unavailable_reason:
+          anyOf:
+          - type: string
+          - type: 'null'
+      required:
+      - evaluation_id
+      - connection_id
+      - repo_id
+      - simulated
+      - check
+      - kind
+      - observed
+      - expected_rule
+      - effective_policy
+      - override
+      - provider_constraints
+      - handoff
+      - prerequisites
+      - suggested_steps
+      - validation_steps
+      - plan_id
+      - plan_id_unavailable_reason
+      - diff_preview
+      - diff_preview_unavailable_reason
+      type: object
+    Freshness:
+      properties:
+        evaluated_at:
+          anyOf:
+          - format: date-time
+            type: string
+          - type: 'null'
+        age_seconds:
+          anyOf:
+          - type: integer
+          - type: 'null'
+        stale:
+          type: boolean
+        stale_after_seconds:
+          type: integer
+      required:
+      - evaluated_at
+      - age_seconds
+      - stale
+      - stale_after_seconds
+      type: object
+    Handoff:
+      properties:
+        to_operator:
+          type: boolean
+        reason:
+          type: string
+        side_effects:
+          type: string
+        deep_link_url:
+          anyOf:
+          - type: string
+          - type: 'null'
+      required:
+      - to_operator
+      - reason
+      - side_effects
+      - deep_link_url
+      type: object
+    IssueTokenBody:
+      properties:
+        name:
+          maxLength: 64
+          minLength: 1
+          type: string
+        connection_ids:
+          items:
+            type: string
+          maxItems: 50
+          minItems: 1
+          type: array
+        repos:
+          anyOf:
+          - items:
+              $ref: '#/components/schemas/RepoRef'
+            maxItems: 200
+            type: array
+          - type: 'null'
+          default: null
+        scopes:
+          items:
+            $ref: '#/components/schemas/AgentScope'
+          type: array
+        expires_in_days:
+          default: 30
+          maximum: 90
+          minimum: 1
+          type: integer
+      required:
+      - name
+      - connection_ids
+      type: object
+    IssuedToken:
+      properties:
+        token:
+          description: the plaintext agent token, shown once and never again
+          type: string
+        info:
+          $ref: '#/components/schemas/AgentTokenInfo'
+      required:
+      - token
+      - info
+      type: object
+    PlanObserved:
+      properties:
+        determination:
+          $ref: '#/components/schemas/Determination'
+        unknown_reason:
+          anyOf:
+          - $ref: '#/components/schemas/UnknownReason'
+          - type: 'null'
+        evidence:
+          type: string
+        provider_observation:
+          anyOf:
+          - type: string
+          - type: 'null'
+          description: what this provider reads to decide the check (where it looks)
+        provider_fallback:
+          anyOf:
+          - type: string
+          - type: 'null'
+        provider_evaluates:
+          anyOf:
+          - type: boolean
+          - type: 'null'
+        open_pr_url:
+          anyOf:
+          - type: string
+          - type: 'null'
+        evaluated_at:
+          anyOf:
+          - format: date-time
+            type: string
+          - type: 'null'
+      required:
+      - determination
+      - unknown_reason
+      - evidence
+      - provider_observation
+      - provider_fallback
+      - provider_evaluates
+      - open_pr_url
+      - evaluated_at
+      type: object
+    PlanOverride:
+      properties:
+        suppressed:
+          type: boolean
+        untrusted_reason:
+          anyOf:
+          - type: string
+          - type: 'null'
+          default: null
+      required:
+      - suppressed
+      type: object
+    ProviderConstraints:
+      properties:
+        native_kind:
+          $ref: '#/components/schemas/RemediationKind'
+        effective_kind:
+          $ref: '#/components/schemas/RemediationKind'
+        read_only_connection:
+          type: boolean
+        missing_capabilities:
+          items:
+            type: string
+          type: array
+      required:
+      - native_kind
+      - effective_kind
+      - read_only_connection
+      - missing_capabilities
+      type: object
+    RemediationKind:
+      enum:
+      - report
+      - deep_link
+      - settings_patch
+      - config_pr
+      type: string
+    RepoCandidate:
+      properties:
+        connection_id:
+          type: string
+        connection_label:
+          type: string
+        repo_id:
+          type: string
+      required:
+      - connection_id
+      - connection_label
+      - repo_id
+      type: object
+    RepoRef:
+      properties:
+        connection_id:
+          type: string
+        repo_id:
+          type: string
+      required:
+      - connection_id
+      - repo_id
+      type: object
+    ResolveBody:
+      properties:
+        remote_url:
+          maxLength: 2048
+          minLength: 1
+          type: string
+        connection_id:
+          anyOf:
+          - maxLength: 64
+            type: string
+          - type: 'null'
+          default: null
+      required:
+      - remote_url
+      type: object
+    ResolveResult:
+      properties:
+        connection_id:
+          type: string
+        connection_label:
+          type: string
+        repo_id:
+          type: string
+        provider:
+          type: string
+        simulated:
+          type: boolean
+        canonical_remote:
+          description: host/owner/name, credential-free, lower-cased host
+          type: string
+        default_branch:
+          type: string
+        matched_on:
+          items:
+            type: string
+          type: array
+      required:
+      - connection_id
+      - connection_label
+      - repo_id
+      - provider
+      - simulated
+      - canonical_remote
+      - default_branch
+      - matched_on
+      type: object
+    RevisionCheck:
+      properties:
+        expected:
+          anyOf:
+          - type: string
+          - type: 'null'
+        observed:
+          anyOf:
+          - type: string
+          - type: 'null'
+        status:
+          $ref: '#/components/schemas/RevisionStatus'
+        reason:
+          anyOf:
+          - type: string
+          - type: 'null'
+      required:
+      - expected
+      - observed
+      - status
+      - reason
+      type: object
+    RevisionStatus:
+      enum:
+      - not_requested
+      - confirmed
+      - mismatch
+      - unconfirmed
+      type: string
+    RevokedToken:
+      properties:
+        info:
+          $ref: '#/components/schemas/AgentTokenInfo'
+      required:
+      - info
+      type: object
+    Verification:
+      properties:
+        verification_id:
+          type: string
+        status:
+          $ref: '#/components/schemas/VerifyStatus'
+        outcome:
+          anyOf:
+          - $ref: '#/components/schemas/VerifyOutcome'
+          - type: 'null'
+        error_code:
+          anyOf:
+          - type: string
+          - type: 'null'
+        connection_id:
+          type: string
+        repo_id:
+          type: string
+        check_ids:
+          items:
+            type: string
+          type: array
+        simulated:
+          type: boolean
+        requested_at:
+          format: date-time
+          type: string
+        completed_at:
+          anyOf:
+          - format: date-time
+            type: string
+          - type: 'null'
+        retry_after_seconds:
+          anyOf:
+          - type: integer
+          - type: 'null'
+        fresh_snapshot:
+          type: boolean
+        evaluated_at:
+          anyOf:
+          - format: date-time
+            type: string
+          - type: 'null'
+        revision:
+          $ref: '#/components/schemas/RevisionCheck'
+        checks:
+          items:
+            $ref: '#/components/schemas/CheckVerification'
+          type: array
+        remaining_failures:
+          description: checks still failing in the fresh read (all enabled checks, not only requested)
+          items:
+            type: string
+          type: array
+        guidance:
+          type: string
+      required:
+      - verification_id
+      - status
+      - outcome
+      - error_code
+      - connection_id
+      - repo_id
+      - check_ids
+      - simulated
+      - requested_at
+      - completed_at
+      - retry_after_seconds
+      - fresh_snapshot
+      - evaluated_at
+      - revision
+      - checks
+      - remaining_failures
+      - guidance
+      type: object
+    VerifyBody:
+      properties:
+        check_ids:
+          items:
+            type: string
+          maxItems: 32
+          minItems: 1
+          type: array
+        expected_revision:
+          anyOf:
+          - maxLength: 64
+            type: string
+          - type: 'null'
+          default: null
+      required:
+      - check_ids
+      type: object
+    VerifyOutcome:
+      enum:
+      - verified
+      - not_verified
+      - inconclusive
+      type: string
+    VerifyStatus:
+      enum:
+      - pending
+      - completed
+      - failed
+      type: string
