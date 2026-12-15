@@ -226,6 +226,7 @@ Details and configuration: [**CONTRIBUTING.md → Choosing an access mode**](CON
   [OpenAPI contract](specs/001-fleet-control-plane/contracts/openapi.yaml) ·
   [UI contract](specs/001-fleet-control-plane/contracts/ui-spec.md) ·
   [quickstart](specs/001-fleet-control-plane/quickstart.md).
+- [Release qualification](docs/release/README.md) · [evidence ledger](docs/release/LEDGER.md) — what is and is not yet proven for the beta.
 - [Product requirements](prd.md) · Governance: [constitution](.specify/memory/constitution.md).
 
 ---
