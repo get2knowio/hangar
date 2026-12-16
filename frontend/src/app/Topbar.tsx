@@ -34,10 +34,11 @@ export function Topbar() {
   const degraded = overview.data?.summary?.freshness?.degraded_connections ?? 0;
 
   return (
-    <div
+    <header
+      className="hg-topbar"
       style={{
         flex: "none",
-        height: 52,
+        minHeight: 52,
         display: "flex",
         alignItems: "center",
         justifyContent: "space-between",
@@ -70,7 +71,7 @@ export function Topbar() {
         <span style={{ fontSize: 13, color: "var(--fg-2)", fontWeight: 500 }}>{titleFor(pathname)}</span>
       </div>
 
-      <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
+      <div className="hg-topbar-tools" style={{ display: "flex", alignItems: "center", gap: 10 }}>
         <ConnSwitcher />
         <span style={{ fontSize: 11, color: "var(--muted)" }}>synced {synced}</span>
         {degraded > 0 && (
@@ -118,6 +119,7 @@ export function Topbar() {
           }}
         >
           <span
+            aria-hidden="true"
             style={{
               display: "inline-block",
               animation: syncFleet.isPending ? "hgspin .8s linear infinite" : undefined,
@@ -148,6 +150,6 @@ export function Topbar() {
           {theme === "dark" ? "☀ Light" : "☾ Dark"}
         </button>
       </div>
-    </div>
+    </header>
   );
 }

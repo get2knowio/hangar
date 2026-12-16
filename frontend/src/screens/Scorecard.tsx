@@ -2,6 +2,7 @@
    toggle (FR-005–FR-007). */
 
 import { useState } from "react";
+import { Link } from "react-router-dom";
 import { BulkRuns } from "../components/BulkRuns";
 import { ErrorState } from "../components/ErrorState";
 import { ScorecardMatrix } from "../components/ScorecardMatrix";
@@ -24,12 +25,12 @@ export function Scorecard() {
     return <ErrorState title="Couldn't load the scorecard" error={error} onRetry={refetch} />;
   }
   if (isLoading || !data) {
-    return <div style={{ padding: "24px 28px", color: "var(--muted)" }}>Loading scorecard…</div>;
+    return <div role="status" style={{ padding: "24px 28px", color: "var(--muted)" }}>Loading scorecard…</div>;
   }
 
   return (
-    <div style={{ padding: "24px 28px" }}>
-      <div style={{ display: "flex", alignItems: "baseline", justifyContent: "space-between", marginBottom: 4 }}>
+    <div className="hg-screen" style={{ padding: "24px 28px" }}>
+      <div style={{ display: "flex", alignItems: "baseline", justifyContent: "space-between", flexWrap: "wrap", gap: 8, marginBottom: 4 }}>
         <h1 style={{ margin: 0, fontSize: 22, fontWeight: 700, letterSpacing: "-0.02em" }}>Hygiene scorecard</h1>
         <span style={{ fontSize: 12, color: "var(--muted)" }}>
           {data.compliance_pct == null
@@ -88,12 +89,25 @@ export function Scorecard() {
             fontFamily: "inherit",
           }}
         >
-          <span style={{ width: 8, height: 8, borderRadius: 2, background: failingOnly ? "var(--fail)" : "var(--border)" }} />
+          <span aria-hidden="true" style={{ width: 8, height: 8, borderRadius: 2, background: failingOnly ? "var(--fail)" : "var(--border)" }} />
           {failingOnly ? "Failing only" : "All cells"}
         </button>
       </div>
 
-      <ScorecardMatrix data={data} failingOnly={failingOnly} scope={active} />
+      {(data.rows ?? []).length === 0 ? (
+        // Zero results say so (spec 014): an empty grid reads as a rendering failure.
+        <p
+          role="status"
+          data-testid="scorecard-empty"
+          style={{ border: "1px solid var(--border)", borderRadius: 8, background: "var(--surface)", padding: "18px 16px", fontSize: 13, color: "var(--fg-2)", margin: 0 }}
+        >
+          {failingOnly
+            ? "No repository has a failing check in this scope. Switch to “All cells” to see every repository."
+            : "No repositories in this scope yet. Add a connection on the Providers screen; repositories appear after its first sync."}
+        </p>
+      ) : (
+        <ScorecardMatrix data={data} failingOnly={failingOnly} scope={active} />
+      )}
 
       <div style={{ display: "flex", gap: 18, marginTop: 12, fontSize: 11, color: "var(--muted)", flexWrap: "wrap" }}>
         <span>
@@ -113,9 +127,9 @@ export function Scorecard() {
         </span>
         <span>
           Score = passes ÷ (enabled − suppressed); unknowns stay in the denominator.{" "}
-          <a href="/catalog" style={{ color: "inherit" }}>
+          <Link to="/catalog" style={{ color: "inherit" }}>
             Check catalog
-          </a>
+          </Link>
         </span>
         <span>Click a repo to drill in →</span>
         <span>Click a check's fail count to plan a bulk fix.</span>

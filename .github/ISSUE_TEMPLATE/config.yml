@@ -1,8 +1,8 @@
 blank_issues_enabled: false
 contact_links:
   - name: Security vulnerability
-    url: https://github.com/get2knowio/hangar/security/advisories/new
-    about: Please report security issues privately, not as a public issue.
-  - name: Question or discussion
-    url: https://github.com/get2knowio/hangar/discussions
-    about: Ask a question or discuss an idea before filing an issue.
+    url: https://github.com/get2knowio/hangar/blob/main/SECURITY.md
+    about: Never file security problems as a public issue. SECURITY.md says how to reach the maintainer privately.
+  - name: Operator guide and known limitations
+    url: https://github.com/get2knowio/hangar/blob/main/docs/operator-guide.md
+    about: Setup, troubleshooting and the current known limitations — please check them before filing.

@@ -2,13 +2,12 @@
    Access footer. Overview badge = CI-fail + critical-alert count (--fail); Scorecard
    badge = repos < 65% hygiene (--warn). (T035, T045, ui-spec §App shell) */
 
-import { useLocation, useNavigate } from "react-router-dom";
+import { Link, useLocation } from "react-router-dom";
 import { useConnection } from "./state";
 import { logout, useMe, useOverview, useScorecard } from "../lib/api";
 
 export function Sidebar() {
   const { pathname } = useLocation();
-  const navigate = useNavigate();
   const { active } = useConnection();
   const overview = useOverview(active);
   const scorecard = useScorecard(active, false);
@@ -30,11 +29,14 @@ export function Sidebar() {
   const isActive = (path: string) =>
     path === "/" ? pathname === "/" || pathname.startsWith("/repos/") : pathname === path;
 
-  const accessMode = me.data?.access_mode ?? "forward-auth";
+  // The footer states the ACTUAL mode, never a default guessed while /me loads (Constitution
+  // VIII): before the answer arrives it says nothing about access.
+  const accessMode = me.data?.access_mode;
   const isOidc = accessMode === "oidc";
 
   return (
     <div
+      className="hg-sidebar"
       style={{
         flex: "none",
         width: 212,
@@ -46,6 +48,8 @@ export function Sidebar() {
       }}
     >
       <div
+        id="nav-fleet-label"
+        className="hg-sidebar-label"
         style={{
           fontSize: 10,
           fontWeight: 600,
@@ -57,13 +61,17 @@ export function Sidebar() {
       >
         Fleet
       </div>
+      <nav aria-labelledby="nav-fleet-label" className="hg-nav">
       {items.map((it) => {
         const act = isActive(it.path);
         return (
-          <div
+          <Link
             key={it.path}
-            onClick={() => navigate(it.path)}
+            to={it.path}
+            aria-current={act ? "page" : undefined}
+            className="hg-nav-item"
             style={{
+              textDecoration: "none",
               display: "flex",
               alignItems: "center",
               gap: 10,
@@ -74,7 +82,7 @@ export function Sidebar() {
               background: act ? "var(--hover)" : "transparent",
             }}
           >
-            <span style={{ width: 15, fontSize: 13, textAlign: "center", color: act ? "var(--fg)" : "var(--muted)" }}>
+            <span aria-hidden="true" style={{ width: 15, fontSize: 13, textAlign: "center", color: act ? "var(--fg)" : "var(--muted)" }}>
               {it.icon}
             </span>
             <span style={{ fontSize: 13, fontWeight: act ? 700 : 500, color: act ? "var(--fg)" : "var(--fg-2)", flex: 1 }}>
@@ -93,25 +101,36 @@ export function Sidebar() {
                 }}
               >
                 {it.badge}
+                <span className="sr-only"> need attention</span>
               </span>
             )}
-          </div>
+          </Link>
         );
       })}
+      </nav>
 
-      <div style={{ marginTop: "auto", padding: 10, borderTop: "1px solid var(--border-2)" }}>
-        <div style={{ display: "flex", alignItems: "center", gap: 8, marginBottom: 6 }}>
-          <span
-            style={{
-              width: 7,
-              height: 7,
-              borderRadius: "50%",
-              background: accessMode === "forward-auth" ? "var(--pass)" : "var(--warn)",
-            }}
-          />
-          <span style={{ fontSize: 11, fontWeight: 600, color: "var(--fg-2)" }}>Access: {accessMode}</span>
-        </div>
-        {isOidc ? (
+      <div className="hg-sidebar-footer" style={{ marginTop: "auto", padding: 10, borderTop: "1px solid var(--border-2)" }}>
+        {accessMode && (
+          <div style={{ display: "flex", alignItems: "center", gap: 8, marginBottom: 6 }}>
+            <span
+              aria-hidden="true"
+              style={{
+                width: 7,
+                height: 7,
+                borderRadius: "50%",
+                background: accessMode === "disabled" ? "var(--warn)" : "var(--pass)",
+              }}
+            />
+            <span style={{ fontSize: 11, fontWeight: 600, color: "var(--fg-2)" }}>Access: {accessMode}</span>
+          </div>
+        )}
+        {!accessMode ? null : accessMode === "disabled" ? (
+          <div data-testid="access-footer" className="mono" style={{ fontSize: 9.5, color: "var(--muted)", lineHeight: 1.5 }}>
+            no access control
+            <br />
+            evaluation only
+          </div>
+        ) : isOidc ? (
           <>
             <div className="mono" style={{ fontSize: 9.5, color: "var(--muted)", lineHeight: 1.5 }}>
               {me.data?.actor ?? "signed in"} · OIDC
@@ -136,10 +155,10 @@ export function Sidebar() {
             </button>
           </>
         ) : (
-          <div className="mono" style={{ fontSize: 9.5, color: "var(--muted)", lineHeight: 1.5 }}>
+          <div data-testid="access-footer" className="mono" style={{ fontSize: 9.5, color: "var(--muted)", lineHeight: 1.5 }}>
             {me.data?.user_header ?? "Remote-User"} · fail-closed
             <br />
-            behind Traefik
+            behind the reverse proxy
           </div>
         )}
         {/* Which build is running — baked in at SPA build time (vite define). */}

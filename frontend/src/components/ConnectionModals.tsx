@@ -14,12 +14,27 @@ import {
   useConnectionRepos,
   useProviders,
   useRemoveConnection,
+  useReplaceCredential,
   useSetConnectionRepos,
   useSyncConnection,
   type ConnectionCard,
+  type ConnectionPath,
   type NewConnectionBody,
   type RemoveConnectionResult,
 } from "../lib/api";
+import { pathForForm } from "../lib/connections";
+
+// One line naming the advertised path a choice leads to and whether a real read-only run has
+// been recorded for it (spec 013) — untested combinations are labeled, never implied.
+function PathQualification({ paths, id }: { paths: ConnectionPath[] | undefined; id: string }) {
+  const path = (paths ?? []).find((p) => p.id === id);
+  if (!path) return null;
+  return (
+    <div data-testid="path-qualification" title={path.note} style={{ fontSize: 11, color: path.live_verified ? "var(--muted)" : "var(--warn)", margin: "0 0 10px" }}>
+      {path.label} · {path.live_verified ? "verified against a live account" : "not verified against a live account"}
+    </div>
+  );
+}
 
 const labelStyle: React.CSSProperties = {
   fontSize: 10, fontWeight: 600, textTransform: "uppercase", letterSpacing: "0.05em",
@@ -332,10 +347,12 @@ export function AddConnectionModal({
             />
           </Field>
 
+          <PathQualification paths={providers.data?.connection_paths} id={pathForForm("github", host, "one-click")} />
           <a
+            // Least privilege (spec 013): read-only unless "Writable" below is ticked.
             href={`/api/v1/providers/github/app/new?base_url=${encodeURIComponent(
               host.trim() || "https://github.com",
-            )}&writable=true`}
+            )}&writable=${writable ? "true" : "false"}`}
             style={{
               display: "flex", alignItems: "center", justifyContent: "center", gap: 9,
               fontSize: 13, fontWeight: 600, padding: "10px 15px", borderRadius: 6,
@@ -346,8 +363,10 @@ export function AddConnectionModal({
             <GitHubMark /> Connect with GitHub
           </a>
           <p style={{ fontSize: 11, color: "var(--muted)", margin: "7px 0 14px" }}>
-            You’ll approve which org and repos on GitHub, and it can open fix PRs. Returns here
-            when done — nothing to paste.
+            You’ll approve which org and repos on GitHub. The App is{" "}
+            <strong>{writable ? "writable — it can open fix PRs" : "read-only"}</strong>
+            {writable ? "" : " unless you tick Writable below first"}. Returns here when done —
+            nothing to paste.
           </p>
 
           {registration && (
@@ -391,6 +410,10 @@ export function AddConnectionModal({
         <input style={inputStyle} placeholder={derivedOwner || "my-org"} value={owner} onChange={(e) => setOwner(e.target.value)} />
       </Field>
 
+      <PathQualification
+        paths={providers.data?.connection_paths}
+        id={pathForForm(providerType, host, authMethod === "app" ? "app" : "pat")}
+      />
       <Field label="Authentication">
         <select style={inputStyle} value={authMethod} onChange={(e) => setAuthMethod(e.target.value as "pat" | "reuse" | "app")}>
           <option value="pat">Personal access token</option>
@@ -540,7 +563,13 @@ export function RepoPickerModal({
     const repos = watchAll ? null : [...selected];
     save.mutate(repos, {
       onSuccess: () => {
-        show(repos === null ? "Watching all repos" : `Watching ${repos.length} repo${repos.length === 1 ? "" : "s"}`);
+        show(
+          repos === null
+            ? "Watching all repos"
+            : repos.length === 0
+              ? "Watching no repos — nothing will be polled"
+              : `Watching ${repos.length} repo${repos.length === 1 ? "" : "s"}`,
+        );
         // Re-interrogate so the newly-watched repos populate the count now instead of
         // waiting for the next poll cycle — the same reason we auto-refresh right after a
         // connection is added. Fire-and-forget; the sync invalidates the list on success.
@@ -559,8 +588,9 @@ export function RepoPickerModal({
         Repos — <span className="mono">{connectionLabel}</span>
       </div>
       <p style={{ fontSize: 12, color: "var(--muted)", margin: "0 0 14px" }}>
-        Choose which repos this connection watches. De-selected repos are never polled and
-        leave the dashboard; this bounds GitHub API spend.
+        Choose which repos this connection watches. “All” includes repos that appear later; a
+        selection is fixed; none watches nothing. De-selected repos are never polled and leave
+        the dashboard (audit history stays).
       </p>
 
       <label style={{ display: "flex", alignItems: "center", gap: 9, fontSize: 13, marginBottom: 12, cursor: "pointer" }}>
@@ -614,7 +644,7 @@ export function RepoPickerModal({
 
       <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", marginTop: 16 }}>
         <span style={{ fontSize: 11, color: "var(--muted)" }}>
-          {watchAll ? "Watching all" : `${selectedCount} selected`}
+          {watchAll ? "Watching all" : selectedCount === 0 ? "Watching none — nothing will be polled" : `${selectedCount} selected`}
         </span>
         <div style={{ display: "flex", gap: 8 }}>
           <button style={ghostBtn} onClick={onClose} disabled={save.isPending}>Cancel</button>
@@ -626,6 +656,62 @@ export function RepoPickerModal({
             {save.isPending ? "Saving…" : "Save selection"}
           </button>
         </div>
+      </div>
+    </Modal>
+  );
+}
+
+// ---- Replace credential -------------------------------------------------------------
+// The recovery for a token the provider rejected (spec 013): PUT /providers/{id}/credential.
+export function ReplaceCredentialModal({
+  connectionId,
+  connectionLabel,
+  onClose,
+}: {
+  connectionId: string;
+  connectionLabel: string;
+  onClose: () => void;
+}) {
+  const replace = useReplaceCredential(connectionId);
+  const sync = useSyncConnection();
+  const { show } = useToast();
+  const [credential, setCredential] = useState("");
+  const canSave = credential.trim().length > 0 && !replace.isPending;
+
+  function save() {
+    if (!canSave) return;
+    replace.mutate(credential.trim(), {
+      onSuccess: () => {
+        show(`Credential replaced · ${connectionLabel}`);
+        sync.mutate(connectionId);
+        onClose();
+      },
+      onError: (e: unknown) => show(e instanceof Error ? e.message : "Could not replace the credential", "error"),
+    });
+  }
+
+  return (
+    <Modal onClose={onClose} label={`Replace credential for ${connectionLabel}`}>
+      <div style={{ fontSize: 16, fontWeight: 700, marginBottom: 4 }}>
+        Replace credential — <span className="mono">{connectionLabel}</span>
+      </div>
+      <p style={{ fontSize: 12, color: "var(--muted)", margin: "0 0 14px" }}>
+        The provider rejected the stored credential. Paste a new token (or App private key); it
+        is encrypted at rest and never shown again. The connection keeps its repos and history.
+      </p>
+      <Field label="New credential">
+        <textarea
+          aria-label="New credential"
+          style={{ ...inputStyle, minHeight: 56, resize: "vertical" }}
+          value={credential}
+          onChange={(e) => setCredential(e.target.value)}
+        />
+      </Field>
+      <div style={{ display: "flex", justifyContent: "flex-end", gap: 8, marginTop: 14 }}>
+        <button style={ghostBtn} onClick={onClose} disabled={replace.isPending}>Cancel</button>
+        <button style={{ ...primaryBtn, opacity: canSave ? 1 : 0.5 }} onClick={save} disabled={!canSave}>
+          {replace.isPending ? "Saving…" : "Replace credential"}
+        </button>
       </div>
     </Modal>
   );

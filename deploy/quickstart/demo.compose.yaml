@@ -1,0 +1,42 @@
+# =============================================================================
+# Hangar quickstart: the OPTIONAL, ISOLATED demo. Walkthrough: docs/quickstart.md
+#
+#   docker compose -f demo.compose.yaml up -d --wait     # then open http://127.0.0.1:8001
+#   docker compose -f demo.compose.yaml down -v          # leave the demo (deletes ONLY its data)
+#
+# Isolation is structural, not a setting you must remember:
+#   - its own Compose project (`hangar-demo`), so `down -v` here can only delete the
+#     `hangar-demo_data` volume, never the real instance's `hangar_data`;
+#   - its own container and its own port (8001), so it runs beside a real instance;
+#   - it reads NO .env file, so it never receives your encryption key or any credential.
+#
+# Everything it shows is fixture data, served by an offline simulator. Every action is
+# labelled simulated; nothing is read from or written to any provider. It runs with NO access
+# control (`disabled`), published on 127.0.0.1 only.
+# =============================================================================
+name: hangar-demo
+
+services:
+  hangar:
+    image: ${HANGAR_IMAGE:-ghcr.io/get2knowio/hangar:0.3.11}
+    container_name: hangar-demo
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:8001:8000"
+    # Literal values on purpose: the demo is not configurable and takes nothing from .env.
+    environment:
+      HANGAR_ACCESS_MODE: "disabled"
+      HANGAR_ALLOW_PUBLIC_BIND: "true"
+      HANGAR_SEED_DEMO_DATA: "true"
+      HANGAR_OPERATOR: "demo"
+    volumes:
+      - data:/data
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "http://127.0.0.1:8000/health"]
+      interval: 10s
+      timeout: 5s
+      retries: 3
+      start_period: 30s
+
+volumes:
+  data:

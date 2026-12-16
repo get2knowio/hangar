@@ -42,6 +42,11 @@ describe("ciViz", () => {
     expect(ciViz("fail").color).toBe("var(--fail)");
     expect(ciViz("none")).toMatchObject({ glyph: "–", color: "var(--muted)" });
   });
+
+  it("never tells pass from fail by color alone (spec 014)", () => {
+    const glyphs = ["pass", "fail", "none"].map((s) => ciViz(s).glyph);
+    expect(new Set(glyphs).size).toBe(3);
+  });
 });
 
 describe("toneColor", () => {

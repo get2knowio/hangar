@@ -3,11 +3,20 @@
 from __future__ import annotations
 
 from fastapi import APIRouter, Depends, Request
+from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from hangar.api.deps import session_dep, settings_dep
+from hangar.api.deps import load_fleet, session_dep, settings_dep
 from hangar.config import Settings
+from hangar.domain.models import ProviderConnection
+from hangar.isolation import ProviderIsolatedError
 from hangar.persistence import repositories as repo_store
+from hangar.persistence.crypto import CredentialMissingError, KeyStatus, classify_key
+from hangar.persistence.models import ConnectionRow
+from hangar.providers.base import RepoProvider
+from hangar.providers.registry import provider_for
+from hangar.services.connections import credential_status
+from hangar.services.first_run import ConnectionFacts, DeepLink, build_first_run
 from hangar.services.sync import is_stale
 
 router = APIRouter(tags=["system"])
@@ -66,3 +75,33 @@ async def access_posture(
     from hangar.services.connections import credential_counts
 
     return build_posture(settings, await credential_counts(session))
+
+
+@router.get("/first-run")
+async def first_run(
+    session: AsyncSession = Depends(session_dep),
+    settings: Settings = Depends(settings_dep),
+) -> dict:
+    """First-run guidance (spec 014, contracts/first-run-api.md).
+
+    Derived from stored state only — the access settings, connection rows with their recorded
+    sync attempts and the cached snapshots the overview reads. It never calls a provider.
+    """
+    ctx = await load_fleet(session, "all")
+    rows = {r.id: r for r in (await session.execute(select(ConnectionRow))).scalars().all()}
+    facts = [
+        ConnectionFacts(c, credential_status(rows[c.id]) if c.id in rows else "missing")
+        for c in ctx.connections.values()
+    ]
+
+    def deep_link_for(conn: ProviderConnection) -> DeepLink | None:
+        try:
+            provider: RepoProvider = provider_for(conn)
+        except (CredentialMissingError, ProviderIsolatedError):
+            return None
+        return provider.deep_link
+
+    can_store = classify_key(settings.secret_key) in {KeyStatus.fernet, KeyStatus.derived}
+    return build_first_run(
+        settings, can_store, facts, ctx.repos, ctx.policy, ctx.remediations, deep_link_for
+    )

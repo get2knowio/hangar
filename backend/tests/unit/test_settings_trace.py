@@ -1,11 +1,11 @@
 """Every setting is documented and reaches the container (spec 003 FR-024; #206 regression).
 
 The variable set is derived from :class:`hangar.config.Settings` itself, so a new setting
-cannot be added without documenting it in ``deploy/.env.example`` and the CONTRIBUTING
-configuration table, and both Compose files must deliver every documented setting to the
-``hangar`` service: through ``env_file: .env``, with any explicit ``environment:`` entry
-written as ``${SAME:-default}`` so a value in ``.env`` always wins (an explicit literal
-would silently override what the operator documented).
+cannot be added without documenting it in ``deploy/.env.example`` and the
+``docs/configuration.md`` table, and both Compose files must deliver every documented
+setting to the ``hangar`` service: through ``env_file: .env``, with any explicit
+``environment:`` entry written as ``${SAME:-default}`` so a value in ``.env`` always wins (an
+explicit literal would silently override what the operator documented).
 """
 
 from __future__ import annotations
@@ -20,7 +20,7 @@ from hangar.config import Settings
 
 _ROOT = Path(__file__).resolve().parents[3]
 _DEPLOY = _ROOT / "deploy"
-_COMPOSE = ("docker-compose.yml", "docker-compose.example.yml")
+_COMPOSE = ("docker-compose.yml", "docker-compose.example.yml", "quickstart/compose.yaml")
 
 # Settings whose only effect is to narrow who may enter or which peer is trusted (#206).
 _RESTRICTIONS = (
@@ -40,6 +40,11 @@ _ALLOWED_DEFAULTS = {
         "HANGAR_SEED_DEMO_DATA": "false",
     },
     "docker-compose.yml": {"HANGAR_ALLOW_PUBLIC_BIND": "true"},
+    # The no-checkout quickstart (spec 014): the access mode always comes from .env.
+    "quickstart/compose.yaml": {
+        "HANGAR_ALLOW_PUBLIC_BIND": "true",
+        "HANGAR_SEED_DEMO_DATA": "false",
+    },
 }
 
 
@@ -63,11 +68,13 @@ def test_every_setting_is_documented_in_env_example() -> None:
     assert not missing, f"settings read by config.py but not in deploy/.env.example: {missing}"
 
 
-def test_every_setting_is_in_the_contributing_table() -> None:
-    table = (_ROOT / "CONTRIBUTING.md").read_text()
+def test_every_setting_is_in_the_configuration_reference() -> None:
+    # The operator configuration reference moved out of CONTRIBUTING.md (spec 015); the rule
+    # is unchanged: every setting config.py reads has its own row in the table.
+    table = (_ROOT / "docs" / "configuration.md").read_text()
     rows = "\n".join(line for line in table.splitlines() if line.startswith("| `HANGAR_"))
     missing = [n for n in _env_names() if f"`{n}`" not in rows]
-    assert not missing, f"settings missing from the CONTRIBUTING configuration table: {missing}"
+    assert not missing, f"settings missing from the docs/configuration.md table: {missing}"
 
 
 def test_documented_variables_exist() -> None:

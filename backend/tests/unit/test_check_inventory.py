@@ -66,11 +66,22 @@ def test_inventory_lists_every_check_and_the_dependency_graph_blind_spot() -> No
 _COUNT_RE = re.compile(r"\b(\d+)(?:-check\b| checks\b)")
 
 
+# Operator and contributor docs that may state the catalog size (spec 015: CONTRIBUTING.md
+# said "23-check" long after the catalog grew to 32, because only the README was checked).
+_DOCS_WITH_COUNTS = (
+    _ROOT / "CONTRIBUTING.md",
+    _ROOT / "docs" / "operator-guide.md",
+    _ROOT / "docs" / "configuration.md",
+    _ROOT / "docs" / "known-limitations.md",
+)
+
+
 def test_readme_and_docstring_check_counts_match_the_registry() -> None:
     """README-CATALOG-COUNT: every "N checks" / "N-check" mention equals len(CATALOG)."""
-    for path in (_README, _APP_FLOW):
+    for path in (_README, _APP_FLOW, *_DOCS_WITH_COUNTS):
         counts = [int(m.group(1)) for m in _COUNT_RE.finditer(path.read_text(encoding="utf-8"))]
-        assert counts, f"no check count found in {path.name}"
+        if path in (_README, _APP_FLOW):
+            assert counts, f"no check count found in {path.name}"
         wrong = [n for n in counts if n != len(CATALOG)]
         assert not wrong, f"{path.name} states {wrong} checks; the catalog has {len(CATALOG)}"
 

@@ -10,9 +10,11 @@ squash-commit subject on main.
 
 ## How was it verified?
 
-- [ ] `make ci` passes locally (lint + format-check + typecheck + tests)
-- [ ] New/changed behaviour is covered by tests
-- [ ] Docs updated if user-facing (README / CONTRIBUTING)
+- [ ] Backend gates pass locally (from `backend/`): `ruff check . && mypy && pytest`, plus `ruff check ../scripts`
+- [ ] Frontend gates pass locally (from `frontend/`): `npm run lint && npm run build && npm test` (and `npm run gen:api` if the OpenAPI contract changed)
+- [ ] New/changed behaviour is covered by tests; every defect fixed lands with a regression test
+- [ ] Docs updated if user-facing (README, `docs/operator-guide.md`, `docs/configuration.md`, CHANGELOG `[Unreleased]`); `python scripts/check_links.py` passes
+- [ ] Release ledger updated if a README promise or its evidence changed (`python scripts/release_ledger.py check`)
 
 ## Notes for the reviewer
 

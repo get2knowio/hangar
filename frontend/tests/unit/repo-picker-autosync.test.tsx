@@ -30,6 +30,7 @@ vi.mock("../../src/lib/api", () => ({
   useAddConnection: () => ({ mutate: vi.fn(), isPending: false }),
   useProviders: () => ({ data: { connections: [], app_registrations: [] } }),
   useRemoveConnection: () => ({ mutate: vi.fn(), isPending: false }),
+  useReplaceCredential: () => ({ mutate: vi.fn(), isPending: false }),
 }));
 vi.mock("../../src/app/state", () => ({ useToast: () => ({ show: vi.fn() }) }));
 

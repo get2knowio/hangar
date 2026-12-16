@@ -2,7 +2,7 @@
    per-cell status glyph; failing-only dims passing cells to 0.12 opacity. */
 
 import { useState } from "react";
-import { useNavigate } from "react-router-dom";
+import { Link } from "react-router-dom";
 import { type Scorecard } from "../lib/api";
 import { formatPct, hygColor, scoreExplanation, viz, type FindingStatus } from "../lib/status";
 import { BulkRemediation } from "./BulkRemediation";
@@ -17,7 +17,6 @@ interface BulkPrompt {
 
 /** `scope` is the active connection ("all" = every connection): a bulk plan covers exactly it. */
 export function ScorecardMatrix({ data, failingOnly, scope = "all" }: { data: Scorecard; failingOnly: boolean; scope?: string }) {
-  const navigate = useNavigate();
   const [prompt, setPrompt] = useState<BulkPrompt | null>(null);
   const checks = data.checks ?? [];
   const groups = data.groups ?? [];
@@ -25,7 +24,13 @@ export function ScorecardMatrix({ data, failingOnly, scope = "all" }: { data: Sc
 
   return (
     <>
-    <div style={{ border: "1px solid var(--border)", borderRadius: 8, overflow: "auto", background: "var(--surface)" }}>
+    <div
+      className="hg-scroll-x"
+      role="region"
+      aria-label="Scorecard matrix"
+      tabIndex={0}
+      style={{ border: "1px solid var(--border)", borderRadius: 8, overflow: "auto", background: "var(--surface)" }}
+    >
       <div style={{ minWidth: "max-content" }}>
         {/* group header */}
         <div style={{ display: "flex", borderBottom: "1px solid var(--border)", background: "var(--surface-2)" }}>
@@ -58,21 +63,31 @@ export function ScorecardMatrix({ data, failingOnly, scope = "all" }: { data: Sc
           {checks.map((c) => {
             const fails = c.fail_count ?? 0;
             const actionable = fails > 0 && !!c.id;
-            return (
-              <div
+            const count = (
+              <span className="mono" style={{ fontSize: 9, fontWeight: 700, color: fails ? "var(--fail)" : "var(--muted)" }}>
+                {fails || "·"}
+              </span>
+            );
+            const cellStyle = {
+              flex: "none", width: CELL, padding: "6px 0", textAlign: "center" as const,
+              borderRight: "1px solid var(--border-2)",
+            };
+            // A fail count is a button (keyboard-operable) only when it can start a bulk plan.
+            return actionable ? (
+              <button
+                type="button"
                 key={c.id}
-                onClick={actionable ? () => setPrompt({
-                  checkId: c.id as string, label: c.label ?? (c.id as string),
-                }) : undefined}
-                style={{
-                  flex: "none", width: CELL, padding: "6px 0", textAlign: "center",
-                  borderRight: "1px solid var(--border-2)", cursor: actionable ? "pointer" : "default",
-                }}
-                title={actionable ? `Plan a bulk fix for "${c.label}" (${fails} failing)` : c.label}
+                onClick={() => setPrompt({ checkId: c.id as string, label: c.label ?? (c.id as string) })}
+                title={`Plan a bulk fix for "${c.label}" (${fails} failing)`}
+                aria-label={`Plan a bulk fix for ${c.label}: ${fails} failing`}
+                style={{ ...cellStyle, cursor: "pointer", background: "transparent", border: "none", borderRight: cellStyle.borderRight, font: "inherit" }}
               >
-                <div className="mono" style={{ fontSize: 9, fontWeight: 700, color: fails ? "var(--fail)" : "var(--muted)" }}>
-                  {fails || "·"}
-                </div>
+                {count}
+              </button>
+            ) : (
+              <div key={c.id} style={cellStyle} title={c.label}>
+                <span aria-hidden="true">{count}</span>
+                <span className="sr-only">{c.label}: {fails} failing</span>
               </div>
             );
           })}
@@ -80,10 +95,11 @@ export function ScorecardMatrix({ data, failingOnly, scope = "all" }: { data: Sc
 
         {/* rows */}
         {rows.map((row) => (
-          <div key={row.repo_id} style={{ display: "flex", borderBottom: "1px solid var(--border-2)" }}>
-            <div
-              onClick={() => navigate(`/repos/${row.connection_id}/${row.repo_id}`)}
-              style={{ ...stickyCell, padding: "9px 16px", cursor: "pointer", display: "flex", alignItems: "center", gap: 8 }}
+          // Connection-scoped key: same-named repos on two connections are two rows (Principle I).
+          <div key={`${row.connection_id}/${row.repo_id}`} style={{ display: "flex", borderBottom: "1px solid var(--border-2)" }}>
+            <Link
+              to={`/repos/${row.connection_id}/${row.repo_id}`}
+              style={{ ...stickyCell, padding: "9px 16px", cursor: "pointer", display: "flex", alignItems: "center", gap: 8, color: "inherit", textDecoration: "none" }}
             >
               <span
                 className="mono"
@@ -101,7 +117,7 @@ export function ScorecardMatrix({ data, failingOnly, scope = "all" }: { data: Sc
               >
                 {row.connection_badge}
               </span>
-            </div>
+            </Link>
             {(row.cells ?? []).map((cell, i) => {
               const status = cell as FindingStatus;
               const v = viz(status);
@@ -122,7 +138,10 @@ export function ScorecardMatrix({ data, failingOnly, scope = "all" }: { data: Sc
                   }}
                   title={`${checks[i]?.label}: ${v.label}`}
                 >
-                  {v.glyph}
+                  <span aria-hidden="true">{v.glyph}</span>
+                  <span className="sr-only">
+                    {checks[i]?.label}: {v.label}
+                  </span>
                 </div>
               );
             })}

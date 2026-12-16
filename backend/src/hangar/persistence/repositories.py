@@ -78,7 +78,8 @@ async def prune_repos_outside_allowlist(
 ) -> int:
     """Delete this connection's repo snapshots whose name is not in ``keep``.
 
-    ``None`` means "no allowlist" (watch all) — nothing is pruned. Returns the row count
+    ``None`` means "no allowlist" (watch all) — nothing is pruned; ``[]`` (watch none) prunes
+    every repo of the connection. Returns the row count
     removed. Scoped to ``connection_id`` so a same-named repo on another connection is
     never touched (Constitution I)."""
     if keep is None:
@@ -87,6 +88,15 @@ async def prune_repos_outside_allowlist(
         delete(RepoRow).where(
             RepoRow.connection_id == connection_id,
             RepoRow.id.notin_(keep),
+        )
+    )
+    # A de-selected repo is no longer a write target: its connection-scoped remediation
+    # overlay goes too, so re-selecting it later never inherits a stale "PR open" state
+    # (spec 013 D9 — the authoritative-prune path already did this). Audit rows are kept.
+    await session.execute(
+        delete(RemediationRow).where(
+            RemediationRow.connection_id == connection_id,
+            RemediationRow.repo_id.notin_(keep),
         )
     )
     await session.commit()

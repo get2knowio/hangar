@@ -935,8 +935,14 @@ README_PROMISE_SECTIONS = {
     "Providers": "README § Providers",
     "Security posture": "README § Security posture",
     "License": "README § License",
+    # Spec 015: the fit statement, the version status and the reporting routes are promises
+    # a reader acts on, so each is cited by a claim like the sections above.
+    "Is Hangar for you?": "README § Is Hangar for you?",
+    "Status and versions": "README § Status and versions",
+    "Getting help": "README § Getting help",
 }
-README_NO_PROMISE_SECTIONS = {"Why Hangar", "Documentation"}
+# "See it" shows screenshots captioned as demo data; it states nothing about behaviour.
+README_NO_PROMISE_SECTIONS = {"Why Hangar", "Documentation", "See it"}
 README_INTRO_SOURCE = "README § Introduction"
 
 
