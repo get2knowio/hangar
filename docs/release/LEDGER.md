@@ -1443,6 +1443,15 @@ _None._
   - `backend/tests/e2e_agent_workflow/test_mixed_repo.py` [mocked]
 - Missing proof: Real coding-agent clients (Claude Code, Codex) against /mcp on a real deployment behind a real forward-auth proxy and in OIDC mode (#243). Hermetic tests and the official SDK client against a live loopback server cover the protocol and the boundary; the packaged smoke covers the image.
 - Follow-up: #243, #221
+- Evidence 1: 2026-12-16 [packaged] revision `d36831fa53eb0f4830fd91251dd31ca2735d6f4c` digest `sha256:ed745902e1309e63a185fa06dc0cd449f9c53ee5f59f3c0775a512f70db4e9de`
+  - Environment: GitHub-hosted ubuntu-24.04 (amd64) and ubuntu-24.04-arm (arm64) runners, Image workflow job 'Build & smoke' on PR #245; PR image built from the merge ref aabda94 (PR head d36831f into main 1e1858d) and run locally (never pushed) with HANGAR_AGENT_ACCESS=true and demo data. digest = the amd64 build's containerimage.digest (arm64: sha256:d7b12da03a521bc5ea9cbd2d3841ad2f386246877bc67dc3eeb65d0e8ad09102). No proxy, no OIDC, no real coding-agent client.
+  - Expected: POST /mcp without a token is refused 401 invalid_token; with an issued agent token, initialize, tools/list and tools/call succeed; a browser Origin is refused; GET is 405; a revoked token is refused.
+  - Observed: Both platforms printed MCP SMOKE PASS for all eight checks: no-token-refused, token-issued, initialize, tools-list, tools-call, browser-origin-refused, get-is-405, revoked-token-refused.
+  - Steps:
+
+    ~~~text
+    scripts/release/smoke_mcp.sh <image> (python3 scripts/release/smoke_mcp_checks.py); run https://github.com/get2knowio/hangar/actions/runs/49875746174, PR head d36831fa53eb0f4830fd91251dd31ca2735d6f4c
+    ~~~
 
 ### BULK-REMEDIATION — Bulk remediation runs only a reviewed, frozen plan, bounded, resumable and audited per target
 
