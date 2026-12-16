@@ -153,6 +153,45 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/first-run": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * First-run guidance (spec 014). Gated. Derived from stored state; never calls a provider.
+         * @description Where a new operator stands: protected access, an encryption key, a (read-only) connection, a first sync, and the most severe failing check with the safest next action for it (a provider deep link, the fix preview, or the check's guidance — never a write). Also reports whether the instance holds demo fixtures and whether they sit beside live connections.
+         */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["FirstRun"];
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/auth/info": {
         parameters: {
             query?: never;
@@ -2507,6 +2546,58 @@ export interface components {
             /** @enum {string} */
             code: "evaluation-mode" | "legacy-selector" | "public-bind" | "ignored-setting" | "broad-proxy-cidr" | "oidc-tls-disabled" | "insecure-cookie" | "derived-redirect" | "derived-key" | "no-encryption-key" | "unreadable-credentials" | "provider-isolation";
             message: string;
+        };
+        FirstRun: {
+            demo: components["schemas"]["FirstRunDemo"];
+            /** @description always the five steps, in this order */
+            steps: components["schemas"]["FirstRunStep"][];
+            target: components["schemas"]["FirstRunTarget"] | null;
+            /** @description every step is done */
+            complete: boolean;
+        };
+        FirstRunDemo: {
+            /** @description seeded demo connections (simulated) */
+            fixture_connections: number;
+            live_connections: number;
+            /** @description HANGAR_SEED_DEMO_DATA */
+            seeding_enabled: boolean;
+            /** @description demo fixtures sit beside live connections */
+            mixed: boolean;
+        };
+        FirstRunStep: {
+            /** @enum {string} */
+            id: "protect_access" | "encryption_key" | "connect" | "first_sync" | "review_finding";
+            /** @enum {string} */
+            state: "done" | "todo" | "waiting" | "attention";
+            detail: string;
+            action: components["schemas"]["FirstRunAction"] | null;
+        };
+        FirstRunAction: {
+            /**
+             * @description docs — href is a repo-relative guide path (docs/quickstart.md#anchor), resolved by the SPA against the running version's tag; route — an SPA path; retry_sync — POST /providers/{connection_id}/sync; review — the target's href.
+             * @enum {string}
+             */
+            kind: "docs" | "route" | "retry_sync" | "review";
+            label: string;
+            href: string | null;
+            connection_id: string | null;
+        };
+        FirstRunTarget: {
+            connection_id: string;
+            connection_label: string;
+            repo_id: string;
+            check_id: string;
+            check_label: string;
+            /** @enum {string} */
+            severity: "low" | "medium" | "high";
+            /**
+             * @description the safest action the check's tier allows on this connection; never a write. deep_link — href is the provider URL built by the adapter; preview — href is the SPA repo page at the check (the preview writes nothing until confirmed); guidance — the catalog entry.
+             * @enum {string}
+             */
+            action: "deep_link" | "preview" | "guidance";
+            href: string;
+            /** @description the target is a demo fixture */
+            simulated: boolean;
         };
         AccessPosture: {
             /** @enum {string} */

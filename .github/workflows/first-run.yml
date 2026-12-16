@@ -1,0 +1,88 @@
+name: First run
+
+# The packaged first-run journey (spec 014, specs/014-first-run-journey/contracts/journey.md):
+# builds the image, then runs docs/quickstart.md as written — from an empty directory, through
+# the isolated demo, the real instance, a restart and leaving the demo — with the Playwright
+# journey driving the UI between the guide's own commands. The only changes to the guide's
+# commands are the two the contract names (files from this checkout, this image). Pushes
+# nothing; every container publishes on 127.0.0.1 only. A journey that takes 600 s or more
+# from the empty directory to a useful demo fails.
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+concurrency:
+  group: first-run-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions: {}
+
+jobs:
+  journey:
+    name: Quickstart journey
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Native platform
+        id: native
+        # The claimed platform this runner builds natively (deploy/platforms.json); the guide is
+        # the same on every platform, so one native run covers it.
+        run: |
+          set -euo pipefail
+          python3 - >> "$GITHUB_OUTPUT" <<'PY'
+          import json
+          entries = json.load(open("deploy/platforms.json"))["platforms"]
+          entry = next(e for e in entries if e["runner"] == "ubuntu-24.04")
+          print("platform=" + entry["platform"])
+          print("slug=" + entry["platform"].replace("/", "_"))
+          PY
+
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@bb05f3f5519dd87d3ba754cc423b652a5edd6d2c # v4.2.0
+
+      - name: Build (loaded locally)
+        uses: docker/build-push-action@53b7df96c91f9c12dcc8a07bcb9ccacbed38856a # v7.3.0
+        with:
+          context: .
+          file: deploy/Dockerfile
+          platforms: ${{ steps.native.outputs.platform }}
+          load: true
+          push: false
+          tags: hangar:journey
+          # Shares the image workflow's cache for this platform.
+          cache-from: type=gha,scope=image-${{ steps.native.outputs.slug }}
+
+      - name: Set up Node 26
+        uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
+        with:
+          node-version: "26"
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+
+      - name: Install the browser test runner
+        working-directory: frontend
+        run: |
+          npm ci
+          npx playwright install --with-deps chromium
+
+      - name: Tool versions the guide requires
+        run: |
+          set -euo pipefail
+          docker compose version
+          curl --version | head -n 1
+          openssl version
+
+      - name: Run the quickstart journey
+        run: scripts/quickstart/run_journey.py --image hangar:journey --report-dir journey-report
+
+      - name: Keep the report
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: first-run-journey
+          path: journey-report
+          if-no-files-found: warn

@@ -12,6 +12,39 @@ is the human-readable summary going forward.
 
 _Changes landing on `main` that have not yet been released._
 
+### Added — the first ten minutes (spec 014)
+
+- **Quickstart with no checkout.** [`docs/quickstart.md`](docs/quickstart.md) goes from an
+  empty directory to a running instance: two version-matched Compose files
+  (`deploy/quickstart/`), a three-line `.env` with a generated key (never overwritten), one
+  command and a health check. The files first ship in the release after 0.3.11.
+- **An isolated demo.** `demo.compose.yaml` runs the fixtures as their own Compose project
+  (`hangar-demo`: own container, volume and port 8001, no `.env`); every screen of a demo says
+  so, every action on a fixture is labelled simulated, and leaving it (`down -v` on the demo
+  file) cannot touch the real instance's volume. An instance that mixes fixtures with live
+  connections is named on every screen.
+- **First-run guide.** `GET /api/v1/first-run` and the overview panel walk through protecting
+  access, the encryption key, a read-only connection, the first sync (with **Sync now** and
+  **Retry sync**) and one failing check with its safest next action (a deep link, the fix
+  preview or the check's guidance — never a write). Computed from stored state only.
+- **Accessibility.** Skip link; keyboard-operable navigation, sorting and drill-down; visible
+  focus; focus and document title follow the screen; CI pass and fail no longer differ by color
+  alone; loading and errors are announced with retry; scorecard zero-results message; no
+  sideways scrolling at 360 px.
+- **Packaged journey in CI.** The `First run` workflow builds the image and runs the guide's
+  own commands with Playwright driving the UI between them (demo, live, restart, leave the
+  demo), under a 600 s budget to a useful demo.
+
+### Fixed — first-run defects found by the journey (spec 014)
+
+- The sidebar said "fail-closed / behind Traefik" in `disabled` mode, and guessed a mode while
+  loading; it now states the actual mode only.
+- Scorecard rows of same-named repositories on two connections collided (keyed by name only).
+- At narrow widths the scorecard's hidden labels widened the page to 1568 px, and connection
+  card buttons were pushed out of view.
+- "Back" on a repository opened from a fresh link left the app.
+- `deploy/.env.example` pinned the image to 0.1.0.
+
 ### Changed — least-privilege first fleet connection (spec 013)
 
 - **Read-only by default.** The one-click GitHub App flow now asks only for read permissions

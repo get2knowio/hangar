@@ -130,6 +130,29 @@ export function bulkError(err: unknown): BulkError | undefined {
   return detail && typeof detail === "object" && "code" in detail ? (detail as BulkError) : undefined;
 }
 
+// ---- First-run guidance (spec 014): computed server-side from stored state ----
+export type FirstRun = components["schemas"]["FirstRun"];
+export type FirstRunStep = components["schemas"]["FirstRunStep"];
+export type FirstRunAction = components["schemas"]["FirstRunAction"];
+
+/** A repo-relative docs path (`docs/quickstart.md#anchor`) as a link to the published guide at
+    the tag of the running build, so the instructions always match the version in use. */
+export function docsUrl(path: string): string {
+  return `https://github.com/get2knowio/hangar/blob/v${__APP_VERSION__}/${path}`;
+}
+
+// While a first sync is pending the guide re-reads the cached state (no provider call) so the
+// result appears when it lands; otherwise it refreshes with the normal invalidations.
+const FIRST_RUN_WAITING_POLL_MS = 5_000;
+
+export const useFirstRun = () =>
+  useQuery({
+    queryKey: ["first-run"],
+    queryFn: () => get<FirstRun>("/first-run"),
+    refetchInterval: (query) =>
+      (query.state.data?.steps ?? []).some((s) => s.state === "waiting") ? FIRST_RUN_WAITING_POLL_MS : false,
+  });
+
 // ---- Auth (pre-login probe lives at /auth/info, NOT under /api/v1) ----
 // Derived from the generated contract — /auth/info is documented in openapi.yaml.
 export type AuthInfo = paths["/auth/info"]["get"]["responses"][200]["content"]["application/json"];
@@ -296,6 +319,7 @@ export function useAddConnection() {
       qc.invalidateQueries({ queryKey: ["overview"] });
       qc.invalidateQueries({ queryKey: ["scorecard"] });
       qc.invalidateQueries({ queryKey: ["access"] }); // stored-credential counts changed
+      qc.invalidateQueries({ queryKey: ["first-run"] });
     },
   });
 }
@@ -315,6 +339,7 @@ export function useRemoveConnection() {
       qc.invalidateQueries({ queryKey: ["scorecard"] });
       qc.invalidateQueries({ queryKey: ["audit"] });
       qc.invalidateQueries({ queryKey: ["access"] });
+      qc.invalidateQueries({ queryKey: ["first-run"] });
     },
   });
 }
@@ -402,6 +427,7 @@ function invalidateAfterSync(qc: ReturnType<typeof useQueryClient>) {
   qc.invalidateQueries({ queryKey: ["scorecard"] });
   qc.invalidateQueries({ queryKey: ["repo"] });
   qc.invalidateQueries({ queryKey: ["audit"] });
+  qc.invalidateQueries({ queryKey: ["first-run"] });
 }
 
 async function refreshAndObserve(
@@ -444,6 +470,7 @@ function invalidateFleet(qc: ReturnType<typeof useQueryClient>, connectionId: st
   qc.invalidateQueries({ queryKey: ["scorecard"] });
   qc.invalidateQueries({ queryKey: ["overview"] });
   qc.invalidateQueries({ queryKey: ["audit"] });
+  qc.invalidateQueries({ queryKey: ["first-run"] });
 }
 
 // ---- Agent access (spec 008) — operator management of MCP agent tokens ----

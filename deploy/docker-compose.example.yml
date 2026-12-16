@@ -1,6 +1,9 @@
 # =============================================================================
 # Hangar — self-contained example for ADOPTERS (pulls the published image).
 #
+# No source checkout? Start from docs/quickstart.md instead: it downloads two
+# small Compose files (deploy/quickstart/) and adds an isolated demo.
+#
 #   1. cp deploy/.env.example deploy/.env     # then edit deploy/.env
 #   2. docker compose -f deploy/docker-compose.example.yml up -d
 #   3. open http://127.0.0.1:8000

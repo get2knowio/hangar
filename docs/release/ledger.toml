@@ -2315,6 +2315,176 @@ names = []
 class = "mocked"
 
 [[claim]]
+id = "FIRST-RUN-QUICKSTART"
+title = "Quickstart from an empty directory: two version-matched files, one .env, one command, and an isolated demo"
+claim = "docs/quickstart.md takes a maintainer with Docker Compose and no checkout from an empty directory to a running instance: it downloads deploy/quickstart/compose.yaml and demo.compose.yaml at the release tag (image tag pinned to the same version), writes a .env with the access mode and a generated key (never overwriting an existing one), starts with `docker compose up -d --wait` and checks /health. The optional demo is a separate Compose project (hangar-demo: own container, volume and port 8001, no .env, seeding on) and `docker compose -f demo.compose.yaml down -v` leaves it without touching the real instance's volume."
+source = "spec 014 FR-001..FR-005, FR-013..FR-016, SC-001, SC-002"
+journey = "A maintainer who has never run Hangar follows the guide from an empty directory, looks at the demo, leaves it, and starts the real instance."
+owner = "@pofallon"
+role = "launch"
+implementation = ["docs/quickstart.md", "deploy/quickstart/compose.yaml", "deploy/quickstart/demo.compose.yaml", "scripts/quickstart/run_journey.py", ".github/workflows/first-run.yml"]
+missing_proof = "The guide's download URL at a published tag: the files first ship in the release after 0.3.11 (#216), so until then the packaged journey downloads them from the checkout (contract substitution S1) and nobody can follow the published guide end to end. A first-time person following it is #246."
+status = "unverified"
+follow_up = ["#216", "#246"]
+
+[[claim.tests]]
+path = "backend/tests/unit/test_quickstart_files.py"
+names = ["test_release_version_is_the_same_everywhere", "test_demo_is_a_separate_project_that_never_reads_env", "test_leaving_the_demo_names_only_the_demo_file"]
+class = "mocked"
+
+[[claim.tests]]
+path = "backend/tests/unit/test_journey_runner.py"
+names = ["test_fetch_and_env_blocks_run_in_an_empty_directory", "test_s1_rewrites_only_the_tag_url"]
+class = "mocked"
+
+[[claim.tests]]
+path = "frontend/tests/journey/restart.spec.ts"
+names = []
+class = "packaged"
+
+[[claim.evidence]]
+date = 2026-12-16
+class = "packaged"
+environment = "GitHub Actions ubuntu-24.04, Docker Compose v2.38.2, image built from the PR head and loaded locally as hangar:journey (not pushed; digest is the manifest digest the build step reported, image ID sha256:05c9258346e4), Chromium via Playwright; workflow First run, job Quickstart journey"
+steps = "scripts/quickstart/run_journey.py --image hangar:journey: the guide's marked blocks run as written in an empty temporary directory (substitutions S1 files from the checkout, S2 HANGAR_IMAGE), in the order fetch, demo-up, ui:demo, env, up, health, ui:live, restart, ui:restart, leave-demo, then verification."
+expected = "Every block exits 0; after leaving the demo, hangar-demo_data is gone, hangar_data remains, /api/v1/health answers in disabled mode with the connection added in the live phase."
+observed = "All eleven steps PASS (fetch 18:54:18, verify 18:55:07 UTC; about 49 s in all). Not proven: the download from a published tag (S1 replaces it)."
+revision = "9ed38e35fd8c00137d39f10b98f29ce1fd525cad"
+digest = "sha256:af5e8ee74b9dce3226452b883b1f23329e1106bb348ef9286216f8f7e7e57a6f"
+artifact = "https://github.com/get2knowio/hangar/actions/runs/49877319092/job/153703288655"
+
+[[claim]]
+id = "FIRST-RUN-GUIDANCE"
+title = "The first-run guide shows five honest steps and the safest next action on one failing check"
+claim = "GET /api/v1/first-run derives five steps (protect access, encryption key, read-only connection, first sync, review a failing check) from stored state only, behind the access boundary, with no provider call. A failed or partial first sync needs attention with Retry sync; a connection that has not synced offers Sync now. The review target is the most severe failing check on a synced live connection with a usable credential, keyed by (connection, repository, check), and its action is never a write: a provider deep link built by the adapter, the fix preview, or the check's guidance. A demo-only instance targets a fixture labelled simulated; every screen of a demo carries a banner, and a mix of fixtures and live connections is named."
+source = "spec 014 FR-006..FR-010, FR-012, SC-003"
+journey = "A maintainer on a new instance is led to protected access, a read-only connection, a first sync, a failing check and what to do about it."
+owner = "@pofallon"
+role = "product"
+implementation = ["backend/src/hangar/services/first_run.py", "backend/src/hangar/api/system.py", "frontend/src/components/FirstRunGuide.tsx", "frontend/src/components/DemoBanner.tsx"]
+missing_proof = "A real provider: the steps have been driven by recorded state, faked provider responses and, in the packaged journey, an unreachable enterprise host; no real first sync, real failing check or real deep link has been followed through the guide (#246 part B)."
+status = "unverified"
+follow_up = ["#246"]
+
+[[claim.tests]]
+path = "backend/tests/integration/test_first_run.py"
+names = []
+class = "mocked"
+
+[[claim.tests]]
+path = "frontend/tests/unit/first-run.test.tsx"
+names = []
+class = "mocked"
+
+[[claim.tests]]
+path = "frontend/tests/journey/demo.spec.ts"
+names = []
+class = "packaged"
+
+[[claim.tests]]
+path = "frontend/tests/journey/live.spec.ts"
+names = []
+class = "packaged"
+
+[[claim.evidence]]
+date = 2026-12-16
+class = "packaged"
+environment = "GitHub Actions ubuntu-24.04, Docker Compose v2.38.2, image built from the PR head and loaded locally as hangar:journey (not pushed; digest is the manifest digest the build step reported, image ID sha256:05c9258346e4), Chromium via Playwright; workflow First run, job Quickstart journey"
+steps = "Same run, Playwright phases demo, live and restart against the containers the guide started."
+expected = "The demo guide reaches a simulated finding in one click and a fixture fix is labelled simulated; on the live instance a connection to an unreachable enterprise host is waiting, then needs attention with Retry sync (202), and still does after the restart."
+observed = "ui:demo, ui:live and ui:restart PASS. The provider error came from a refused connection on the container's loopback, not from a real provider."
+revision = "9ed38e35fd8c00137d39f10b98f29ce1fd525cad"
+digest = "sha256:af5e8ee74b9dce3226452b883b1f23329e1106bb348ef9286216f8f7e7e57a6f"
+artifact = "https://github.com/get2knowio/hangar/actions/runs/49877319092/job/153703288655"
+
+[[claim]]
+id = "FIRST-RUN-ACCESSIBILITY"
+title = "Keyboard, focus, narrow screens, non-color cues, loading, zero results and errors with retry"
+claim = "Every screen has a skip link, real links and buttons for navigation, sorting and drill-down, a visible focus ring, focus moved to the new screen with a screen-named document title, statuses spelled out in text or a named glyph rather than color, loading announced as a status and failed loads announced as an alert with Try again, a zero-results message on the scorecard, and no sideways scrolling at 360 px (wide tables scroll inside their own focusable region)."
+source = "spec 014 FR-011, SC-004"
+journey = "A maintainer uses Hangar with the keyboard only, or on a narrow window, and still reaches every action and reads every status."
+owner = "@pofallon"
+role = "product"
+implementation = ["frontend/src/app/App.tsx", "frontend/src/app/Sidebar.tsx", "frontend/src/components/RepoTable.tsx", "frontend/src/components/ScorecardMatrix.tsx", "frontend/src/index.css"]
+missing_proof = "No assistive-technology run (VoiceOver, NVDA) and no audit tool pass have been recorded; the automated checks cover roles, accessible names, focus, layout width and announced states in one browser engine (Chromium)."
+status = "unverified"
+follow_up = ["#246"]
+
+[[claim.tests]]
+path = "frontend/tests/unit/a11y-shell.test.tsx"
+names = []
+class = "mocked"
+
+[[claim.tests]]
+path = "frontend/tests/unit/status.test.ts"
+names = []
+class = "mocked"
+
+[[claim.tests]]
+path = "frontend/tests/journey/live.spec.ts"
+names = []
+class = "packaged"
+
+[[claim.tests]]
+path = "frontend/tests/journey/demo.spec.ts"
+names = []
+class = "packaged"
+
+[[claim.evidence]]
+date = 2026-12-16
+class = "packaged"
+environment = "GitHub Actions ubuntu-24.04, Docker Compose v2.38.2, image built from the PR head and loaded locally as hangar:journey (not pushed; digest is the manifest digest the build step reported, image ID sha256:05c9258346e4), Chromium via Playwright; workflow First run, job Quickstart journey"
+steps = "Same run: keyboard (skip link first, Tab to a sidebar link, Enter), 360 px viewport on every screen with and without data, loading and a forced 502 with Try again, scorecard zero results."
+expected = "Focus visible and moved to the new screen; no sideways scrolling of the document, the app body or main; loading announced as a status, the failure as an alert that recovers."
+observed = "ui:demo and ui:live PASS in Chromium. No assistive technology was used."
+revision = "9ed38e35fd8c00137d39f10b98f29ce1fd525cad"
+digest = "sha256:af5e8ee74b9dce3226452b883b1f23329e1106bb348ef9286216f8f7e7e57a6f"
+artifact = "https://github.com/get2knowio/hangar/actions/runs/49877319092/job/153703288655"
+
+[[claim]]
+id = "FIRST-RUN-TEN-MINUTES"
+title = "A first-time tester reaches a useful demo within ten minutes"
+claim = "Someone who has never used Hangar, given only the published guide, gets from an empty directory to the demo and opens the finding the first-run guide points to within ten minutes."
+source = "spec 014 SC-006"
+journey = "A first-time tester follows docs/quickstart.md at the release tag with a stopwatch running."
+owner = "@pofallon"
+role = "launch"
+implementation = ["docs/quickstart.md", "deploy/quickstart/demo.compose.yaml"]
+missing_proof = "The timed run by a person (#246 part A, procedure in specs/014-first-run-journey/contracts/timed-run-record.md). The packaged journey enforces a 600 s budget for the same path, but it measures a script on a CI runner with the image already built, not a person reading the guide."
+status = "unverified"
+follow_up = ["#246", "#216"]
+
+[[claim.tests]]
+path = "scripts/quickstart/run_journey.py"
+names = []
+class = "packaged"
+
+[[claim.evidence]]
+date = 2026-12-16
+class = "packaged"
+environment = "GitHub Actions ubuntu-24.04, Docker Compose v2.38.2, image built from the PR head and loaded locally as hangar:journey (not pushed; digest is the manifest digest the build step reported, image ID sha256:05c9258346e4), Chromium via Playwright; workflow First run, job Quickstart journey"
+steps = "Same run: the runner times the empty directory to the end of the demo phase against a 600 s budget."
+expected = "Under 600 s."
+observed = "About 18 s (fetch started 18:54:18, ui:demo passed 18:54:36 UTC), with the image already built on the runner and no pull. This is a script, not a person; the claim stays open for #246."
+revision = "9ed38e35fd8c00137d39f10b98f29ce1fd525cad"
+digest = "sha256:af5e8ee74b9dce3226452b883b1f23329e1106bb348ef9286216f8f7e7e57a6f"
+artifact = "https://github.com/get2knowio/hangar/actions/runs/49877319092/job/153703288655"
+
+[[claim]]
+id = "FIRST-RUN-REAL-ONBOARDING"
+title = "Real onboarding is timed, with external delays kept separate"
+claim = "The time from an empty directory to a failing check on a real provider account is recorded per segment, separating Hangar's own steps from external delays (image pull, provider token or App creation, provider API)."
+source = "spec 014 SC-006"
+journey = "A maintainer onboards a real provider account with the guide and records how long each segment took."
+owner = "@pofallon"
+role = "launch"
+implementation = ["docs/quickstart.md"]
+missing_proof = "The timed real onboarding (#246 part B). Nothing in the repository can stand in for it."
+status = "unverified"
+follow_up = ["#246"]
+tests = []
+
+[[claim]]
 id = "CONNECT-LEAST-PRIVILEGE"
 title = "The first connection is read-only by default and shows what it cannot do"
 claim = "The one-click GitHub App flow asks for read permissions only unless the operator ticks Writable, and a write capability is granted only when the installation's own permissions back it. The guide's permissions-by-signal and extra-grants-per-write tables are generated from the same code the manifest uses. A read-only connection shows its unavailable capabilities and the exact grant each needs, worded for its credential type, without asking for wider access. Approval-pending, incomplete and cancelled installs create nothing; a return for an existing installation reconnects in place."
