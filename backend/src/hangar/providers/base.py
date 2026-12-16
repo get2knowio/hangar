@@ -115,6 +115,17 @@ class ProviderRateLimited(Exception):  # noqa: N818 - a condition, not a program
         self.retry_after_seconds = retry_after_seconds
 
 
+class ProviderCredentialRejected(Exception):  # noqa: N818 - a condition, not a programming error
+    """The provider refused the connection's credential itself (spec 013 FR-015).
+
+    Raised by adapters when the provider answers 401 (bad, expired or revoked credential), or
+    when a GitHub App installation token cannot be minted (the App was uninstalled, suspended
+    or its key revoked). Distinct from a 403 on one resource, which stays "this resource is
+    not readable" (``unknown``). The poller records it as ``credential_rejected`` and keeps
+    the last good snapshots; nothing is simulated in their place.
+    """
+
+
 class RequestMeter:
     """Counts provider HTTP requests issued while it is active (spec 006 FR-024).
 

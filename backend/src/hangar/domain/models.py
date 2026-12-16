@@ -450,6 +450,9 @@ class SyncReason(StrEnum):
     provider_error = "provider_error"
     rate_limited = "rate_limited"
     credential_unavailable = "credential_unavailable"
+    # The provider rejected the stored credential (401, or a refused App token mint):
+    # expired, revoked or uninstalled — reconnect or replace it (spec 013).
+    credential_rejected = "credential_rejected"
     listing_incomplete = "listing_incomplete"
     repo_errors = "repo_errors"
 

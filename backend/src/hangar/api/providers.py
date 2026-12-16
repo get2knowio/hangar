@@ -19,6 +19,7 @@ from hangar.providers.github.app_flow import (
     RemoveConnectionResult,
     remove_github_app_connection,
 )
+from hangar.providers.qualification import PATHS, path_for, unavailable_capabilities
 from hangar.providers.registry import provider_for
 from hangar.services import connections as conn_service
 from hangar.services.freshness import connection_freshness, coverage
@@ -71,8 +72,16 @@ async def _connection_card(
         # to detect the new snapshot landing, rather than parsing the display string or
         # guessing with a fixed timer (Constitution VII — structured field, not display text).
         "last_sync_at": conn.last_sync_at.isoformat() if conn.last_sync_at else None,
-        # None ⇒ watching all repos; a list ⇒ the operator's explicit selection.
+        # None ⇒ watching all repos; [] ⇒ none; a list ⇒ the operator's explicit selection.
         "repo_allowlist": conn.repo_allowlist,
+        # Spec 013: the selection as a structured value (never inferred from the list's
+        # truthiness), what the connection can and cannot do, and which advertised path it
+        # was made through with whether that path has a recorded real run.
+        "selection": conn_service.selection_of(conn.repo_allowlist),
+        "capabilities": sorted(c.value for c in conn.granted_capabilities),
+        "unavailable_capabilities": unavailable_capabilities(conn),
+        "connection_path": path.id if (path := path_for(conn)) else None,
+        "path_verified_live": bool(path and path.live_verified),
         # Spec 006: last attempt (with its outcome), last success and coverage, separately.
         # `last_sync_at` above is the last success; `last_success_at` names it explicitly.
         **connection_freshness(conn, cov),
@@ -114,6 +123,19 @@ async def list_providers(
             "fail_closed": True,
         },
         "connections": cards,
+        # Spec 013: every advertised way to connect, qualified independently. A path is
+        # live-verified only when a real read-only run is recorded (none is yet).
+        "connection_paths": [
+            {
+                "id": p.id,
+                "label": p.label,
+                "provider_type": p.provider_type,
+                "hermetic_tests": list(p.hermetic_tests),
+                "live_verified": p.live_verified,
+                "note": p.note,
+            }
+            for p in PATHS
+        ],
         "app_registrations": [
             {
                 "base_url": r.base_url,
@@ -149,7 +171,7 @@ class NewConnection(BaseModel):
     # (https://acme.ghe.com); the adapter derives the API host from it.
     base_url: str | None = None
     # Optional repo allowlist (repo names). Omit/null ⇒ watch every repo the credential
-    # can see; a list scopes the connection's fleet to exactly those repos.
+    # can see; [] ⇒ watch none; a list scopes the connection's fleet to exactly those repos.
     repo_allowlist: list[str] | None = None
     # Least-privilege default: a connection is read-only unless the operator declares
     # the credential is writable (FR-026/FR-018).
@@ -275,7 +297,7 @@ async def list_connection_repos(
 
 
 class RepoSelection(BaseModel):
-    # None / omitted ⇒ watch all repos; a list scopes the fleet to exactly those repos.
+    # None / omitted ⇒ watch all repos; [] ⇒ watch none; a list ⇒ exactly those repos.
     repos: list[str] | None = None
 
 

@@ -1,0 +1,24 @@
+name: Security contact request
+description: Ask for a private channel to report a security problem. Post NO details here.
+title: "Security contact request"
+body:
+  - type: markdown
+    attributes:
+      value: |
+        **This issue is public. Do not describe the problem here** — no affected component,
+        no version, no steps, no proof of concept, no logs.
+
+        Use this form only while GitHub private vulnerability reporting is not enabled on this
+        repository (see [SECURITY.md](https://github.com/get2knowio/hangar/blob/main/SECURITY.md)).
+        If the *Report a vulnerability* button exists on the
+        [Security tab](https://github.com/get2knowio/hangar/security), use that instead.
+
+        The maintainer will open a private channel with you (for example a draft security
+        advisory) and you send the details there.
+  - type: checkboxes
+    id: no-details
+    attributes:
+      label: Confirmation
+      options:
+        - label: This issue contains no details about the security problem.
+          required: true

@@ -35,6 +35,59 @@ _Changes landing on `main` that have not yet been released._
   lockfile. `hangar-fix` ships in the `hangar` package and now calls `/mcp`, with the same
   `HANGAR_MCP_URL` / `HANGAR_MCP_TOKEN[_FILE]` variables.
 
+### Changed — least-privilege first fleet connection (spec 013)
+
+- **Read-only by default.** The one-click GitHub App flow now asks only for read permissions
+  unless *Writable* is ticked, and a connection is granted a write capability only when the
+  installation's own permissions back it. Cards list the capabilities a connection cannot use
+  and the exact grant each one needs, without prompting for wider access.
+- **Installation outcomes.** An install that waits for approval, comes back without an
+  installation, or is cancelled creates nothing. A return for an installation Hangar already
+  knows reconnects that connection in place. A change of repository selection on GitHub
+  triggers a resync.
+- **Credential rejected.** A revoked or expired token, or an uninstalled or suspended App, is
+  recorded as `credential_rejected`, with the last good data kept and no sample data shown.
+  The card then offers *Reconnect* or *Replace credential*.
+- **Same name, different connections.** Two connections with the same label or owner get
+  distinct ids, so they no longer collide. Deselecting a repository also removes it as a fix
+  target; its audit history is kept.
+- **Qualification by path.** GitHub.com App, bring-your-own App, PAT, GHES, GHEC with data
+  residency and Gitea 1.24 are each labeled *not verified against a live account* until a real
+  read-only run is recorded (#239). See the new [connecting guide](docs/connecting.md). A CI
+  job (`gitea-live.yml`) exercises the Gitea path against a real Gitea 1.24.6 container.
+- **Breaking:**
+  - An empty repository selection (`repo_allowlist: []`) now means *watch none*; it used to
+    mean *watch all*. Use `null` for all.
+  - `GET /api/v1/providers/github/app/new` now defaults to `writable=false`.
+  - The App install no longer copies GitHub's repository selection into Hangar's selection;
+    the installation's grant is read live.
+
+### Docs — operator guide, support boundaries and reporting (spec 015)
+
+- **README rewritten** for a first-time reader: who Hangar is for and not for, the version
+  status (0.3.11 is the newest release and predates everything in this section; `latest`, `0`
+  and `0.3` do not point at it), demo-data screenshots of the current build, pinned installs
+  (version + digest), Gitea and every other path described as **experimental** to match the
+  release ledger, the unchanged-poll cost stated as measured (it is not zero), where to report
+  a bug versus a vulnerability, and the license (GNU AGPLv3) with the source link.
+- **Operator guide** (`docs/operator-guide.md`), separate from development setup: support
+  matrix, install, authentication, permissions, data stored and sent, network diagram, webhook
+  reachability, polling limits, scoring examples, remediation tiers, backup, upgrade,
+  uninstall, troubleshooting and a fresh-host walkthrough for a second person. The
+  configuration reference moved from CONTRIBUTING.md to `docs/configuration.md`; CONTRIBUTING.md
+  now covers development only.
+- **Known limitations** for this release: `docs/known-limitations.md`.
+- **Security reporting**: SECURITY.md states that GitHub private vulnerability reporting is not
+  enabled on the repository (observed 2026-12-16) and adds a content-free *Security contact
+  request* form as the interim route. The supported-version policy names version tags, and
+  the seven-day acknowledgment is a target whose owner is still to be named (#237). The bug
+  form asks for version and digest, access mode, provider and deployment, and tells reporters
+  what to redact. The dead "discussions" link is gone.
+- **Repository controls review** for #62: `docs/release/repository-controls.md`.
+- **Link checking**: `scripts/check_links.py` checks every relative link and anchor in the
+  published Markdown on every pull request, offline. The *Docs links* workflow fetches absolute
+  links anonymously.
+
 ### Changed — bulk remediation runs from a reviewed, frozen plan (spec 011)
 
 - **Plan → review → confirm.** A bulk fix for one check first lists every repository in the

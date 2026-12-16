@@ -30,6 +30,7 @@ export const REASON_LABEL: Record<SyncReason, string> = {
   provider_error: "provider error",
   rate_limited: "rate limited",
   credential_unavailable: "credential unavailable",
+  credential_rejected: "credential rejected by the provider",
   listing_incomplete: "listing incomplete",
   repo_errors: "some repos failed",
 };

@@ -98,8 +98,28 @@ def _stub_conversion(router: respx.MockRouter, api: str, code: str, pem: str) ->
     )
 
 
+# What a real installation of a writable Hangar App reports (spec 013: the connection's
+# write tiers follow the installation's actual permissions).
+WRITABLE_PERMS = {
+    "metadata": "read",
+    "contents": "write",
+    "administration": "write",
+    "actions": "read",
+    "pull_requests": "write",
+    "security_events": "read",
+    "vulnerability_alerts": "read",
+    "members": "read",
+}
+
+
 def _stub_installation(
-    router: respx.MockRouter, api: str, install_id: int, *, selection: str, owner: str
+    router: respx.MockRouter,
+    api: str,
+    install_id: int,
+    *,
+    selection: str,
+    owner: str,
+    permissions: dict[str, str] | None = None,
 ) -> None:
     router.get(f"{api}/app/installations/{install_id}").mock(
         return_value=httpx.Response(
@@ -108,6 +128,7 @@ def _stub_installation(
                 "id": install_id,
                 "account": {"login": owner, "type": "Organization"},
                 "repository_selection": selection,
+                "permissions": WRITABLE_PERMS if permissions is None else permissions,
             },
         )
     )
@@ -221,7 +242,9 @@ def test_dotcom_flow_creates_connection(gh_client, app_pem) -> None:
         assert secret not in blob
 
 
-def test_selected_repos_become_allowlist(gh_client, app_pem) -> None:
+def test_selected_install_is_not_frozen_into_the_allowlist(gh_client, app_pem) -> None:
+    """Spec 013 D5: the GitHub-side selection is the installation's own grant, read by
+    discovery; copying it into Hangar's allowlist hid every repo granted later."""
     with respx.mock(assert_all_called=False) as router:
         r = _drive_flow(
             gh_client, router, base_url="https://github.com", api="https://api.github.com",
@@ -230,7 +253,8 @@ def test_selected_repos_become_allowlist(gh_client, app_pem) -> None:
     assert r.status_code == 303
     conn = _card(gh_client, _connected_id(r))
     assert conn["label"] == "gh:acme"
-    assert sorted(conn["repo_allowlist"]) == ["api", "web"]
+    assert conn["repo_allowlist"] is None
+    assert conn["selection"] == "all"
 
 
 def test_ghes_flow_uses_enterprise_urls(gh_client, app_pem) -> None:
