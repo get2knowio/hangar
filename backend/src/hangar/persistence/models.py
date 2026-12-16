@@ -144,6 +144,8 @@ class RepoRow(Base):
     sync_error: Mapped[str | None] = mapped_column(String(32), nullable=True)
     provider_repo_id: Mapped[str | None] = mapped_column(String(64), nullable=True)
     event_state: Mapped[dict | None] = mapped_column(JSON, nullable=True)
+    # Default-branch head SHA the snapshot's file checks were read at (#222); NULL = unknown.
+    observed_revision: Mapped[str | None] = mapped_column(String(64), nullable=True)
 
     def to_domain(self) -> Repo:
         a = self.alerts or {}
@@ -181,6 +183,8 @@ class RepoRow(Base):
                 else (SyncErrorCode.error if self.sync_error else None)
             ),
             provider_repo_id=self.provider_repo_id,
+            observed_revision=self.observed_revision,
+            revision_superseded=bool((self.event_state or {}).get("revision_superseded")),
         )
 
 
@@ -290,6 +294,8 @@ class AgentVerificationRow(Base):
     repo_id: Mapped[str] = mapped_column(String(128))
     check_ids: Mapped[list] = mapped_column(JSON, default=list)
     expected_revision: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    # The default-branch head the verifying read evaluated (#222); NULL = not reported.
+    observed_revision: Mapped[str | None] = mapped_column(String(64), nullable=True)
     status: Mapped[str] = mapped_column(String(16))
     outcome: Mapped[str | None] = mapped_column(String(16), nullable=True)
     error_code: Mapped[str | None] = mapped_column(String(48), nullable=True)

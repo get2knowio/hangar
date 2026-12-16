@@ -69,8 +69,8 @@ Native tier **API · PR**. Fails with: _No Dependabot or Renovate update config_
 
 | Provider | Observation | Grant | Fallback | Evaluated |
 |---|---|---|---|---|
-| GitHub | Contents API: a Dependabot (`.github/dependabot.yml`) or Renovate config file exists | `read_files` | unknown (missing_permission) without file reads or on a 403 | yes |
-| Gitea | Contents API: a Dependabot or Renovate config file exists | `read_files` | unknown (missing_permission) without file reads or on a 403 | yes |
+| GitHub | Default-branch tree (one read at the head commit): a Dependabot (`.github/dependabot.yml`) or Renovate config file exists | `read_files` | unknown (missing_permission) without file reads or on a 403 | yes |
+| Gitea | Default-branch tree (one read at the head commit): a Dependabot or Renovate config file exists | `read_files` | unknown (missing_permission) without file reads or on a 403 | yes |
 
 ### `cooldown` — Update cooldown ≥ target
 
@@ -87,8 +87,8 @@ Native tier **Report**. Fails with: _No lockfile committed_.
 
 | Provider | Observation | Grant | Fallback | Evaluated |
 |---|---|---|---|---|
-| GitHub | Contents API: a known lockfile exists (poetry, npm, yarn, pnpm, bun, uv, Cargo) | `read_files` | unknown (missing_permission) without file reads or on a 403 | yes |
-| Gitea | Contents API: a known lockfile exists (poetry, npm, yarn, pnpm, bun, uv, Cargo) | `read_files` | unknown (missing_permission) without file reads or on a 403 | yes |
+| GitHub | Default-branch tree (one read at the head commit): a known lockfile exists (poetry, npm, yarn, pnpm, bun, uv, Cargo) | `read_files` | unknown (missing_permission) without file reads or on a 403 | yes |
+| Gitea | Default-branch tree (one read at the head commit): a known lockfile exists (poetry, npm, yarn, pnpm, bun, uv, Cargo) | `read_files` | unknown (missing_permission) without file reads or on a 403 | yes |
 
 ### `dep_review` — Dependency review workflow present
 
@@ -144,8 +144,8 @@ Native tier **API · PR**. Fails with: _No release-please manifest_.
 
 | Provider | Observation | Grant | Fallback | Evaluated |
 |---|---|---|---|---|
-| GitHub | Contents API: `release-please-config.json` or `.release-please-manifest.json` exists | `read_files` | unknown (missing_permission) without file reads or on a 403 | yes |
-| Gitea | Contents API: `release-please-config.json` or `.release-please-manifest.json` exists | `read_files` | unknown (missing_permission) without file reads or on a 403 | yes |
+| GitHub | Default-branch tree (one read at the head commit): `release-please-config.json` or `.release-please-manifest.json` exists | `read_files` | unknown (missing_permission) without file reads or on a 403 | yes |
+| Gitea | Default-branch tree (one read at the head commit): `release-please-config.json` or `.release-please-manifest.json` exists | `read_files` | unknown (missing_permission) without file reads or on a 403 | yes |
 
 ### `conventional` — Conventional commits enforced
 
@@ -162,8 +162,8 @@ Native tier **Report**. Fails with: _No CHANGELOG.md / release notes_.
 
 | Provider | Observation | Grant | Fallback | Evaluated |
 |---|---|---|---|---|
-| GitHub | Contents API: `CHANGELOG.md` or `CHANGELOG` exists | `read_files` | unknown (missing_permission) without file reads or on a 403 | yes |
-| Gitea | Contents API: `CHANGELOG.md` or `CHANGELOG` exists | `read_files` | unknown (missing_permission) without file reads or on a 403 | yes |
+| GitHub | Default-branch tree (one read at the head commit): `CHANGELOG.md` or `CHANGELOG` exists | `read_files` | unknown (missing_permission) without file reads or on a 403 | yes |
+| Gitea | Default-branch tree (one read at the head commit): `CHANGELOG.md` or `CHANGELOG` exists | `read_files` | unknown (missing_permission) without file reads or on a 403 | yes |
 
 ### `release_health` — Release health / commit age
 
@@ -218,8 +218,8 @@ Native tier **API · PR**. Fails with: _CODEOWNERS missing_.
 
 | Provider | Observation | Grant | Fallback | Evaluated |
 |---|---|---|---|---|
-| GitHub | Contents API: `CODEOWNERS` at the root, `.github/` or `docs/` | `read_files` | unknown (missing_permission) without file reads or on a 403 | yes |
-| Gitea | Contents API: `CODEOWNERS` at the root, `.gitea/`, `.github/` or `docs/` | `read_files` | unknown (missing_permission) without file reads or on a 403 | yes |
+| GitHub | Default-branch tree (one read at the head commit): `CODEOWNERS` at the root, `.github/` or `docs/` | `read_files` | unknown (missing_permission) without file reads or on a 403 | yes |
+| Gitea | Default-branch tree (one read at the head commit): `CODEOWNERS` at the root, `.gitea/`, `.github/` or `docs/` | `read_files` | unknown (missing_permission) without file reads or on a 403 | yes |
 
 ### `default_branch` — Default branch = main
 
@@ -247,8 +247,8 @@ Native tier **API · PR**. Fails with: _SECURITY.md missing_.
 
 | Provider | Observation | Grant | Fallback | Evaluated |
 |---|---|---|---|---|
-| GitHub | Contents API: `SECURITY.md` at the root or `.github/` | `read_files` | unknown (missing_permission) without file reads or on a 403 | yes |
-| Gitea | Contents API: `SECURITY.md` at the root or `.github/` | `read_files` | unknown (missing_permission) without file reads or on a 403 | yes |
+| GitHub | Default-branch tree (one read at the head commit): `SECURITY.md` at the root or `.github/` | `read_files` | unknown (missing_permission) without file reads or on a 403 | yes |
+| Gitea | Default-branch tree (one read at the head commit): `SECURITY.md` at the root or `.github/` | `read_files` | unknown (missing_permission) without file reads or on a 403 | yes |
 
 ### `secret_scanning` — Secret scanning + push protection
 
@@ -304,7 +304,7 @@ Native tier **API · PR**. Fails with: _No LICENSE file at repo root_.
 | Provider | Observation | Grant | Fallback | Evaluated |
 |---|---|---|---|---|
 | GitHub | Repo metadata `license` (GitHub's license detection; the SPDX id is shown as evidence) | — | carried forward from the last snapshot when the repo resource returns 304 | yes |
-| Gitea | Contents API: `LICENSE`, `LICENSE.md`, `LICENSE.txt` or `COPYING` (no SPDX id on Gitea) | `read_files` | unknown (missing_permission) without file reads or on a 403 | yes |
+| Gitea | Default-branch tree (one read at the head commit): `LICENSE`, `LICENSE.md`, `LICENSE.txt` or `COPYING` (no SPDX id on Gitea) | `read_files` | unknown (missing_permission) without file reads or on a 403 | yes |
 
 ### `readme` — README present
 
@@ -312,8 +312,8 @@ Native tier **Report**. Fails with: _README.md missing_.
 
 | Provider | Observation | Grant | Fallback | Evaluated |
 |---|---|---|---|---|
-| GitHub | Contents API: `README.md`, `README.rst` or `README` | `read_files` | unknown (missing_permission) without file reads or on a 403 | yes |
-| Gitea | Contents API: `README.md`, `README.rst` or `README` | `read_files` | unknown (missing_permission) without file reads or on a 403 | yes |
+| GitHub | Default-branch tree (one read at the head commit): `README.md`, `README.rst` or `README` | `read_files` | unknown (missing_permission) without file reads or on a 403 | yes |
+| Gitea | Default-branch tree (one read at the head commit): `README.md`, `README.rst` or `README` | `read_files` | unknown (missing_permission) without file reads or on a 403 | yes |
 
 ### `description` — Description & topics set
 
@@ -330,8 +330,8 @@ Native tier **API · PR**. Fails with: _.github/ISSUE_TEMPLATE absent_.
 
 | Provider | Observation | Grant | Fallback | Evaluated |
 |---|---|---|---|---|
-| GitHub | Contents API: `.github/ISSUE_TEMPLATE` or `.github/PULL_REQUEST_TEMPLATE.md` | `read_files` | unknown (missing_permission) without file reads or on a 403 | yes |
-| Gitea | Contents API: issue/PR templates under `.gitea/` or `.github/` | `read_files` | unknown (missing_permission) without file reads or on a 403 | yes |
+| GitHub | Default-branch tree (one read at the head commit): `.github/ISSUE_TEMPLATE` or `.github/PULL_REQUEST_TEMPLATE.md` | `read_files` | unknown (missing_permission) without file reads or on a 403 | yes |
+| Gitea | Default-branch tree (one read at the head commit): issue/PR templates under `.gitea/` or `.github/` | `read_files` | unknown (missing_permission) without file reads or on a 403 | yes |
 
 ### `contributing` — CONTRIBUTING present
 
@@ -339,8 +339,8 @@ Native tier **API · PR**. Fails with: _CONTRIBUTING.md missing_.
 
 | Provider | Observation | Grant | Fallback | Evaluated |
 |---|---|---|---|---|
-| GitHub | Contents API: `CONTRIBUTING.md` at the root, `.github/` or `docs/` | `read_files` | unknown (missing_permission) without file reads or on a 403 | yes |
-| Gitea | Contents API: `CONTRIBUTING.md` at the root, `.gitea/`, `.github/` or `docs/` | `read_files` | unknown (missing_permission) without file reads or on a 403 | yes |
+| GitHub | Default-branch tree (one read at the head commit): `CONTRIBUTING.md` at the root, `.github/` or `docs/` | `read_files` | unknown (missing_permission) without file reads or on a 403 | yes |
+| Gitea | Default-branch tree (one read at the head commit): `CONTRIBUTING.md` at the root, `.gitea/`, `.github/` or `docs/` | `read_files` | unknown (missing_permission) without file reads or on a 403 | yes |
 
 ## Blind spots
 

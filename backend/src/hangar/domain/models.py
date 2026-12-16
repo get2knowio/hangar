@@ -387,6 +387,13 @@ class Repo(BaseModel):
     last_attempt_at: datetime | None = None
     sync_error: SyncErrorCode | None = None
     provider_repo_id: str | None = None
+    # The default-branch head commit this snapshot's file and content checks were read at
+    # (issue #222). None when the adapter could not determine it (an empty repository, an
+    # unreadable branch, a provider that does not report revisions) — never a guessed value.
+    observed_revision: str | None = None
+    # True when a webhook delivery changed a determination after the last full read, which
+    # therefore no longer names one evaluated revision (``observed_revision`` was cleared).
+    revision_superseded: bool = False
 
 
 # ---------------------------------------------------------------------- scores

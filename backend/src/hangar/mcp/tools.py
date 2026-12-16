@@ -82,8 +82,10 @@ class VerifyInput(_Input):
     expected_revision: str | None = Field(
         default=None,
         max_length=64,
-        description="Commit expected on the default branch. Hangar cannot confirm revisions "
-        "yet, so passing one makes the outcome at best 'inconclusive'.",
+        description="Commit SHA (7-64 hex characters) expected at the head of the default "
+        "branch. The fresh read reports the commit it evaluated: a different commit makes the "
+        "outcome 'inconclusive' (revision_mismatch), never a pass; a commit Hangar cannot "
+        "determine keeps an all-pass outcome 'inconclusive' (revision_unconfirmed).",
     )
     verification_id: str | None = Field(
         default=None,

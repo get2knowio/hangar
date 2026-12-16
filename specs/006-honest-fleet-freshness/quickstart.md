@@ -30,7 +30,7 @@ Expect: duplicates and reordered deliveries leave counts right; bot ≤ open; st
 pytest tests/integration/test_sync_budget_and_overlap.py tests/integration/test_request_measurement.py tests/integration/test_reads_make_no_provider_calls.py -q -s
 ```
 
-`-s` prints the measured per-cycle requests. Measured (respx-mocked GitHub, empty repos): one listing request per 100 repos plus 65 requests per interrogated repo; a full 250-repo cycle costs 16,253 requests; a second cycle's listing pages are all 304. The per-cycle budget is capped in these tests so the suite stays fast; the full-cycle figure is listing pages + N x per-repo. At 65 per repo the default budget (500) can exceed GitHub's 5,000 requests/hour; see #226.
+`-s` prints the measured per-cycle requests. Measured (respx-mocked GitHub): one listing request per 100 repos, plus 16 requests per typical repo on a first read and 13 on an unchanged one, of which 11 are 304s (2 quota-consuming); a repo whose head commit cannot be read falls back to 65 per-path probes. A second cycle's listing pages are all 304. The per-cycle budget is capped in these tests so the suite stays fast. Each cycle is also bounded by the provider-reported quota (`HANGAR_SYNC_QUOTA_SHARE`, see `docs/sync-cost.md` and #226); `test_sync_quota_budget.py` covers the stop and the reserve.
 
 ## D. Browser timing (500 repos, 4 connections)
 

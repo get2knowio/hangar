@@ -117,15 +117,23 @@ class ProviderRateLimited(Exception):  # noqa: N818 - a condition, not a program
 class RequestMeter:
     """Counts provider HTTP requests issued while it is active (spec 006 FR-024).
 
-    Adapters call :func:`count_request` once per HTTP request they send. Not counted:
-    a client library's own automatic retries of that request and GitHub App
-    installation-token minting, which happen inside githubkit.
+    Adapters call :func:`count_request` once per HTTP request they send, and
+    :func:`count_not_modified` once per request the provider answered ``304 Not Modified``
+    (a conditional revalidation; GitHub documents that these do not count against the primary
+    rate limit). Not counted: a client library's own automatic retries of that request and
+    GitHub App installation-token minting, which happen inside githubkit.
     """
 
-    __slots__ = ("count",)
+    __slots__ = ("count", "not_modified")
 
     def __init__(self) -> None:
         self.count = 0
+        self.not_modified = 0
+
+    @property
+    def quota_cost(self) -> int:
+        """Requests that consumed quota: every request except the 304 revalidations."""
+        return self.count - self.not_modified
 
 
 _METER: contextvars.ContextVar[RequestMeter | None] = contextvars.ContextVar(
@@ -138,6 +146,51 @@ def count_request(n: int = 1) -> None:
     meter = _METER.get()
     if meter is not None:
         meter.count += n
+
+
+def count_not_modified(n: int = 1) -> None:
+    """Record ``n`` requests answered 304 on the active meter (no-op when none is active)."""
+    meter = _METER.get()
+    if meter is not None:
+        meter.not_modified += n
+
+
+@dataclass(frozen=True, slots=True)
+class QuotaState:
+    """A connection's request quota as the provider last reported it (issue #226).
+
+    ``limit`` is the hourly allowance and ``remaining`` what is left of it in the current
+    window, which resets at ``reset_at``. Only an adapter whose provider reports these values
+    returns one; Hangar never guesses a quota.
+    """
+
+    limit: int
+    remaining: int
+    reset_at: datetime | None = None
+
+
+def quota_from_headers(headers: Mapping[str, str]) -> QuotaState | None:
+    """Parse the ``X-RateLimit-Limit/-Remaining/-Reset`` headers, or None when absent.
+
+    ``headers`` must be case-insensitive (``httpx.Headers``), as every client here returns.
+    """
+    from datetime import UTC
+
+    try:
+        limit = int(headers["x-ratelimit-limit"])
+        remaining = int(headers["x-ratelimit-remaining"])
+    except (KeyError, TypeError, ValueError):
+        return None
+    if limit <= 0 or remaining < 0:
+        return None
+    reset_at: datetime | None = None
+    raw = headers.get("x-ratelimit-reset")
+    if raw is not None:
+        try:
+            reset_at = datetime.fromtimestamp(int(raw), tz=UTC)
+        except (TypeError, ValueError, OverflowError, OSError):
+            reset_at = None
+    return QuotaState(limit=limit, remaining=remaining, reset_at=reset_at)
 
 
 @contextmanager

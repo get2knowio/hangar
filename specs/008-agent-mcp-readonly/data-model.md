@@ -27,9 +27,10 @@
 | `connection_id`, `repo_id` | `String(64)`, `String(128)` | Always the pair. Indexed together. |
 | `check_ids` | `JSON` list | Requested checks (≤32). |
 | `expected_revision` | `String(64)`, nullable | |
+| `observed_revision` | `String(64)`, nullable | head commit the fresh read evaluated; null for demo connections or when undeterminable (#222, migration `a1d5e7c3f9b2`) |
 | `status` | `String(16)` | `pending` → `completed` \| `failed`. |
 | `outcome` | `String(16)`, nullable | `verified` \| `not_verified` \| `inconclusive` (completed only). |
-| `error_code` | `String(48)`, nullable | `provider_unavailable`, `credential_unavailable`, `timed_out` (the read exceeded 60 s), `abandoned` (a pending row older than 180 s; exempt from the cooldown, as are `credential_unavailable` and `repo_gone`), `repo_gone`, `internal_error`; or, on a completed row, `no_fresh_snapshot` / `revision_unconfirmed`. |
+| `error_code` | `String(48)`, nullable | `provider_unavailable`, `credential_unavailable`, `timed_out` (the read exceeded 60 s), `abandoned` (a pending row older than 180 s; exempt from the cooldown, as are `credential_unavailable` and `repo_gone`), `repo_gone`, `internal_error`; or, on a completed row, `no_fresh_snapshot` / `revision_unconfirmed` / `revision_mismatch` (#222). |
 | `before` | `JSON` | `{check_id: {determination, unknown_reason}}` from the cached snapshot + overlay. |
 | `after` | `JSON`, nullable | `{check_id: {determination, unknown_reason, verdict}}` from the fresh snapshot, no overlay. |
 | `fresh_snapshot` | `Boolean` | True only when the adapter returned a snapshot that was stored. |

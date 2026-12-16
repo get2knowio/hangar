@@ -1,18 +1,26 @@
 """GitHub detection heuristics (research.md §11) — real, read-only interrogation.
 
-Each catalog check maps to a live GitHub read (repo metadata, contents API, rulesets,
-org policy, alerts). The primary repo resource is fetched conditionally (If-None-Match);
-a ``304`` means the **repo body** is unchanged, so the checks derived from that body are
-reused from the previous snapshot — but every other signal (alerts, CI, PRs, releases,
-settings, rulesets) is still re-fetched, because those change without altering the repo
-resource's ETag. A check whose required capability/scope is absent — or whose resource
+Each catalog check maps to a live GitHub read (repo metadata, the default-branch tree and
+files, rulesets, org policy, alerts). The primary repo resource is fetched conditionally
+(If-None-Match); a ``304`` means the **repo body** is unchanged, so the checks derived from
+that body are reused from the previous snapshot — but every other signal (alerts, CI, PRs,
+releases, settings, rulesets) is still re-read, because those change without altering the
+repo resource's ETag. A check whose required capability/scope is absent — or whose resource
 returns ``403`` — yields ``unknown`` rather than a false pass/fail.
+
+Request cost (issue #226, ``docs/sync-cost.md``): the default-branch head commit is read
+first and every file question is answered from ONE recursive tree read of that commit (a
+truncated tree falls back to direct, commit-pinned reads for what it cannot answer); file
+text comes from blobs remembered by SHA; and the volatile reads are conditional, remembering
+only the fields decided on, so an unchanged resource costs a ``304``. The head commit is the
+snapshot's ``observed_revision`` (issue #222).
 """
 
 from __future__ import annotations
 
 import asyncio
 import re
+from dataclasses import dataclass
 from typing import TYPE_CHECKING, Any
 
 from hangar.domain.models import (
@@ -27,6 +35,7 @@ from hangar.domain.models import (
 )
 from hangar.domain.repo_config import HangarRepoConfig
 from hangar.providers.base import CheckObservation
+from hangar.providers.tree import TreeIndex, build_tree_index, object_id
 
 if TYPE_CHECKING:
     from datetime import datetime
@@ -120,6 +129,17 @@ _BINARY_EXTENSIONS = (
 )
 
 _FROM_RE = re.compile(r"^\s*FROM\s+(\S+)(?:\s+AS\s+(\S+))?", re.IGNORECASE)
+
+_WORKFLOW_DIR = ".github/workflows"
+_SUPPRESSIONS_FILE = ".hangar.json"
+_DOCKERFILE = "Dockerfile"
+# Every path detection looks up by name; the tree index keeps only these (issue #226).
+_TREE_PATHS = frozenset(
+    [p for paths in _FILE_CHECKS.values() for p in paths]
+    + _SBOM_FILE_CANDIDATES
+    + list(_CONVENTIONAL_CONFIGS)
+    + [_DOCKERFILE, _SUPPRESSIONS_FILE]
+)
 
 
 def _extract_refs(text: str) -> list[str]:
@@ -267,15 +287,33 @@ async def interrogate_repo(
     else:
         meta_fails, meta_unknowns, description, default_branch, license_spdx = _metadata_checks(repo_data)
 
-    (dyn_fails, dyn_unknowns, dyn_evaluated, open_prs, bot_prs, ci, alerts, release_pending,
-     pulls, pr_marks) = (
-        await _dynamic_checks(adapter, gh, connection, owner, repo_ref, default_branch, granted)
+    # The default-branch head commit, read first: every file read below is pinned to it, so
+    # the snapshot's file and content checks are exactly those of ``observed_revision``
+    # (#222), and its tree answers every file-presence question in one read (#226).
+    head = await _read_head(adapter, gh, connection.id, owner, repo_ref, default_branch)
+    files = _Files(adapter, gh, connection.id, owner, repo_ref, head)
+    if Capability.read_files in granted:
+        await files.load_tree()
+
+    (
+        dyn_fails,
+        dyn_unknowns,
+        dyn_evaluated,
+        open_prs,
+        bot_prs,
+        ci,
+        alerts,
+        release_pending,
+        pulls,
+        pr_marks,
+    ) = await _dynamic_checks(
+        adapter, gh, connection, owner, repo_ref, default_branch, granted, files, head
     )
 
     # The repo's committed .hangar.json opt-outs. Gated on file reads; unreadable → {}.
     suppressions: dict[str, str] = {}
     if Capability.read_files in granted:
-        suppressions = await _read_suppressions(cget, gh, connection.id, owner, repo_ref)
+        suppressions = await _read_suppressions(files)
 
     fails = meta_fails + dyn_fails
     unknowns = {**meta_unknowns, **dyn_unknowns}
@@ -306,6 +344,7 @@ async def interrogate_repo(
             if isinstance(repo_data, dict) and repo_data.get("id") is not None
             else (previous.provider_repo_id if previous is not None else None)
         ),
+        observed_revision=head.sha,
     )
 
 
@@ -373,6 +412,8 @@ async def _dynamic_checks(
     repo_ref: str,
     default_branch: str,
     granted: set[Capability],
+    files: _Files,
+    head: _Head,
 ) -> tuple[
     list[str], dict[str, UnknownReason], set[str], int, int, CIStatus, AlertCounts, int | None,
     list[dict], dict[str, PrMark],
@@ -386,6 +427,7 @@ async def _dynamic_checks(
     from hangar.providers.github.adapter import _FORBIDDEN, _NO_CONTENT, _NOT_FOUND
 
     cget = adapter._conditional_get
+    cached = adapter._cached_get
     fails: list[str] = []
     unknowns: dict[str, UnknownReason] = {}
     # Check ids each group evaluates, recorded when the group runs (#204).
@@ -411,21 +453,17 @@ async def _dynamic_checks(
     # (sbom, signed_releases). Set by the groups; combined once, race-free, after the gather.
     sbom_wf = signing_wf = sbom_file = release_signed = False
 
-    async def _probe(path: str) -> object:
-        return await cget(gh, connection.id, f"/repos/{owner}/{repo_ref}/contents/{path}")
-
     async def _present(path: str) -> bool:
-        r = await _probe(path)
-        return r is not _NOT_FOUND and r is not _FORBIDDEN
+        return await files.exists(path) == "present"
 
     # The groups below are independent provider reads with no cross-dependency, so they run
     # concurrently (asyncio.gather) instead of serially — the bulk of a repo's poll latency.
     # Each appends to the shared fails/unknowns (list.append is atomic between awaits and the
-    # caller normalizes order) and writes its scalar via nonlocal. None of these reads is
-    # conditional, so the per-connection ETag store is never written here: concurrency is safe.
+    # caller normalizes order) and writes its scalar via nonlocal. The conditional reads each
+    # remember their own (connection, path, params) entry, so concurrency is safe.
 
     async def _files_group() -> None:
-        # file-presence checks (contents API; 404 = absent, 403 = unknown) + cooldown
+        # file-presence checks (head-commit tree, #226; a direct read that 403s = unknown) + cooldown
         nonlocal sbom_file
         evaluated.update([*_FILE_CHECKS, "cooldown", "pinned_deps"])
         if not can_files:
@@ -434,16 +472,14 @@ async def _dynamic_checks(
 
         async def _one(check_id: str, candidates: list[str]) -> tuple[str, str]:
             for path in candidates:
-                r = await _probe(path)
-                if r is _FORBIDDEN:
-                    return check_id, "unknown"
-                if r is not _NOT_FOUND:
-                    return check_id, "present"
+                state = await files.exists(path)
+                if state != "absent":  # "present", or "unknown" (403 on the read)
+                    return check_id, state
             return check_id, "absent"
 
         statuses = dict(await asyncio.gather(*(_one(c, p) for c, p in _FILE_CHECKS.items())))
         for cid, st in statuses.items():
-            if st == "unknown":  # 403 on the contents read
+            if st == "unknown":  # 403 on a direct read the tree could not answer
                 _unknown(UnknownReason.missing_permission, cid)
             elif st == "absent":
                 fails.append(cid)
@@ -456,12 +492,12 @@ async def _dynamic_checks(
             _unknown(UnknownReason.missing_permission, "cooldown")
         elif statuses.get("dependabot_updates") == "absent":
             fails.append("cooldown")  # no update bot configured at all
-        elif not await _has_cooldown(cget, gh, connection.id, owner, repo_ref):
+        elif not await _has_cooldown(files):
             fails.append("cooldown")
 
         # pinned_deps: a committed Dockerfile must pin its base image(s) by @sha256 digest.
         # No Dockerfile → nothing of this kind to pin → passes (no entry).
-        docker = await _read_text(cget, gh, connection.id, owner, repo_ref, "Dockerfile")
+        docker = await files.read_text(_DOCKERFILE)
         if docker is not None and dockerfile_has_unpinned_base(docker):
             fails.append("pinned_deps")
 
@@ -473,18 +509,45 @@ async def _dynamic_checks(
 
     async def _settings_group() -> None:
         # settings/ruleset checks (403 = unknown, 404 = not configured = fail)
-        evaluated.update(["branch_protection", "workflow_permissions", "code_scanning",
-                          "signed_commits"])
+        evaluated.update(
+            ["branch_protection", "workflow_permissions", "code_scanning", "signed_commits"]
+        )
         if not can_settings:
-            _unknown(UnknownReason.missing_permission, "branch_protection",
-                     "workflow_permissions", "code_scanning", "signed_commits")
+            _unknown(
+                UnknownReason.missing_permission,
+                "branch_protection",
+                "workflow_permissions",
+                "code_scanning",
+                "signed_commits",
+            )
             return
+        # Conditional reads (#226): each keeps only the fields decided on below, so a 304
+        # answers from memory with the same value a full read would give.
         prot, wf_perms, cs, sigs = await asyncio.gather(
-            cget(gh, connection.id, f"/repos/{owner}/{repo_ref}/branches/{default_branch}/protection"),
-            cget(gh, connection.id, f"/repos/{owner}/{repo_ref}/actions/permissions/workflow"),
-            cget(gh, connection.id, f"/repos/{owner}/{repo_ref}/code-scanning/analyses"),
-            cget(gh, connection.id,
-                 f"/repos/{owner}/{repo_ref}/branches/{default_branch}/protection/required_signatures"),
+            cached(
+                gh,
+                connection.id,
+                f"/repos/{owner}/{repo_ref}/branches/{default_branch}/protection",
+                project=_project_exists,
+            ),
+            cached(
+                gh,
+                connection.id,
+                f"/repos/{owner}/{repo_ref}/actions/permissions/workflow",
+                project=_project_keys("default_workflow_permissions"),
+            ),
+            cached(
+                gh,
+                connection.id,
+                f"/repos/{owner}/{repo_ref}/code-scanning/analyses",
+                project=_project_exists,
+            ),
+            cached(
+                gh,
+                connection.id,
+                f"/repos/{owner}/{repo_ref}/branches/{default_branch}/protection/required_signatures",
+                project=_project_keys("enabled"),
+            ),
         )
         # signed_commits: the required_signatures endpoint 404s when the branch is unprotected
         # (→ not enforced = fail); 403 → unknown; 200 carries {"enabled": bool}.
@@ -517,7 +580,12 @@ async def _dynamic_checks(
         if not can_org:
             _unknown(UnknownReason.missing_permission, "two_fa")
             return
-        org = await cget(gh, connection.id, f"/orgs/{owner}")
+        org = await cached(
+            gh,
+            connection.id,
+            f"/orgs/{owner}",
+            project=_project_keys("two_factor_requirement_enabled"),
+        )
         if isinstance(org, dict):
             # GitHub only reveals `two_factor_requirement_enabled` to org owners; an absent or
             # null field is unreadable, not "not enforced" — never a fabricated fail.
@@ -545,7 +613,7 @@ async def _dynamic_checks(
             _unknown(UnknownReason.missing_permission, "dep_review", "conventional",
                      "actions_pinned_sha", "dangerous_workflow", "ci_tests_on_pr")
             return
-        texts = await _read_workflow_texts(cget, gh, connection.id, owner, repo_ref)
+        texts = await files.workflow_texts()
         refs = [r for t in texts for r in _extract_refs(t)]
         if not any("dependency-review-action" in r for r in refs):
             fails.append("dep_review")
@@ -571,33 +639,34 @@ async def _dynamic_checks(
         # signed_releases (workflow-independent side): the latest release's signature assets.
         nonlocal release_pending, release_signed
         evaluated.add("release_health")
-        rel = await cget(gh, connection.id, f"/repos/{owner}/{repo_ref}/releases/latest")
+        rel = await cached(
+            gh,
+            connection.id,
+            f"/repos/{owner}/{repo_ref}/releases/latest",
+            project=_project_release,
+        )
         if isinstance(rel, dict):
             release_signed = release_assets_signed(rel.get("assets") or [])
-        release_pending = await _release_pending_days(
-            cget, gh, connection.id, owner, repo_ref, default_branch, rel
-        )
+        release_pending = _release_pending_days(rel, head.committed_at)
         if release_pending is not None and release_pending >= _RELEASE_STALE_DAYS:
             fails.append("release_health")
 
     async def _tree_group() -> None:
-        # binary_artifacts: recursive git-tree scan for committed executables/compiled output.
+        # binary_artifacts: recursive git-tree scan for committed executables/compiled output,
+        # from the same default-branch tree read the file checks use (read once, #226).
         evaluated.add("binary_artifacts")
         if not can_files:
             _unknown(UnknownReason.missing_permission, "binary_artifacts")
             return
-        tree = await cget(
-            gh, connection.id, f"/repos/{owner}/{repo_ref}/git/trees/{default_branch}",
-            {"recursive": "1"},
-        )
-        if isinstance(tree, dict):
-            if tree_has_binaries(tree.get("tree") or []):
+        index = files.index
+        if index is not None:
+            if index.has_binaries:
                 fails.append("binary_artifacts")
-            elif tree.get("truncated"):
+            elif index.truncated:
                 # GitHub caps a tree at ~100k entries; a truncated listing we didn't find a
                 # binary in is not a clean pass — report it honestly as unknown.
                 _unknown(UnknownReason.undeterminable, "binary_artifacts")
-        elif tree is _FORBIDDEN:
+        elif files.tree_forbidden:
             _unknown(UnknownReason.missing_permission, "binary_artifacts")
         else:  # 404/other → undeterminable, honestly unknown (never a fabricated pass)
             _unknown(UnknownReason.undeterminable, "binary_artifacts")
@@ -605,13 +674,13 @@ async def _dynamic_checks(
     async def _pulls_group() -> None:
         nonlocal open_prs, bot_prs, pull_details, pr_marks
         open_prs, bot_prs, pull_details, pr_marks = await _pull_data(
-            cget, gh, connection.id, owner, repo_ref
+            cached, gh, connection.id, owner, repo_ref
         )
 
     async def _ci_group() -> None:
         nonlocal ci
         evaluated.add("ci_workflow_green")
-        ci = await _ci_status(cget, gh, connection.id, owner, repo_ref, default_branch)
+        ci = await _ci_status(cached, gh, connection.id, owner, repo_ref, default_branch)
         if ci is CIStatus.fail:
             fails.append("ci_workflow_green")
         elif ci is CIStatus.none:  # no runs on the default branch to judge
@@ -620,7 +689,7 @@ async def _dynamic_checks(
     async def _alerts_group() -> None:
         nonlocal alerts
         if can_alerts:
-            alerts = await _alert_counts(gh, connection.id, owner, repo_ref)
+            alerts = await _alert_counts(adapter, gh, connection.id, owner, repo_ref)
 
     async def _dependabot_alerts_group() -> None:
         # vulnerability-alerts endpoint: 204 (enabled), 404 (disabled), 403 (unreadable).
@@ -648,7 +717,12 @@ async def _dynamic_checks(
         if not can_alerts:
             _unknown(UnknownReason.missing_permission, "dependabot_security_updates")
             return
-        asf = await cget(gh, connection.id, f"/repos/{owner}/{repo_ref}/automated-security-fixes")
+        asf = await cached(
+            gh,
+            connection.id,
+            f"/repos/{owner}/{repo_ref}/automated-security-fixes",
+            project=_project_keys("enabled", "paused"),
+        )
         if asf is _NOT_FOUND:
             fails.append("dependabot_security_updates")
         elif isinstance(asf, dict):
@@ -694,28 +768,287 @@ async def _dynamic_checks(
             pull_details, pr_marks)
 
 
-async def _read_workflow_texts(
-    cget: Any, gh: GitHub, cid: str, owner: str, repo: str
-) -> list[str]:
-    """The text of every ``.github/workflows/*.yml`` file (comments intact).
+@dataclass(frozen=True, slots=True)
+class _Head:
+    """The default-branch head commit as read (#222). ``sha`` is None when it could not be
+    read: ``status`` says why (``ok`` | ``empty`` (409) | ``not_found`` | ``forbidden`` |
+    ``undeterminable``)."""
 
-    Lists the workflows directory and reads each YAML file. Returns [] when there is no
-    workflows directory (cget yields a NOT_FOUND/FORBIDDEN sentinel, not a list). Callers
-    derive action refs (``_extract_refs``) and the content heuristics (dangerous-workflow,
-    PR trigger, SBOM/signing action markers) from these texts.
+    sha: str | None
+    committed_at: datetime | None
+    status: str
+
+
+async def _read_head(
+    adapter: GitHubAdapter, gh: GitHub, cid: str, owner: str, repo: str, branch: str
+) -> _Head:
+    """Read the default-branch head commit (conditional: a 304 answers from memory)."""
+    from hangar.providers.github.adapter import _EMPTY, _FORBIDDEN, _NOT_FOUND
+
+    data = await adapter._cached_get(
+        gh,
+        cid,
+        f"/repos/{owner}/{repo}/commits/{branch}",
+        project=_project_head,
+        empty_ok=True,
+    )
+    if isinstance(data, dict):
+        sha = object_id(data.get("sha"))
+        # The committer date is a fact of the read even when the body carries no usable SHA
+        # (then no revision is claimed and the files are probed unpinned).
+        return _Head(sha, _parse_dt(data.get("date")), "ok" if sha else "undeterminable")
+    if data is _EMPTY:
+        return _Head(None, None, "empty")
+    if data is _NOT_FOUND:
+        return _Head(None, None, "not_found")
+    if data is _FORBIDDEN:
+        return _Head(None, None, "forbidden")
+    return _Head(None, None, "undeterminable")
+
+
+class _Files:
+    """File reads for one interrogation, answered from the head commit's tree (#226).
+
+    Presence comes from one recursive tree read (``load_tree``); a path the tree cannot
+    answer (it was not read, or it was truncated before the path) is probed through the
+    contents API, pinned to the head commit when one was read. File text comes from the blob
+    the tree names (immutable, so remembered by SHA) or, for a symlink or an unindexed path,
+    from the pinned contents API.
     """
-    listing = await cget(gh, cid, f"/repos/{owner}/{repo}/contents/.github/workflows")
-    if not isinstance(listing, list):
-        return []
-    texts: list[str] = []
-    for item in listing:
-        name = item.get("name", "")
-        if item.get("type") != "file" or not name.endswith((".yml", ".yaml")):
-            continue
-        text = await _read_text(cget, gh, cid, owner, repo, item["path"])
-        if text:
-            texts.append(text)
-    return texts
+
+    def __init__(
+        self, adapter: GitHubAdapter, gh: GitHub, cid: str, owner: str, repo: str, head: _Head
+    ) -> None:
+        self._adapter = adapter
+        self._gh = gh
+        self._cid = cid
+        self._owner = owner
+        self._repo = repo
+        self._head = head
+        self.index: TreeIndex | None = None
+        self.tree_forbidden = False
+
+    @property
+    def _ref(self) -> dict[str, str] | None:
+        return {"ref": self._head.sha} if self._head.sha else None
+
+    async def load_tree(self) -> None:
+        """Index the head commit's tree (once per commit SHA, remembered per connection)."""
+        from hangar.providers.github.adapter import _FORBIDDEN
+
+        head = self._head
+        if head.status == "empty":
+            # 409 "Git Repository is empty": there is no commit, so there are no files.
+            self.index = TreeIndex()
+            return
+        if head.sha is None:
+            # No head commit to read a tree of. A 403 on it is a permission gap; anything
+            # else (404, an unexpected body) leaves every path to the direct probes.
+            self.tree_forbidden = head.status == "forbidden"
+            return
+        key = (self._cid, self._repo)
+        hit = self._adapter.trees.get(key)
+        if hit is not None and hit[0] == head.sha:
+            self.index = hit[1]
+            return
+        tree = await self._adapter._conditional_get(
+            self._gh,
+            self._cid,
+            f"/repos/{self._owner}/{self._repo}/git/trees/{head.sha}",
+            {"recursive": "1"},
+            empty_ok=True,
+        )
+        if isinstance(tree, dict) and isinstance(tree.get("tree"), list):
+            self.index = build_tree_index(
+                tree["tree"],
+                truncated=bool(tree.get("truncated")),
+                paths=_TREE_PATHS,
+                workflow_dirs=(_WORKFLOW_DIR,),
+                binary_extensions=_BINARY_EXTENSIONS,
+            )
+            self._adapter.trees.put(key, (head.sha, self.index))
+        elif tree is _FORBIDDEN:
+            self.tree_forbidden = True
+
+    async def _probe(self, path: str) -> object:
+        return await self._adapter._conditional_get(
+            self._gh,
+            self._cid,
+            f"/repos/{self._owner}/{self._repo}/contents/{path}",
+            self._ref,
+        )
+
+    async def exists(self, path: str) -> str:
+        """``present`` | ``absent`` | ``unknown`` (a 403 on the direct read)."""
+        from hangar.providers.github.adapter import _FORBIDDEN, _NOT_FOUND
+
+        if self.index is not None:
+            known = self.index.lookup(path)
+            if known is not None:
+                return "present" if known else "absent"
+        r = await self._probe(path)
+        if r is _FORBIDDEN:
+            return "unknown"
+        return "absent" if r is _NOT_FOUND else "present"
+
+    async def read_text(self, path: str) -> str | None:
+        """The file's text, or None when absent, unreadable, a directory or not text."""
+        if self.index is not None:
+            known = self.index.lookup(path)
+            if known is False:
+                return None
+            if known:
+                entry = self.index.entries[path]
+                if entry.type == "tree":
+                    return None  # a directory has no text (the contents API lists it)
+                if entry.is_regular_file:
+                    return await self._blob_text(entry.sha)
+        return await _read_text(
+            self._adapter._conditional_get,
+            self._gh,
+            self._cid,
+            self._owner,
+            self._repo,
+            path,
+            self._ref,
+        )
+
+    async def _blob_text(self, sha: str) -> str | None:
+        """A blob's decoded text, remembered by (connection, blob SHA): a blob never changes."""
+        sha_id = object_id(sha)
+        if sha_id is None:
+            return None
+        key = (self._cid, sha_id)
+        hit = self._adapter.blobs.get(key)
+        if hit is not None:
+            return hit[0]
+        data = await self._adapter._conditional_get(
+            self._gh, self._cid, f"/repos/{self._owner}/{self._repo}/git/blobs/{sha_id}"
+        )
+        if not isinstance(data, dict):
+            return None  # 404/403: unreadable now, not remembered
+        text = _decode(data)
+        if text is None or len(text) <= _BLOB_TEXT_CACHE_MAX_CHARS:
+            self._adapter.blobs.put(key, (text,))
+        return text
+
+    async def workflow_texts(self) -> list[str]:
+        """The text of every ``.github/workflows/*.yml`` file (comments intact).
+
+        From the tree when it is complete; otherwise (no tree, or a truncated one that may
+        have cut the directory short) from the directory listing, pinned to the head commit.
+        Returns [] when there is no workflows directory.
+        """
+        if self.index is not None and not self.index.truncated:
+            texts = [await self._blob_text(entry.sha) for _path, entry in self.index.workflows]
+            return [t for t in texts if t]
+        listing = await self._adapter._conditional_get(
+            self._gh,
+            self._cid,
+            f"/repos/{self._owner}/{self._repo}/contents/{_WORKFLOW_DIR}",
+            self._ref,
+        )
+        if not isinstance(listing, list):
+            return []
+        out: list[str] = []
+        for item in listing:
+            name = item.get("name", "")
+            if item.get("type") != "file" or not name.endswith((".yml", ".yaml")):
+                continue
+            text = await _read_text(
+                self._adapter._conditional_get,
+                self._gh,
+                self._cid,
+                self._owner,
+                self._repo,
+                item["path"],
+                self._ref,
+            )
+            if text:
+                out.append(text)
+        return out
+
+
+# Files longer than this are decoded but not remembered (workflow and config files are small).
+_BLOB_TEXT_CACHE_MAX_CHARS = 256 * 1024
+
+
+# Projections for the conditional reads (#226): only the fields detection decides on are
+# remembered, so a 304 answers with exactly the value a full read would produce.
+def _project_exists(body: Any) -> dict:
+    """The body only matters for being there (a 200, not a 404/403)."""
+    return {}
+
+
+def _project_keys(*keys: str) -> Any:
+    def project(body: Any) -> Any:
+        if not isinstance(body, dict):
+            return body
+        return {k: body.get(k) for k in keys if k in body}
+
+    return project
+
+
+def _project_head(body: Any) -> Any:
+    if not isinstance(body, dict):
+        return body
+    committer = (body.get("commit") or {}).get("committer") or {}
+    return {"sha": body.get("sha"), "date": committer.get("date")}
+
+
+def _project_release(body: Any) -> Any:
+    if not isinstance(body, dict):
+        return body
+    return {
+        "published_at": body.get("published_at"),
+        "assets": [
+            {"name": a.get("name")} for a in (body.get("assets") or []) if isinstance(a, dict)
+        ],
+    }
+
+
+def _project_runs(body: Any) -> Any:
+    if not isinstance(body, dict):
+        return body
+    runs = body.get("workflow_runs") or []
+    return {
+        "workflow_runs": [
+            {"conclusion": r.get("conclusion")} for r in runs[:1] if isinstance(r, dict)
+        ]
+    }
+
+
+def _project_pulls(body: Any) -> Any:
+    if not isinstance(body, list):
+        return body
+    return [
+        {
+            "number": pr.get("number"),
+            "title": pr.get("title"),
+            "html_url": pr.get("html_url"),
+            "created_at": pr.get("created_at"),
+            "updated_at": pr.get("updated_at"),
+            "draft": pr.get("draft"),
+            "user": {"login": (pr.get("user") or {}).get("login")},
+        }
+        for pr in body
+        if isinstance(pr, dict)
+    ]
+
+
+def _project_alerts(body: Any) -> Any:
+    if not isinstance(body, list):
+        return body
+    return [
+        {
+            "security_advisory": {"severity": (a.get("security_advisory") or {}).get("severity")},
+            "security_vulnerability": {
+                "severity": (a.get("security_vulnerability") or {}).get("severity")
+            },
+        }
+        for a in body
+        if isinstance(a, dict)
+    ]
 
 
 def _has_unpinned_action(refs: list[str]) -> bool:
@@ -744,42 +1077,27 @@ def _parse_dt(value: object) -> datetime | None:
         return None
 
 
-async def _release_pending_days(
-    cget: Any, gh: GitHub, cid: str, owner: str, repo: str, branch: str,
-    rel: object = None,
-) -> int | None:
+def _release_pending_days(rel: object, head_at: datetime | None) -> int | None:
     """Days of unreleased commits = default-branch HEAD commit date − latest release date.
 
-    None when there is no release (nothing to be behind) or HEAD is not ahead of the
-    release. ``rel`` may be the already-fetched ``releases/latest`` body (the release group
-    reads it once for both this and the signed-releases signal); when omitted it is fetched.
+    None when there is no release (nothing to be behind), the head commit could not be read,
+    or HEAD is not ahead of the release. ``rel`` is the ``releases/latest`` body (or a
+    sentinel); ``head_at`` the committer date of the head commit the interrogation read.
     """
-    if rel is None:
-        rel = await cget(gh, cid, f"/repos/{owner}/{repo}/releases/latest")
     if not isinstance(rel, dict):
         return None  # 404 (no releases) → no baseline
     rel_dt = _parse_dt(rel.get("published_at"))
-    if rel_dt is None:
+    if rel_dt is None or head_at is None:
         return None
-    commit = await cget(gh, cid, f"/repos/{owner}/{repo}/commits/{branch}")
-    if not isinstance(commit, dict):
-        return None
-    head_dt = _parse_dt(((commit.get("commit") or {}).get("committer") or {}).get("date"))
-    if head_dt is None or head_dt <= rel_dt:
+    if head_at <= rel_dt:
         return None  # no unreleased commits
-    return (head_dt - rel_dt).days
+    return (head_at - rel_dt).days
 
 
-async def _read_text(
-    cget: Any, gh: GitHub, cid: str, owner: str, repo: str, path: str
-) -> str | None:
+def _decode(data: dict) -> str | None:
+    """Decode a contents/blob API body's base64 ``content``."""
     import base64
 
-    from hangar.providers.github.adapter import _FORBIDDEN, _NOT_FOUND, _NOT_MODIFIED
-
-    data = await cget(gh, cid, f"/repos/{owner}/{repo}/contents/{path}")
-    if data in (_NOT_FOUND, _NOT_MODIFIED, _FORBIDDEN) or not isinstance(data, dict):
-        return None
     if data.get("encoding") == "base64" and data.get("content"):
         try:
             return base64.b64decode(data["content"]).decode("utf-8", "replace")
@@ -788,22 +1106,37 @@ async def _read_text(
     return None
 
 
-async def _read_suppressions(
-    cget: Any, gh: GitHub, cid: str, owner: str, repo: str
-) -> dict[str, str]:
+async def _read_text(
+    cget: Any,
+    gh: GitHub,
+    cid: str,
+    owner: str,
+    repo: str,
+    path: str,
+    ref: dict[str, str] | None = None,
+) -> str | None:
+    from hangar.providers.github.adapter import _FORBIDDEN, _NOT_FOUND, _NOT_MODIFIED
+
+    data = await cget(gh, cid, f"/repos/{owner}/{repo}/contents/{path}", ref)
+    if data in (_NOT_FOUND, _NOT_MODIFIED, _FORBIDDEN) or not isinstance(data, dict):
+        return None
+    return _decode(data)
+
+
+async def _read_suppressions(files: _Files) -> dict[str, str]:
     """Read + parse the repo's ``.hangar.json`` into a {check_id: reason} suppression map.
 
     Fail-safe: an absent file, a 403, or malformed content all yield ``{}`` — never an
     exception. Parsing is contained in ``HangarRepoConfig.parse`` (drops unknown ids).
     """
-    raw = await _read_text(cget, gh, cid, owner, repo, ".hangar.json")
+    raw = await files.read_text(_SUPPRESSIONS_FILE)
     if raw is None:
         return {}
     config = HangarRepoConfig.parse(raw)
     return config.suppressions() if config else {}
 
 
-async def _has_cooldown(cget: Any, gh: GitHub, cid: str, owner: str, repo: str) -> bool:
+async def _has_cooldown(files: _Files) -> bool:
     """Whether the present update-bot config declares a cooldown.
 
     Dependabot uses a ``cooldown:`` block in dependabot.yml; Renovate uses
@@ -812,11 +1145,11 @@ async def _has_cooldown(cget: Any, gh: GitHub, cid: str, owner: str, repo: str) 
     approach used for the rest of the file-content checks.
     """
     for path in _DEPENDABOT_CONFIG_FILES:
-        content = await _read_text(cget, gh, cid, owner, repo, path)
+        content = await files.read_text(path)
         if content is not None:
             return "cooldown" in content
     for path in _RENOVATE_CONFIG_FILES:
-        content = await _read_text(cget, gh, cid, owner, repo, path)
+        content = await files.read_text(path)
         if content is not None:
             return "minimumReleaseAge" in content or "stabilityDays" in content
     return False
@@ -825,12 +1158,15 @@ async def _has_cooldown(cget: Any, gh: GitHub, cid: str, owner: str, repo: str) 
 _MAX_PAGES = 10  # bound a list resource at ~1000 items rather than silently capping at 100
 
 
-async def _paged(cget: Any, gh: GitHub, cid: str, path: str, params: dict[str, Any]) -> list:
-    """Accumulate a paginated list endpoint so a count isn't silently capped at one page."""
+async def _paged(
+    cget: Any, gh: GitHub, cid: str, path: str, params: dict[str, Any], **kw: Any
+) -> list:
+    """Accumulate a paginated list endpoint so a count isn't silently capped at one page.
+    ``kw`` is passed to ``cget`` (e.g. ``project=`` for a conditional reader)."""
     per_page = int(params.get("per_page", 100))
     items: list = []
     for page in range(1, _MAX_PAGES + 1):
-        data = await cget(gh, cid, path, {**params, "page": page})
+        data = await cget(gh, cid, path, {**params, "page": page}, **kw)
         if not isinstance(data, list) or not data:
             break
         items.extend(data)
@@ -853,40 +1189,34 @@ def _next_after_cursor(link_header: str | None) -> str | None:
     return after[0] if after else None
 
 
-async def _paged_cursor(gh: GitHub, cid: str, path: str, params: dict[str, Any]) -> list:
+async def _paged_cursor(
+    adapter: GitHubAdapter,
+    gh: GitHub,
+    cid: str,
+    path: str,
+    params: dict[str, Any],
+    project: Any = None,
+) -> list:
     """Accumulate a **cursor**-paginated list endpoint (e.g. dependabot alerts).
 
     Some GitHub list endpoints reject ``?page=`` (400 "Pagination using the page
     parameter is not supported") and instead page via an ``after`` cursor surfaced in the
     ``Link: rel="next"`` header. This follows that cursor (bounded by ``_MAX_PAGES`` like
     ``_paged``) so the count isn't silently capped at one page. A 403/404 (resource
-    unreadable/absent) degrades to the items gathered so far rather than aborting.
+    unreadable/absent) degrades to the items gathered so far rather than aborting; a rate
+    limit raises (spec 006 FR-009). Each page is a conditional read (#226).
     """
-    from githubkit.exception import RequestFailed
+    from hangar.providers.github.adapter import _Sentinel
 
     items: list = []
     after: str | None = None
-    from hangar.providers.base import count_request
-    from hangar.providers.github.adapter import rate_limited_from
-
     for _ in range(_MAX_PAGES):
         page_params = {**params, **({"after": after} if after else {})}
-        count_request()
-        try:
-            resp = await gh.arequest("GET", path, params=page_params)
-        except RequestFailed as exc:
-            # Quota exhaustion is not "unreadable": propagate so the snapshot is kept
-            # (spec 006 FR-009) instead of recording a truncated alert count.
-            if (limited := rate_limited_from(exc)) is not None:
-                raise limited from exc
-            if exc.response.status_code in (403, 404):
-                break
-            raise
-        data = resp.json()
-        if not isinstance(data, list) or not data:
+        data, link = await adapter.cached_page(gh, cid, path, page_params, project=project)
+        if isinstance(data, _Sentinel) or not isinstance(data, list) or not data:
             break
         items.extend(data)
-        after = _next_after_cursor(resp.headers.get("link"))
+        after = _next_after_cursor(link)
         if not after:
             break
     return items
@@ -910,6 +1240,7 @@ async def _pull_data(
     data = await _paged(
         cget, gh, cid, f"/repos/{owner}/{repo}/pulls",
         {"state": "open", "sort": "created", "direction": "desc", "per_page": 100},
+        project=_project_pulls,
     )
     bot = sum(1 for pr in data if is_bot_login((pr.get("user") or {}).get("login")))
     details: list[dict] = []
@@ -930,8 +1261,13 @@ async def _ci_status(
     cget: Any, gh: GitHub, cid: str, owner: str, repo: str, branch: str
 ) -> CIStatus:
 
-    data = await cget(gh, cid, f"/repos/{owner}/{repo}/actions/runs",
-                      {"branch": branch, "per_page": 1})
+    data = await cget(
+        gh,
+        cid,
+        f"/repos/{owner}/{repo}/actions/runs",
+        {"branch": branch, "per_page": 1},
+        project=_project_runs,
+    )
     if not isinstance(data, dict):
         return CIStatus.none
     runs = data.get("workflow_runs") or []
@@ -945,16 +1281,24 @@ async def _ci_status(
     return CIStatus.none
 
 
-async def _alert_counts(gh: GitHub, cid: str, owner: str, repo: str) -> AlertCounts:
+async def _alert_counts(
+    adapter: GitHubAdapter, gh: GitHub, cid: str, owner: str, repo: str
+) -> AlertCounts:
     # The dependabot alerts endpoint is cursor-paginated (rejects ?page=), so it needs the
     # Link/after cursor pager rather than the page-number _paged helper.
     data = await _paged_cursor(
-        gh, cid, f"/repos/{owner}/{repo}/dependabot/alerts", {"state": "open", "per_page": 100}
+        adapter,
+        gh,
+        cid,
+        f"/repos/{owner}/{repo}/dependabot/alerts",
+        {"state": "open", "per_page": 100},
+        project=_project_alerts,
     )
     counts = {"critical": 0, "high": 0, "moderate": 0, "low": 0}
     for alert in data:
-        sev = ((alert.get("security_advisory") or {}).get("severity")
-               or (alert.get("security_vulnerability") or {}).get("severity"))
+        sev = (alert.get("security_advisory") or {}).get("severity") or (
+            alert.get("security_vulnerability") or {}
+        ).get("severity")
         if sev in counts:
             counts[sev] += 1
     return AlertCounts(**counts)
@@ -974,94 +1318,160 @@ _NO_ALERTS = "unknown (missing_permission) without alert reads or on a 403; unde
 OBSERVATIONS: dict[str, CheckObservation] = {
     "dependabot_alerts": CheckObservation(
         "`GET /repos/{o}/{r}/vulnerability-alerts`: 204 enabled → pass, 404 disabled → fail",
-        _ALERTS, _NO_ALERTS),
+        _ALERTS,
+        _NO_ALERTS,
+    ),
     "dependabot_security_updates": CheckObservation(
         "`GET /repos/{o}/{r}/automated-security-fixes`: enabled and not paused → pass; disabled, paused or 404 → fail",
-        _ALERTS, _NO_ALERTS),
+        _ALERTS,
+        _NO_ALERTS,
+    ),
     "dependabot_updates": CheckObservation(
-        "Contents API: a Dependabot (`.github/dependabot.yml`) or Renovate config file exists",
-        _FILES, _NO_FILES),
+        "Default-branch tree (one read at the head commit): a Dependabot (`.github/dependabot.yml`) or Renovate config file exists",
+        _FILES,
+        _NO_FILES,
+    ),
     "cooldown": CheckObservation(
         "Contents of the update-bot config: Dependabot `cooldown:` or Renovate `minimumReleaseAge`/`stabilityDays`; no update bot → fail",
-        _FILES, _NO_FILES),
+        _FILES,
+        _NO_FILES,
+    ),
     "lockfile": CheckObservation(
-        "Contents API: a known lockfile exists (poetry, npm, yarn, pnpm, bun, uv, Cargo)",
-        _FILES, _NO_FILES),
+        "Default-branch tree (one read at the head commit): a known lockfile exists (poetry, npm, yarn, pnpm, bun, uv, Cargo)",
+        _FILES,
+        _NO_FILES,
+    ),
     "dep_review": CheckObservation(
         "`.github/workflows/*` reference `actions/dependency-review-action`. Workflow presence only: whether the dependency graph is enabled is NOT read (#110)",
-        _FILES, _NO_FILES),
+        _FILES,
+        _NO_FILES,
+    ),
     "actions_pinned_sha": CheckObservation(
         "`.github/workflows/*`: every `uses:` ref is pinned to a 40-hex commit SHA",
-        _FILES, _NO_FILES),
+        _FILES,
+        _NO_FILES,
+    ),
     "sbom": CheckObservation(
         "A committed SBOM file, or a workflow that runs an SBOM generator (syft, CycloneDX, SPDX)",
-        _FILES, _NO_FILES),
+        _FILES,
+        _NO_FILES,
+    ),
     "binary_artifacts": CheckObservation(
         "Recursive git tree of the default branch contains no executable/compiled artifacts",
-        _FILES, "unknown (missing_permission) without file reads or on a 403; undeterminable when the tree is truncated or unreadable"),
+        _FILES,
+        "unknown (missing_permission) without file reads or on a 403; undeterminable when the tree is truncated or unreadable",
+    ),
     "pinned_deps": CheckObservation(
-        "`Dockerfile` `FROM` lines pin by `@sha256` digest; no Dockerfile → pass",
-        _FILES, _NO_FILES),
+        "`Dockerfile` `FROM` lines pin by `@sha256` digest; no Dockerfile → pass", _FILES, _NO_FILES
+    ),
     "release_please": CheckObservation(
-        "Contents API: `release-please-config.json` or `.release-please-manifest.json` exists",
-        _FILES, _NO_FILES),
+        "Default-branch tree (one read at the head commit): `release-please-config.json` or `.release-please-manifest.json` exists",
+        _FILES,
+        _NO_FILES,
+    ),
     "conventional": CheckObservation(
         "A PR-title/commitlint action in `.github/workflows/*` or a commitlint config file",
-        _FILES, _NO_FILES),
+        _FILES,
+        _NO_FILES,
+    ),
     "changelog": CheckObservation(
-        "Contents API: `CHANGELOG.md` or `CHANGELOG` exists", _FILES, _NO_FILES),
+        "Default-branch tree (one read at the head commit): `CHANGELOG.md` or `CHANGELOG` exists",
+        _FILES,
+        _NO_FILES,
+    ),
     "release_health": CheckObservation(
         "Latest release date vs the default-branch HEAD commit date; fails at ≥ 14 days unreleased",
-        None, "pass when there is no release or no unreleased commit to age"),
+        None,
+        "pass when there is no release or no unreleased commit to age",
+    ),
     "ci_workflow_green": CheckObservation(
         "The latest Actions run on the default branch: success → pass; failure, timed-out or cancelled → fail",
-        None, "unknown (undeterminable) when there is no run, it is still in progress, or the runs are unreadable"),
+        None,
+        "unknown (undeterminable) when there is no run, it is still in progress, or the runs are unreadable",
+    ),
     "ci_tests_on_pr": CheckObservation(
         "`.github/workflows/*`: at least one workflow triggers `on: pull_request`",
-        _FILES, _NO_FILES),
+        _FILES,
+        _NO_FILES,
+    ),
     "signed_releases": CheckObservation(
         "A signing/provenance action (cosign, sigstore, SLSA) in a workflow, or signature assets on the latest release",
-        _FILES, _NO_FILES),
+        _FILES,
+        _NO_FILES,
+    ),
     "branch_protection": CheckObservation(
         "`GET /repos/{o}/{r}/branches/{default}/protection`: 200 → pass, 404 → fail",
-        _SETTINGS, _NO_SETTINGS),
+        _SETTINGS,
+        _NO_SETTINGS,
+    ),
     "codeowners": CheckObservation(
-        "Contents API: `CODEOWNERS` at the root, `.github/` or `docs/`", _FILES, _NO_FILES),
+        "Default-branch tree (one read at the head commit): `CODEOWNERS` at the root, `.github/` or `docs/`",
+        _FILES,
+        _NO_FILES,
+    ),
     "default_branch": CheckObservation(
-        "Repo metadata `default_branch` equals `main`", None,
-        "carried forward from the last snapshot when the repo resource returns 304"),
+        "Repo metadata `default_branch` equals `main`",
+        None,
+        "carried forward from the last snapshot when the repo resource returns 304",
+    ),
     "signed_commits": CheckObservation(
         "`GET …/branches/{default}/protection/required_signatures`: `enabled: true` → pass; disabled or unprotected (404) → fail",
-        _SETTINGS, _NO_SETTINGS),
+        _SETTINGS,
+        _NO_SETTINGS,
+    ),
     "security_md": CheckObservation(
-        "Contents API: `SECURITY.md` at the root or `.github/`", _FILES, _NO_FILES),
+        "Default-branch tree (one read at the head commit): `SECURITY.md` at the root or `.github/`",
+        _FILES,
+        _NO_FILES,
+    ),
     "secret_scanning": CheckObservation(
         "Repo metadata `security_and_analysis`: secret scanning AND push protection `enabled`",
-        None, "unknown (missing_permission) when `security_and_analysis` is omitted (non-admin token, some plans)"),
+        None,
+        "unknown (missing_permission) when `security_and_analysis` is omitted (non-admin token, some plans)",
+    ),
     "code_scanning": CheckObservation(
         "`GET /repos/{o}/{r}/code-scanning/analyses`: 200 → pass, 404 → fail",
-        _SETTINGS, _NO_SETTINGS),
+        _SETTINGS,
+        _NO_SETTINGS,
+    ),
     "two_fa": CheckObservation(
         "`GET /orgs/{owner}` `two_factor_requirement_enabled`: true → pass, false → fail",
         Capability.read_org_policy,
-        "unknown (missing_permission) without org-policy reads, on a 403, or when the field is hidden from a non-owner; unavailable when the owner is a user, not an org"),
+        "unknown (missing_permission) without org-policy reads, on a 403, or when the field is hidden from a non-owner; unavailable when the owner is a user, not an org",
+    ),
     "workflow_permissions": CheckObservation(
         "`GET /repos/{o}/{r}/actions/permissions/workflow`: default `read` → pass; `write` or 404 → fail",
-        _SETTINGS, _NO_SETTINGS),
+        _SETTINGS,
+        _NO_SETTINGS,
+    ),
     "dangerous_workflow": CheckObservation(
         "`.github/workflows/*` free of script-injection and untrusted-checkout (`pull_request_target`) patterns",
-        _FILES, _NO_FILES),
+        _FILES,
+        _NO_FILES,
+    ),
     "license": CheckObservation(
         "Repo metadata `license` (GitHub's license detection; the SPDX id is shown as evidence)",
-        None, "carried forward from the last snapshot when the repo resource returns 304"),
+        None,
+        "carried forward from the last snapshot when the repo resource returns 304",
+    ),
     "readme": CheckObservation(
-        "Contents API: `README.md`, `README.rst` or `README`", _FILES, _NO_FILES),
+        "Default-branch tree (one read at the head commit): `README.md`, `README.rst` or `README`",
+        _FILES,
+        _NO_FILES,
+    ),
     "description": CheckObservation(
-        "Repo metadata: a non-empty `description` AND at least one topic", None,
-        "carried forward from the last snapshot when the repo resource returns 304"),
+        "Repo metadata: a non-empty `description` AND at least one topic",
+        None,
+        "carried forward from the last snapshot when the repo resource returns 304",
+    ),
     "templates": CheckObservation(
-        "Contents API: `.github/ISSUE_TEMPLATE` or `.github/PULL_REQUEST_TEMPLATE.md`",
-        _FILES, _NO_FILES),
+        "Default-branch tree (one read at the head commit): `.github/ISSUE_TEMPLATE` or `.github/PULL_REQUEST_TEMPLATE.md`",
+        _FILES,
+        _NO_FILES,
+    ),
     "contributing": CheckObservation(
-        "Contents API: `CONTRIBUTING.md` at the root, `.github/` or `docs/`", _FILES, _NO_FILES),
+        "Default-branch tree (one read at the head commit): `CONTRIBUTING.md` at the root, `.github/` or `docs/`",
+        _FILES,
+        _NO_FILES,
+    ),
 }

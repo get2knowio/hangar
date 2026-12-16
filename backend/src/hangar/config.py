@@ -171,6 +171,18 @@ class Settings(BaseSettings):
     discovery_max_repos: int = Field(
         default=5000, ge=1, description="max repos discovered per connection (listing cap)"
     )
+    # Issue #226: the share of a connection's provider-reported hourly request quota the poller
+    # may spend. Each cycle may spend `limit x share x poll_interval / 3600` quota-consuming
+    # requests, and stops interrogating while the provider reports `remaining` at or below
+    # `limit x (1 - share)` — the rest is left for operator actions, agent verification and
+    # other tools sharing the credential. Only a provider that reports its quota (GitHub's
+    # X-RateLimit-* headers) is bounded this way; otherwise the repo budget above applies.
+    sync_quota_share: float = Field(
+        default=0.8,
+        gt=0,
+        le=1,
+        description="share of the provider's hourly request quota the poller may spend",
+    )
     # Provider-client resilience: a hung request must not stall the whole poll cycle, and a
     # single repo's interrogation fans out many sub-requests — bound the burst so it doesn't
     # trip GitHub's secondary (concurrency) rate limits. Both are plain knobs, not security

@@ -1758,6 +1758,15 @@ export interface components {
             /** @description provider HTTP requests this attempt made (pagination and per-repo calls) */
             requests: number;
             retry_after_seconds: number | null;
+            /** @description of `requests`, those the provider answered 304 Not Modified (GitHub documents that these are not charged against the quota; not yet measured on a real provider, #225; issue #226). Absent on attempts recorded before it was measured. */
+            revalidated?: number;
+            /** @description the provider-reported requests left in the current quota window at the end of the attempt; null when the provider reports none (issue #226) */
+            quota_remaining?: number | null;
+            /**
+             * @description why the attempt stopped interrogating before its repo budget: request_budget = this cycle spent its share of the hourly quota (HANGAR_SYNC_QUOTA_SHARE); quota_reserve = the provider reported the reserve left for everything else. The repos left are deferred, not failed (issue #226).
+             * @enum {string|null}
+             */
+            budget_stop?: "request_budget" | "quota_reserve" | null;
         };
         Coverage: {
             repos: number;
@@ -2334,6 +2343,9 @@ export interface components {
             provider_evaluates: boolean | null;
             open_pr_url: string | null;
             evaluated_at: string | null;
+            /** @description default-branch head commit the determination was read at (#222) */
+            observed_revision: string | null;
+            observed_revision_unavailable_reason: string | null;
         };
         PlanOverride: {
             suppressed: boolean;

@@ -62,9 +62,32 @@ from hangar.services.repo_detail import build_repo_detail
 from hangar.services.sync import is_stale
 
 OBSERVED_REVISION_UNAVAILABLE = (
-    "provider_does_not_report_revision: Hangar's provider adapters do not record which commit "
-    "a snapshot read, so the evaluated revision is unknown"
+    "provider_does_not_report_revision: this connection's provider (the offline demo "
+    "simulation) does not record which commit a snapshot read, so the evaluated revision is "
+    "unknown"
 )
+REVISION_SUPERSEDED = (
+    "revision_superseded: a webhook delivery changed this snapshot after its last full read, "
+    "so it no longer reflects one evaluated commit; the next read records the revision again"
+)
+REVISION_NOT_OBSERVED = (
+    "revision_not_observed: the last read could not determine the default-branch head commit "
+    "(an empty repository, an unreadable branch, or a snapshot stored before Hangar recorded "
+    "revisions)"
+)
+
+
+def observed_revision(repo: Repo, connection: ProviderConnection) -> tuple[str | None, str | None]:
+    """The commit the snapshot's checks were read at, or None with the reason (issue #222)."""
+    if connection.is_demo:
+        return None, OBSERVED_REVISION_UNAVAILABLE
+    if repo.observed_revision:
+        return repo.observed_revision, None
+    if repo.revision_superseded:
+        return None, REVISION_SUPERSEDED
+    return None, REVISION_NOT_OBSERVED
+
+
 PLAN_ID_UNAVAILABLE = (
     "no_reproducible_proposal: no provider adapter exposes a diff preview bound to a base "
     "SHA, and the Hangar pull-request tool is not available in this read-only release"
@@ -513,6 +536,7 @@ async def list_findings(
     score = ScoreBreakdown.model_validate(ctx.detail["score"])
     fresh = _freshness(ctx.repo)
     established, note = _compliance(score, counts, fresh.stale)
+    revision, revision_reason = observed_revision(ctx.repo, ctx.connection)
     return FindingsPage(
         evaluation_id=ev,
         connection_id=connection_id,
@@ -520,8 +544,8 @@ async def list_findings(
         provider=ctx.connection.provider_type,
         simulated=ctx.connection.is_demo,
         default_branch=ctx.repo.default_branch,
-        observed_revision=None,
-        observed_revision_unavailable_reason=OBSERVED_REVISION_UNAVAILABLE,
+        observed_revision=revision,
+        observed_revision_unavailable_reason=revision_reason,
         policy_version=policy_version(ctx.policy),
         freshness=fresh,
         score=score,
@@ -690,6 +714,7 @@ async def fix_plan(
             f"check_ids=['{check_id}']."
         )
 
+    plan_revision, plan_revision_reason = observed_revision(repo, connection)
     return FixPlan(
         evaluation_id=ev,
         connection_id=connection_id,
@@ -706,6 +731,8 @@ async def fix_plan(
             provider_evaluates=obs.evaluated if obs else None,
             open_pr_url=finding.open_pr_url,
             evaluated_at=_freshness(repo).evaluated_at,
+            observed_revision=plan_revision,
+            observed_revision_unavailable_reason=plan_revision_reason,
         ),
         expected_rule=rule,
         effective_policy=EffectivePolicy(

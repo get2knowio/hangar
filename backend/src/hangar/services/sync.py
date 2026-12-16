@@ -36,6 +36,7 @@ from hangar.providers.base import (
     DiscoveredRepo,
     Discovery,
     ProviderRateLimited,
+    QuotaState,
     RepoProvider,
     RequestMeter,
     metered,
@@ -156,10 +157,22 @@ class SyncService:
 
     async def _sync_locked(self, connection_id: str, trigger: str, meter: RequestMeter) -> int:
         attempt: dict = {
-            "trigger": trigger, "outcome": SyncOutcome.failed.value, "reason": None,
-            "listing_complete": False, "listed": 0, "attempted": 0, "observed": 0,
-            "failed": 0, "deferred": 0, "pruned": 0, "renamed": 0, "requests": 0,
+            "trigger": trigger,
+            "outcome": SyncOutcome.failed.value,
+            "reason": None,
+            "listing_complete": False,
+            "listed": 0,
+            "attempted": 0,
+            "observed": 0,
+            "failed": 0,
+            "deferred": 0,
+            "pruned": 0,
+            "renamed": 0,
+            "requests": 0,
             "retry_after_seconds": None,
+            "revalidated": 0,
+            "quota_remaining": None,
+            "budget_stop": None,
         }
         async with self._sessionmaker() as session:
             row = await session.get(ConnectionRow, connection_id)
@@ -273,11 +286,21 @@ class SyncService:
             batch = order[: get_settings().sync_repos_per_cycle]
             rate_limited: ProviderRateLimited | None = None
             observed = failed = 0
+            budget_stop: str | None = None
+            quota_reset: datetime | None = None
 
             # Per-repo isolation: a single repo's failure must not discard the snapshots
             # of repos already synced this cycle (SC-009). Each success is committed
             # immediately so a later failure can only roll back its own partial work.
             for ref in batch:
+                # Request budget (#226): stop before a repo once this cycle has spent its share
+                # of the provider's hourly quota, or the provider reports the reserve reached.
+                # The repos left are deferred to a later cycle (fair order), never failed.
+                quota = _quota_of(provider, connection)
+                budget_stop = _budget_stop(meter, quota)
+                if budget_stop is not None:
+                    quota_reset = quota.reset_at if quota is not None else None
+                    break
                 started = datetime.now(UTC)
                 try:
                     existing = await session.get(RepoRow, (ref, connection_id))
@@ -300,32 +323,64 @@ class SyncService:
                     # request would fail and burn the reset window (FR-009).
                     await session.rollback()
                     failed += 1
-                    await self._mark_repo(session, connection_id, ref,
-                                          SyncErrorCode.rate_limited, started)
+                    await self._mark_repo(
+                        session, connection_id, ref, SyncErrorCode.rate_limited, started
+                    )
                     rate_limited = exc
                     break
                 except Exception as exc:  # noqa: BLE001 - resilience boundary (one repo)
-                    log.warning("sync.repo_failed", connection=connection_id, repo=ref,
-                                error=str(exc), note="keeping last good snapshot for this repo")
+                    log.warning(
+                        "sync.repo_failed",
+                        connection=connection_id,
+                        repo=ref,
+                        error=str(exc),
+                        note="keeping last good snapshot for this repo",
+                    )
                     await session.rollback()
                     failed += 1
-                    await self._mark_repo(session, connection_id, ref, SyncErrorCode.error,
-                                          started)
+                    await self._mark_repo(session, connection_id, ref, SyncErrorCode.error, started)
+
+            final_quota = _quota_of(provider, connection)
+            attempt["quota_remaining"] = final_quota.remaining if final_quota else None
 
         attempted = observed + failed
-        attempt.update(attempted=attempted, observed=observed, failed=failed,
-                       deferred=len(order) - attempted)
+        attempt.update(
+            attempted=attempted,
+            observed=observed,
+            failed=failed,
+            deferred=len(order) - attempted,
+            budget_stop=budget_stop,
+        )
         if rate_limited is not None:
             until = self._record_failure(
                 connection_id, retry_after_seconds=rate_limited.retry_after_seconds
             )
             attempt["reason"] = SyncReason.rate_limited.value
             attempt["retry_after_seconds"] = _secs(rate_limited.retry_after_seconds)
-            log.warning("sync.rate_limited", connection=connection_id, stage="repos",
-                        backoff_until=until.isoformat(), deferred=attempt["deferred"])
+            log.warning(
+                "sync.rate_limited",
+                connection=connection_id,
+                stage="repos",
+                backoff_until=until.isoformat(),
+                deferred=attempt["deferred"],
+            )
         else:
             # Discovery succeeded (repos were listable) — clear any prior backoff.
             self._record_success(connection_id)
+            if budget_stop == _QUOTA_RESERVE and quota_reset is not None:
+                # Nothing to gain polling before the window resets: scheduled cycles skip
+                # this connection until then (a manual refresh still runs). Not a failure.
+                if quota_reset > datetime.now(UTC):
+                    self._backoff_until[connection_id] = quota_reset
+            if budget_stop is not None:
+                log.info(
+                    "sync.budget_reached",
+                    connection=connection_id,
+                    stop=budget_stop,
+                    deferred=attempt["deferred"],
+                    quota_cost=meter.quota_cost,
+                    note="remaining repos are deferred to a later cycle",
+                )
             if not discovery.complete:
                 attempt["reason"] = SyncReason.listing_incomplete.value
             elif failed:
@@ -344,6 +399,7 @@ class SyncService:
     ) -> None:
         """Persist the attempt summary; advance ``last_sync_at`` only on ``ok`` (FR-002)."""
         attempt["requests"] = meter.count
+        attempt["revalidated"] = meter.not_modified
         now = datetime.now(UTC)
         try:
             async with self._sessionmaker() as session:
@@ -412,6 +468,9 @@ class SyncService:
         row.sync_error = None
         if snapshot.provider_repo_id is not None:
             row.provider_repo_id = snapshot.provider_repo_id
+        # The commit this read evaluated (#222) — replaced on every observation, so a read that
+        # could not determine it clears an older revision rather than claiming it still holds.
+        row.observed_revision = snapshot.observed_revision
         # Webhook ordering baseline (R7): the poll replaces all webhook-derived state. The
         # watermark is when this repo's read STARTED, so a delivery for a change after it is
         # still applied. Only an adapter that reported every open PR yields a usable baseline.
@@ -475,6 +534,47 @@ def _order_at(at: datetime | None) -> datetime:
     if at is None:
         return _EPOCH
     return at if at.tzinfo is not None else at.replace(tzinfo=UTC)
+
+
+def _quota_of(provider: RepoProvider, connection: ProviderConnection) -> QuotaState | None:
+    """The quota the provider last reported for the connection; None when it reports none
+    (an adapter without a ``quota`` method, or one that has not seen a reply yet)."""
+    quota_of = getattr(provider, "quota", None)
+    if quota_of is None:
+        return None
+    quota = quota_of(connection)
+    return quota if isinstance(quota, QuotaState) else None
+
+
+_QUOTA_RESERVE = "quota_reserve"
+_REQUEST_BUDGET = "request_budget"
+
+
+def _budget_stop(meter: RequestMeter, quota: QuotaState | None) -> str | None:
+    """Why this cycle must not interrogate another repo, or None (issue #226).
+
+    Only a provider-reported quota bounds a cycle. With ``share`` = ``sync_quota_share``:
+    the provider's ``remaining`` at or below ``limit x (1 - share)`` is the reserve left for
+    everything but the poller; and a cycle's own spend (requests answered 304 excluded — GitHub
+    does not charge them) is capped at ``limit x share x poll_interval / 3600``, so the
+    poller's spend per hour stays within ``limit x share`` plus one repo per cycle.
+    """
+    if quota is None:
+        return None
+    settings = get_settings()
+    share = settings.sync_quota_share
+    # Whole requests: limit x (1 - share) in floating point can land a hair under the
+    # integer it means (5000 x 0.2 = 999.99…), which would let the poller take the reserve.
+    reserve = quota.limit - round(quota.limit * share)
+    # A report from a window that has since reset says nothing about what is left now; the
+    # next response reports the new window. Only the per-cycle allowance applies until then.
+    window_open = quota.reset_at is None or quota.reset_at > datetime.now(UTC)
+    if window_open and quota.remaining <= reserve:
+        return _QUOTA_RESERVE
+    allowance = quota.limit * share * settings.poll_interval_seconds / 3600
+    if meter.quota_cost >= allowance:
+        return _REQUEST_BUDGET
+    return None
 
 
 def _secs(value: float | None) -> int | None:

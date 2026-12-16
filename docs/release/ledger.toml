@@ -565,8 +565,8 @@ sc = ["SC-010"]
 journey = "An operator opens the dashboard repeatedly."
 owner = "@pofallon"
 role = "operator"
-implementation = ["backend/src/hangar/providers/github/adapter.py:205-250"]
-missing_proof = "A call-count and quota measurement on a real provider across several poll cycles (#225). Mocked measurement now exists: last_attempt.requests equals the HTTP requests respx saw, 1 listing request per 100 repos plus 65 per interrogated repo; dashboard reads make no provider request. At 65 requests per repo, the default budget of 500 repos per cycle can exceed GitHub's 5,000 requests/hour; a rate limit now stops the cycle and backs off instead of being recorded as a permission unknown (#226)."
+implementation = ["backend/src/hangar/providers/github/adapter.py", "backend/src/hangar/providers/github/detection.py", "backend/src/hangar/services/sync.py", "docs/sync-cost.md"]
+missing_proof = "A call-count and quota measurement on a real provider across several poll cycles (#225). Mocked measurement only: last_attempt.requests equals the HTTP requests respx saw; 1 listing request per 100 repos plus 16 per typical repo on a first read (was 50) and 13 on an unchanged one, 2 of them quota-consuming (was 49); a repo whose head commit cannot be read still costs 65. Each cycle stops before the next repo once it has spent limit x HANGAR_SYNC_QUOTA_SHARE (0.8) x poll interval / 3600 quota-consuming requests (about 333 per 5-minute cycle on GitHub) or the provider reports 1,000 or fewer left, and defers the rest (#226). Whether 304s are free of quota, and the real per-repo cost, are unmeasured on GitHub."
 status = "unverified"
 follow_up = ["#225", "#226"]
 beta_gating = true
@@ -593,6 +593,16 @@ class = "mocked"
 
 [[claim.tests]]
 path = "backend/tests/integration/test_sync_budget_and_overlap.py"
+names = []
+class = "mocked"
+
+[[claim.tests]]
+path = "backend/tests/integration/test_sync_quota_budget.py"
+names = []
+class = "mocked"
+
+[[claim.tests]]
+path = "backend/tests/integration/test_tree_reads.py"
 names = []
 class = "mocked"
 
@@ -710,14 +720,19 @@ source = "README § How it works"
 journey = "An operator leaves Hangar polling a large fleet."
 owner = "@pofallon"
 role = "operator"
-implementation = ["backend/src/hangar/providers/github/adapter.py:205-250"]
-missing_proof = "A real-provider run measuring rate-limit consumption across consecutive unchanged polls (#225). Spec 006 makes the repo listing conditional (a second cycle's listing pages are 304s) but per-repo sub-resource reads are still unconditional (about 64 per repo in the mocked measurement), ETags are memory-only and Gitea sends no conditional requests, so an unchanged poll still costs quota (#226)."
+implementation = ["backend/src/hangar/providers/github/adapter.py", "backend/src/hangar/providers/github/detection.py"]
+missing_proof = "A real-provider run measuring rate-limit consumption across consecutive unchanged polls (#225). Since #226 the listing and every GitHub sub-resource read that returns a body are conditional, and an unchanged head commit re-reads no tree or file (mocked: 13 requests per unchanged typical repo, 11 of them 304s). An unchanged poll still costs quota: the vulnerability-alerts probe answers 204 with no ETag and the signed-commits read answers 404 when the branch is unprotected, so neither can be a 304 (2 per typical repo in the mocked measurement), ETags and remembered answers are memory-only (a restart pays a full read), and Gitea sends no conditional requests. Whether GitHub charges 304s is unverified."
 status = "contradicted"
 follow_up = ["#225", "#226"]
 
 [[claim.tests]]
 path = "backend/tests/integration/test_github_live.py"
 names = []
+class = "mocked"
+
+[[claim.tests]]
+path = "backend/tests/integration/test_request_measurement.py"
+names = ["test_an_unchanged_repo_costs_almost_no_quota"]
 class = "mocked"
 
 [[claim.evidence]]
@@ -2058,19 +2073,24 @@ class = "mocked"
 [[claim]]
 id = "AGENT-VERIFY-HONEST"
 title = "Agent verification reports a pass only from a fresh provider read"
-claim = "hangar_verify_fix reports verified only when a bounded fresh read, evaluated without the remediation overlay, shows every requested check as verified_pass; a recorded remediation or mark-merged is not_verified when the read still fails, provider failures leave the cached snapshot untouched, and an unconfirmable expected revision is inconclusive."
+claim = "hangar_verify_fix reports verified only when a bounded fresh read, evaluated without the remediation overlay, shows every requested check as verified_pass; a recorded remediation or mark-merged is not_verified when the read still fails, provider failures leave the cached snapshot untouched, and an unconfirmable expected revision is inconclusive; an expected revision that differs from the evaluated head commit is inconclusive, never a pass."
 source = "spec 008 FR-008..FR-011, SC-004"
 journey = "An agent claims its fix worked; the operator needs to know whether Hangar actually saw it."
 owner = "@pofallon"
 role = "product"
 implementation = ["backend/src/hangar/services/verification.py"]
-missing_proof = "A verification against a real provider after a real merge (#221); adapters do not report the evaluated revision yet (#222)."
+missing_proof = "A verification against a real provider after a real merge (#221). The GitHub and Gitea adapters now record the default-branch head commit a read evaluated and verification compares expected_revision with it (#222), but only against mocked providers; no real merge has been verified at a real revision."
 status = "unverified"
-follow_up = ["#221", "#222"]
+follow_up = ["#221"]
 
 [[claim.tests]]
 path = "backend/tests/integration/test_agent_verify.py"
 names = ["test_mark_merged_without_a_passing_read_is_not_verified", "test_a_fresh_passing_read_is_verified_and_the_ui_agrees"]
+class = "mocked"
+
+[[claim.tests]]
+path = "backend/tests/integration/test_agent_revision.py"
+names = ["test_a_mismatch_is_never_a_pass", "test_a_confirmed_revision_lets_a_passing_read_verify", "test_a_read_without_a_revision_cannot_confirm_one"]
 class = "mocked"
 
 [[matrix]]
