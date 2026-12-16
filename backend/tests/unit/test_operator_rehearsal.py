@@ -1,0 +1,244 @@
+"""The operator rehearsal (spec 017): the assertions it makes about a score, a reviewed PR and the
+audit log, the environment it gives the image, and that a failed run still cleans up and reports
+without leaking a secret. The Docker-backed run is the go-no-go workflow."""
+
+from __future__ import annotations
+
+import copy
+import importlib.util
+import json
+import re
+import sys
+from pathlib import Path
+from typing import Any
+
+import pytest
+
+_ROOT = Path(__file__).resolve().parents[3]
+_spec = importlib.util.spec_from_file_location(
+    "operator_rehearsal", _ROOT / "scripts" / "release" / "operator_rehearsal.py"
+)
+assert _spec and _spec.loader
+orh = importlib.util.module_from_spec(_spec)
+sys.modules["operator_rehearsal"] = orh
+_spec.loader.exec_module(orh)
+
+CONTRACT = _ROOT / "specs" / "017-go-no-go-rehearsal" / "contracts" / "operator-rehearsal.md"
+
+
+def _detail() -> dict[str, Any]:
+    checks = (
+        [{"id": f"p{i}", "status": "pass", "suppressed_reason": None} for i in range(3)]
+        + [{"id": f"f{i}", "status": "fail", "suppressed_reason": None} for i in range(4)]
+        + [{"id": f"u{i}", "status": "unknown", "suppressed_reason": None} for i in range(2)]
+        + [{"id": "s0", "status": "fail", "suppressed_reason": ".hangar.json"}]
+    )
+    return {
+        "score": {
+            "enabled": 10,
+            "suppressed": 1,
+            "denominator": 9,
+            "numerator": 3,
+            "verified_pass": 3,
+            "remediated": 0,
+            "pending": 0,
+            "working": 0,
+            "fail": 4,
+            "unknown": 2,
+            "unknown_by_reason": {"unavailable": 1, "not_evaluated": 1},
+        },  # fmt: skip
+        "check_groups": [
+            {"group": "A", "checks": checks[:5]},
+            {"group": "B", "checks": checks[5:]},
+        ],
+    }
+
+
+def test_the_step_list_is_the_contracts() -> None:
+    rows = re.findall(r"^\| \d+ \| `([a-z-]+)` \|", CONTRACT.read_text(), re.M)
+    assert tuple(rows) == orh.STEPS
+
+
+def test_a_consistent_score_reconciles() -> None:
+    assert orh.score_reconciles(_detail()) == []
+
+
+@pytest.mark.parametrize(
+    ("mutate", "needle"),
+    [
+        (lambda d: d["score"].update(denominator=10), "denominator"),
+        (lambda d: d["score"].update(numerator=4), "numerator"),
+        (lambda d: d["score"].update(fail=5), "fail"),
+        (lambda d: d["score"]["unknown_by_reason"].update(unavailable=2), "unknown_by_reason"),
+        (lambda d: d["check_groups"][0]["checks"][0].update(status="fail"), "checks show"),
+        (lambda d: d["check_groups"][1]["checks"].append({"id": "p0", "status": "pass"}), "twice"),
+        (lambda d: d["score"].pop("unknown"), "missing a count"),
+    ],
+)
+def test_a_score_that_does_not_add_up_is_reported(mutate: Any, needle: str) -> None:
+    detail = _detail()
+    mutate(detail)
+    problems = orh.score_reconciles(detail)
+    assert problems and any(needle in p for p in problems), problems
+
+
+PREVIEW = {"branch": "hangar/license", "base_branch": "main", "path": "LICENSE", "content": "MIT\n"}
+PR = {"head": {"ref": "hangar/license"}, "base": {"ref": "main"}, "state": "open"}
+
+
+def test_a_pr_that_is_the_preview_passes_review() -> None:
+    assert orh.pr_matches_preview(PREVIEW, PR, "MIT\n") == []
+
+
+@pytest.mark.parametrize(
+    ("pr", "content", "needle"),
+    [
+        ({**PR, "head": {"ref": "other"}}, "MIT\n", "head"),
+        ({**PR, "base": {"ref": "release"}}, "MIT\n", "base"),
+        (PR, "Apache\n", "differs from the preview"),
+        (PR, None, "differs from the preview"),
+        ({**PR, "state": "closed"}, "MIT\n", "state"),
+    ],
+)
+def test_a_pr_that_is_not_the_preview_fails_review(pr: Any, content: Any, needle: str) -> None:
+    problems = orh.pr_matches_preview(PREVIEW, pr, content)
+    assert any(needle in p for p in problems), problems
+
+
+URL = "http://gitea:3000/rehearsal-fleet/api/pulls/1"
+
+
+def _audit() -> list[dict[str, Any]]:
+    mine = [
+        {
+            "repo_id": "api",
+            "check_id": "license",
+            "outcome": o,
+            "actor": "rehearsal-operator",
+            "pr_url": URL,
+        }
+        for o in orh.EXPECTED_AUDIT
+    ]
+    other = {
+        "repo_id": "web",
+        "check_id": "license",
+        "outcome": "pr_opened",
+        "actor": "x",
+        "pr_url": "y",
+    }
+    return [mine[0], other, *mine[1:]]
+
+
+def test_the_audit_review_accepts_exactly_the_actions_taken() -> None:
+    assert orh.review_audit(_audit(), "api", "license", "rehearsal-operator", URL) == []
+
+
+@pytest.mark.parametrize(
+    ("mutate", "needle"),
+    [
+        # The idempotent repeat must not add an entry.
+        (lambda a: a.append({**a[0], "outcome": "pr_opened"}), "outcomes"),
+        # A fabricated verified entry with no merge behind it.
+        (lambda a: a.pop(2), "outcomes"),
+        (lambda a: a[0].update(actor="anonymous"), "attributed"),
+        (lambda a: a[3].update(pr_url="http://elsewhere/pulls/2"), "names"),
+    ],
+)
+def test_the_audit_review_refuses_anything_else(mutate: Any, needle: str) -> None:
+    audit = copy.deepcopy(_audit())
+    mutate(audit)
+    problems = orh.review_audit(audit, "api", "license", "rehearsal-operator", URL)
+    assert any(needle in p for p in problems), problems
+
+
+def test_leaked_finds_a_secret_in_any_file(tmp_path: Path) -> None:
+    (tmp_path / "a.log").write_text("nothing here")
+    (tmp_path / "b.json").write_text('{"token": "s3cr3t-value"}')
+    assert orh.leaked(tmp_path.iterdir(), ["s3cr3t-value", ""]) == [str(tmp_path / "b.json")]
+
+
+class _Stack:
+    """A stack whose start fails: the run must still clean up and write an honest report."""
+
+    hangar_url = "http://127.0.0.1:1"
+    gitea_url = "http://127.0.0.1:2"
+    gitea_for_hangar = "http://gitea:3000"
+    gitea_version = ""
+
+    def __init__(self) -> None:
+        self.env: dict[str, str] = {}
+        self.cleaned = False
+        self.logs_saved = False
+
+    def start(self, hangar_env: dict[str, str], gitea_admin: tuple[str, str]) -> None:
+        self.env = dict(hangar_env)
+        raise orh.StepFailed("docker pull gitea/gitea:1.24.6 failed")
+
+    def stop_provider(self) -> None:  # pragma: no cover - never reached
+        raise AssertionError
+
+    def start_provider(self) -> None:  # pragma: no cover - never reached
+        raise AssertionError
+
+    def save_logs(self, report: Path) -> None:
+        self.logs_saved = True
+        (report / "logs").mkdir(exist_ok=True)
+        (report / "logs" / "hangar.log").write_text("started\n")
+
+    def cleanup(self) -> None:
+        self.cleaned = True
+
+
+def test_a_failed_setup_cleans_up_and_reports_without_secrets(tmp_path: Path) -> None:
+    stack = _Stack()
+    rehearsal = orh.Rehearsal(stack, "hangar:rehearsal", "linux/amd64", tmp_path)
+    assert rehearsal.execute() == 1
+    assert stack.cleaned and stack.logs_saved
+    report = json.loads((tmp_path / "operator-rehearsal.json").read_text())
+    assert report["result"] == "fail"
+    assert [(s["name"], s["result"]) for s in report["steps"]] == [
+        ("setup", "fail"),
+        ("artifacts-secret-free", "pass"),
+    ]
+    assert "docker pull" in report["steps"][0]["error"]
+    blob = "".join(f.read_text() for f in tmp_path.rglob("*") if f.is_file())
+    for secret in rehearsal.secrets():
+        assert not secret or secret not in blob
+
+
+def test_the_image_runs_fail_closed_and_offline_of_demo_data() -> None:
+    env = orh.Rehearsal(_Stack(), "i", "linux/amd64", Path("/nonexistent")).hangar_env()
+    assert env["HANGAR_ACCESS_MODE"] == "forward-auth"
+    assert env["HANGAR_FORWARD_AUTH_ALLOWED_USER"] == orh.OPERATOR
+    assert len(env["HANGAR_TRUSTED_PROXY_SECRET"]) >= 32
+    assert env["HANGAR_SEED_DEMO_DATA"] == "false"
+    assert "HANGAR_TRUSTED_PROXY_CIDR" not in env  # the secret alone decides trust
+    documented = (_ROOT / "docs" / "configuration.md").read_text()
+    for name in env:
+        assert f"`{name}`" in documented, f"{name} is not documented"
+
+
+def test_a_passing_run_requires_every_step_in_order() -> None:
+    assert orh.STEPS[0] == "setup" and orh.STEPS[-1] == "artifacts-secret-free"
+    assert {"protected-access", "scoped-sync", "stale-data-recovery", "score-explanation",
+            "reviewed-pr", "verified-pass", "audit-review"} <= set(orh.STEPS)  # fmt: skip
+
+
+# Regression: Gitea answers 405 "Please try again later" while a fresh pull request's
+# mergeability is still being computed; the rehearsal failed its verified-pass step on
+# that race. Only that answer is retried; every other refusal stays final.
+@pytest.mark.parametrize(
+    ("status", "body", "pending"),
+    [
+        (405, {"message": "Please try again later"}, True),
+        (405, "Please try again later", True),
+        (405, {"message": "Not all required status checks successful"}, False),
+        (409, {"message": "Please try again later"}, False),
+        (200, None, False),
+        (405, None, False),
+    ],
+)
+def test_merge_not_ready_only_waits_out_the_mergeability_race(
+    status: int, body: Any, pending: bool
+) -> None:
+    assert orh.merge_not_ready(status, body) is pending

@@ -12,6 +12,21 @@ is the human-readable summary going forward.
 
 _Changes landing on `main` that have not yet been released._
 
+### Added — go/no-go rehearsal of a frozen candidate (spec 017)
+
+- **Go/no-go rehearsal** workflow (`.github/workflows/go-no-go.yml`): per claimed platform, freezes the
+  candidate (image, revision, docs, quickstart, announcement draft, ledger) and rehearses clean install,
+  protected access, scoped sync, stale-data recovery, score explanation, one reviewed PR, a verified
+  pass, the audit review, backup restore and upgrade on that image. The operator steps run against a
+  disposable real Gitea fleet the run creates (`scripts/release/operator_rehearsal.py`). It publishes
+  nothing; `workflow_dispatch` with a pushed digest rehearses a candidate unchanged.
+- **`scripts/release/go_no_go.py`**: `freeze`, `record` (recommendation `no-go`, `hold` or
+  `ready-for-owner-decision`, never `go`), `promises`, `check-decision` (separate promote and announce
+  approvals) and `verify-public` (read-only check of the public digest and quickstart after promotion).
+- **`docs/release/go-no-go.md`**: the procedure, launch coverage and the pause, warn, withdraw and
+  recovery-guidance triggers; a decision-record template, an announcement draft and a tester-feedback
+  template. The final-digest real-fleet rehearsal, testers and sign-off are the owner's (#251).
+
 ### Added — agents can open the fix PR Hangar previewed (spec 012)
 
 - **`hangar_open_fix_pr`** (MCP) and `POST /api/v1/agent/repos/{connection_id}/{repo_id}/checks/{check_id}/fix-pr`.

@@ -14,6 +14,10 @@ Current state: open [`LEDGER.md`](LEDGER.md) and read **Needs attention**. No to
 | `../../backend/tests/unit/test_release_ledger.py` | Runs `check` against the committed ledger on every pull request and proves each rule rejects a broken ledger. |
 | `image-verification.md` | How releases are gated, signed and promoted; verify an image, find the previous known-good digest, roll back, retry, rehearse. Spec 005. |
 | `vulnerability-triage.toml` | Reviewed vulnerability exceptions the release scan honours (each with a reason, a reviewer and an expiry). |
+| `go-no-go.md` | Freeze a candidate, rehearse it, decide, verify what the public can reach, then announce; launch coverage and the pause, warn, withdraw and recovery triggers. Spec 017. |
+| `decision-record.template.toml` | The owner's go/no-go decision record, with separate promote and announce approvals; checked by `scripts/release/go_no_go.py check-decision`. |
+| `announcement-draft.md` | The announcement draft, never posted from the repository; every promise names the ledger claim behind it. |
+| `tester-feedback.template.md` | What a tester records: path, timings, problems and whether they block. |
 
 The schema and the rules (L001-L018) are in `specs/002-beta-release-qualification/contracts/ledger-schema.md`.
 
