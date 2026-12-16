@@ -34,6 +34,17 @@ from hangar.domain.models import (
 RemediationMap = dict[tuple[str, str, str], RemediationState]
 
 
+class FilteredRemediationMap(dict[tuple[str, str, str], RemediationState]):
+    """A remediation overlay that ``repositories.overlay_state`` has already filtered.
+
+    Only this type may carry a ``fixed`` that counts: the loaders build it after dropping
+    every state but the in-flight ones and a DEMO connection's simulated fix. A plain dict
+    handed to :func:`determination` — a future caller that skipped the loaders — never turns
+    ``fixed`` into a pass, so the guarantee does not rest on every caller remembering
+    (spec 009, Constitution VIII).
+    """
+
+
 def default_policy() -> Policy:
     """All catalog checks enabled; targets seeded from each check's default (prototype ``buildPolicy``)."""
     entries = [
@@ -78,7 +89,7 @@ def determination(
     # applied, verified — leaves the provider's own determination in charge: on a live
     # connection a pass comes only from a fresh read (spec 009, Constitution VIII).
     rem = (remediations or {}).get((repo.connection_id, repo.id, check_id))
-    if rem is RemediationState.fixed:
+    if rem is RemediationState.fixed and isinstance(remediations, FilteredRemediationMap):
         return Determination.remediated, None
     if rem is RemediationState.working:
         return Determination.working, None

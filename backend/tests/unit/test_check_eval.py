@@ -5,6 +5,7 @@ from __future__ import annotations
 from hangar.domain.checks import CATALOG, GROUPS, all_checks
 from hangar.domain.models import FindingStatus, RemediationState, Repo
 from hangar.domain.policy import (
+    FilteredRemediationMap,
     default_policy,
     effective_status,
     enabled_checks,
@@ -59,7 +60,7 @@ def test_remediation_overlay_changes_status() -> None:
     pr_open = {key: RemediationState.pr_open}
     assert effective_status(repo, "license", pr_open) is FindingStatus.pending
 
-    fixed = {key: RemediationState.fixed}
+    fixed = FilteredRemediationMap({key: RemediationState.fixed})
     assert effective_status(repo, "license", fixed) is FindingStatus.passing
 
 
@@ -76,7 +77,9 @@ def test_hygiene_rollup_math() -> None:
     assert hygiene(one_fail, policy) == expected
 
     # a fixed remediation restores that check to passing → back to 100
-    fixed_map = {(one_fail.connection_id, one_fail.id, "license"): RemediationState.fixed}
+    fixed_map = FilteredRemediationMap(
+        {(one_fail.connection_id, one_fail.id, "license"): RemediationState.fixed}
+    )
     assert hygiene(one_fail, policy, fixed_map) == 100
 
 
@@ -125,3 +128,16 @@ def test_all_checks_suppressed_is_not_measured() -> None:
     repo = _repo(fails=["license"], suppressions={c.id: "" for c in all_checks()})
     # Empty scored set → no figure (None), never 100 and never a divide-by-zero.
     assert hygiene(repo, policy) is None
+
+
+def test_an_unfiltered_fixed_never_becomes_a_pass() -> None:
+    """Spec 009 defence in depth: only a loader-filtered overlay may carry a counting ``fixed``.
+    A plain dict (a caller that skipped ``repositories.overlay_state``) leaves the provider's
+    own determination in charge, so a failing check stays failing."""
+    policy = default_policy()
+    repo = _repo(fails=["license"])
+    key = (repo.connection_id, repo.id, "license")
+    raw = {key: RemediationState.fixed}
+    assert effective_status(repo, "license", raw) is FindingStatus.fail
+    assert hygiene(repo, policy, raw) == hygiene(repo, policy)
+    assert effective_status(repo, "license", FilteredRemediationMap(raw)) is FindingStatus.passing

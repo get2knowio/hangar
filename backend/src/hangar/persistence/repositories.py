@@ -17,7 +17,7 @@ from hangar.domain.models import (
     RemediationState,
     Repo,
 )
-from hangar.domain.policy import RemediationMap, default_policy
+from hangar.domain.policy import FilteredRemediationMap, RemediationMap, default_policy
 from hangar.persistence.models import (
     AuditRow,
     ConnectionRow,
@@ -282,7 +282,7 @@ async def remediation_map(
         stmt = stmt.where(RemediationRow.connection_id == connection_id)
     rows = (await session.execute(stmt)).scalars().all()
     demo = set((await session.execute(_demo_ids_stmt())).scalars().all())
-    out: RemediationMap = {}
+    out = FilteredRemediationMap()
     for r in rows:
         rem = overlay_state(r.state, is_demo=r.connection_id in demo)
         if rem is not None:
@@ -320,7 +320,7 @@ async def remediation_map_and_pr_urls_for_repo(
     rows = await remediation_rows_for_repo(session, connection_id, repo_id)
     conn = await session.get(ConnectionRow, connection_id)
     is_demo = bool(conn is not None and conn.is_demo)
-    state: RemediationMap = {}
+    state = FilteredRemediationMap()
     for r in rows:
         rem = overlay_state(r.state, is_demo=is_demo)
         if rem is not None:
