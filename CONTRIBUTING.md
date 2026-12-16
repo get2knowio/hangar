@@ -248,7 +248,7 @@ UI). Full list with comments lives in [`deploy/.env.example`](deploy/.env.exampl
 | `HANGAR_DATABASE_URL` | no | `sqlite+aiosqlite:///./hangar.db` | Full SQLAlchemy URL escape hatch (used only when no `HANGAR_POSTGRES_HOST`). |
 | `HANGAR_POLL_INTERVAL_SECONDS` | no | `300` | Per-connection poll ceiling (ETag/webhook-driven). |
 | `HANGAR_STALE_AFTER_SECONDS` | no | `900` | Age after which a cached snapshot is flagged "stale" in the UI. |
-| `HANGAR_SYNC_REPOS_PER_CYCLE` | no | `500` | Max repos interrogated per connection per poll cycle; larger connections rotate least recently attempted first. |
+| `HANGAR_SYNC_REPOS_PER_CYCLE` | no | `100` | Max repos interrogated per connection per poll cycle; larger connections rotate least recently attempted first. Raise it for fleets over ~100 repos per connection that should refresh every cycle (see [docs/sync-cost.md](docs/sync-cost.md)). |
 | `HANGAR_DISCOVERY_MAX_REPOS` | no | `5000` | Repo-listing cap per connection; reaching it marks the listing partial (nothing is pruned). |
 | `HANGAR_SYNC_QUOTA_SHARE` | no | `0.8` | Share of a connection's provider-reported hourly request quota the poller may spend. A cycle stops interrogating after `quota × share × poll interval ÷ 3600` quota-consuming requests (304s excluded) or once the provider reports `quota × (1 − share)` or fewer left; the rest is deferred. GitHub (5,000/h) at the defaults: ≤ ~333 per 5-minute cycle, ~4,000/h, 1,000 kept in reserve. Providers that report no quota (Gitea) are bounded by `HANGAR_SYNC_REPOS_PER_CYCLE` only. Per-repo cost and the arithmetic: [docs/sync-cost.md](docs/sync-cost.md). |
 | `HANGAR_GITHUB_HTTP_TIMEOUT_SECONDS` | no | `30` | Per-request timeout for provider calls, so one hung request can't stall the poll cycle. |

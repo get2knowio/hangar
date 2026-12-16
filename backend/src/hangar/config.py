@@ -165,8 +165,11 @@ class Settings(BaseSettings):
     # `discovery_max_repos` (reaching it marks the listing partial, so nothing is pruned);
     # each cycle interrogates at most `sync_repos_per_cycle` repos, least recently attempted
     # first, so every listed repo is attempted within ceil(N / budget) cycles. Plain knobs.
+    # 100 covers a typical single-operator fleet in one steady-state cycle; larger fleets
+    # raise it, and on GitHub the provider-reported quota (`sync_quota_share`) bounds a cycle
+    # before this cap does anyway.
     sync_repos_per_cycle: int = Field(
-        default=500, ge=1, description="max repos interrogated per connection per poll cycle"
+        default=100, ge=1, description="max repos interrogated per connection per poll cycle"
     )
     discovery_max_repos: int = Field(
         default=5000, ge=1, description="max repos discovered per connection (listing cap)"
