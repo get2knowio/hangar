@@ -66,6 +66,9 @@ Last reviewed: 2026-12-16, against `main` at `1e1858d`.
 - **arm64 is experimental** for the beta, although the image is smoke-tested on a native arm64
   runner.
 - **Single operator.** There are no roles and no multi-user permissions.
+- **The sidebar footer says "fail-closed behind Traefik" in every mode but `oidc`**, including
+  `disabled`, where nothing is authenticated. Trust the `Access:` line above it, not the
+  caption ([#240](https://github.com/get2knowio/hangar/issues/240)).
 - **The SPA loads fonts from Google Fonts** in the operator's browser
   ([data sent](operator-guide.md#data-stored-and-data-sent)).
 
