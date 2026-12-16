@@ -1579,7 +1579,7 @@ export interface components {
         };
         AccessWarning: {
             /** @enum {string} */
-            code: "evaluation-mode" | "legacy-selector" | "public-bind" | "ignored-setting" | "broad-proxy-cidr" | "oidc-tls-disabled" | "insecure-cookie" | "derived-redirect" | "derived-key" | "no-encryption-key" | "unreadable-credentials";
+            code: "evaluation-mode" | "legacy-selector" | "public-bind" | "ignored-setting" | "broad-proxy-cidr" | "oidc-tls-disabled" | "insecure-cookie" | "derived-redirect" | "derived-key" | "no-encryption-key" | "unreadable-credentials" | "provider-isolation";
             message: string;
         };
         AccessPosture: {

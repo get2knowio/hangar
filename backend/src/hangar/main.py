@@ -25,9 +25,16 @@ from hangar.api import api_router
 from hangar.auth.forward_auth import ForwardAuthMiddleware
 from hangar.auth.oidc_routes import router as oidc_router
 from hangar.config import Settings, get_settings, validate_startup
+from hangar.isolation import SETTING as ISOLATION_SETTING
+from hangar.isolation import ProviderIsolationMiddleware
 from hangar.logging_redaction import redact_processor
 from hangar.persistence.crypto import CredentialEncryptionError, CredentialMissingError
-from hangar.persistence.db import apply_migrations, get_sessionmaker
+from hangar.persistence.db import (
+    DatabaseUnavailableError,
+    SchemaMigrationError,
+    apply_migrations,
+    get_sessionmaker,
+)
 from hangar.services import webhooks
 from hangar.services.sync import SyncService
 
@@ -56,17 +63,38 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
     for w in warnings:
         log.warning("startup.warning", message=w)
 
-    await apply_migrations()
+    await _migrate_or_refuse()
     # Key replacement: re-encrypt stored secrets under the current key when a previous key
     # is configured (counts only are logged).
     from hangar.persistence.rotation import rotate_stored_secrets
+    from hangar.services.connections import credential_counts
 
     async with get_sessionmaker()() as session:
         await rotate_stored_secrets(session)
+        unreadable = (await credential_counts(session))["unreadable"]
+    if unreadable:
+        # Wrong or missing key after a restore (spec 007): say so at startup, not at first use.
+        log.warning(
+            "startup.credentials_unreadable",
+            count=unreadable,
+            action=(
+                "stored credentials do not decrypt with HANGAR_SECRET_KEY: start with the key "
+                "the backup was taken under (or set it as HANGAR_SECRET_KEY_PREVIOUS), or "
+                "replace the credentials; nothing has been changed"
+            ),
+        )
     sync = SyncService()
     await sync.ensure_seed()
     app.state.sync = sync
-    if not _is_testing():
+    if settings.isolate_providers:
+        log.warning(
+            "startup.provider_isolation",
+            action=(
+                f"{ISOLATION_SETTING}=true: live connections will not contact their providers "
+                "and the background poller is not started (restore drill)"
+            ),
+        )
+    elif not _is_testing():
         sync.start()
     mode = settings.access_mode
     log.info(
@@ -79,6 +107,38 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
     finally:
         sync.shutdown()
         log.info("hangar.stopped")
+
+
+async def _migrate_or_refuse() -> None:
+    """Run the startup migration; on failure log a named signal with retry advice, re-raise.
+
+    Re-raising makes uvicorn exit non-zero, so a container never serves an unreachable or
+    half-migrated database (spec 007 FR-010, contracts/startup-signals.md).
+    """
+    try:
+        await apply_migrations()
+    except DatabaseUnavailableError as exc:
+        log.error(
+            "startup.database_unavailable",
+            reason=str(exc),
+            action=(
+                "nothing was changed. Check the volume is mounted and writable, no other "
+                "process holds the database, and (Postgres) the server is reachable, then "
+                "start again"
+            ),
+        )
+        raise
+    except SchemaMigrationError as exc:
+        log.error(
+            "startup.migration_failed",
+            reason=str(exc),
+            action=(
+                "the database was left as it was before this start. Fix the cause and start "
+                "again, or roll back: restore the pre-upgrade backup and start the previous "
+                "image (docs/operations/upgrade-rollback.md)"
+            ),
+        )
+        raise
 
 
 def _is_testing() -> bool:
@@ -99,6 +159,9 @@ def create_app() -> FastAPI:
     # innermost security boundary (Constitution III). SessionMiddleware must wrap it so
     # request.session exists for the oidc branch; CORS is outermost so even a 401 carries
     # CORS headers for the dev SPA.
+    if settings.isolate_providers:
+        # Innermost: the access boundary still decides first; this only refuses further.
+        app.add_middleware(ProviderIsolationMiddleware)
     app.add_middleware(ForwardAuthMiddleware, settings=settings)
     app.add_middleware(
         SessionMiddleware,

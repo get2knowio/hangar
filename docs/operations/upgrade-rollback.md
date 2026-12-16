@@ -1,0 +1,70 @@
+# Upgrade and rollback
+
+The last supported release is **v0.3.11**
+(`ghcr.io/get2knowio/hangar@sha256:fd57a43e07e796d204d5b181ac712f8260f8ebbe464522b5a62708dc512c9c77`).
+Every pull request upgrades from it to the PR's image in CI.
+
+## Upgrade
+
+1. **Take a backup** and set it aside as the *pre-upgrade backup* ([backup-restore.md](backup-restore.md)):
+   ```bash
+   scripts/ops/backup.sh --container hangar --out-dir /srv/hangar-backups
+   ```
+2. Note the image you are running now (`docker inspect -f '{{.Config.Image}}' hangar`). That is your rollback image.
+3. Pull and start the new image with the **same** `deploy/.env`, the same `HANGAR_SECRET_KEY` and the same volume:
+   ```bash
+   docker compose -f deploy/docker-compose.yml up -d   # with the new image tag
+   ```
+4. Watch the start: `docker logs -f hangar`. A successful migration logs, in order:
+   - `schema.migrate.backup`: the automatic pre-migration backup. The path is `/data/backups/hangar-pre-migration-<from>-<UTC>.db`, where `<from>` is the old revision or `pre-alembic`;
+   - `schema.migrate.legacy_reconcile` (from v0.3.11) or `schema.migrate.upgrade`;
+   - `schema.migrate.complete`.
+
+   A restart at the same version logs `schema.migrate.current`, migrates nothing and takes no backup.
+5. Verify the instance:
+   - `/health` returns ok;
+   - `GET /api/v1/access` shows `credentials.unreadable: 0`;
+   - your connections, pending PRs and recent audit entries are present.
+
+How the migration is made safe:
+
+- **It runs in a single transaction.** On SQLite every DDL and data step of every revision commits together or not at all. A failure, a crash or a kill leaves the database at its **starting** revision, never half-migrated.
+- **A pre-migration backup is written first**, integrity-checked, and never pruned automatically. If it cannot be written (full or read-only volume), Hangar refuses to migrate.
+- **An unknown revision is refused.** A database written by a newer Hangar than the image you started makes this image refuse to touch it (`startup.migration_failed`, "does not know").
+
+Upgrading "twice" is safe. Restoring the same pre-upgrade backup and upgrading it again produces
+the same content, byte for byte at the logical level (CI compares content digests). Restarting
+an upgraded instance is a no-op.
+
+## Rollback
+
+Use rollback when the new version misbehaves after an upgrade. **Rollback is "restore the
+pre-upgrade backup, then start the previous image."**
+
+```bash
+docker compose -f deploy/docker-compose.yml stop hangar
+scripts/ops/restore.sh --backup /srv/hangar-backups/<pre-upgrade backup>.db \
+  --volume deploy_hangar-data --image <previous image> --replace
+# set the previous image tag in your compose file / HANGAR_IMAGE, then:
+docker compose -f deploy/docker-compose.yml up -d
+```
+
+- If you have no manual backup, use the automatic one. Copy `/data/backups/hangar-pre-migration-…db` out of the volume and restore it the same way.
+- **Data written after the upgrade is lost.** That includes new audit entries, PRs opened by the new version and suppressions added since. Export or note anything you need first. PRs opened on the provider still exist there; the restored instance simply does not know it opened them.
+- Use the same `HANGAR_SECRET_KEY`.
+
+### Image-only downgrade is unsupported
+
+Do **not** start an older image on an upgraded volume. v0.3.11 predates the schema
+bookkeeping: it cannot see the Alembic stamp or the newer columns, so it neither refuses nor
+migrates, and its writes would not respect newer invariants. Releases from spec 007 onward
+refuse a database whose revision they do not know. Always roll back with the pre-upgrade
+backup. CI records what v0.3.11 does on an upgraded volume as a non-gating observation
+(`image-only-downgrade` in the rehearsal report).
+
+### If a start fails during an upgrade
+
+See [failure-signals.md](failure-signals.md). In short:
+
+- `startup.database_unavailable`: nothing changed. Fix the volume, path or lock and start again.
+- `startup.migration_failed`: the migration rolled back and the database is at its starting revision. Fix the cause named in `reason` and start again, **or** roll back as above.
