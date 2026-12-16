@@ -151,6 +151,16 @@ class Settings(BaseSettings):
     # --- sync / poller (Constitution VI) ---
     poll_interval_seconds: int = Field(default=300)
     stale_after_seconds: int = Field(default=900)
+    # Spec 006: beyond-500 policy. Discovery pages through a connection's listing up to
+    # `discovery_max_repos` (reaching it marks the listing partial, so nothing is pruned);
+    # each cycle interrogates at most `sync_repos_per_cycle` repos, least recently attempted
+    # first, so every listed repo is attempted within ceil(N / budget) cycles. Plain knobs.
+    sync_repos_per_cycle: int = Field(
+        default=500, ge=1, description="max repos interrogated per connection per poll cycle"
+    )
+    discovery_max_repos: int = Field(
+        default=5000, ge=1, description="max repos discovered per connection (listing cap)"
+    )
     # Provider-client resilience: a hung request must not stall the whole poll cycle, and a
     # single repo's interrogation fans out many sub-requests — bound the burst so it doesn't
     # trip GitHub's secondary (concurrency) rate limits. Both are plain knobs, not security

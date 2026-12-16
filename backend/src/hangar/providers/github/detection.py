@@ -19,6 +19,7 @@ from hangar.domain.models import (
     AlertCounts,
     Capability,
     CIStatus,
+    PrMark,
     ProviderConnection,
     PullRequestSummary,
     Repo,
@@ -267,7 +268,7 @@ async def interrogate_repo(
         meta_fails, meta_unknowns, description, default_branch, license_spdx = _metadata_checks(repo_data)
 
     (dyn_fails, dyn_unknowns, dyn_evaluated, open_prs, bot_prs, ci, alerts, release_pending,
-     pulls) = (
+     pulls, pr_marks) = (
         await _dynamic_checks(adapter, gh, connection, owner, repo_ref, default_branch, granted)
     )
 
@@ -299,6 +300,12 @@ async def interrogate_repo(
         suppressions=suppressions,
         license_spdx=license_spdx,
         pull_requests=[PullRequestSummary(**d) for d in pulls],
+        pr_marks=pr_marks,
+        provider_repo_id=(
+            str(repo_data["id"])
+            if isinstance(repo_data, dict) and repo_data.get("id") is not None
+            else (previous.provider_repo_id if previous is not None else None)
+        ),
     )
 
 
@@ -368,7 +375,7 @@ async def _dynamic_checks(
     granted: set[Capability],
 ) -> tuple[
     list[str], dict[str, UnknownReason], set[str], int, int, CIStatus, AlertCounts, int | None,
-    list[dict],
+    list[dict], dict[str, PrMark],
 ]:
     """All checks that can change without the primary repo resource's ETag changing.
 
@@ -396,6 +403,7 @@ async def _dynamic_checks(
     # Scalars produced by the activity groups below (filled via nonlocal).
     open_prs = bot_prs = 0
     pull_details: list[dict] = []
+    pr_marks: dict[str, PrMark] = {}
     ci = CIStatus.none
     alerts = AlertCounts()
     release_pending: int | None = None
@@ -595,8 +603,10 @@ async def _dynamic_checks(
             _unknown(UnknownReason.undeterminable, "binary_artifacts")
 
     async def _pulls_group() -> None:
-        nonlocal open_prs, bot_prs, pull_details
-        open_prs, bot_prs, pull_details = await _pull_data(cget, gh, connection.id, owner, repo_ref)
+        nonlocal open_prs, bot_prs, pull_details, pr_marks
+        open_prs, bot_prs, pull_details, pr_marks = await _pull_data(
+            cget, gh, connection.id, owner, repo_ref
+        )
 
     async def _ci_group() -> None:
         nonlocal ci
@@ -680,7 +690,8 @@ async def _dynamic_checks(
     else:
         _unknown(UnknownReason.missing_permission, "signed_releases")
 
-    return fails, unknowns, evaluated, open_prs, bot_prs, ci, alerts, release_pending, pull_details
+    return (fails, unknowns, evaluated, open_prs, bot_prs, ci, alerts, release_pending,
+            pull_details, pr_marks)
 
 
 async def _read_workflow_texts(
@@ -855,11 +866,19 @@ async def _paged_cursor(gh: GitHub, cid: str, path: str, params: dict[str, Any])
 
     items: list = []
     after: str | None = None
+    from hangar.providers.base import count_request
+    from hangar.providers.github.adapter import rate_limited_from
+
     for _ in range(_MAX_PAGES):
         page_params = {**params, **({"after": after} if after else {})}
+        count_request()
         try:
             resp = await gh.arequest("GET", path, params=page_params)
         except RequestFailed as exc:
+            # Quota exhaustion is not "unreadable": propagate so the snapshot is kept
+            # (spec 006 FR-009) instead of recording a truncated alert count.
+            if (limited := rate_limited_from(exc)) is not None:
+                raise limited from exc
             if exc.response.status_code in (403, 404):
                 break
             raise
@@ -878,15 +897,16 @@ _PR_DETAIL_CAP = 20  # store the most-recent N open PRs for the activity strip
 # Bot-login classification is provider-neutral (Renovate runs on Gitea too) and lives in
 # ``hangar.providers.bots``; re-exported here so this module stays the GitHub detection
 # façade its callers already import from.
-from hangar.providers.bots import is_bot_login, pr_kind  # noqa: E402
+from hangar.providers.bots import is_bot_login, pr_kind, pr_marks_from  # noqa: E402
 
 __all__ = ["interrogate_repo", "is_bot_login", "pr_kind"]
 
 
 async def _pull_data(
     cget: Any, gh: GitHub, cid: str, owner: str, repo: str
-) -> tuple[int, int, list[dict]]:
-    """Open-PR count, dependency-bot count (Dependabot + Renovate), and recent PR details."""
+) -> tuple[int, int, list[dict], dict[str, PrMark]]:
+    """Open-PR count, dependency-bot count (Dependabot + Renovate), recent PR details, and a
+    mark per open PR (number → bot, updated_at) for ordering webhook deliveries (spec 006)."""
     data = await _paged(
         cget, gh, cid, f"/repos/{owner}/{repo}/pulls",
         {"state": "open", "sort": "created", "direction": "desc", "per_page": 100},
@@ -903,7 +923,7 @@ async def _pull_data(
             "created_at": pr.get("created_at"),
             "draft": bool(pr.get("draft")),
         })
-    return len(data), bot, details
+    return len(data), bot, details, pr_marks_from(data)
 
 
 async def _ci_status(

@@ -34,9 +34,18 @@ export interface paths {
                             access_mode?: "forward-auth" | "oidc" | "disabled";
                             connections: {
                                 id?: string;
-                                /** Format: date-time */
-                                last_sync_at?: string;
+                                /**
+                                 * Format: date-time
+                                 * @description last successful sync (spec 006)
+                                 */
+                                last_sync_at?: string | null;
                                 stale?: boolean;
+                                /**
+                                 * Format: date-time
+                                 * @description last sync attempt
+                                 */
+                                last_attempt_at?: string | null;
+                                last_outcome?: components["schemas"]["SyncOutcome"] | null;
                             }[];
                         };
                     };
@@ -270,8 +279,12 @@ export interface paths {
                                 compliance_pct?: number | null;
                                 compliance_unmeasured_reason?: components["schemas"]["UnmeasuredReason"] | null;
                                 measured_repo_count?: number;
-                                /** @example 2m ago */
+                                /**
+                                 * @description humanized OLDEST last success among the scoped connections; "never" when any has none (spec 006)
+                                 * @example 2m ago
+                                 */
                                 synced?: string;
+                                freshness?: components["schemas"]["FleetFreshness"];
                                 /** @description repos with failing default-branch CI */
                                 ci_failing?: number;
                                 /** @description total critical security alerts */
@@ -1328,6 +1341,62 @@ export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
         /**
+         * @description how a sync attempt ended (spec 006): ok = every attempted repo observed from a complete listing
+         * @enum {string}
+         */
+        SyncOutcome: "ok" | "partial" | "failed";
+        /** @enum {string} */
+        SyncReason: "provider_error" | "rate_limited" | "credential_unavailable" | "listing_incomplete" | "repo_errors";
+        /** @description the summary of one sync attempt of a connection (spec 006) */
+        SyncAttempt: {
+            /** @enum {string} */
+            trigger: "scheduled" | "manual" | "allowlist";
+            outcome: components["schemas"]["SyncOutcome"];
+            reason: components["schemas"]["SyncReason"] | null;
+            /** @description the discovery was authoritative (every page */
+            listing_complete: boolean;
+            listed: number;
+            attempted: number;
+            observed: number;
+            failed: number;
+            /** @description listed repos left for a later cycle by the per-cycle budget */
+            deferred: number;
+            pruned: number;
+            renamed: number;
+            /** @description provider HTTP requests this attempt made (pagination and per-repo calls) */
+            requests: number;
+            retry_after_seconds: number | null;
+        };
+        Coverage: {
+            repos: number;
+            fresh: number;
+            stale: number;
+            /** @description last attempt on the repo failed; its last good snapshot is still shown */
+            failing: number;
+            never_observed: number;
+        };
+        RepoFreshness: {
+            /** Format: date-time */
+            last_observed_at: string | null;
+            /** Format: date-time */
+            last_attempt_at: string | null;
+            /** @enum {string|null} */
+            sync_error: "inaccessible" | "error" | "rate_limited" | null;
+            stale: boolean;
+        };
+        FleetFreshness: {
+            connections: number;
+            degraded_connections: number;
+            /**
+             * Format: date-time
+             * @description null when any scoped connection never succeeded
+             */
+            oldest_success_at: string | null;
+            /** Format: date-time */
+            newest_attempt_at: string | null;
+            coverage: components["schemas"]["Coverage"];
+        };
+        /**
          * @description status-only color token (maps to --pass/--warn/--fail/--unknown)
          * @enum {string}
          */
@@ -1413,6 +1482,7 @@ export interface components {
             /** @description null when not measured */
             hygiene_pct?: number | null;
             score?: components["schemas"]["ScoreBreakdown"];
+            freshness?: components["schemas"]["RepoFreshness"];
         };
         CatalogCheck: {
             id?: string;
@@ -1476,9 +1546,23 @@ export interface components {
             synced?: string;
             /**
              * Format: date-time
-             * @description machine-readable last successful sync (null if never); poll this to detect a refresh landing
+             * @description machine-readable last SUCCESSFUL sync (an `ok` attempt; null if never)
              */
             last_sync_at?: string | null;
+            /**
+             * Format: date-time
+             * @description same as last_sync_at (spec 006)
+             */
+            last_success_at?: string | null;
+            /**
+             * Format: date-time
+             * @description last sync attempt whatever its outcome; poll this to detect a refresh landing (spec 006)
+             */
+            last_attempt_at?: string | null;
+            last_attempt?: components["schemas"]["SyncAttempt"] | null;
+            coverage?: components["schemas"]["Coverage"];
+            /** @description last success stale or missing, or last attempt not ok */
+            degraded?: boolean;
             /** @description operator's repo selection; null ⇒ watching all repos */
             repo_allowlist?: string[] | null;
         };
@@ -1591,6 +1675,7 @@ export interface components {
             score?: components["schemas"]["ScoreBreakdown"];
             /** Format: date-time */
             last_evaluated_at?: string | null;
+            freshness?: components["schemas"]["RepoFreshness"];
             /**
              * @description display only — logic reads `score`
              * @example 14/21 scored · 2 suppressed

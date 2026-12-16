@@ -7,6 +7,7 @@ for a connection filter. Pure transformation over cached snapshots — no live c
 from __future__ import annotations
 
 from collections.abc import Callable
+from datetime import UTC, datetime
 
 from hangar.domain.models import (
     CIStatus,
@@ -16,6 +17,7 @@ from hangar.domain.models import (
     Tone,
 )
 from hangar.domain.policy import RemediationMap, fleet_score, hygiene_tone, score_breakdown
+from hangar.services.freshness import repo_freshness
 from hangar.services.sync import is_stale
 
 
@@ -31,6 +33,7 @@ def build_overview(
     remediations: RemediationMap,
     *,
     synced: str,
+    freshness: dict | None = None,
 ) -> dict:
     def s(fn: Callable[[Repo], int]) -> int:
         return sum(fn(r) for r in repos)
@@ -74,6 +77,7 @@ def build_overview(
          "tone": hygiene_tone(compliance), "sub_tone": Tone.neutral},
     ]
 
+    now = datetime.now(UTC)
     repo_rows = []
     for r in repos:
         conn = connections.get(r.connection_id)
@@ -93,6 +97,8 @@ def build_overview(
             "release_pending_days": r.release_pending_days,
             "hygiene_pct": breakdowns[(r.connection_id, r.id)].score_pct,
             "score": breakdowns[(r.connection_id, r.id)].model_dump(mode="json"),
+            # Last observation / last attempt / error per repo (spec 006 FR-003/FR-005).
+            "freshness": repo_freshness(r, now=now),
         })
 
     feed = _build_feed(repos)
@@ -108,6 +114,8 @@ def build_overview(
             # display string (FR-001).
             "ci_failing": ci_fail,
             "critical_alerts": crit,
+            # Last attempt / last success / coverage, kept separate (spec 006 FR-004/FR-005).
+            "freshness": freshness,
         },
         "stats": stats,
         "repos": repo_rows,

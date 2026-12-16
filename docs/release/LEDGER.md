@@ -39,7 +39,7 @@ Ledger updated 2026-12-15 · schema 1
 | `SC-006` | Stand up from the README alone | @pofallon | A second person, with no private instructions, follows the README to a working instance connected to their own provider. | spec 10, spec 11 |
 | `SC-008` | Corrections are PR-only, audited and idempotent | @pofallon | A real-provider run of each PR-tier check producing a valid file in a disposable repository, plus audit rows for failures. Gitea's contributing PR writes a path the check does not detect, and failed corrections are not audited. | spec 06, #203 |
 | `README-QUICKSTART` | Quickstart: one command, no source checkout | @pofallon | A packaged run of the documented command on a clean host that has no checkout, reaching a working instance on 127.0.0.1:8000. | spec 10, spec 11 |
-| `README-ETAG-QUOTA` | Conditional requests; an unchanged poll costs no quota | @pofallon | A real-provider run measuring rate-limit consumption across consecutive unchanged polls; Gitea has no conditional requests. | spec 04 |
+| `README-ETAG-QUOTA` | Conditional requests; an unchanged poll costs no quota | @pofallon | A real-provider run measuring rate-limit consumption across consecutive unchanged polls (#225). Spec 006 makes the repo listing conditional (a second cycle's listing pages are 304s) but per-repo sub-resource reads are still unconditional (about 64 per repo in the mocked measurement), ETags are memory-only and Gitea sends no conditional requests, so an unchanged poll still costs quota (#226). | #225, #226 |
 | `README-GITEA` | Gitea is first-class | @pofallon | One wording chosen and proven by a real-provider run against a Gitea server. Gitea has no conditional requests, a 50-repo discovery cap, a non-detected contributing path and no settings patch. | spec 03, spec 11 |
 | `README-PR-FIRST` | Remediation is PR-first and audited | @pofallon | A real-provider run on a disposable repository showing the PR, the branch name and the audit row, including a failed correction. Commits go to a new hangar/<check> branch, the PR content is placeholder markdown (see SC-008), and failures are not audited. | spec 06, #62, #203 |
 | `README-LICENSE` | The license is stated | @pofallon | README names the license (AGPL-3.0) and links LICENSE. | spec 11 |
@@ -56,16 +56,16 @@ Ledger updated 2026-12-15 · schema 1
 | Claim | Title | Owner | Missing proof | Follow-up |
 |---|---|---|---|---|
 | `REL-CANDIDATE` | The release candidate is identified and reproducible | @pofallon | A second person repeats `compare` with no credentials and reaches the same digests; the announced revision is chosen (main is 55 commits ahead of v0.3.11, with #152 and 30 dependency PRs pending) and packaged evidence is bound to that digest. Spec 005 makes every future release identifiable (candidate tag, source SHA, index and platform digests in a release-record.json attached to the GitHub Release), but no release has gone through it yet (#216). | spec 08, #216 |
-| `SC-001` | Overview is usable in under 5 s at ~500 repositories | @pofallon | Packaged run against ~500 repositories spread over several real connections, timing page load in a browser (the existing test inserts 500 rows into one connection and times only the JSON API). Discovery is unpaginated (GitHub per_page=100 at adapter.py:258-268, Gitea limit=50), so one connection never exceeds 100/50 repos. | spec 04 |
+| `SC-001` | Overview is usable in under 5 s at ~500 repositories | @pofallon | A packaged run on the documented SQLite host with ~500 repos cached from several REAL connections (#225). Spec 006 adds a browser timing (frontend/tests/perf/overview.perf.spec.ts, run in CI by .github/workflows/overview-perf.yml) against the production SPA build served by a source checkout, with a seeded fixture fleet on demo-flagged connections; discovery is now paginated (GitHub 100/page, Gitea 50/page) up to HANGAR_DISCOVERY_MAX_REPOS. | #225 |
 | `SC-002` | One hygiene figure; every failing check has a remediation path | @pofallon | Packaged run showing a path for every failing check on each provider path. The figure is now defined (docs/scoring.md: mean of measured repos; null with a reason when nothing is measured) and proven equal across Overview, Scorecard and Repo Detail against a hand-calculated fixture (mocked). Still open: the Report tier is a note rather than an action, so 'a path' needs a definition and a packaged run. | spec 05, #215 |
-| `SC-003` | A new repository is evaluated within one sync cycle | @pofallon | A real-provider run creating a repository and observing it after one sync cycle (sync is faked in tests; discovery has respx coverage only). Discovery is capped and allowlisted connections never add new repos. | spec 04 |
+| `SC-003` | A new repository is evaluated within one sync cycle | @pofallon | A real-provider run creating, renaming, archiving and deleting repositories and observing each after one sync cycle (#225). Mocked proof now covers full pagination, rename by provider id, archived and deleted repos leaving the fleet only on a complete listing, and new repos observed first under the per-cycle budget. Allowlisted connections still never add new repos (by design). | #225 |
 | `SC-004` | A second connection is added by configuration only | @pofallon | Packaged run adding a second connection on a fresh instance. Connections are added in the app and stored in the database, while `.env.example` says there is no in-app config UI; slug-from-label ids may collide. | spec 03 |
 | `SC-005` | A new check is added as data | @pofallon | Re-observe at a candidate revision that includes the #204 fix: a catalog entry with no adapter detection now renders `unknown` / `not_evaluated` (never `pass`) and lowers the score, and docs/checks.md fails its check until the new entry has an observation per provider. Mocked evidence only; detection still needs adapter work for the check to be determined. | spec 05, #204, #215 |
 | `SC-007` | Fail-closed start; forged identity header denied | @pofallon | A packaged run of deploy/acceptance/run.sh against the built image (and, for oidc, the quickstart's packaged OIDC procedure against a real IdP), recorded with the image digest. Only hermetic TestClient evidence exists. The image now binds HANGAR_HOST through python -m hangar, and the gate names HANGAR_ACCESS_MODE. | #209 |
-| `SC-009` | Outage shows the last good snapshot | @pofallon | A packaged run with the provider blocked, showing last-sync per connection. `last_sync_at` bumps even when every interrogation fails, the Topbar shows the newest sync across connections, and ETags are memory-only. | spec 04 |
-| `SC-010` | No provider bursts on the read path | @pofallon | A call-count and quota measurement on a real provider across several poll cycles. Only /repos/{o}/{r} is conditional (about 18 other GETs per repo per cycle are not), the repo-picker GET is live, and no call-count test exists. | spec 04 |
+| `SC-009` | Outage shows the last good snapshot | @pofallon | A packaged run with the provider blocked, showing last attempt, last success and coverage per connection (#225). Fixed in spec 006 and proven mocked: last_sync_at advances only on an ok attempt, every attempt is recorded with its outcome and reason, the Topbar shows the OLDEST success plus an 'N stale' chip, and the Providers card shows the three facts. ETags remain memory-only (#226). | #225 |
+| `SC-010` | No provider bursts on the read path | @pofallon | A call-count and quota measurement on a real provider across several poll cycles (#225). Mocked measurement now exists: last_attempt.requests equals the HTTP requests respx saw, 1 listing request per 100 repos plus 65 per interrogated repo; dashboard reads make no provider request. At 65 requests per repo, the default budget of 500 repos per cycle can exceed GitHub's 5,000 requests/hour; a rate limit now stops the cycle and backs off instead of being recorded as a permission unknown (#226). | #225, #226 |
 | `README-IMAGE-MULTIARCH` | Prebuilt multi-arch image on GHCR | @pofallon | A packaged run of a released digest on native amd64 and native arm64 hardware: the release workflow's smoke (linux/amd64) and smoke (linux/arm64) jobs, each with its smoke-result.json bound to the index digest (#216). Spec 005 pins base images by digest, single-sources the version (the API reported 0.1.0) and refuses to publish a platform that did not pass the native smoke, but none of it has run yet. | spec 08, #216 |
-| `README-CACHED-READS` | Reads never hit the provider live | @pofallon | A packaged run counting provider calls during page loads. The repo-picker GET is live. | spec 04 |
+| `README-CACHED-READS` | Reads never hit the provider live | @pofallon | A packaged run counting provider calls during page loads (#225). Mocked: overview, scorecard, catalog, policy, providers, audit, health and repo detail make 0 provider requests with live GitHub and Gitea connections. The repo picker GET stays live by design (an explicit listing the operator opens). | #225 |
 | `README-CONNECTION-SCOPE` | Every connection is scoped and attributed | @pofallon | A packaged run with two connections holding same-named repos, including audit rows. Audit rows store connection_label, not the connection id. | spec 03, spec 07 |
 | `README-HONEST-UNKNOWN` | Undeterminable signals are `unknown` | @pofallon | A real-provider run (a token lacking a scope, and a Gitea connection) observing the reasons in Repo Detail. Mocked coverage now exists: a check the adapter never reports is `unknown` / `not_evaluated` (#204), and each unknown carries its reason (missing_permission, unavailable, undeterminable, not_evaluated) with distinct evidence. | spec 05, #204, #215, #212 |
 | `README-CATALOG-COUNT` | The README states the real catalog size | @pofallon | Re-observe at a candidate revision that includes the corrected README: README lines, the app_flow.py docstring and the test name now say 32 and are tied to len(CATALOG) by a test, and docs/checks.md is generated from the registry and checked. | spec 05, spec 11, #110, #215 |
@@ -75,7 +75,7 @@ Ledger updated 2026-12-15 · schema 1
 | `README-GITHUB-BYO` | Bring your own GitHub App or PAT | @pofallon | Real-provider runs with a PAT and with an existing App credential. | spec 03 |
 | `README-GITHUB-ENTERPRISE` | GitHub Enterprise (GHES and GHEC-DR) is supported | @pofallon | A real-provider run on a GHES host and on a GHEC-DR tenant. Support rests on URL derivation and one mocked flow test; no GHEC-DR flow or detection test exists. | spec 03 |
 | `README-FAILCLOSED-STARTUP` | Refuses to start without an access mode | @pofallon | A packaged run of deploy/acceptance/run.sh against the built image (and, for oidc, the quickstart's packaged OIDC procedure against a real IdP), recorded with the image digest. Only hermetic TestClient evidence exists. | #209 |
-| `README-WEBHOOK-HMAC` | Webhook receivers verify HMAC | @pofallon | A packaged run posting signed, unsigned and wrongly signed deliveries. The App manifest disables webhooks, so this path is not reachable from the built-in flow. | spec 04 |
+| `README-WEBHOOK-HMAC` | Webhook receivers verify HMAC | @pofallon | A packaged run posting signed, unsigned, wrongly signed and redelivered deliveries to a real provider webhook (#225). Mocked: a delivery signed for another connection or with a wrong secret is refused 401; duplicate and out-of-order deliveries are idempotent (counts never negative, bot counts correct); a missed delivery is reconciled by the next poll. The App manifest still disables webhooks. | #225 |
 | `README-CREDENTIAL-FAILCLOSED` | Credential paths refuse to act anonymously | @pofallon | A packaged run of deploy/acceptance/run.sh against the built image (and, for oidc, the quickstart's packaged OIDC procedure against a real IdP), recorded with the image digest. Only hermetic TestClient evidence exists. Provider-side revocation of a still-decryptable credential is not yet surfaced as a connection state. | #209, #210 |
 | `README-ACCESS-MODES` | Forward-auth or OIDC access | @pofallon | A packaged run of deploy/acceptance/run.sh against the built image (and, for oidc, the quickstart's packaged OIDC procedure against a real IdP), recorded with the image digest. Only hermetic TestClient evidence exists. An empty allowlist is now refused at startup and denied at request time. | #209 |
 | `README-LEAST-PRIVILEGE` | Least-privilege scopes | @pofallon | A real-provider run showing the granted permissions of a read-only and a writable App match what the checks need. The manifest may lack administration:write and the read-only set may lack contents, actions and pull_requests read (from GitHub API knowledge, unverified). | spec 03 |
@@ -256,11 +256,21 @@ _None._
 - Traces: SC-001
 - Claim: The dashboard reaches a usable state in under 5 seconds from cached data for a fleet of up to ~500 repositories across a handful of connections.
 - Journey: An operator opens the overview of a large fleet and sees what needs attention.
-- Implementation: `backend/src/hangar/api/fleet.py`, `backend/src/hangar/services/overview.py`, `frontend/src/screens/Overview.tsx`
+- Implementation: `backend/src/hangar/api/fleet.py`, `backend/src/hangar/services/overview.py`, `frontend/src/screens/Overview.tsx`, `scripts/perf/seed_overview_fleet.py`, `frontend/tests/perf/overview.perf.spec.ts`, `.github/workflows/overview-perf.yml`
 - Existing tests:
   - `backend/tests/integration/test_overview_perf.py` [mocked]
-- Missing proof: Packaged run against ~500 repositories spread over several real connections, timing page load in a browser (the existing test inserts 500 rows into one connection and times only the JSON API). Discovery is unpaginated (GitHub per_page=100 at adapter.py:258-268, Gitea limit=50), so one connection never exceeds 100/50 repos.
-- Follow-up: spec 04
+  - `backend/tests/integration/test_reads_make_no_provider_calls.py` [mocked]
+- Missing proof: A packaged run on the documented SQLite host with ~500 repos cached from several REAL connections (#225). Spec 006 adds a browser timing (frontend/tests/perf/overview.perf.spec.ts, run in CI by .github/workflows/overview-perf.yml) against the production SPA build served by a source checkout, with a seeded fixture fleet on demo-flagged connections; discovery is now paginated (GitHub 100/page, Gitea 50/page) up to HANGAR_DISCOVERY_MAX_REPOS.
+- Follow-up: #225
+- Evidence 1: 2026-12-15 [mocked] revision `669a8c87cb761510cd11d03fff4c0018839cacfd`
+  - Environment: Local source checkout of branch 006-honest-fleet-freshness: production SPA build served by uvicorn on :8106, seeded SQLite database, system Chrome; no packaged image, no real provider
+  - Expected: Three cold browser contexts each reach a usable overview (tiles, '500 repos', first row) in under 5000 ms with no POST to the API.
+  - Observed: 993 / 957 / 937 ms on Linux 6.18.44 (4 x Intel Xeon @ 2.10GHz, 16 GiB RAM), Chrome for Testing 158.0.8127.88, SQLite, 500 repos across 4 connections. The run fails as expected when told to expect 499 repos. Fixture data on demo-flagged connections, source checkout (not the packaged image).
+  - Steps:
+
+    ~~~text
+    HANGAR_DATABASE_URL=sqlite+aiosqlite:///perf.db python scripts/perf/seed_overview_fleet.py --repos 500 --connections 4; uvicorn hangar.main:app --port 8106 with HANGAR_STATIC_DIR=frontend/dist; cd frontend && HANGAR_PERF_CHROME=/usr/bin/google-chrome npx playwright test -c playwright.perf.config.ts
+    ~~~
 
 ### SC-002 — One hygiene figure; every failing check has a remediation path
 
@@ -296,9 +306,20 @@ _None._
 - Claim: Onboarding a repository requires zero per-repo configuration; it is evaluated within one sync cycle.
 - Journey: An operator creates a repo in a connected scope and sees it in Hangar after the next sync.
 - Implementation: `backend/src/hangar/services/sync.py:118-180`
-- Existing tests: none
-- Missing proof: A real-provider run creating a repository and observing it after one sync cycle (sync is faked in tests; discovery has respx coverage only). Discovery is capped and allowlisted connections never add new repos.
-- Follow-up: spec 04
+- Existing tests:
+  - `backend/tests/integration/test_discovery_reconcile.py` [mocked]
+  - `backend/tests/integration/test_sync_budget_and_overlap.py` [mocked]: test_new_repos_are_observed_before_previously_observed_ones, test_every_repo_is_observed_within_ceil_n_over_budget_cycles
+- Missing proof: A real-provider run creating, renaming, archiving and deleting repositories and observing each after one sync cycle (#225). Mocked proof now covers full pagination, rename by provider id, archived and deleted repos leaving the fleet only on a complete listing, and new repos observed first under the per-cycle budget. Allowlisted connections still never add new repos (by design).
+- Follow-up: #225
+- Evidence 1: 2026-12-15 [mocked] revision `669a8c87cb761510cd11d03fff4c0018839cacfd`
+  - Environment: Worktree of branch 006-honest-fleet-freshness, hermetic pytest with respx-mocked GitHub/Gitea and scripted providers on a per-test SQLite database; no packaged image, no real provider
+  - Expected: A repo listed by an authoritative discovery is observed within one cycle (or ceil(N/budget) cycles past the budget); nothing is pruned from a partial listing.
+  - Observed: All pass: GitHub 3-page (250) and Gitea 3-page (107) discovery; deleted and archived repos leave only on a complete listing; a rename keeps snapshot and remediation state; a failed page, the cap, a forbidden org listing and a missing owner prune nothing; a never-attempted repo goes first.
+  - Steps:
+
+    ~~~text
+    cd backend && pytest tests/integration/test_discovery_reconcile.py tests/integration/test_sync_budget_and_overlap.py
+    ~~~
 
 ### SC-004 — A second connection is added by configuration only
 
@@ -429,13 +450,24 @@ _None._
 - Traces: SC-009
 - Claim: During a provider outage the dashboard keeps rendering the last good snapshot, and per-connection staleness is visible.
 - Journey: A provider is unreachable and the operator opens the dashboard.
-- Implementation: `backend/src/hangar/services/sync.py`, `backend/src/hangar/api/system.py`, `frontend/src/app/Topbar.tsx`
+- Implementation: `backend/src/hangar/services/sync.py`, `backend/src/hangar/api/system.py`, `frontend/src/app/Topbar.tsx`, `backend/src/hangar/services/freshness.py`, `frontend/src/lib/freshness.ts`, `frontend/src/screens/Providers.tsx`
 - Existing tests:
   - `backend/tests/unit/test_sync_backoff.py` [mocked]
   - `backend/tests/integration/test_manual_refresh.py` [mocked]
   - `backend/tests/unit/test_honest_state.py` [mocked]
-- Missing proof: A packaged run with the provider blocked, showing last-sync per connection. `last_sync_at` bumps even when every interrogation fails, the Topbar shows the newest sync across connections, and ETags are memory-only.
-- Follow-up: spec 04
+  - `backend/tests/integration/test_sync_freshness.py` [mocked]
+  - `frontend/tests/unit/freshness.test.tsx` [mocked]
+- Missing proof: A packaged run with the provider blocked, showing last attempt, last success and coverage per connection (#225). Fixed in spec 006 and proven mocked: last_sync_at advances only on an ok attempt, every attempt is recorded with its outcome and reason, the Topbar shows the OLDEST success plus an 'N stale' chip, and the Providers card shows the three facts. ETags remain memory-only (#226).
+- Follow-up: #225
+- Evidence 1: 2026-12-15 [mocked] revision `669a8c87cb761510cd11d03fff4c0018839cacfd`
+  - Environment: Worktree of branch 006-honest-fleet-freshness, hermetic pytest with respx-mocked GitHub/Gitea and scripted providers on a per-test SQLite database; no packaged image, no real provider
+  - Expected: Failures never advance last success, never drop the last good snapshot, and are visible per connection and per repo.
+  - Observed: All pass: discovery failure, unreadable credential, quota at discovery, one bad repo among healthy ones and an all-failing cycle keep the snapshots and record a failed or partial attempt without advancing last_sync_at (regression); coverage counts fresh/stale/failing; the SPA reports a refresh as successful only when every live attempt ended ok.
+  - Steps:
+
+    ~~~text
+    cd backend && pytest tests/integration/test_sync_freshness.py; cd frontend && npm test
+    ~~~
 
 ### SC-010 — No provider bursts on the read path
 
@@ -448,8 +480,20 @@ _None._
 - Existing tests:
   - `backend/tests/unit/test_provider_resilience.py` [mocked]
   - `backend/tests/integration/test_github_live.py` [mocked]
-- Missing proof: A call-count and quota measurement on a real provider across several poll cycles. Only /repos/{o}/{r} is conditional (about 18 other GETs per repo per cycle are not), the repo-picker GET is live, and no call-count test exists.
-- Follow-up: spec 04
+  - `backend/tests/integration/test_request_measurement.py` [mocked]
+  - `backend/tests/integration/test_reads_make_no_provider_calls.py` [mocked]
+  - `backend/tests/integration/test_sync_budget_and_overlap.py` [mocked]
+- Missing proof: A call-count and quota measurement on a real provider across several poll cycles (#225). Mocked measurement now exists: last_attempt.requests equals the HTTP requests respx saw, 1 listing request per 100 repos plus 65 per interrogated repo; dashboard reads make no provider request. At 65 requests per repo, the default budget of 500 repos per cycle can exceed GitHub's 5,000 requests/hour; a rate limit now stops the cycle and backs off instead of being recorded as a permission unknown (#226).
+- Follow-up: #225, #226
+- Evidence 1: 2026-12-15 [mocked] revision `669a8c87cb761510cd11d03fff4c0018839cacfd`
+  - Environment: Worktree of branch 006-honest-fleet-freshness, hermetic pytest with respx-mocked GitHub/Gitea and scripted providers on a per-test SQLite database; no packaged image, no real provider
+  - Expected: Requests per cycle are measured, not estimated; reads cause none; quota exhaustion stops the cycle with bounded retries.
+  - Observed: Meter equals respx's request count for fleets of 1, 100 and 250 repos: listing pages 1/2/3, 65 requests per interrogated repo (full 250-repo cycle = 16,253). A second cycle revalidates every listing page with 304s. Nine dashboard read endpoints, three times each, made 0 provider requests. A rate-limited 403 raises after 1 request (no hour-long retry sleep) and is not recorded as forbidden.
+  - Steps:
+
+    ~~~text
+    cd backend && pytest -s tests/integration/test_request_measurement.py tests/integration/test_reads_make_no_provider_calls.py tests/integration/test_sync_budget_and_overlap.py
+    ~~~
 
 ### README-IMAGE-MULTIARCH — Prebuilt multi-arch image on GHCR
 
@@ -503,8 +547,9 @@ _None._
 - Existing tests:
   - `backend/tests/unit/test_provider_resilience.py` [mocked]
   - `backend/tests/integration/test_readpath_scope.py` [mocked]
-- Missing proof: A packaged run counting provider calls during page loads. The repo-picker GET is live.
-- Follow-up: spec 04
+  - `backend/tests/integration/test_reads_make_no_provider_calls.py` [mocked]
+- Missing proof: A packaged run counting provider calls during page loads (#225). Mocked: overview, scorecard, catalog, policy, providers, audit, health and repo detail make 0 provider requests with live GitHub and Gitea connections. The repo picker GET stays live by design (an explicit listing the operator opens).
+- Follow-up: #225
 
 ### README-ETAG-QUOTA — Conditional requests; an unchanged poll costs no quota
 
@@ -515,8 +560,9 @@ _None._
 - Implementation: `backend/src/hangar/providers/github/adapter.py:205-250`
 - Existing tests:
   - `backend/tests/integration/test_github_live.py` [mocked]
-- Missing proof: A real-provider run measuring rate-limit consumption across consecutive unchanged polls; Gitea has no conditional requests.
-- Follow-up: spec 04
+  - `backend/tests/integration/test_request_measurement.py` [mocked]: test_second_cycle_revalidates_the_listing
+- Missing proof: A real-provider run measuring rate-limit consumption across consecutive unchanged polls (#225). Spec 006 makes the repo listing conditional (a second cycle's listing pages are 304s) but per-repo sub-resource reads are still unconditional (about 64 per repo in the mocked measurement), ETags are memory-only and Gitea sends no conditional requests, so an unchanged poll still costs quota (#226).
+- Follow-up: #225, #226
 - Evidence 1: 2026-12-15 [inspection] revision `5ebdb6492a7ac2906151cfc2458889e05f2990de`
   - Environment: Source checkout of main at the candidate revision (read-only inspection, no product run)
   - Expected: Every request in an unchanged poll is conditional.
@@ -731,13 +777,14 @@ _None._
 - Source: README § Security posture
 - Claim: Webhook receivers refuse deliveries when no HMAC secret is set.
 - Journey: A provider posts a webhook to a Hangar with no secret configured.
-- Implementation: `backend/src/hangar/main.py:122-158`, `backend/src/hangar/providers/github/adapter.py`
+- Implementation: `backend/src/hangar/main.py:122-158`, `backend/src/hangar/providers/github/adapter.py`, `backend/src/hangar/services/webhooks.py`
 - Existing tests:
   - `backend/tests/integration/test_security_fixes.py` [mocked]
   - `backend/tests/unit/test_webhook_signature.py` [mocked]
   - `backend/tests/unit/test_gitea_webhook_signature.py` [mocked]
-- Missing proof: A packaged run posting signed, unsigned and wrongly signed deliveries. The App manifest disables webhooks, so this path is not reachable from the built-in flow.
-- Follow-up: spec 04
+  - `backend/tests/integration/test_webhook_ordering.py` [mocked]
+- Missing proof: A packaged run posting signed, unsigned, wrongly signed and redelivered deliveries to a real provider webhook (#225). Mocked: a delivery signed for another connection or with a wrong secret is refused 401; duplicate and out-of-order deliveries are idempotent (counts never negative, bot counts correct); a missed delivery is reconciled by the next poll. The App manifest still disables webhooks.
+- Follow-up: #225
 
 ### README-CREDENTIAL-FAILCLOSED — Credential paths refuse to act anonymously
 

@@ -3,6 +3,7 @@
 import { Link, useLocation } from "react-router-dom";
 import { ConnSwitcher } from "../components/ConnSwitcher";
 import { useOverview, useSyncFleet } from "../lib/api";
+import { refreshMessage } from "../lib/freshness";
 import { useConnection, useTheme, useToast } from "./state";
 
 const TITLES: Record<string, string> = {
@@ -24,11 +25,13 @@ export function Topbar() {
   const { show } = useToast();
   const syncFleet = useSyncFleet();
 
-  // Honest, single-sourced staleness: /fleet/overview computes summary.synced as the most
-  // recent successful sync across the scoped connections (or "never" during an outage) — no
-  // hardcoded value. Reuses the query the Sidebar already loads, so it costs nothing extra.
+  // Honest, single-sourced staleness: /fleet/overview computes summary.synced as the OLDEST
+  // successful sync across the scoped connections ("never" if any has none), so one fresh
+  // connection can never hide a stale one (spec 006) — no hardcoded value. Reuses the query
+  // the Sidebar already loads, so it costs nothing extra.
   const overview = useOverview(active);
   const synced = overview.data?.summary?.synced ?? "—";
+  const degraded = overview.data?.summary?.freshness?.degraded_connections ?? 0;
 
   return (
     <div
@@ -70,10 +73,29 @@ export function Topbar() {
       <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
         <ConnSwitcher />
         <span style={{ fontSize: 11, color: "var(--muted)" }}>synced {synced}</span>
+        {degraded > 0 && (
+          <span
+            role="status"
+            title="Connections whose last success is stale or missing, or whose last sync attempt did not fully succeed — cached data is shown"
+            style={{
+              fontSize: 10,
+              fontWeight: 700,
+              color: "var(--warn)",
+              background: "var(--warn-bg)",
+              borderRadius: 5,
+              padding: "2px 8px",
+            }}
+          >
+            {degraded} stale
+          </span>
+        )}
         <button
           onClick={() =>
             syncFleet.mutate(undefined, {
-              onSuccess: () => show("Fleet refreshed"),
+              onSuccess: (result) => {
+                const m = refreshMessage(result);
+                show(m.text, m.tone);
+              },
               onError: () => show("Fleet refresh failed", "error"),
             })
           }

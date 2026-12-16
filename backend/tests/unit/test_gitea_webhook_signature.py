@@ -51,16 +51,19 @@ def test_rejects_github_style_sha256_prefixed_signature() -> None:
 def test_parse_webhook_normalizes_ci_and_pr_events() -> None:
     ci = _adapter.parse_webhook(
         {"X-Gitea-Event": "status"},
-        json.dumps({"repository": {"name": "r"}, "state": "failure"}).encode(),
+        json.dumps({"repository": {"name": "r", "default_branch": "main"}, "state": "failure",
+                    "branches": [{"name": "main"}]}).encode(),
     )
     assert ci is not None and ci.repo_name == "r" and ci.ci_status == "fail"
 
     pr = _adapter.parse_webhook(
         {"X-Gitea-Event": "pull_request"},
         json.dumps({"repository": {"name": "r"}, "action": "opened",
-                    "pull_request": {"user": {"login": "renovate[bot]"}}}).encode(),
+                    "pull_request": {"number": 7, "updated_at": "2026-12-15T10:00:00Z", "user": {"login": "renovate[bot]"}}}).encode(),
     )
-    assert pr is not None and pr.pr_delta == 1 and pr.pr_is_bot is True
+    assert pr is not None and pr.pr_number == 7 and pr.pr_open is True and pr.pr_is_bot is True
+    # Ordered by the PR's own update time (spec 006 FR-020).
+    assert pr.event_at is not None and pr.event_at.isoformat() == "2026-12-15T10:00:00+00:00"
 
 
 def test_parse_webhook_recognizes_humans_and_close() -> None:
@@ -68,10 +71,28 @@ def test_parse_webhook_recognizes_humans_and_close() -> None:
         return _adapter.parse_webhook(
             {"X-Gitea-Event": "pull_request"},
             json.dumps({"repository": {"name": "r"}, "action": action,
-                        "pull_request": {"user": {"login": login}}}).encode(),
+                        "pull_request": {"number": 7, "updated_at": "2026-12-15T10:00:00Z", "user": {"login": login}}}).encode(),
         )
 
     assert _pr("octocat").pr_is_bot is False
-    assert _pr("renovate[bot]", "closed").pr_delta == -1
+    closed = _pr("renovate[bot]", "closed")
+    assert closed is not None and closed.pr_open is False and closed.pr_number == 7
     # An unactionable PR action (e.g. synchronize) is ignored.
     assert _pr("octocat", "synchronize") is None
+
+
+def test_status_event_off_the_default_branch_is_not_applied() -> None:
+    """Regression (spec 006 review): only a commit on the default branch speaks for the
+    snapshot's CI status; another branch, or an undeterminable one, is left to the poll."""
+
+    def _status(branches: list[dict], repo: dict | None = None):
+        return _adapter.parse_webhook(
+            {"X-Gitea-Event": "status"},
+            json.dumps({"repository": repo or {"name": "r", "default_branch": "main"},
+                        "state": "failure", "branches": branches}).encode(),
+        )
+
+    assert _status([{"name": "feature/x"}]) is None
+    assert _status([]) is None
+    assert _status([{"name": "main"}], {"name": "r"}) is None
+    assert _status([{"name": "main"}, {"name": "dev"}]) is not None
