@@ -9,10 +9,10 @@ Ledger updated 2026-12-16 · schema 1
 | Status | Claims |
 |---|---|
 | verified | 0 |
-| unverified | 69 |
+| unverified | 74 |
 | failed | 1 |
 | contradicted | 3 |
-| total | 73 |
+| total | 78 |
 
 ### Current candidate
 
@@ -46,7 +46,7 @@ Ledger updated 2026-12-16 · schema 1
 |---|---|---|---|---|
 | `REL-TAGS` | Moving image tags resolve to the latest release | @pofallon | Spec 005 replaces the workflow: one trigger (tag push), promotion serialized across the repository, and a convergent highest-wins alias rule recomputed from the registry on every promotion (mocked tests cover the #202 burst in any order). The live tags are still stale. The claim stays failed until `compare` shows latest, 0 and 0.3 matching the newest release, after the owner runs `promotion.py realign --apply` or cuts the next release (#216). | spec 08, #202, #216 |
 
-### Unverified (69)
+### Unverified (74)
 
 | Claim | Title | Owner | Missing proof | Follow-up |
 |---|---|---|---|---|
@@ -109,6 +109,11 @@ Ledger updated 2026-12-16 · schema 1
 | `AGENT-FIX-WORKFLOW` | A coding agent fixes a repo's findings in the requested mode, with one focused PR and honest verification | @pofallon | A run with a real coding agent (Claude Code and Codex) against a real repository and provider (#231, building on #221). The hermetic suite uses a scripted agent, a fixture provider over a local bare remote and a file-backed forge. | #231, #221 |
 | `AGENT-MCP-HTTP` | Hangar serves MCP at /mcp over streamable HTTP, behind the agent-token boundary, with no local adapter | @pofallon | Real coding-agent clients (Claude Code, Codex) against /mcp on a real deployment behind a real forward-auth proxy and in OIDC mode (#243). Hermetic tests and the official SDK client against a live loopback server cover the protocol and the boundary; the packaged smoke covers the image. | #243, #221 |
 | `BULK-REMEDIATION` | Bulk remediation runs only a reviewed, frozen plan, bounded, resumable and audited per target | @pofallon | A real-provider mixed batch (#235): duplicate repository names across two connections, a suppressed check, a read-only connection, an existing PR, a grant revoked between plan and confirm, a restart mid-run and resume, retry-failed-only, and connection removal, with the per-target table, the audit rows and the PR URLs recorded. The hermetic proof drives the real GitHub adapter against a faked API (including a timeout after the PR was created) and a scripted provider. | #235 |
+| `FIRST-RUN-QUICKSTART` | Quickstart from an empty directory: two version-matched files, one .env, one command, and an isolated demo | @pofallon | The guide's download URL at a published tag: the files first ship in the release after 0.3.11 (#216), so until then the packaged journey downloads them from the checkout (contract substitution S1) and nobody can follow the published guide end to end. A first-time person following it is #246. | #216, #246 |
+| `FIRST-RUN-GUIDANCE` | The first-run guide shows five honest steps and the safest next action on one failing check | @pofallon | A real provider: the steps have been driven by recorded state, faked provider responses and, in the packaged journey, an unreachable enterprise host; no real first sync, real failing check or real deep link has been followed through the guide (#246 part B). | #246 |
+| `FIRST-RUN-ACCESSIBILITY` | Keyboard, focus, narrow screens, non-color cues, loading, zero results and errors with retry | @pofallon | No assistive-technology run (VoiceOver, NVDA) and no audit tool pass have been recorded; the automated checks cover roles, accessible names, focus, layout width and announced states in one browser engine (Chromium). | #246 |
+| `FIRST-RUN-TEN-MINUTES` | A first-time tester reaches a useful demo within ten minutes | @pofallon | The timed run by a person (#246 part A, procedure in specs/014-first-run-journey/contracts/timed-run-record.md). The packaged journey enforces a 600 s budget for the same path, but it measures a script on a CI runner with the image already built, not a person reading the guide. | #246, #216 |
+| `FIRST-RUN-REAL-ONBOARDING` | Real onboarding is timed, with external delays kept separate | @pofallon | The timed real onboarding (#246 part B). Nothing in the repository can stand in for it. | #246 |
 | `CONNECT-LEAST-PRIVILEGE` | The first connection is read-only by default and shows what it cannot do | @pofallon | A real read-only run of the one-click flow on a disposable GitHub.com org (#239): the permissions GitHub displayed, the card's Unavailable line after the first refresh, a cancelled attempt, an approval-pending request from a non-owner, and a reconnect. Two permission rows (security-and-analysis via administration:read, org 2FA via members:read) are marked unconfirmed until that run. | #239 |
 | `CONNECT-SELECTION` | Repository selection none, subset and all is predictable and connection-scoped | @pofallon | A real read-only run per path (#239) recording none, subset and all, a newly created repository appearing on schedule under all only, removal of a repository from the installation or token, and the other connection's same-named repository unaffected. The Gitea path is additionally exercised by the gitea-live CI job against a fresh gitea/gitea:1.24.6 container; that is not an operator's instance and carries no image digest, so it is not recorded as evidence here. | #239 |
 | `CONNECT-CREDENTIAL-REJECTED` | An expired, revoked or uninstalled credential is named, not shown as an empty fleet | @pofallon | A real run per path (#239) in which the credential is revoked and the card shows Credential rejected with the last good data kept, then a successful reconnect or credential replacement. | #239 |
@@ -1522,6 +1527,113 @@ _None._
   - `backend/tests/integration/test_bulk_remediation.py` [mocked]
 - Missing proof: A real-provider mixed batch (#235): duplicate repository names across two connections, a suppressed check, a read-only connection, an existing PR, a grant revoked between plan and confirm, a restart mid-run and resume, retry-failed-only, and connection removal, with the per-target table, the audit rows and the PR URLs recorded. The hermetic proof drives the real GitHub adapter against a faked API (including a timeout after the PR was created) and a scripted provider.
 - Follow-up: #235
+
+### FIRST-RUN-QUICKSTART — Quickstart from an empty directory: two version-matched files, one .env, one command, and an isolated demo
+
+- Status: **unverified** · Owner: @pofallon · Role: launch
+- Source: spec 014 FR-001..FR-005, FR-013..FR-016, SC-001, SC-002
+- Claim: docs/quickstart.md takes a maintainer with Docker Compose and no checkout from an empty directory to a running instance: it downloads deploy/quickstart/compose.yaml and demo.compose.yaml at the release tag (image tag pinned to the same version), writes a .env with the access mode and a generated key (never overwriting an existing one), starts with `docker compose up -d --wait` and checks /health. The optional demo is a separate Compose project (hangar-demo: own container, volume and port 8001, no .env, seeding on) and `docker compose -f demo.compose.yaml down -v` leaves it without touching the real instance's volume.
+- Journey: A maintainer who has never run Hangar follows the guide from an empty directory, looks at the demo, leaves it, and starts the real instance.
+- Implementation: `docs/quickstart.md`, `deploy/quickstart/compose.yaml`, `deploy/quickstart/demo.compose.yaml`, `scripts/quickstart/run_journey.py`, `.github/workflows/first-run.yml`
+- Existing tests:
+  - `backend/tests/unit/test_quickstart_files.py` [mocked]: test_release_version_is_the_same_everywhere, test_demo_is_a_separate_project_that_never_reads_env, test_leaving_the_demo_names_only_the_demo_file
+  - `backend/tests/unit/test_journey_runner.py` [mocked]: test_fetch_and_env_blocks_run_in_an_empty_directory, test_s1_rewrites_only_the_tag_url
+  - `frontend/tests/journey/restart.spec.ts` [packaged]
+- Missing proof: The guide's download URL at a published tag: the files first ship in the release after 0.3.11 (#216), so until then the packaged journey downloads them from the checkout (contract substitution S1) and nobody can follow the published guide end to end. A first-time person following it is #246.
+- Follow-up: #216, #246
+- Evidence 1: 2026-12-16 [packaged] revision `9ed38e35fd8c00137d39f10b98f29ce1fd525cad` digest `sha256:af5e8ee74b9dce3226452b883b1f23329e1106bb348ef9286216f8f7e7e57a6f`
+  - Environment: GitHub Actions ubuntu-24.04, Docker Compose v2.38.2, image built from the PR head and loaded locally as hangar:journey (not pushed; digest is the manifest digest the build step reported, image ID sha256:05c9258346e4), Chromium via Playwright; workflow First run, job Quickstart journey
+  - Expected: Every block exits 0; after leaving the demo, hangar-demo_data is gone, hangar_data remains, /api/v1/health answers in disabled mode with the connection added in the live phase.
+  - Observed: All eleven steps PASS (fetch 18:54:18, verify 18:55:07 UTC; about 49 s in all). Not proven: the download from a published tag (S1 replaces it).
+  - Artifact: https://github.com/get2knowio/hangar/actions/runs/49877319092/job/153703288655
+  - Steps:
+
+    ~~~text
+    scripts/quickstart/run_journey.py --image hangar:journey: the guide's marked blocks run as written in an empty temporary directory (substitutions S1 files from the checkout, S2 HANGAR_IMAGE), in the order fetch, demo-up, ui:demo, env, up, health, ui:live, restart, ui:restart, leave-demo, then verification.
+    ~~~
+
+### FIRST-RUN-GUIDANCE — The first-run guide shows five honest steps and the safest next action on one failing check
+
+- Status: **unverified** · Owner: @pofallon · Role: product
+- Source: spec 014 FR-006..FR-010, FR-012, SC-003
+- Claim: GET /api/v1/first-run derives five steps (protect access, encryption key, read-only connection, first sync, review a failing check) from stored state only, behind the access boundary, with no provider call. A failed or partial first sync needs attention with Retry sync; a connection that has not synced offers Sync now. The review target is the most severe failing check on a synced live connection with a usable credential, keyed by (connection, repository, check), and its action is never a write: a provider deep link built by the adapter, the fix preview, or the check's guidance. A demo-only instance targets a fixture labelled simulated; every screen of a demo carries a banner, and a mix of fixtures and live connections is named.
+- Journey: A maintainer on a new instance is led to protected access, a read-only connection, a first sync, a failing check and what to do about it.
+- Implementation: `backend/src/hangar/services/first_run.py`, `backend/src/hangar/api/system.py`, `frontend/src/components/FirstRunGuide.tsx`, `frontend/src/components/DemoBanner.tsx`
+- Existing tests:
+  - `backend/tests/integration/test_first_run.py` [mocked]
+  - `frontend/tests/unit/first-run.test.tsx` [mocked]
+  - `frontend/tests/journey/demo.spec.ts` [packaged]
+  - `frontend/tests/journey/live.spec.ts` [packaged]
+- Missing proof: A real provider: the steps have been driven by recorded state, faked provider responses and, in the packaged journey, an unreachable enterprise host; no real first sync, real failing check or real deep link has been followed through the guide (#246 part B).
+- Follow-up: #246
+- Evidence 1: 2026-12-16 [packaged] revision `9ed38e35fd8c00137d39f10b98f29ce1fd525cad` digest `sha256:af5e8ee74b9dce3226452b883b1f23329e1106bb348ef9286216f8f7e7e57a6f`
+  - Environment: GitHub Actions ubuntu-24.04, Docker Compose v2.38.2, image built from the PR head and loaded locally as hangar:journey (not pushed; digest is the manifest digest the build step reported, image ID sha256:05c9258346e4), Chromium via Playwright; workflow First run, job Quickstart journey
+  - Expected: The demo guide reaches a simulated finding in one click and a fixture fix is labelled simulated; on the live instance a connection to an unreachable enterprise host is waiting, then needs attention with Retry sync (202), and still does after the restart.
+  - Observed: ui:demo, ui:live and ui:restart PASS. The provider error came from a refused connection on the container's loopback, not from a real provider.
+  - Artifact: https://github.com/get2knowio/hangar/actions/runs/49877319092/job/153703288655
+  - Steps:
+
+    ~~~text
+    Same run, Playwright phases demo, live and restart against the containers the guide started.
+    ~~~
+
+### FIRST-RUN-ACCESSIBILITY — Keyboard, focus, narrow screens, non-color cues, loading, zero results and errors with retry
+
+- Status: **unverified** · Owner: @pofallon · Role: product
+- Source: spec 014 FR-011, SC-004
+- Claim: Every screen has a skip link, real links and buttons for navigation, sorting and drill-down, a visible focus ring, focus moved to the new screen with a screen-named document title, statuses spelled out in text or a named glyph rather than color, loading announced as a status and failed loads announced as an alert with Try again, a zero-results message on the scorecard, and no sideways scrolling at 360 px (wide tables scroll inside their own focusable region).
+- Journey: A maintainer uses Hangar with the keyboard only, or on a narrow window, and still reaches every action and reads every status.
+- Implementation: `frontend/src/app/App.tsx`, `frontend/src/app/Sidebar.tsx`, `frontend/src/components/RepoTable.tsx`, `frontend/src/components/ScorecardMatrix.tsx`, `frontend/src/index.css`
+- Existing tests:
+  - `frontend/tests/unit/a11y-shell.test.tsx` [mocked]
+  - `frontend/tests/unit/status.test.ts` [mocked]
+  - `frontend/tests/journey/live.spec.ts` [packaged]
+  - `frontend/tests/journey/demo.spec.ts` [packaged]
+- Missing proof: No assistive-technology run (VoiceOver, NVDA) and no audit tool pass have been recorded; the automated checks cover roles, accessible names, focus, layout width and announced states in one browser engine (Chromium).
+- Follow-up: #246
+- Evidence 1: 2026-12-16 [packaged] revision `9ed38e35fd8c00137d39f10b98f29ce1fd525cad` digest `sha256:af5e8ee74b9dce3226452b883b1f23329e1106bb348ef9286216f8f7e7e57a6f`
+  - Environment: GitHub Actions ubuntu-24.04, Docker Compose v2.38.2, image built from the PR head and loaded locally as hangar:journey (not pushed; digest is the manifest digest the build step reported, image ID sha256:05c9258346e4), Chromium via Playwright; workflow First run, job Quickstart journey
+  - Expected: Focus visible and moved to the new screen; no sideways scrolling of the document, the app body or main; loading announced as a status, the failure as an alert that recovers.
+  - Observed: ui:demo and ui:live PASS in Chromium. No assistive technology was used.
+  - Artifact: https://github.com/get2knowio/hangar/actions/runs/49877319092/job/153703288655
+  - Steps:
+
+    ~~~text
+    Same run: keyboard (skip link first, Tab to a sidebar link, Enter), 360 px viewport on every screen with and without data, loading and a forced 502 with Try again, scorecard zero results.
+    ~~~
+
+### FIRST-RUN-TEN-MINUTES — A first-time tester reaches a useful demo within ten minutes
+
+- Status: **unverified** · Owner: @pofallon · Role: launch
+- Source: spec 014 SC-006
+- Claim: Someone who has never used Hangar, given only the published guide, gets from an empty directory to the demo and opens the finding the first-run guide points to within ten minutes.
+- Journey: A first-time tester follows docs/quickstart.md at the release tag with a stopwatch running.
+- Implementation: `docs/quickstart.md`, `deploy/quickstart/demo.compose.yaml`
+- Existing tests:
+  - `scripts/quickstart/run_journey.py` [packaged]
+- Missing proof: The timed run by a person (#246 part A, procedure in specs/014-first-run-journey/contracts/timed-run-record.md). The packaged journey enforces a 600 s budget for the same path, but it measures a script on a CI runner with the image already built, not a person reading the guide.
+- Follow-up: #246, #216
+- Evidence 1: 2026-12-16 [packaged] revision `9ed38e35fd8c00137d39f10b98f29ce1fd525cad` digest `sha256:af5e8ee74b9dce3226452b883b1f23329e1106bb348ef9286216f8f7e7e57a6f`
+  - Environment: GitHub Actions ubuntu-24.04, Docker Compose v2.38.2, image built from the PR head and loaded locally as hangar:journey (not pushed; digest is the manifest digest the build step reported, image ID sha256:05c9258346e4), Chromium via Playwright; workflow First run, job Quickstart journey
+  - Expected: Under 600 s.
+  - Observed: About 18 s (fetch started 18:54:18, ui:demo passed 18:54:36 UTC), with the image already built on the runner and no pull. This is a script, not a person; the claim stays open for #246.
+  - Artifact: https://github.com/get2knowio/hangar/actions/runs/49877319092/job/153703288655
+  - Steps:
+
+    ~~~text
+    Same run: the runner times the empty directory to the end of the demo phase against a 600 s budget.
+    ~~~
+
+### FIRST-RUN-REAL-ONBOARDING — Real onboarding is timed, with external delays kept separate
+
+- Status: **unverified** · Owner: @pofallon · Role: launch
+- Source: spec 014 SC-006
+- Claim: The time from an empty directory to a failing check on a real provider account is recorded per segment, separating Hangar's own steps from external delays (image pull, provider token or App creation, provider API).
+- Journey: A maintainer onboards a real provider account with the guide and records how long each segment took.
+- Implementation: `docs/quickstart.md`
+- Existing tests: none
+- Missing proof: The timed real onboarding (#246 part B). Nothing in the repository can stand in for it.
+- Follow-up: #246
 
 ### CONNECT-LEAST-PRIVILEGE — The first connection is read-only by default and shows what it cannot do
 

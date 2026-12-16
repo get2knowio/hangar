@@ -160,8 +160,10 @@ def test_a_pending_link_is_accepted_only_while_its_target_is_absent(tmp_path: Pa
 
 
 def test_every_pending_entry_names_its_owner() -> None:
+    # The list may be empty once every sibling document has landed; each entry it does
+    # hold must still name the spec that owes the document.
+    assert (_ROOT / "scripts" / "links_pending.txt").is_file(), "the pending list is declared"
     pending = cl.load_pending(_ROOT)
-    assert pending, "the pending list is declared"
     assert all(owner != "unspecified" for owner in pending.values()), pending
 
 

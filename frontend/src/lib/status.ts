@@ -60,9 +60,10 @@ export function toneColor(tone: Tone): string {
 }
 
 /** CI glyph/color (prototype repo rows). */
+// Each CI state has its own glyph: pass and fail must not differ by color alone (spec 014).
 export function ciViz(ci: string): { color: string; glyph: string; title: string } {
-  if (ci === "pass") return { color: "var(--pass)", glyph: "●", title: "passing" };
-  if (ci === "fail") return { color: "var(--fail)", glyph: "●", title: "failing" };
+  if (ci === "pass") return { color: "var(--pass)", glyph: "✓", title: "passing" };
+  if (ci === "fail") return { color: "var(--fail)", glyph: "✕", title: "failing" };
   return { color: "var(--muted)", glyph: "–", title: "no CI" };
 }
 

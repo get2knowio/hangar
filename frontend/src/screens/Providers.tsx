@@ -64,7 +64,7 @@ export function Providers() {
     return <ErrorState title="Couldn't load providers" error={error} onRetry={refetch} />;
   }
   if (isLoading || !data) {
-    return <div style={{ padding: "24px 28px", color: "var(--muted)" }}>Loading providers…</div>;
+    return <div role="status" style={{ padding: "24px 28px", color: "var(--muted)" }}>Loading providers…</div>;
   }
 
   // Spec 003: the banner reports the real posture from GET /access — never a hardcoded

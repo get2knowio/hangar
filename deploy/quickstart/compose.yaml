@@ -1,0 +1,48 @@
+# =============================================================================
+# Hangar quickstart: the REAL instance. Walkthrough: docs/quickstart.md
+#
+#   docker compose up -d --wait            # start, and wait until healthy
+#   curl -fsS http://127.0.0.1:8000/health # check it
+#
+# Needs a `.env` next to this file that CHOOSES an access mode and holds a generated
+# encryption key (the guide shows the three lines). Hangar refuses to start without an
+# explicit access mode, so this file deliberately supplies no default for it.
+#
+# The image tag below matches the release this file was published with (a test keeps the
+# guide, this file and the product version equal). HANGAR_IMAGE overrides it, e.g. to pin a
+# digest: HANGAR_IMAGE=ghcr.io/get2knowio/hangar@sha256:...
+#
+# Your data lives in the named volume `hangar_data`. `docker compose down` keeps it;
+# `docker compose down -v` DELETES it.
+# =============================================================================
+name: hangar
+
+services:
+  hangar:
+    image: ${HANGAR_IMAGE:-ghcr.io/get2knowio/hangar:0.3.11}
+    restart: unless-stopped
+    # Loopback-only publish: reachable from this host, not the LAN. To expose Hangar, put a
+    # TLS reverse proxy in front and choose forward-auth or oidc (docs/quickstart.md).
+    ports:
+      - "127.0.0.1:8000:8000"
+    # Every HANGAR_* setting in .env reaches the container unfiltered (spec 003, #206).
+    env_file:
+      - .env
+    environment:
+      # The image binds 0.0.0.0 inside its own network namespace; this acknowledges that bind.
+      # Reachability is limited by the loopback-only publish above. A value in .env wins.
+      HANGAR_ALLOW_PUBLIC_BIND: ${HANGAR_ALLOW_PUBLIC_BIND:-true}
+      # The real instance never seeds demo fixtures by default; the demo is a separate
+      # project (demo.compose.yaml) with its own volume.
+      HANGAR_SEED_DEMO_DATA: ${HANGAR_SEED_DEMO_DATA:-false}
+    volumes:
+      - data:/data
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "http://127.0.0.1:8000/health"]
+      interval: 10s
+      timeout: 5s
+      retries: 3
+      start_period: 30s
+
+volumes:
+  data:

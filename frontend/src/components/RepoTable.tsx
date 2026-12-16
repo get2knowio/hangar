@@ -3,7 +3,7 @@
    header; click again to flip direction). Rows drill into the repo. */
 
 import { useMemo, useState } from "react";
-import { useNavigate } from "react-router-dom";
+import { Link, useNavigate } from "react-router-dom";
 import type { Overview } from "../lib/api";
 import { repoMarker } from "../lib/freshness";
 import { ciViz, scoreExplanation, toneColor } from "../lib/status";
@@ -57,7 +57,15 @@ export function RepoTable({ repos }: { repos: Row[] }) {
   }
 
   return (
-    <div style={{ border: "1px solid var(--border)", borderRadius: 8, overflow: "hidden", background: "var(--surface)" }}>
+    // Narrow screens: the table scrolls inside its own region; the page never does (spec 014).
+    <div
+      className="hg-scroll-x"
+      role="region"
+      aria-label="Repositories"
+      tabIndex={0}
+      style={{ border: "1px solid var(--border)", borderRadius: 8, overflow: "hidden", overflowX: "auto", background: "var(--surface)" }}
+    >
+    <div style={{ minWidth: 640 }}>
       <div
         style={{
           display: "grid",
@@ -75,22 +83,33 @@ export function RepoTable({ repos }: { repos: Row[] }) {
       >
         {COLUMNS.map((c) => {
           const active = sort?.key === c.key;
+          const state = active ? (sort!.dir === 1 ? "ascending" : "descending") : "not sorted";
           return (
-            <span
+            <button
+              type="button"
               key={c.key}
               onClick={() => toggleSort(c.key)}
               title={`Sort by ${c.label}`}
+              aria-label={`${c.label}, ${state}. Sort by ${c.label}`}
               style={{
                 textAlign: c.align,
                 cursor: "pointer",
                 userSelect: "none",
-                color: active ? "var(--fg)" : undefined,
+                color: active ? "var(--fg)" : "inherit",
                 whiteSpace: "nowrap",
+                background: "transparent",
+                border: "none",
+                padding: 0,
+                font: "inherit",
+                textTransform: "inherit",
+                letterSpacing: "inherit",
               }}
             >
               {c.label}
-              <span style={{ opacity: active ? 1 : 0.25 }}>{active ? (sort!.dir === 1 ? " ▲" : " ▼") : " ↕"}</span>
-            </span>
+              <span aria-hidden="true" style={{ opacity: active ? 1 : 0.25 }}>
+                {active ? (sort!.dir === 1 ? " ▲" : " ▼") : " ↕"}
+              </span>
+            </button>
           );
         })}
       </div>
@@ -113,7 +132,13 @@ export function RepoTable({ repos }: { repos: Row[] }) {
           >
             <div style={{ minWidth: 0 }}>
               <div style={{ lineHeight: 1.7 }}>
-                <span style={{ fontWeight: 600, fontSize: 13, marginRight: 6 }}>{r.id}</span>
+                <Link
+                  to={`/repos/${r.connection_id}/${r.id}`}
+                  onClick={(e) => e.stopPropagation()}
+                  style={{ fontWeight: 600, fontSize: 13, marginRight: 6, color: "inherit", textDecoration: "none" }}
+                >
+                  {r.id}
+                </Link>
                 <ConnectionBadge label={r.connection_badge ?? ""} />
                 {(() => {
                   const m = repoMarker(r.freshness);
@@ -147,7 +172,8 @@ export function RepoTable({ repos }: { repos: Row[] }) {
               )}
             </div>
             <div className="mono" style={{ textAlign: "center", fontSize: 13, color: ci.color }} title={ci.title}>
-              {ci.glyph}
+              <span aria-hidden="true">{ci.glyph}</span>
+              <span className="sr-only">CI: {ci.title}</span>
             </div>
             <div
               className="mono"
@@ -166,6 +192,7 @@ export function RepoTable({ repos }: { repos: Row[] }) {
           </div>
         );
       })}
+    </div>
     </div>
   );
 }
