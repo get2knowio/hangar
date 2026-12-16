@@ -29,8 +29,9 @@ from urllib.parse import urlsplit
 
 import httpx
 import structlog
-from fastapi import APIRouter, Depends, Query, Request
+from fastapi import APIRouter, BackgroundTasks, Depends, Query, Request
 from pydantic import BaseModel
+from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 from starlette.responses import HTMLResponse, JSONResponse, RedirectResponse, Response
 
@@ -46,8 +47,16 @@ from hangar.providers.github.adapter import (
     github_install_prefix,
     github_web_base,
 )
+from hangar.providers.github.permissions import (
+    manifest_permissions,
+    write_capabilities_granted,
+)
 from hangar.services.audit import record_correction
-from hangar.services.connections import add_connection, remove_connection
+from hangar.services.connections import (
+    add_connection,
+    reconnect_connection,
+    remove_connection,
+)
 
 log = structlog.get_logger(__name__)
 
@@ -55,6 +64,8 @@ router = APIRouter(prefix="/providers/github/app", tags=["providers"])
 
 # Transient flow state lives under this session key (signed cookie via SessionMiddleware).
 _SESSION_KEY = "gh_app_flow"
+# The auth-mode label one-click connections carry (also how reconnect recognizes them).
+_AUTH_MODE = "GitHub App"
 
 
 def _instance_base_url(request: Request, settings: Settings) -> str:
@@ -72,21 +83,11 @@ def _instance_base_url(request: Request, settings: Settings) -> str:
 def _manifest_permissions(writable: bool) -> dict[str, str]:
     """GitHub App permissions for the checks Hangar evaluates (provider-owned mapping).
 
-    Reads cover the 32-check catalog (repo settings, security alerts, org 2FA); write tiers
-    (contents/pull_requests) are requested ONLY for a writable connection so Hangar can open
-    fix PRs — least-privilege otherwise (FR-026).
+    Derived from the signal table in :mod:`hangar.providers.github.permissions`, which covers
+    the 32-check catalog: a read-only connection asks for exactly the read set its checks need; a writable one adds exactly the
+    write grants its remediations need (least privilege, spec 013 FR-005).
     """
-    perms = {
-        "metadata": "read",
-        "administration": "read",  # branch protection / repo settings reads
-        "security_events": "read",  # code-scanning alerts
-        "vulnerability_alerts": "read",  # Dependabot alerts
-        "members": "read",  # org 2FA-enforcement check
-    }
-    if writable:
-        perms["contents"] = "write"  # commit remediation files on a branch
-        perms["pull_requests"] = "write"  # open the fix PR
-    return perms
+    return manifest_permissions(writable)
 
 
 def _build_manifest(instance_base: str, writable: bool, public: bool = False) -> dict:
@@ -145,7 +146,8 @@ def _spa_error(reason: str) -> RedirectResponse:
 async def app_new(
     request: Request,
     base_url: str = Query("https://github.com"),
-    writable: bool = Query(True),
+    # Least privilege (spec 013 FR-004): read-only unless the operator opts into writes.
+    writable: bool = Query(False),
     session: AsyncSession = Depends(session_dep),
     settings: Settings = Depends(settings_dep),
 ) -> Response:
@@ -216,55 +218,127 @@ async def app_created(
     request.session[_SESSION_KEY] = {
         "state": new_state,
         "base_url": web,
-        "writable": bool(saved.get("writable", True)),
+        "writable": bool(saved.get("writable", False)),
     }
     return RedirectResponse(_install_url(web, slug, new_state), status_code=303)
 
 
 async def _resolve_installation(
     app_id: str, pem: str, installation_id: int, api_base: str
-) -> tuple[str, list[str] | None]:
-    """Resolve the installation's owner + repo selection from the real install (honest-state).
+) -> tuple[str, dict[str, str]]:
+    """Resolve the installation's owner and its actual permissions (honest-state).
 
-    Owner comes from the installation's account; the allowlist is the actual selected-repos
-    set (``None`` when the install grants all repos). Never guessed.
+    The owner comes from the installation's account. The repository selection made on GitHub
+    is NOT copied into Hangar's allowlist (spec 013 FR-014): discovery lists the
+    installation's own grant, so a repo granted later appears on the next sync. The
+    permissions decide which write tiers the connection may claim.
     """
-    from githubkit import AppAuthStrategy, AppInstallationAuthStrategy, GitHub
+    from githubkit import AppAuthStrategy, GitHub
 
     app_gh = GitHub(AppAuthStrategy(app_id, pem), base_url=api_base)
     inst = (await app_gh.arequest("GET", f"/app/installations/{installation_id}")).json()
     owner = (inst.get("account") or {}).get("login")
     if not owner:
         raise RuntimeError(f"installation {installation_id} has no resolvable account owner")
+    perms = inst.get("permissions")
+    return owner, perms if isinstance(perms, dict) else {}
 
-    allowlist: list[str] | None = None
-    if inst.get("repository_selection") == "selected":
-        inst_gh = GitHub(
-            AppInstallationAuthStrategy(app_id, pem, int(installation_id)), base_url=api_base
-        )
-        repos = (
-            await inst_gh.arequest(
-                "GET", "/installation/repositories", params={"per_page": 100}
-            )
-        ).json()
-        allowlist = [r["name"] for r in (repos.get("repositories") or [])]
-    return owner, allowlist
+
+async def find_app_connection(
+    session: AsyncSession,
+    *,
+    base_url: str | None,
+    owner: str | None = None,
+    installation_id: int | None = None,
+) -> ConnectionRow | None:
+    """The live GitHub-App connection on ``base_url`` for ``owner`` or ``installation_id``.
+
+    Used by the App flow to reconnect in place instead of creating a duplicate (spec 013
+    FR-008) and to resolve GitHub's selection-change return (FR-009). Owner matching is
+    case-insensitive, as GitHub logins are."""
+    if base_url is None:  # any host (an installation id is unique per host's App)
+        rows = list((await session.execute(select(ConnectionRow))).scalars().all())
+    else:
+        rows = await repo_store.list_connection_rows_for_base_url(session, base_url)
+    # Prefer an installation-id match over an owner match.
+    if installation_id is not None:
+        for row in rows:
+            if (
+                not row.is_demo
+                and row.app_id is not None
+                and row.installation_id == installation_id
+            ):
+                return row
+    # An owner match reconnects only a one-click ("GitHub App") connection: a bring-your-own
+    # App connection for the same owner is the operator's own App and is left alone.
+    for row in rows:
+        if row.is_demo or row.app_id is None or row.auth_mode != _AUTH_MODE:
+            continue
+        if owner is not None and (row.owner or "").lower() == owner.lower():
+            return row
+    return None
+
+
+def _spa_status(status: str, connection_id: str | None = None) -> RedirectResponse:
+    """Send the browser back to the SPA with a structured, non-error status (spec 013)."""
+    suffix = f"&connection={connection_id}" if connection_id else ""
+    return RedirectResponse(f"/providers?connect_status={status}{suffix}", status_code=303)
 
 
 @router.get("/installed", include_in_schema=False)
 async def app_installed(
     request: Request,
-    installation_id: int = Query(...),
+    background: BackgroundTasks,
+    installation_id: int | None = Query(None),
     setup_action: str | None = Query(None),
     state: str | None = Query(None),
     session: AsyncSession = Depends(session_dep),
     settings: Settings = Depends(settings_dep),
 ) -> Response:
-    """App ``setup_url``: create the connection from the real installation, then return to SPA."""
+    """App ``setup_url``: create (or reconnect) the connection from the real installation.
+
+    Every return ends in a defined state (spec 013 FR-007–FR-009):
+
+    - ``setup_action=request`` — an org member asked an owner to approve the install; nothing
+      exists yet, so nothing is created (``connect_status=approval_pending``).
+    - no ``installation_id`` — the install did not complete (``installation_incomplete``).
+    - the same host + owner is already connected — updated in place (``reconnected``).
+    - a selection change made on GitHub returns WITHOUT our state: only a read-only re-sync of
+      the connection already holding that installation is scheduled (``selection_updated``);
+      nothing is created or changed on an unauthenticated redirect.
+    - otherwise a CSRF state mismatch is refused (400), as before.
+    """
     saved = request.session.get(_SESSION_KEY) or {}
-    if not saved.get("state") or not state or not secrets.compare_digest(str(saved["state"]), state):
+    state_ok = bool(
+        saved.get("state") and state and secrets.compare_digest(str(saved["state"]), state)
+    )
+
+    if setup_action == "request":
+        # Approval pending: GitHub has no installation for us to read yet. Safe to answer
+        # with or without our state — it creates nothing.
+        if state_ok:
+            request.session.pop(_SESSION_KEY, None)
+        log.info("github_app.install_requested", note="awaiting an org owner's approval")
+        return _spa_status("approval_pending")
+
+    if not state_ok:
+        if setup_action == "update" and installation_id is not None:
+            row = await find_app_connection(
+                session, base_url=None, installation_id=int(installation_id)
+            )
+            if row is not None:
+                sync = getattr(request.app.state, "sync", None)
+                if sync is not None:
+                    background.add_task(sync.sync_connection, row.id, trigger="manual")
+                log.info("github_app.selection_updated", connection=row.id)
+                return _spa_status("selection_updated", row.id)
         return _reject("state mismatch")
+
     web = str(saved["base_url"])
+    if installation_id is None:
+        request.session.pop(_SESSION_KEY, None)
+        log.warning("github_app.install_incomplete", base_url=web)
+        return _spa_error("installation_incomplete")
 
     reg = await get_app_registration(session, web)
     if reg is None:
@@ -273,31 +347,51 @@ async def app_installed(
 
     pem = decrypt(reg.private_key_ciphertext)
     try:
-        owner, allowlist = await _resolve_installation(
+        owner, perms = await _resolve_installation(
             reg.app_id, pem, int(installation_id), github_api_base(web)
         )
     except Exception as exc:  # noqa: BLE001 — log cause server-side, generic message to UI
         log.warning("github_app.install_lookup_failed", base_url=web, error=str(exc))
         return _spa_error("installation_lookup_failed")
+    write_caps = write_capabilities_granted(perms)
+
+    existing = await find_app_connection(
+        session, base_url=web, owner=owner, installation_id=int(installation_id)
+    )
+    request.session.pop(_SESSION_KEY, None)
+    if existing is not None:
+        conn = await reconnect_connection(
+            session,
+            existing,
+            credential=pem,
+            app_id=reg.app_id,
+            installation_id=int(installation_id),
+            write_capabilities=write_caps,
+        )
+        log.info("github_app.reconnected", connection=conn.id, base_url=web, owner=owner)
+        return RedirectResponse(
+            f"/providers?connected={conn.id}&connect_status=reconnected", status_code=303
+        )
 
     conn = await add_connection(
         session,
         provider_type="github",
         label=f"gh:{owner}",
         scope=f"org · {owner}",
-        auth_mode="GitHub App",
+        auth_mode=_AUTH_MODE,
         credential=pem,
-        writable=bool(saved.get("writable", True)),
+        writable=bool(saved.get("writable", False)),
+        write_capabilities=write_caps,
         app_id=reg.app_id,
         installation_id=int(installation_id),
         owner=owner,
-        repo_allowlist=allowlist,
+        # Watch everything the installation grants; Hangar-side narrowing stays optional.
+        repo_allowlist=None,
         base_url=web,
     )
-    request.session.pop(_SESSION_KEY, None)
 
-    # The scheduled poller picks the new connection up on its next cycle (same as a manual
-    # add); no synchronous/eager provider call on this redirect.
+    # The SPA triggers the first refresh on return (?connected=); the scheduled poller would
+    # pick it up on its next cycle regardless. No synchronous provider call on this redirect.
     log.info("github_app.connected", connection=conn.id, base_url=web, owner=owner)
     return RedirectResponse(f"/providers?connected={conn.id}", status_code=303)
 

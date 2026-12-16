@@ -9,10 +9,10 @@ Ledger updated 2026-12-15 · schema 1
 | Status | Claims |
 |---|---|
 | verified | 0 |
-| unverified | 55 |
+| unverified | 59 |
 | failed | 1 |
 | contradicted | 5 |
-| total | 61 |
+| total | 65 |
 
 ### Current candidate
 
@@ -48,7 +48,7 @@ Ledger updated 2026-12-15 · schema 1
 |---|---|---|---|---|
 | `REL-TAGS` | Moving image tags resolve to the latest release | @pofallon | Spec 005 replaces the workflow: one trigger (tag push), promotion serialized across the repository, and a convergent highest-wins alias rule recomputed from the registry on every promotion (mocked tests cover the #202 burst in any order). The live tags are still stale. The claim stays failed until `compare` shows latest, 0 and 0.3 matching the newest release, after the owner runs `promotion.py realign --apply` or cuts the next release (#216). | spec 08, #202, #216 |
 
-### Unverified (55)
+### Unverified (59)
 
 | Claim | Title | Owner | Missing proof | Follow-up |
 |---|---|---|---|---|
@@ -107,6 +107,10 @@ Ledger updated 2026-12-15 · schema 1
 | `AGENT-VERIFY-HONEST` | Agent verification reports a pass only from a fresh provider read | @pofallon | A verification against a real provider after a real merge (#221). The GitHub and Gitea adapters now record the default-branch head commit a read evaluated and verification compares expected_revision with it (#222), but only against mocked providers; no real merge has been verified at a real revision. | #221 |
 | `AGENT-FIX-WORKFLOW` | A coding agent fixes a repo's findings in the requested mode, with one focused PR and honest verification | @pofallon | A run with a real coding agent (Claude Code and Codex) against a real repository and provider (#231, building on #221). The hermetic suite uses a scripted agent, a fixture provider over a local bare remote and a file-backed forge. | #231, #221 |
 | `BULK-REMEDIATION` | Bulk remediation runs only a reviewed, frozen plan, bounded, resumable and audited per target | @pofallon | A real-provider mixed batch (#235): duplicate repository names across two connections, a suppressed check, a read-only connection, an existing PR, a grant revoked between plan and confirm, a restart mid-run and resume, retry-failed-only, and connection removal, with the per-target table, the audit rows and the PR URLs recorded. The hermetic proof drives the real GitHub adapter against a faked API (including a timeout after the PR was created) and a scripted provider. | #235 |
+| `CONNECT-LEAST-PRIVILEGE` | The first connection is read-only by default and shows what it cannot do | @pofallon | A real read-only run of the one-click flow on a disposable GitHub.com org (#239): the permissions GitHub displayed, the card's Unavailable line after the first refresh, a cancelled attempt, an approval-pending request from a non-owner, and a reconnect. Two permission rows (security-and-analysis via administration:read, org 2FA via members:read) are marked unconfirmed until that run. | #239 |
+| `CONNECT-SELECTION` | Repository selection none, subset and all is predictable and connection-scoped | @pofallon | A real read-only run per path (#239) recording none, subset and all, a newly created repository appearing on schedule under all only, removal of a repository from the installation or token, and the other connection's same-named repository unaffected. The Gitea path is additionally exercised by the gitea-live CI job against a fresh gitea/gitea:1.24.6 container; that is not an operator's instance and carries no image digest, so it is not recorded as evidence here. | #239 |
+| `CONNECT-CREDENTIAL-REJECTED` | An expired, revoked or uninstalled credential is named, not shown as an empty fleet | @pofallon | A real run per path (#239) in which the credential is revoked and the card shows Credential rejected with the last good data kept, then a successful reconnect or credential replacement. | #239 |
+| `CONNECT-PATH-QUALIFICATION` | Each connection path is qualified on its own and labeled until a live run is recorded | @pofallon | One real read-only run per path on disposable, authorized accounts (#239), each recorded as real-provider evidence with the provider version; until then every path's live_verified is false. | #239 |
 
 ## Verified (0)
 
@@ -1441,3 +1445,57 @@ _None._
   - `backend/tests/integration/test_bulk_remediation.py` [mocked]
 - Missing proof: A real-provider mixed batch (#235): duplicate repository names across two connections, a suppressed check, a read-only connection, an existing PR, a grant revoked between plan and confirm, a restart mid-run and resume, retry-failed-only, and connection removal, with the per-target table, the audit rows and the PR URLs recorded. The hermetic proof drives the real GitHub adapter against a faked API (including a timeout after the PR was created) and a scripted provider.
 - Follow-up: #235
+
+### CONNECT-LEAST-PRIVILEGE — The first connection is read-only by default and shows what it cannot do
+
+- Status: **unverified** · Owner: @pofallon · Role: security
+- Source: spec 013 FR-001..FR-010, SC-001
+- Traces: SC-004
+- Claim: The one-click GitHub App flow asks for read permissions only unless the operator ticks Writable, and a write capability is granted only when the installation's own permissions back it. The guide's permissions-by-signal and extra-grants-per-write tables are generated from the same code the manifest uses. A read-only connection shows its unavailable capabilities and the exact grant each needs, worded for its credential type, without asking for wider access. Approval-pending, incomplete and cancelled installs create nothing; a return for an existing installation reconnects in place.
+- Journey: An operator on an empty instance connects a GitHub.com org read-only in one click, reads which capabilities are unavailable and why, and later reconnects.
+- Implementation: `backend/src/hangar/providers/github/permissions.py`, `backend/src/hangar/providers/github/app_flow.py`, `backend/src/hangar/providers/qualification.py`, `backend/src/hangar/api/providers.py`, `frontend/src/components/ConnectionModals.tsx`, `frontend/src/screens/Providers.tsx`, `docs/connecting.md`
+- Existing tests:
+  - `backend/tests/integration/test_first_connection.py` [mocked]: test_one_click_defaults_to_read_only_manifest, test_writable_manifest_adds_exactly_the_write_grants, test_read_only_connection_shows_unavailable_capabilities, test_writable_connect_on_a_read_only_installation_claims_no_write, test_install_request_awaiting_approval_creates_nothing, test_return_without_installation_id_is_incomplete, test_cancelled_flow_restarts_cleanly_and_reuses_the_app, test_reconnect_updates_the_same_connection_in_place
+  - `backend/tests/unit/test_connection_permissions.py` [mocked]
+  - `frontend/tests/unit/first-connection.test.tsx` [mocked]
+- Missing proof: A real read-only run of the one-click flow on a disposable GitHub.com org (#239): the permissions GitHub displayed, the card's Unavailable line after the first refresh, a cancelled attempt, an approval-pending request from a non-owner, and a reconnect. Two permission rows (security-and-analysis via administration:read, org 2FA via members:read) are marked unconfirmed until that run.
+- Follow-up: #239
+
+### CONNECT-SELECTION — Repository selection none, subset and all is predictable and connection-scoped
+
+- Status: **unverified** · Owner: @pofallon · Role: operator
+- Source: spec 013 FR-011..FR-016, SC-002, SC-003
+- Traces: SC-004
+- Claim: An empty selection watches and polls nothing; a subset watches exactly that set and never grows; all watches every repository the credential can list, and a repository that becomes eligible appears on the next scheduled sync. For an App the installation's grant is read from /installation/repositories and is not copied into Hangar's selection. Deselecting a repository removes its snapshot and its remediation overlay, so it is no longer a write target, while its audit history stays; the same repository name on another connection is untouched, and connection ids never collide.
+- Journey: An operator narrows a connection to a few repositories, widens it to all, adds a repository on the provider, and deselects one, with a second connection that has a repository of the same name.
+- Implementation: `backend/src/hangar/services/connections.py`, `backend/src/hangar/persistence/repositories.py`, `backend/src/hangar/providers/github/adapter.py`, `scripts/qualify/gitea_live.py`, `.github/workflows/gitea-live.yml`
+- Existing tests:
+  - `backend/tests/integration/test_first_connection.py` [mocked]: test_selection_is_predictable_across_syncs, test_app_discovery_lists_the_installation_grant, test_deselection_drops_overlay_keeps_audit_and_other_connection, test_deselected_repo_is_not_a_write_target, test_same_owner_on_two_hosts_gets_two_connections, test_removal_keeps_audit
+  - `backend/tests/integration/test_repo_allowlist.py` [mocked]: test_empty_selection_watches_none
+- Missing proof: A real read-only run per path (#239) recording none, subset and all, a newly created repository appearing on schedule under all only, removal of a repository from the installation or token, and the other connection's same-named repository unaffected. The Gitea path is additionally exercised by the gitea-live CI job against a fresh gitea/gitea:1.24.6 container; that is not an operator's instance and carries no image digest, so it is not recorded as evidence here.
+- Follow-up: #239
+
+### CONNECT-CREDENTIAL-REJECTED — An expired, revoked or uninstalled credential is named, not shown as an empty fleet
+
+- Status: **unverified** · Owner: @pofallon · Role: operator
+- Source: spec 013 FR-017..FR-019, SC-005
+- Claim: When GitHub or Gitea rejects the connection's credential (401, an uninstalled or suspended App installation), the sync records reason credential_rejected with backoff, keeps the last good snapshots and never substitutes sample data; the card offers Reconnect (one-click App) or Replace credential. A 403 on a single resource stays an unknown check, not a rejected credential.
+- Journey: An operator's token is revoked or the App is uninstalled; the card says Credential rejected and they reconnect.
+- Implementation: `backend/src/hangar/providers/base.py`, `backend/src/hangar/providers/github/adapter.py`, `backend/src/hangar/providers/gitea/client.py`, `backend/src/hangar/services/sync.py`, `frontend/src/screens/Providers.tsx`
+- Existing tests:
+  - `backend/tests/integration/test_first_connection.py` [mocked]: test_uninstalled_app_is_credential_rejected_not_empty, test_suspended_installation_is_credential_rejected, test_github_401_is_credential_rejected, test_github_403_on_a_repo_resource_stays_unknown_not_rejected, test_gitea_401_is_credential_rejected, test_rejected_credential_keeps_last_good_snapshots_and_names_it
+- Missing proof: A real run per path (#239) in which the credential is revoked and the card shows Credential rejected with the last good data kept, then a successful reconnect or credential replacement.
+- Follow-up: #239
+
+### CONNECT-PATH-QUALIFICATION — Each connection path is qualified on its own and labeled until a live run is recorded
+
+- Status: **unverified** · Owner: @pofallon · Role: launch
+- Source: spec 013 FR-020..FR-025, SC-006
+- Claim: GitHub.com one-click App, bring-your-own App, PAT, GHES, GHEC with data residency and Gitea 1.24 are listed as separate paths; each connection card and the guide label a path not verified against a live account until a real read-only run is recorded, and combinations not listed are called untested.
+- Journey: An operator picks how to connect and sees, before and after connecting, whether that path has been run against a real account.
+- Implementation: `backend/src/hangar/providers/qualification.py`, `backend/src/hangar/api/providers.py`, `frontend/src/components/ConnectionModals.tsx`, `docs/connecting.md`
+- Existing tests:
+  - `backend/tests/integration/test_first_connection.py` [mocked]: test_qualification_table_is_served_and_nothing_claims_a_live_run
+  - `backend/tests/unit/test_connection_permissions.py` [mocked]: test_doc_qualification_table_matches_code, test_path_for_each_advertised_path
+- Missing proof: One real read-only run per path on disposable, authorized accounts (#239), each recorded as real-provider evidence with the provider version; until then every path's live_verified is false.
+- Follow-up: #239

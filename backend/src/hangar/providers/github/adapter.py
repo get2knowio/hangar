@@ -40,6 +40,7 @@ from hangar.providers.base import (
     CorrectionResult,
     DiscoveredRepo,
     Discovery,
+    ProviderCredentialRejected,
     ProviderRateLimited,
     PullRequestStatus,
     QuotaState,
@@ -126,6 +127,44 @@ def rate_limited_from(exc: Exception) -> ProviderRateLimited | None:
         )
     if isinstance(exc, RequestFailed) and exc.response.status_code == 429:
         return ProviderRateLimited("GitHub rate limit: 429")
+    return None
+
+
+def credential_rejected_from(exc: Exception) -> ProviderCredentialRejected | None:
+    """Translate a refused credential into the neutral ProviderCredentialRejected (spec 013).
+
+    GitHub answers 401 ("Bad credentials") to an expired, revoked or malformed token. For a
+    GitHub App, githubkit mints an installation token first; when that mint is refused
+    (401 bad JWT/key, 403 suspended installation, 404 uninstalled) the App can no longer act
+    for that installation. Both are the credential itself, not one unreadable resource — a
+    plain 403/404 on a repo resource keeps its "unknown"/"absent" meaning.
+    """
+    import httpx
+    from githubkit.exception import RequestError, RequestFailed
+
+    # githubkit wraps a failure raised inside its auth flow (the installation-token mint) in a
+    # plain RequestError whose cause is the mint's RequestFailed.
+    if (
+        isinstance(exc, RequestError)
+        and not isinstance(exc, RequestFailed)
+        and isinstance(exc.__cause__, RequestFailed)
+    ):
+        exc = exc.__cause__
+    request: httpx.Request | None
+    if isinstance(exc, RequestFailed):
+        request, status = exc.request, exc.response.status_code
+    elif isinstance(exc, httpx.HTTPStatusError):
+        request, status = exc.request, exc.response.status_code
+    else:
+        return None
+    if status == 401:
+        return ProviderCredentialRejected(f"GitHub rejected the credential ({status})")
+    path = request.url.path if request is not None else ""
+    if path.endswith("/access_tokens") and status in (403, 404):
+        return ProviderCredentialRejected(
+            f"GitHub refused to mint an installation token ({status}): the App was "
+            "uninstalled, suspended or its key revoked"
+        )
     return None
 
 
@@ -397,7 +436,7 @@ class GitHubAdapter:
     ) -> Any:
         """Send one counted GET. Returns the response, or a sentinel for 404/403 (and 409
         when ``empty_ok``). Records the reported quota and counts a 304 as a revalidation."""
-        from githubkit.exception import RequestFailed
+        from githubkit.exception import RequestError, RequestFailed
 
         count_request()
         try:
@@ -408,6 +447,10 @@ class GitHubAdapter:
             # connection backs off (spec 006 FR-009), never recorded as an unknown.
             if (limited := rate_limited_from(exc)) is not None:
                 raise limited from exc
+            # A refused credential (401, or a refused App token mint) is the connection's
+            # problem, not this resource's: never degrade it to absent/unknown (spec 013).
+            if (rejected := credential_rejected_from(exc)) is not None:
+                raise rejected from exc
             # 404 = resource absent (e.g. a file/ruleset that doesn't exist).
             # 403 = readable repo but this resource/feature is unavailable to the token
             #       (GitHub Advanced Security off, narrower fine-grained scope) → unknown,
@@ -420,6 +463,12 @@ class GitHubAdapter:
             # asked for it; anywhere else a 409 is unexpected and propagates).
             if empty_ok and exc.response.status_code == 409:
                 return _EMPTY
+            raise
+        except RequestError as exc:
+            # A failure inside githubkit's auth flow (the App installation-token mint) arrives
+            # wrapped; a refused mint is the credential, anything else propagates as before.
+            if (rejected := credential_rejected_from(exc)) is not None:
+                raise rejected from exc
             raise
         self._note_quota(connection_id, resp.headers)
         if resp.status_code == 304:
@@ -550,6 +599,8 @@ class GitHubAdapter:
         cap = get_settings().discovery_max_repos
         gh = self._client(connection)
         owner = connection.owner
+        if connection.app_id is not None and connection.installation_id is not None:
+            return await self._discover_installation(gh, connection, cap)
         result = await self._discover_from(gh, connection.id, f"/orgs/{owner}/repos", cap)
         authoritative_fallback = True
         if result is _FORBIDDEN:
@@ -579,6 +630,37 @@ class GitHubAdapter:
             if o.get("name")
         ]
         return Discovery(repos, complete=complete and authoritative_fallback)
+
+    async def _discover_installation(
+        self, gh: GitHub, connection: ProviderConnection, cap: int
+    ) -> Discovery:
+        """A GitHub App connection's repos are exactly what its installation grants (spec 013).
+
+        ``GET /installation/repositories`` is authoritative for that grant whether the
+        installation covers all repositories or a selection: a repo granted later appears on
+        the next sync, and one removed from the installation leaves on it. ``/orgs/{o}/repos``
+        would also list every public repo of the org, including ones the App cannot read.
+        """
+        result = await self._discover_from(gh, connection.id, "/installation/repositories", cap)
+        if not isinstance(result, tuple):
+            raise RuntimeError(
+                f"GitHub connection '{connection.id}' could not list its installation's "
+                "repositories; check the App installation."
+            )
+        objects: list[dict] = result[0]
+        return Discovery(
+            [
+                DiscoveredRepo(
+                    name=o["name"],
+                    provider_id=str(o["id"]) if o.get("id") is not None else None,
+                    archived=bool(o.get("archived")),
+                    private=bool(o.get("private")),
+                )
+                for o in objects
+                if o.get("name")
+            ],
+            complete=result[1],
+        )
 
     async def list_repos(self, connection: ProviderConnection) -> list[str]:
         return [r.name for r in (await self.discover_repos(connection)).repos]
@@ -1118,6 +1200,9 @@ def _listing_fields(body: object) -> object:
     """Keep only what discovery reads from a listing page. The pages are cached in memory
     for conditional revalidation, and a full repo object is several KB: at the discovery cap
     that would be tens of MB per connection."""
+    if isinstance(body, dict) and isinstance(body.get("repositories"), list):
+        # ``GET /installation/repositories`` wraps its page in an object.
+        body = body["repositories"]
     if not isinstance(body, list):
         return body
     return [

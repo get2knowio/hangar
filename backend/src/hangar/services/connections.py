@@ -74,6 +74,30 @@ def _slugify(label: str, provider_type: str) -> str:
     return safe or f"{base}-conn"
 
 
+async def _unique_id(session: AsyncSession, base: str) -> str:
+    """``base``, or ``base-2``, ``base-3``… — the first id not already taken (spec 013 D6).
+
+    Ids are slugs of the label for readability, so the same org on two hosts (github.com and a
+    GHES instance) or a repeated label used to collide on the primary key and 500. Ids are
+    never reused for a different connection while the first exists, so connection-scoped
+    keys stay unambiguous (Constitution I)."""
+    candidate, n = base, 1
+    while await session.get(ConnectionRow, candidate) is not None:
+        n += 1
+        candidate = f"{base}-{n}"
+    return candidate
+
+
+def selection_of(allowlist: list[str] | None) -> Literal["all", "subset", "none"]:
+    """The operator's repo selection, as a structured value (spec 013 FR-010–FR-012).
+
+    ``None`` watches every repo the credential can see, including ones that become visible
+    later; an empty list watches nothing; a non-empty list watches exactly those repos."""
+    if allowlist is None:
+        return "all"
+    return "subset" if allowlist else "none"
+
+
 # Capabilities every connection gets (read + deep-link); write tiers are opt-in.
 _READ_CAPS = {
     Capability.read_settings,
@@ -102,6 +126,7 @@ async def add_connection(
     repo_allowlist: list[str] | None = None,
     base_url: str | None = None,
     connection_id: str | None = None,
+    write_capabilities: set[Capability] | None = None,
 ) -> ProviderConnection:
     """Add a connection. The credential is encrypted before it ever touches the DB.
 
@@ -124,11 +149,14 @@ async def add_connection(
     offered = provider.declared_capabilities()
     granted = offered & _READ_CAPS
     if writable:
-        granted |= offered & _WRITE_CAPS
+        # ``write_capabilities`` narrows the write tiers to what the credential is known to
+        # grant (the App flow reads the installation's real permissions, spec 013).
+        allowed = _WRITE_CAPS if write_capabilities is None else _WRITE_CAPS & write_capabilities
+        granted |= offered & allowed
 
     ciphertext = encrypt(credential)
     webhook_ciphertext = encrypt(webhook_secret) if webhook_secret else None
-    cid = connection_id or _slugify(label, provider_type)
+    cid = connection_id or await _unique_id(session, _slugify(label, provider_type))
 
     row = ConnectionRow(
         id=cid,
@@ -147,8 +175,8 @@ async def add_connection(
         granted_capabilities=[c.value for c in granted],
         app_id=app_id,
         installation_id=installation_id,
-        # Normalize an empty list to None (= "watch all"); a non-empty list scopes the fleet.
-        repo_allowlist=repo_allowlist or None,
+        # None = watch all; [] = watch none; a list = exactly those repos (spec 013).
+        repo_allowlist=list(repo_allowlist) if repo_allowlist is not None else None,
         last_sync_at=None,
         created_at=datetime.now(UTC),
     )
@@ -161,7 +189,7 @@ async def add_connection(
 async def set_repo_allowlist(
     session: AsyncSession, connection_id: str, repos: list[str] | None
 ) -> ProviderConnection | None:
-    """Replace a connection's repo allowlist (``None``/empty ⇒ watch all).
+    """Replace a connection's repo allowlist: ``None`` ⇒ all, ``[]`` ⇒ none, a list ⇒ subset.
 
     Returns the updated connection, or ``None`` if it does not exist. Pruning the snapshots
     of now-excluded repos is the sync layer's job (connection-scoped), triggered by the
@@ -170,13 +198,49 @@ async def set_repo_allowlist(
     row = await session.get(ConnectionRow, connection_id)
     if row is None:
         return None
-    row.repo_allowlist = list(repos) if repos else None
+    # An empty list is "none", not "all": the opposite of the operator's choice was the
+    # defect (spec 013 D4). Duplicates are dropped; order is kept for display.
+    row.repo_allowlist = list(dict.fromkeys(repos)) if repos is not None else None
     await session.commit()
     log.info(
         "connection.allowlist_set",
         id=connection_id,
-        count="all" if row.repo_allowlist is None else len(row.repo_allowlist),
+        selection=selection_of(row.repo_allowlist),
+        count=None if row.repo_allowlist is None else len(row.repo_allowlist),
     )
+    return row.to_domain()
+
+
+async def reconnect_connection(
+    session: AsyncSession,
+    row: ConnectionRow,
+    *,
+    credential: str,
+    app_id: str,
+    installation_id: int,
+    write_capabilities: set[Capability] | None = None,
+    actor: str | None = None,
+) -> ProviderConnection:
+    """Point an existing connection at a new installation/credential, keeping its id,
+    selection, write grant (as far as the credential backs it) and history (spec 013 FR-008).
+    Encrypts before changing any column."""
+    if not credential.strip():
+        raise ValueError("credential must not be blank")
+    ciphertext = encrypt(credential)
+    row.credential_ciphertext = ciphertext
+    row.app_id = app_id
+    row.installation_id = installation_id
+    if write_capabilities is not None:
+        # Keep the operator's write grant only as far as the new installation backs it — a
+        # connection never claims a write tier its credential cannot exercise.
+        kept = [
+            c
+            for c in (row.granted_capabilities or [])
+            if Capability(c) not in _WRITE_CAPS or Capability(c) in write_capabilities
+        ]
+        row.granted_capabilities = kept
+    await session.commit()
+    log.info("connection.reconnected", id=row.id, actor=actor, installation=installation_id)
     return row.to_domain()
 
 
