@@ -2176,19 +2176,19 @@ class = "mocked"
 [[claim]]
 id = "AGENT-MCP-READONLY"
 title = "A coding agent can diagnose one repo over MCP and sees what the UI sees"
-claim = "The hangar-mcp stdio adapter offers four read-only-scope tools (resolve, list findings, fix plan, verify) whose findings, unknown reasons, kinds and score equal the repo-detail screen for the same evaluation; no write tool is offered."
-source = "spec 008 FR-001..FR-012, SC-001, SC-003"
+claim = "Hangar's MCP server (served in-app at POST /mcp over streamable HTTP since spec 016; previously the hangar-mcp stdio adapter) offers four read-only-scope tools (resolve, list findings, fix plan, verify) whose findings, unknown reasons, kinds and score equal the repo-detail screen and the REST agent API for the same evaluation; no write tool is offered."
+source = "spec 008 FR-001..FR-012, SC-001, SC-003; spec 016 FR-005..FR-007, SC-001, SC-003"
 journey = "A developer asks their coding agent to fix the Hangar findings for the repo it has checked out."
 owner = "@pofallon"
 role = "product"
-implementation = ["backend/src/hangar/mcp/", "backend/src/hangar/api/agent.py", "backend/src/hangar/services/agent_findings.py", "docs/agent-mcp.md"]
-missing_proof = "The real-repository acceptance demo against a live provider account (#221); only demo/fixture data has been exercised, so the transcript is simulated."
+implementation = ["backend/src/hangar/mcp/", "backend/src/hangar/api/agent.py", "backend/src/hangar/services/agent_findings.py", "backend/src/hangar/main.py", "docs/agent-mcp.md"]
+missing_proof = "The real-repository acceptance demo against a live provider account (#221), with a real coding agent connected to /mcp on a real deployment (#243); only demo/fixture data has been exercised, so the transcript is simulated."
 status = "unverified"
-follow_up = ["#221", "#220"]
+follow_up = ["#221", "#243", "#220"]
 
 [[claim.tests]]
-path = "backend/tests/integration/test_mcp_stdio.py"
-names = ["test_an_agent_diagnoses_and_verifies_one_repo_over_stdio"]
+path = "backend/tests/integration/test_mcp_http.py"
+names = ["test_the_official_sdk_client_diagnoses_and_verifies_over_http", "test_tool_results_equal_the_rest_agent_api"]
 class = "mocked"
 
 [[claim.tests]]
@@ -2204,19 +2204,24 @@ class = "mocked"
 [[claim]]
 id = "AGENT-TOKEN-BOUNDARY"
 title = "Agent tokens pass the same fail-closed access boundary and can be revoked"
-claim = "The agent channel is off unless HANGAR_AGENT_ACCESS=true; agent tokens are scoped to connections and scopes, stored only as SHA-256 digests, accepted only under /api/v1/agent/ inside the spec-003 middleware (forward-auth still requires the trusted proxy), bound to the issuing access mode and issuer, and stop working on revocation or expiry."
-source = "spec 008 FR-013..FR-018, SC-002"
+claim = "The agent channel is off unless HANGAR_AGENT_ACCESS=true; agent tokens are scoped to connections and scopes, stored only as SHA-256 digests, accepted only from the Authorization header at the exact path /mcp and under /api/v1/agent/, inside the same branch of the spec-003 middleware (forward-auth still requires the trusted proxy; a session cookie or forwarded identity never opens either path), bound to the issuing access mode and issuer, rate-limited per token across both paths, and stop working on revocation or expiry."
+source = "spec 008 FR-013..FR-018, SC-002; spec 016 FR-002..FR-004, FR-008, FR-009, SC-002"
 journey = "An operator issues a token to an agent, then revokes it; an attacker with a leaked token or a direct connection tries to use it."
 owner = "@pofallon"
 role = "security"
 implementation = ["backend/src/hangar/auth/agent_tokens.py", "backend/src/hangar/auth/forward_auth.py", "backend/src/hangar/api/agent_tokens.py", "frontend/src/components/AgentAccess.tsx"]
-missing_proof = "A packaged run behind a real forward-auth proxy routing /api/v1/agent/ past SSO, and in OIDC mode, with the owner's review of the token design (#221)."
+missing_proof = "A packaged run behind a real forward-auth proxy routing /mcp and /api/v1/agent/ past SSO, and in OIDC mode, with the owner's review of the token design (#221, #243)."
 status = "unverified"
-follow_up = ["#221"]
+follow_up = ["#221", "#243"]
 
 [[claim.tests]]
 path = "backend/tests/integration/test_agent_tokens.py"
 names = []
+class = "mocked"
+
+[[claim.tests]]
+path = "backend/tests/integration/test_mcp_http.py"
+names = ["test_bad_or_missing_tokens_are_refused_before_any_tool_runs", "test_forward_auth_mcp_requires_the_trusted_proxy_and_the_token", "test_oidc_session_cookie_alone_never_authorizes_mcp", "test_per_token_rate_limit_is_shared_with_the_rest_surface"]
 class = "mocked"
 
 [[claim.tests]]
@@ -2250,7 +2255,7 @@ class = "mocked"
 [[claim]]
 id = "AGENT-FIX-WORKFLOW"
 title = "A coding agent fixes a repo's findings in the requested mode, with one focused PR and honest verification"
-claim = "hangar-fix (installed with hangar[mcp]) drives the four read-only MCP tools unchanged: it resolves the upstream (stopping on ambiguous remotes and forks), reads every findings page of one evaluation, refreshes evidence whose revision differs from the remote head, classifies every failure, and keeps unknown and suppressed checks visible. It enforces the mode, edits only declared files in an isolated worktree, refuses silencing, test dilution and invented contacts, validates with the project's own declared commands, opens no PR after a failed validation or with nothing to change, never opens a duplicate PR, never pushes to the default branch and never merges. After the merge it reports a check as provider-verified only from Hangar's fresh read at the merged revision. It needs no Hangar write tool and leaves no Hangar file in the target repository."
+claim = "hangar-fix (installed with the hangar package) drives the four read-only MCP tools unchanged, over Hangar's /mcp endpoint since spec 016: it resolves the upstream (stopping on ambiguous remotes and forks), reads every findings page of one evaluation, refreshes evidence whose revision differs from the remote head, classifies every failure, and keeps unknown and suppressed checks visible. It enforces the mode, edits only declared files in an isolated worktree, refuses silencing, test dilution and invented contacts, validates with the project's own declared commands, opens no PR after a failed validation or with nothing to change, never opens a duplicate PR, never pushes to the default branch and never merges. After the merge it reports a check as provider-verified only from Hangar's fresh read at the merged revision. It needs no Hangar write tool and leaves no Hangar file in the target repository."
 source = "spec 010 FR-001..FR-021, SC-001..SC-005"
 journey = "A maintainer asks Claude Code or Codex to fix the Hangar findings for the repository it has checked out, in assess, patch or pr mode, and later verifies the merged PR."
 owner = "@pofallon"
@@ -2277,6 +2282,44 @@ class = "mocked"
 
 [[claim.tests]]
 path = "backend/tests/unit/test_agent_workflow_changes.py"
+names = []
+class = "mocked"
+
+[[claim]]
+id = "AGENT-MCP-HTTP"
+title = "Hangar serves MCP at /mcp over streamable HTTP, behind the agent-token boundary, with no local adapter"
+claim = "POST /mcp is MCP streamable HTTP (stateless, JSON responses) served by the Hangar app, routed before the SPA catch-all. It is admitted only on the agent branch of the access middleware with a valid agent token, refuses browser-originated requests, accepts one JSON-RPC message of at most 64 KiB per request, caps tool results at 256 KiB, answers 405 to GET/DELETE, and lists and runs only the tools the token's scopes allow by calling the same services as the REST agent API. The MCP SDK ships in the image from the lockfile; the hangar-mcp stdio adapter is removed and hangar-fix calls /mcp."
+source = "spec 016 FR-001..FR-016, SC-001..SC-005"
+journey = "An operator points Claude Code or Codex at https://<hangar>/mcp with an agent token; an attacker without one, or with only the operator's browser session, tries the same URL."
+owner = "@pofallon"
+role = "security"
+implementation = ["backend/src/hangar/mcp/http.py", "backend/src/hangar/mcp/server.py", "backend/src/hangar/mcp/tools.py", "backend/src/hangar/mcp/client.py", "backend/src/hangar/auth/forward_auth.py", "backend/src/hangar/main.py", "scripts/release/smoke_mcp.sh", "docs/agent-mcp.md"]
+missing_proof = "Real coding-agent clients (Claude Code, Codex) against /mcp on a real deployment behind a real forward-auth proxy and in OIDC mode (#243). Hermetic tests and the official SDK client against a live loopback server cover the protocol and the boundary; the packaged smoke covers the image."
+status = "unverified"
+follow_up = ["#243", "#221"]
+
+[[claim.evidence]]
+date = 2026-12-16
+class = "packaged"
+environment = "GitHub-hosted ubuntu-24.04 (amd64) and ubuntu-24.04-arm (arm64) runners, Image workflow job 'Build & smoke' on PR #245; PR image built from the merge ref aabda94 (PR head d36831f into main 1e1858d) and run locally (never pushed) with HANGAR_AGENT_ACCESS=true and demo data. digest = the amd64 build's containerimage.digest (arm64: sha256:d7b12da03a521bc5ea9cbd2d3841ad2f386246877bc67dc3eeb65d0e8ad09102). No proxy, no OIDC, no real coding-agent client."
+steps = "scripts/release/smoke_mcp.sh <image> (python3 scripts/release/smoke_mcp_checks.py); run https://github.com/get2knowio/hangar/actions/runs/49875746174, PR head d36831fa53eb0f4830fd91251dd31ca2735d6f4c"
+expected = "POST /mcp without a token is refused 401 invalid_token; with an issued agent token, initialize, tools/list and tools/call succeed; a browser Origin is refused; GET is 405; a revoked token is refused."
+observed = "Both platforms printed MCP SMOKE PASS for all eight checks: no-token-refused, token-issued, initialize, tools-list, tools-call, browser-origin-refused, get-is-405, revoked-token-refused."
+revision = "d36831fa53eb0f4830fd91251dd31ca2735d6f4c"
+digest = "sha256:ed745902e1309e63a185fa06dc0cd449f9c53ee5f59f3c0775a512f70db4e9de"
+
+[[claim.tests]]
+path = "backend/tests/integration/test_mcp_http.py"
+names = []
+class = "mocked"
+
+[[claim.tests]]
+path = "backend/tests/unit/test_mcp_schemas.py"
+names = []
+class = "mocked"
+
+[[claim.tests]]
+path = "backend/tests/e2e_agent_workflow/test_mixed_repo.py"
 names = []
 class = "mocked"
 

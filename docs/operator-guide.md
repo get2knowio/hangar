@@ -159,9 +159,13 @@ start without it.
 `/api/v1/health`; the SPA shell (`/`) and `/assets/*`; the API description (`/docs`,
 `/redoc`, `/openapi.json` — the schema, no data); `/auth/*` (the OIDC login flow, which guards
 itself); and `/api/v1/webhooks/{connection_id}`, which is authenticated by its HMAC signature
-instead. Everything else needs an admitted identity. A forward-auth proxy in front still
+instead. With `HANGAR_AGENT_ACCESS=true`, `/mcp` and `/api/v1/agent/` are authenticated by an
+operator-issued agent token in the `Authorization` header instead of the operator's identity
+(in forward-auth mode the request must still arrive through the trusted proxy); with it off,
+both are refused. Everything else needs an admitted identity. A forward-auth proxy in front still
 authenticates whatever you route through it; see [Webhook reachability](#webhook-reachability)
-for the one path that must bypass it.
+for the path that must bypass it, and [agent-mcp.md](agent-mcp.md) for routing the agent paths
+around SSO.
 
 ### forward-auth (reverse proxy)
 
