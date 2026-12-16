@@ -112,7 +112,7 @@ Ledger updated 2026-12-16 · schema 1
 | `README-VERSION-STATUS` | The README names the newest release, what it lacks and how to pin | @pofallon | Re-observe after the first gated release (#216): the README must then name that release and its digest, and the alias statement must be re-checked with compare. | #216 |
 | `SECURITY-ACK` | Security reports are acknowledged within seven days | @pofallon | An open owner decision (#237): who receives and acknowledges reports and how they are notified. No responder is named in the repository; the docs call the seven days a target and invent no owner. | #237 |
 | `DOCS-OPERATOR-GUIDE` | A second person reaches real results from the operator docs alone | @pofallon | The fresh-host walkthrough (docs/operator-guide.md) performed by someone other than the authors, with no private instructions, recorded sanitized in #237. Steps that need Docker were not run by the spec 015 author (no daemon in its environment). | #237, spec 10 |
-| `DOCS-LINKS` | Published links and anchors resolve for an unauthenticated reader | @pofallon | A passing anonymous run of the Docs links workflow on main after merge, and re-observation at the next candidate revision (#216). From the spec 015 sandbox 38 of 55 absolute links could not be fetched (egress limits), which is not evidence either way. | #216 |
+| `DOCS-LINKS` | Published links and anchors resolve for an unauthenticated reader | @pofallon | A passing anonymous run of the Docs links workflow on main after merge (the PR #241 run passed on its head), and re-observation at the next candidate revision (#216). From the spec 015 sandbox 38 of 55 absolute links could not be fetched (egress limits), which is not evidence either way. | #216 |
 | `REPO-CONTROLS-62` | Hangar's own repository controls are reviewed with evidence | @pofallon | Owner actions in #237: enable secret scanning and push protection, add topics, read and set the default GITHUB_TOKEN permission, read and require organization 2FA, decide release-please versus a recorded suppression. Rows marked 'not visible' stay unverified until the owner records them. | #237, #62 |
 
 ## Verified (0)
@@ -1598,7 +1598,7 @@ _None._
 - Implementation: `scripts/check_links.py`, `scripts/links_pending.txt`, `.github/workflows/docs-links.yml`
 - Existing tests:
   - `backend/tests/unit/test_doc_links.py` [mocked]
-- Missing proof: A passing anonymous run of the Docs links workflow on main after merge, and re-observation at the next candidate revision (#216). From the spec 015 sandbox 38 of 55 absolute links could not be fetched (egress limits), which is not evidence either way.
+- Missing proof: A passing anonymous run of the Docs links workflow on main after merge (the PR #241 run passed on its head), and re-observation at the next candidate revision (#216). From the spec 015 sandbox 38 of 55 absolute links could not be fetched (egress limits), which is not evidence either way.
 - Follow-up: #216
 - Evidence 1: 2026-12-16 [mocked] revision `cfc570f697388769e0ba37988e345881cfa7cdb5`
   - Environment: Worktree of branch 015-operator-docs, hermetic pytest and the script offline; external run with no token from a sandbox with restricted egress
@@ -1608,6 +1608,15 @@ _None._
 
     ~~~text
     python scripts/check_links.py; env -u GITHUB_TOKEN -u GH_TOKEN python scripts/check_links.py --external
+    ~~~
+- Evidence 2: 2026-12-16 [inspection] revision `2ff6dab764bb125ae68185b8bfd6fe2903d688b5`
+  - Environment: GitHub-hosted ubuntu runner, workflow 'Docs links' job 'Docs links (unauthenticated)' on PR #241; the script reads no token and sends no credentials
+  - Expected: 0 broken relative links or anchors; no absolute link broken.
+  - Observed: relative links: 0 broken across 28 Markdown files; external links: 57 ok, 0 broken, 0 unavailable to an unauthenticated reader. Observed on the PR head, not on main.
+  - Steps:
+
+    ~~~text
+    python scripts/check_links.py --external --timeout 20; run https://github.com/get2knowio/hangar/actions/runs/49873459559/job/153689591490, PR head 2ff6dab764bb125ae68185b8bfd6fe2903d688b5
     ~~~
 
 ### REPO-CONTROLS-62 — Hangar's own repository controls are reviewed with evidence
