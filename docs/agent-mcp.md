@@ -118,8 +118,26 @@ working when any of these happens:
   the remediation overlay. A check counts as `verified_pass` only if that read says so.
 - The outcome is `verified` only when every requested check is `verified_pass`. If any check
   still fails, the outcome is `not_verified`. Anything else is `inconclusive`: unknowns, no
-  fresh snapshot, or an `expected_revision` Hangar cannot confirm yet (adapters do not report
-  revisions; see [#222](https://github.com/get2knowio/hangar/issues/222)).
+  fresh snapshot, or an `expected_revision` the read does not confirm.
+- **Revisions.** The GitHub and Gitea adapters record the default-branch head commit each read
+  evaluated, and every file read of that interrogation is pinned to it
+  ([#222](https://github.com/get2knowio/hangar/issues/222)). `hangar_list_findings` and
+  `hangar_get_fix_plan` return it as `observed_revision`. Pass `expected_revision` (a commit
+  SHA, 7 to 64 hex characters) to `hangar_verify_fix` and `revision.status` says:
+  - `confirmed` — the read evaluated that commit; the outcome follows the checks.
+  - `mismatch` — the read evaluated a different commit (yours is not merged yet, or newer
+    commits landed). The outcome is `inconclusive` with `error_code: revision_mismatch`,
+    never a pass, even if every check passes.
+  - `unconfirmed` — the read could not name the commit it evaluated (an empty repository, an
+    unreadable branch, a demo connection) or `expected_revision` is not a SHA. An all-pass
+    outcome is downgraded to `inconclusive` with `error_code: revision_unconfirmed`.
+
+  `observed_revision` is `null`, with `observed_revision_unavailable_reason`, when it is not
+  known: `provider_does_not_report_revision` (demo connections), `revision_not_observed`
+  (the last read could not determine the head, or the snapshot predates revision tracking),
+  or `revision_superseded` (a webhook changed a determination after the last full read; the
+  next read records the revision again). Settings, alerts and CI are repository state at the
+  time of the read, not properties of a commit.
 - On demo connections the read is simulated, and every response says `simulated: true`.
 - If the provider is down or times out, the verification fails and the cached snapshot is
   left untouched. A live connection without a usable credential is never read anonymously.

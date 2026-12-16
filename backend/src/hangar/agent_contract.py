@@ -248,6 +248,10 @@ class PlanObserved(BaseModel):
     provider_evaluates: bool | None
     open_pr_url: str | None
     evaluated_at: datetime | None
+    observed_revision: str | None = Field(
+        description="default-branch head commit the determination was read at (#222)"
+    )
+    observed_revision_unavailable_reason: str | None
 
 
 class EffectivePolicy(BaseModel):

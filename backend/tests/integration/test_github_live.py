@@ -463,21 +463,35 @@ async def test_signed_commits_unenforced_fails(respx_mock) -> None:
 
 @respx.mock(base_url=API, assert_all_called=False)
 async def test_binary_artifacts_from_git_tree(respx_mock) -> None:
-    """A committed .exe in the recursive tree fails; a source-only tree passes."""
+    """A committed .exe in the recursive tree fails; a source-only tree passes.
+
+    The tree is the default-branch head commit's (#226): read by the SHA ``commits/main``
+    reports, so the snapshot names the revision it scanned (#222)."""
     adapter = GitHubAdapter()
     conn = _app_connection(_rsa_pem())
-    respx_mock.get(url__regex=r".*/repos/acme/hangar/git/trees/main(\?.*)?$").mock(
-        return_value=httpx.Response(200, json={"tree": [
-            {"path": "src/main.py", "type": "blob"},
-            {"path": "dist/app.exe", "type": "blob"},
-        ]}))
+    head = "b" * 40
+    respx_mock.get(f"{API}/repos/acme/hangar/commits/main").mock(
+        return_value=httpx.Response(200, json={"sha": head})
+    )
+    respx_mock.get(url__regex=rf".*/repos/acme/hangar/git/trees/{head}(\?.*)?$").mock(
+        return_value=httpx.Response(
+            200,
+            json={
+                "tree": [
+                    {"path": "src/main.py", "type": "blob"},
+                    {"path": "dist/app.exe", "type": "blob"},
+                ]
+            },
+        )
+    )
     _routes(respx_mock, httpx.Response(200, headers={"ETag": '"bt1"'}, json=_REPO_JSON))
     repo = await adapter.interrogate(conn, "hangar")
     assert repo is not None
     assert "binary_artifacts" in repo.fails
+    assert repo.observed_revision == head
 
     adapter2 = GitHubAdapter()
-    respx_mock.get(url__regex=r".*/repos/acme/hangar/git/trees/main(\?.*)?$").mock(
+    respx_mock.get(url__regex=rf".*/repos/acme/hangar/git/trees/{head}(\?.*)?$").mock(
         return_value=httpx.Response(200, json={"tree": [{"path": "src/main.py", "type": "blob"}]}))
     _routes(respx_mock, httpx.Response(200, headers={"ETag": '"bt0"'}, json=_REPO_JSON))
     repo2 = await adapter2.interrogate(conn, "hangar")

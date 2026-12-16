@@ -87,10 +87,11 @@ Release-ledger claims added by this spec: `AGENT-MCP-READONLY`, `AGENT-TOKEN-BOU
   cursor or fix-plan request whose evaluation id no longer matches is refused with 409
   `stale_evaluation` and the current id, so a page never mixes two snapshots.
 - Q: What is the observed revision?
-  → A: Unknown today: no adapter records the commit a snapshot read. Every response says
-  `observed_revision: null` with the reason `provider_does_not_report_revision` rather than
-  guessing. A follow-up issue (#222; depends on spec 006, which owns the adapters and freshness
-  fields) adds it.
+  → A: The default-branch head commit the snapshot's checks were read at (#222). The GitHub
+  and Gitea adapters record it on every full read; demo connections report
+  `observed_revision: null` with the reason `provider_does_not_report_revision`, a read that
+  could not determine the head reports `revision_not_observed`, and a webhook that changed a
+  determination without a fresh read reports `revision_superseded` rather than guessing.
 - Q: When does `hangar_get_fix_plan` return a plan id or a diff preview?
   → A: Only for a reproducible proposal. No adapter exposes a diff preview with a base SHA
   today, and the write tool is deferred, so this release returns `plan_id: null` and
@@ -107,7 +108,9 @@ Release-ledger claims added by this spec: `AGENT-MCP-READONLY`, `AGENT-TOKEN-BOU
   counts. Per check the verdict is `verified_pass`, `still_failing`, `unknown`, `suppressed` or
   `unconfirmed`; the overall outcome is `verified` (every requested check `verified_pass`),
   `not_verified` (any `still_failing`) or `inconclusive`. An `expected_revision` that Hangar
-  cannot confirm downgrades `verified` to `inconclusive` with reason `revision_unconfirmed`.
+  cannot confirm downgrades `verified` to `inconclusive` with reason `revision_unconfirmed`;
+  one that differs from the commit the read evaluated makes the outcome `inconclusive` with
+  `revision_mismatch`, whatever the checks say (#222).
 - Q: How are refresh frequency and retries bounded?
   → A: Verification is asynchronous: the request returns a `vf_…` id with `status: pending`
   and `retry_after_seconds`; polling the id never triggers another read. At most one
@@ -243,7 +246,8 @@ inside the cooldown and a concurrent request.
 4. **Given** a verification is pending, **When** another is requested for the same repo,
    **Then** the existing id is returned with 409; polling never re-reads the provider.
 5. **Given** an `expected_revision` Hangar cannot confirm, **Then** the outcome is at best
-   `inconclusive` with `revision_unconfirmed`.
+   `inconclusive` with `revision_unconfirmed`; **given** one that differs from the evaluated
+   head commit, the outcome is `inconclusive` with `revision_mismatch`, never a pass (#222).
 
 ### Edge Cases
 

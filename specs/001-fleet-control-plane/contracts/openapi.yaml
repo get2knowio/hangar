@@ -852,6 +852,9 @@ components:
         renamed: { type: integer }
         requests: { type: integer, description: provider HTTP requests this attempt made (pagination and per-repo calls) }
         retry_after_seconds: { type: integer, nullable: true }
+        revalidated: { type: integer, description: "of `requests`, those the provider answered 304 Not Modified (GitHub documents that these are not charged against the quota; not yet measured on a real provider, #225; issue #226). Absent on attempts recorded before it was measured." }
+        quota_remaining: { type: integer, nullable: true, description: "the provider-reported requests left in the current quota window at the end of the attempt; null when the provider reports none (issue #226)" }
+        budget_stop: { type: string, enum: [request_budget, quota_reserve], nullable: true, description: "why the attempt stopped interrogating before its repo budget: request_budget = this cycle spent its share of the hourly quota (HANGAR_SYNC_QUOTA_SHARE); quota_reserve = the provider reported the reserve left for everything else. The repos left are deferred, not failed (issue #226)." }
     Coverage:
       type: object
       required: [repos, fresh, stale, failing, never_observed]
@@ -1813,6 +1816,15 @@ components:
           - format: date-time
             type: string
           - type: 'null'
+        observed_revision:
+          anyOf:
+          - type: string
+          - type: 'null'
+          description: default-branch head commit the determination was read at (#222)
+        observed_revision_unavailable_reason:
+          anyOf:
+          - type: string
+          - type: 'null'
       required:
       - determination
       - unknown_reason
@@ -1822,6 +1834,8 @@ components:
       - provider_evaluates
       - open_pr_url
       - evaluated_at
+      - observed_revision
+      - observed_revision_unavailable_reason
       type: object
     PlanOverride:
       properties:

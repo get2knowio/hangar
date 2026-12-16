@@ -70,7 +70,7 @@ async def apply_event(session: AsyncSession, event: WebhookEvent, connection_id:
     if event.ci_status in (CIStatus.passing.value, CIStatus.fail.value):
         ci_at = _parse(state.get("ci_at")) or watermark
         if at > ci_at:
-            _apply_ci(row, event.ci_status)
+            _apply_ci(row, event.ci_status, state)
             state["ci_at"] = at.isoformat()
             changed = True
 
@@ -99,12 +99,19 @@ async def apply_event(session: AsyncSession, event: WebhookEvent, connection_id:
     return changed
 
 
-def _apply_ci(row: RepoRow, status: str) -> None:
+def _apply_ci(row: RepoRow, status: str, state: dict) -> None:
     """Set the CI status and keep the ``ci_workflow_green`` determination in step with it,
     exactly as the detector would decide it from the same run (pass ⇒ not failing)."""
     row.ci_status = status
     if row.evaluated is None or _CI_CHECK not in row.evaluated:
         return  # the detector never evaluated it on this repo; do not invent a determination
+    # A delivery changes a determination the poll did not read at ``observed_revision`` (the
+    # run may be for a newer commit), so the snapshot no longer reflects one evaluated
+    # revision: stop claiming it until the next full read records one again (#222).
+    # ``state`` is the caller's copy of ``event_state``, written back once it is done.
+    if row.observed_revision is not None:
+        row.observed_revision = None
+        state["revision_superseded"] = True
     fails = [f for f in (row.fails or []) if f != _CI_CHECK]
     if status == CIStatus.fail.value:
         fails.append(_CI_CHECK)

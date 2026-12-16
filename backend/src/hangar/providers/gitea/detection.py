@@ -12,6 +12,7 @@ honest ``unknown`` (capability-gated), never a fabricated pass/fail (Constitutio
 from __future__ import annotations
 
 import asyncio
+from datetime import datetime
 
 from hangar.domain.models import (
     AlertCounts,
@@ -32,6 +33,7 @@ from hangar.providers.gitea.client import _FORBIDDEN, _NOT_FOUND, GiteaClient
 # (workflow-ref parsing, SHA-pin logic, conventional-commit markers, update-bot config
 # paths, the release-staleness threshold, and ISO-date parsing all apply unchanged here).
 from hangar.providers.github.detection import (
+    _BINARY_EXTENSIONS,
     _CONVENTIONAL_ACTIONS,
     _CONVENTIONAL_CONFIGS,
     _DEPENDABOT_CONFIG_FILES,
@@ -48,6 +50,7 @@ from hangar.providers.github.detection import (
     workflow_is_dangerous,
     workflow_triggers_on_pr,
 )
+from hangar.providers.tree import TreeIndex, build_tree_index, object_id
 
 # Signals GitHub exposes but OSS Gitea has no API for. Always reported as ``unknown`` —
 # Hangar cannot determine them on Gitea, so it must not guess (Constitution VIII).
@@ -92,6 +95,94 @@ _FILE_CHECKS = {
 # Gitea Actions reads workflows from .gitea/workflows; many repos mirror GitHub's location.
 _WORKFLOW_DIRS = (".gitea/workflows", ".github/workflows")
 
+# Every path detection looks up by name; the tree index keeps only these (issue #226).
+_TREE_PATHS = frozenset(
+    [p for paths in _FILE_CHECKS.values() for p in paths]
+    + _SBOM_FILE_CANDIDATES
+    + list(_CONVENTIONAL_CONFIGS)
+    + ["Dockerfile", ".hangar.json"]
+)
+
+
+class _Files:
+    """File reads for one Gitea interrogation, answered from the head commit's tree (#226).
+
+    The default-branch head is read once (``branches/{branch}``: its commit id and time);
+    its recursive tree answers every presence question, and file text is read through the
+    contents API pinned to that commit (``?ref=``) — so the file checks are exactly those of
+    ``sha`` (#222). Without a head, or for a path a truncated tree cannot answer, each path
+    is probed directly, as before. Gitea sends no ETags, so nothing here is conditional.
+    """
+
+    def __init__(self, client: GiteaClient, owner: str, repo: str) -> None:
+        self._client = client
+        self._owner = owner
+        self._repo = repo
+        self.sha: str | None = None
+        self.head_at: datetime | None = None
+        self.index: TreeIndex | None = None
+
+    @property
+    def _ref(self) -> dict[str, str] | None:
+        return {"ref": self.sha} if self.sha else None
+
+    async def load_head(self, branch: str) -> None:
+        data = await self._client.get(f"/repos/{self._owner}/{self._repo}/branches/{branch}")
+        if isinstance(data, dict):
+            commit = data.get("commit") or {}
+            self.sha = object_id(commit.get("id"))
+            self.head_at = _parse_dt(commit.get("timestamp"))
+
+    async def load_tree(self) -> None:
+        if self.sha is None:
+            return
+        tree = await self._client.get(
+            f"/repos/{self._owner}/{self._repo}/git/trees/{self.sha}", {"recursive": "true"}
+        )
+        if not isinstance(tree, dict) or not isinstance(tree.get("tree"), list):
+            return  # unreadable: every path is probed directly
+        items = tree["tree"]
+        total = tree.get("total_count")
+        # Gitea pages a tree: a listing that is truncated or shorter than its total count is
+        # partial, so an absence in it is not known (never a fabricated fail).
+        partial = bool(tree.get("truncated")) or (isinstance(total, int) and total > len(items))
+        self.index = build_tree_index(
+            items,
+            truncated=partial,
+            paths=_TREE_PATHS,
+            workflow_dirs=_WORKFLOW_DIRS,
+            binary_extensions=_BINARY_EXTENSIONS,
+        )
+
+    async def exists(self, path: str) -> str:
+        """``present`` | ``absent`` | ``unknown`` (a 401/403 on the direct read)."""
+        if self.index is not None:
+            known = self.index.lookup(path)
+            if known is not None:
+                return "present" if known else "absent"
+        r = await self._client.get(f"/repos/{self._owner}/{self._repo}/contents/{path}", self._ref)
+        if r is _FORBIDDEN:
+            return "unknown"
+        return "absent" if r is _NOT_FOUND else "present"
+
+    async def read_text(self, path: str) -> str | None:
+        if self.index is not None:
+            known = self.index.lookup(path)
+            if known is False:
+                return None
+            if known and self.index.entries[path].type == "tree":
+                return None
+        return await _read_text(self._client, self._owner, self._repo, path, self._ref)
+
+    async def workflow_texts(self) -> list[str]:
+        if self.index is not None and not self.index.truncated:
+            texts = [
+                await _read_text(self._client, self._owner, self._repo, path, self._ref)
+                for path, _entry in self.index.workflows
+            ]
+            return [t for t in texts if t]
+        return await _workflow_texts(self._client, self._owner, self._repo, self._ref)
+
 
 async def interrogate_repo(
     client: GiteaClient,
@@ -125,10 +216,25 @@ async def interrogate_repo(
     if default_branch != "main":
         fails.append("default_branch")
 
-    (dyn_fails, dyn_unknowns, dyn_evaluated, open_prs, bot_prs, ci, release_pending, pulls,
-     has_topics, pr_marks) = (
-        await _dynamic_checks(client, owner, repo_ref, default_branch, granted)
-    )
+    # The default-branch head, read first: its tree answers file presence in one read and
+    # every file read is pinned to it, so the snapshot names its revision (#222, #226).
+    files = _Files(client, owner, repo_ref)
+    await files.load_head(default_branch)
+    if Capability.read_files in granted:
+        await files.load_tree()
+
+    (
+        dyn_fails,
+        dyn_unknowns,
+        dyn_evaluated,
+        open_prs,
+        bot_prs,
+        ci,
+        release_pending,
+        pulls,
+        has_topics,
+        pr_marks,
+    ) = await _dynamic_checks(client, owner, repo_ref, default_branch, granted, files)
     # "Description & topics set" — both are required (matches the catalog evidence string).
     if not (description and has_topics):
         fails.append("description")
@@ -136,7 +242,7 @@ async def interrogate_repo(
     # The repo's committed .hangar.json opt-outs. Gated on file reads; unreadable → {}.
     suppressions: dict[str, str] = {}
     if Capability.read_files in granted:
-        suppressions = await _read_suppressions(client, owner, repo_ref)
+        suppressions = await _read_suppressions(files)
 
     fails += dyn_fails
     unknowns.update(dyn_unknowns)
@@ -160,6 +266,7 @@ async def interrogate_repo(
         pull_requests=[PullRequestSummary(**d) for d in pulls],
         pr_marks=pr_marks,
         provider_repo_id=str(repo_data["id"]) if repo_data.get("id") is not None else None,
+        observed_revision=files.sha,
     )
 
 
@@ -169,6 +276,7 @@ async def _dynamic_checks(
     repo_ref: str,
     default_branch: str,
     granted: set[Capability],
+    files: _Files,
 ) -> tuple[
     list[str], dict[str, UnknownReason], set[str], int, int, CIStatus, int | None, list[dict],
     bool, dict[str, PrMark],
@@ -196,8 +304,7 @@ async def _dynamic_checks(
     sbom_wf = signing_wf = sbom_file = False
 
     async def _present(path: str) -> bool:
-        r = await client.get(f"/repos/{owner}/{repo_ref}/contents/{path}")
-        return r is not _NOT_FOUND and r is not _FORBIDDEN
+        return await files.exists(path) == "present"
 
     async def _files_group() -> None:
         nonlocal sbom_file
@@ -208,16 +315,14 @@ async def _dynamic_checks(
 
         async def _one(check_id: str, candidates: list[str]) -> tuple[str, str]:
             for path in candidates:
-                r = await client.get(f"/repos/{owner}/{repo_ref}/contents/{path}")
-                if r is _FORBIDDEN:
-                    return check_id, "unknown"
-                if r is not _NOT_FOUND:
-                    return check_id, "present"
+                state = await files.exists(path)
+                if state != "absent":  # "present", or "unknown" (401/403 on the read)
+                    return check_id, state
             return check_id, "absent"
 
         statuses = dict(await asyncio.gather(*(_one(c, p) for c, p in _FILE_CHECKS.items())))
         for cid, st in statuses.items():
-            if st == "unknown":  # 403 on the contents read
+            if st == "unknown":  # 403 on a direct read the tree could not answer
                 _unknown(UnknownReason.missing_permission, cid)
             elif st == "absent":
                 fails.append(cid)
@@ -227,11 +332,11 @@ async def _dynamic_checks(
             _unknown(UnknownReason.missing_permission, "cooldown")
         elif statuses.get("dependabot_updates") == "absent":
             fails.append("cooldown")
-        elif not await _has_cooldown(client, owner, repo_ref):
+        elif not await _has_cooldown(files):
             fails.append("cooldown")
 
         # pinned_deps: committed Dockerfile base image(s) pinned by @sha256 digest.
-        docker = await _read_text(client, owner, repo_ref, "Dockerfile")
+        docker = await files.read_text("Dockerfile")
         if docker is not None and dockerfile_has_unpinned_base(docker):
             fails.append("pinned_deps")
 
@@ -268,7 +373,7 @@ async def _dynamic_checks(
             _unknown(UnknownReason.missing_permission, "dep_review", "conventional",
                      "actions_pinned_sha", "dangerous_workflow", "ci_tests_on_pr")
             return
-        texts = await _workflow_texts(client, owner, repo_ref)
+        texts = await files.workflow_texts()
         refs = [r for t in texts for r in _extract_refs(t)]
         if not any("dependency-review-action" in r for r in refs):
             fails.append("dep_review")
@@ -292,7 +397,7 @@ async def _dynamic_checks(
     async def _release_group() -> None:
         nonlocal release_pending
         evaluated.add("release_health")
-        release_pending = await _release_pending_days(client, owner, repo_ref, default_branch)
+        release_pending = await _release_pending_days(client, owner, repo_ref, files.head_at)
         if release_pending is not None and release_pending >= _RELEASE_STALE_DAYS:
             fails.append("release_health")
 
@@ -334,10 +439,12 @@ async def _dynamic_checks(
             has_topics, pr_marks)
 
 
-async def _read_text(client: GiteaClient, owner: str, repo: str, path: str) -> str | None:
+async def _read_text(
+    client: GiteaClient, owner: str, repo: str, path: str, ref: dict[str, str] | None = None
+) -> str | None:
     import base64
 
-    data = await client.get(f"/repos/{owner}/{repo}/contents/{path}")
+    data = await client.get(f"/repos/{owner}/{repo}/contents/{path}", ref)
     if not isinstance(data, dict):
         return None
     if data.get("encoding") == "base64" and data.get("content"):
@@ -348,34 +455,36 @@ async def _read_text(client: GiteaClient, owner: str, repo: str, path: str) -> s
     return None
 
 
-async def _read_suppressions(client: GiteaClient, owner: str, repo: str) -> dict[str, str]:
+async def _read_suppressions(files: _Files) -> dict[str, str]:
     """Read + parse the repo's ``.hangar.json`` into a {check_id: reason} suppression map.
 
     Fail-safe: an absent file, a 403, or malformed content all yield ``{}`` — never an
     exception. Parsing is contained in ``HangarRepoConfig.parse`` (drops unknown ids).
     """
-    raw = await _read_text(client, owner, repo, ".hangar.json")
+    raw = await files.read_text(".hangar.json")
     if raw is None:
         return {}
     config = HangarRepoConfig.parse(raw)
     return config.suppressions() if config else {}
 
 
-async def _has_cooldown(client: GiteaClient, owner: str, repo: str) -> bool:
+async def _has_cooldown(files: _Files) -> bool:
     """Whether the present update-bot config declares a cooldown (Dependabot ``cooldown:`` or
     Renovate ``minimumReleaseAge``/``stabilityDays``) — a lightweight substring check."""
     for path in _DEPENDABOT_CONFIG_FILES:
-        content = await _read_text(client, owner, repo, path)
+        content = await files.read_text(path)
         if content is not None:
             return "cooldown" in content
     for path in _RENOVATE_CONFIG_FILES:
-        content = await _read_text(client, owner, repo, path)
+        content = await files.read_text(path)
         if content is not None:
             return "minimumReleaseAge" in content or "stabilityDays" in content
     return False
 
 
-async def _workflow_texts(client: GiteaClient, owner: str, repo: str) -> list[str]:
+async def _workflow_texts(
+    client: GiteaClient, owner: str, repo: str, ref: dict[str, str] | None = None
+) -> list[str]:
     """The text of every workflow file across the workflow directories (.gitea + .github).
 
     Callers derive action refs (``_extract_refs``) and the shared content heuristics
@@ -383,26 +492,26 @@ async def _workflow_texts(client: GiteaClient, owner: str, repo: str) -> list[st
     """
     texts: list[str] = []
     for wf_dir in _WORKFLOW_DIRS:
-        listing = await client.get(f"/repos/{owner}/{repo}/contents/{wf_dir}")
+        listing = await client.get(f"/repos/{owner}/{repo}/contents/{wf_dir}", ref)
         if not isinstance(listing, list):
             continue
         for item in listing:
             name = item.get("name", "")
             if item.get("type") != "file" or not name.endswith((".yml", ".yaml")):
                 continue
-            text = await _read_text(client, owner, repo, item["path"])
+            text = await _read_text(client, owner, repo, item["path"], ref)
             if text:
                 texts.append(text)
     return texts
 
 
 async def _release_pending_days(
-    client: GiteaClient, owner: str, repo: str, branch: str
+    client: GiteaClient, owner: str, repo: str, head_dt: datetime | None
 ) -> int | None:
     """Days of unreleased commits = default-branch HEAD date − latest release date.
 
-    None when there is no release or HEAD is not ahead of it. Gitea's branch resource
-    carries the HEAD commit timestamp directly, so no separate commit lookup is needed.
+    None when there is no release or HEAD is not ahead of it. ``head_dt`` is the head
+    commit's timestamp from the branch read the interrogation made first (``_Files``).
     """
     rel = await client.get(f"/repos/{owner}/{repo}/releases/latest")
     if not isinstance(rel, dict):
@@ -410,10 +519,6 @@ async def _release_pending_days(
     rel_dt = _parse_dt(rel.get("published_at"))
     if rel_dt is None:
         return None
-    branch_data = await client.get(f"/repos/{owner}/{repo}/branches/{branch}")
-    if not isinstance(branch_data, dict):
-        return None
-    head_dt = _parse_dt((branch_data.get("commit") or {}).get("timestamp"))
     if head_dt is None or head_dt <= rel_dt:
         return None
     return (head_dt - rel_dt).days
@@ -482,91 +587,167 @@ _WORKFLOWS = "`.gitea/workflows/*` or `.github/workflows/*`"
 
 OBSERVATIONS: dict[str, CheckObservation] = {
     "dependabot_alerts": CheckObservation(
-        "No vulnerability-alert service on Gitea", None, _UNAVAILABLE, evaluated=False,
-        unknown_reason=UnknownReason.unavailable),
+        "No vulnerability-alert service on Gitea",
+        None,
+        _UNAVAILABLE,
+        evaluated=False,
+        unknown_reason=UnknownReason.unavailable,
+    ),
     "dependabot_security_updates": CheckObservation(
-        "No Dependabot security-update service on Gitea", None, _UNAVAILABLE, evaluated=False,
-        unknown_reason=UnknownReason.unavailable),
+        "No Dependabot security-update service on Gitea",
+        None,
+        _UNAVAILABLE,
+        evaluated=False,
+        unknown_reason=UnknownReason.unavailable,
+    ),
     "dependabot_updates": CheckObservation(
-        "Contents API: a Dependabot or Renovate config file exists", _FILES, _NO_FILES),
+        "Default-branch tree (one read at the head commit): a Dependabot or Renovate config file exists",
+        _FILES,
+        _NO_FILES,
+    ),
     "cooldown": CheckObservation(
         "Contents of the update-bot config: Dependabot `cooldown:` or Renovate `minimumReleaseAge`/`stabilityDays`; no update bot → fail",
-        _FILES, _NO_FILES),
+        _FILES,
+        _NO_FILES,
+    ),
     "lockfile": CheckObservation(
-        "Contents API: a known lockfile exists (poetry, npm, yarn, pnpm, bun, uv, Cargo)",
-        _FILES, _NO_FILES),
+        "Default-branch tree (one read at the head commit): a known lockfile exists (poetry, npm, yarn, pnpm, bun, uv, Cargo)",
+        _FILES,
+        _NO_FILES,
+    ),
     "dep_review": CheckObservation(
         f"{_WORKFLOWS} reference `actions/dependency-review-action`. Workflow presence only (Gitea has no dependency graph)",
-        _FILES, _NO_FILES),
+        _FILES,
+        _NO_FILES,
+    ),
     "actions_pinned_sha": CheckObservation(
-        f"{_WORKFLOWS}: every `uses:` ref is pinned to a 40-hex commit SHA", _FILES, _NO_FILES),
+        f"{_WORKFLOWS}: every `uses:` ref is pinned to a 40-hex commit SHA", _FILES, _NO_FILES
+    ),
     "sbom": CheckObservation(
-        "A committed SBOM file, or a workflow that runs an SBOM generator", _FILES, _NO_FILES),
+        "A committed SBOM file, or a workflow that runs an SBOM generator", _FILES, _NO_FILES
+    ),
     "binary_artifacts": CheckObservation(
-        "Recursive git-tree scan (not yet wired for Gitea)", None, _NOT_WIRED, evaluated=False,
-        unknown_reason=UnknownReason.not_evaluated),
+        "Recursive git-tree scan (not yet wired for Gitea)",
+        None,
+        _NOT_WIRED,
+        evaluated=False,
+        unknown_reason=UnknownReason.not_evaluated,
+    ),
     "pinned_deps": CheckObservation(
-        "`Dockerfile` `FROM` lines pin by `@sha256` digest; no Dockerfile → pass",
-        _FILES, _NO_FILES),
+        "`Dockerfile` `FROM` lines pin by `@sha256` digest; no Dockerfile → pass", _FILES, _NO_FILES
+    ),
     "release_please": CheckObservation(
-        "Contents API: `release-please-config.json` or `.release-please-manifest.json` exists",
-        _FILES, _NO_FILES),
+        "Default-branch tree (one read at the head commit): `release-please-config.json` or `.release-please-manifest.json` exists",
+        _FILES,
+        _NO_FILES,
+    ),
     "conventional": CheckObservation(
         f"A PR-title/commitlint action in {_WORKFLOWS} or a commitlint config file",
-        _FILES, _NO_FILES),
+        _FILES,
+        _NO_FILES,
+    ),
     "changelog": CheckObservation(
-        "Contents API: `CHANGELOG.md` or `CHANGELOG` exists", _FILES, _NO_FILES),
+        "Default-branch tree (one read at the head commit): `CHANGELOG.md` or `CHANGELOG` exists",
+        _FILES,
+        _NO_FILES,
+    ),
     "release_health": CheckObservation(
         "Latest release date vs the default-branch HEAD commit timestamp; fails at ≥ 14 days unreleased",
-        None, "pass when there is no release or no unreleased commit to age"),
+        None,
+        "pass when there is no release or no unreleased commit to age",
+    ),
     "ci_workflow_green": CheckObservation(
         "Combined commit status of the default branch: `success` → pass; `failure`/`error` → fail",
-        None, "unknown (undeterminable) when there is no status, it is pending, or it is unreadable"),
+        None,
+        "unknown (undeterminable) when there is no status, it is pending, or it is unreadable",
+    ),
     "ci_tests_on_pr": CheckObservation(
-        f"{_WORKFLOWS}: at least one workflow triggers `on: pull_request`", _FILES, _NO_FILES),
+        f"{_WORKFLOWS}: at least one workflow triggers `on: pull_request`", _FILES, _NO_FILES
+    ),
     "signed_releases": CheckObservation(
         f"A signing/provenance action in {_WORKFLOWS} (Gitea exposes no release signature assets)",
-        _FILES, _NO_FILES),
+        _FILES,
+        _NO_FILES,
+    ),
     "branch_protection": CheckObservation(
         "`GET /repos/{o}/{r}/branch_protections/{default}`: 200 → pass, 404 → fail",
         Capability.read_settings,
-        "unknown (missing_permission) without settings reads or on a 403"),
+        "unknown (missing_permission) without settings reads or on a 403",
+    ),
     "codeowners": CheckObservation(
-        "Contents API: `CODEOWNERS` at the root, `.gitea/`, `.github/` or `docs/`",
-        _FILES, _NO_FILES),
+        "Default-branch tree (one read at the head commit): `CODEOWNERS` at the root, `.gitea/`, `.github/` or `docs/`",
+        _FILES,
+        _NO_FILES,
+    ),
     "default_branch": CheckObservation(
-        "Repo metadata `default_branch` equals `main`", None, "repo unreadable → snapshot kept"),
+        "Repo metadata `default_branch` equals `main`", None, "repo unreadable → snapshot kept"
+    ),
     "signed_commits": CheckObservation(
-        "Branch signed-commit requirement (not yet wired for Gitea)", None, _NOT_WIRED,
-        evaluated=False, unknown_reason=UnknownReason.not_evaluated),
+        "Branch signed-commit requirement (not yet wired for Gitea)",
+        None,
+        _NOT_WIRED,
+        evaluated=False,
+        unknown_reason=UnknownReason.not_evaluated,
+    ),
     "security_md": CheckObservation(
-        "Contents API: `SECURITY.md` at the root or `.github/`", _FILES, _NO_FILES),
+        "Default-branch tree (one read at the head commit): `SECURITY.md` at the root or `.github/`",
+        _FILES,
+        _NO_FILES,
+    ),
     "secret_scanning": CheckObservation(
-        "No secret-scanning feature on OSS Gitea", None, _UNAVAILABLE, evaluated=False,
-        unknown_reason=UnknownReason.unavailable),
+        "No secret-scanning feature on OSS Gitea",
+        None,
+        _UNAVAILABLE,
+        evaluated=False,
+        unknown_reason=UnknownReason.unavailable,
+    ),
     "code_scanning": CheckObservation(
-        "No code-scanning (CodeQL) analyses on OSS Gitea", None, _UNAVAILABLE, evaluated=False,
-        unknown_reason=UnknownReason.unavailable),
+        "No code-scanning (CodeQL) analyses on OSS Gitea",
+        None,
+        _UNAVAILABLE,
+        evaluated=False,
+        unknown_reason=UnknownReason.unavailable,
+    ),
     "two_fa": CheckObservation(
-        "No org-wide 2FA-required flag on Gitea", None, _UNAVAILABLE, evaluated=False,
-        unknown_reason=UnknownReason.unavailable),
+        "No org-wide 2FA-required flag on Gitea",
+        None,
+        _UNAVAILABLE,
+        evaluated=False,
+        unknown_reason=UnknownReason.unavailable,
+    ),
     "workflow_permissions": CheckObservation(
-        "No `GITHUB_TOKEN` least-privilege model on Gitea", None, _UNAVAILABLE, evaluated=False,
-        unknown_reason=UnknownReason.unavailable),
+        "No `GITHUB_TOKEN` least-privilege model on Gitea",
+        None,
+        _UNAVAILABLE,
+        evaluated=False,
+        unknown_reason=UnknownReason.unavailable,
+    ),
     "dangerous_workflow": CheckObservation(
-        f"{_WORKFLOWS} free of script-injection and untrusted-checkout patterns",
-        _FILES, _NO_FILES),
+        f"{_WORKFLOWS} free of script-injection and untrusted-checkout patterns", _FILES, _NO_FILES
+    ),
     "license": CheckObservation(
-        "Contents API: `LICENSE`, `LICENSE.md`, `LICENSE.txt` or `COPYING` (no SPDX id on Gitea)",
-        _FILES, _NO_FILES),
+        "Default-branch tree (one read at the head commit): `LICENSE`, `LICENSE.md`, `LICENSE.txt` or `COPYING` (no SPDX id on Gitea)",
+        _FILES,
+        _NO_FILES,
+    ),
     "readme": CheckObservation(
-        "Contents API: `README.md`, `README.rst` or `README`", _FILES, _NO_FILES),
+        "Default-branch tree (one read at the head commit): `README.md`, `README.rst` or `README`",
+        _FILES,
+        _NO_FILES,
+    ),
     "description": CheckObservation(
-        "Repo metadata `description` AND at least one topic (`GET …/topics`)", None,
-        "an unreadable topics list counts as no topics"),
+        "Repo metadata `description` AND at least one topic (`GET …/topics`)",
+        None,
+        "an unreadable topics list counts as no topics",
+    ),
     "templates": CheckObservation(
-        "Contents API: issue/PR templates under `.gitea/` or `.github/`", _FILES, _NO_FILES),
+        "Default-branch tree (one read at the head commit): issue/PR templates under `.gitea/` or `.github/`",
+        _FILES,
+        _NO_FILES,
+    ),
     "contributing": CheckObservation(
-        "Contents API: `CONTRIBUTING.md` at the root, `.gitea/`, `.github/` or `docs/`",
-        _FILES, _NO_FILES),
+        "Default-branch tree (one read at the head commit): `CONTRIBUTING.md` at the root, `.gitea/`, `.github/` or `docs/`",
+        _FILES,
+        _NO_FILES,
+    ),
 }

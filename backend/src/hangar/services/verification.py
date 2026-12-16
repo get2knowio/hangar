@@ -20,6 +20,7 @@ the adapter's ``interrogate`` with the existing ``SyncService._upsert_repo``.
 from __future__ import annotations
 
 import asyncio
+import re
 import secrets
 from datetime import UTC, datetime, timedelta
 
@@ -52,10 +53,47 @@ READ_TIMEOUT_SECONDS = 60.0
 PENDING_TIMEOUT_SECONDS = 180
 POLL_AFTER_SECONDS = 5
 
+# Why an expected revision could not be confirmed (issue #222). A revision is confirmed only
+# when the fresh read itself reports the default-branch head commit it evaluated.
 REVISION_UNCONFIRMED = (
-    "Hangar's provider adapters do not report which commit a read evaluated, so the expected "
-    "revision cannot be confirmed."
+    "The fresh read could not determine the default-branch head commit it evaluated (an empty "
+    "repository or an unreadable branch), so the expected revision cannot be confirmed."
 )
+REVISION_SIMULATED = (
+    "This connection's provider (the offline demo simulation) does not report which commit a "
+    "read evaluated, so the expected revision cannot be confirmed."
+)
+REVISION_PENDING = "The verifying read has not completed; nothing has been compared yet."
+REVISION_NOT_READ = "The verifying read did not complete, so no revision was observed."
+REVISION_NOT_A_COMMIT = (
+    "expected_revision is not a commit SHA (7 to 64 hexadecimal characters), so it cannot be "
+    "compared with the commit Hangar read."
+)
+REVISION_MISMATCH = (
+    "The fresh read evaluated a different default-branch commit than expected_revision: the "
+    "change is not at the head of the default branch (not merged yet, or newer commits landed "
+    "since). This read is not evidence about the expected commit."
+)
+
+_HEX_RE = re.compile(r"^[0-9a-f]{7,64}$")
+
+
+def revision_status(expected: str | None, observed: str | None) -> RevisionStatus:
+    """Compare the agent's ``expected`` revision with the commit the read ``observed``.
+
+    ``confirmed`` when ``expected`` is the observed commit's SHA or an unambiguous prefix of it
+    (7+ hex characters, as git abbreviates); ``mismatch`` when both are known and differ;
+    ``unconfirmed`` when either is unknown or ``expected`` is not a commit SHA.
+    """
+    if not expected:
+        return RevisionStatus.not_requested
+    want = expected.strip().lower()
+    if not _HEX_RE.match(want) or not observed:
+        return RevisionStatus.unconfirmed
+    return (
+        RevisionStatus.confirmed if observed.lower().startswith(want) else RevisionStatus.mismatch
+    )
+
 
 # Serializes the in-flight/cooldown check and the insert, so two concurrent requests for the
 # same repo cannot both start a provider read (process-local; Hangar is one process).
@@ -276,7 +314,7 @@ async def run_verification(verification_id: str) -> None:
             await session.commit()
             fresh_row = await session.get(RepoRow, (row.repo_id, row.connection_id))
             fresh = fresh_row.to_domain() if fresh_row is not None else snapshot
-            _record_after(row, fresh)
+            _record_after(row, fresh, simulated=bool(connection.is_demo))
             await session.commit()
             log.info(
                 "agent.verification_completed",
@@ -305,8 +343,15 @@ _VERDICT: dict[Determination, CheckVerdict] = {
 }
 
 
-def _record_after(row: AgentVerificationRow, fresh: Repo) -> None:
-    """Fill ``after`` from the fresh snapshot WITHOUT the remediation overlay."""
+def _record_after(row: AgentVerificationRow, fresh: Repo, *, simulated: bool = False) -> None:
+    """Fill ``after`` from the fresh snapshot WITHOUT the remediation overlay.
+
+    The revision the read evaluated is recorded (#222) — never one carried over from an older
+    snapshot — and compared with ``expected_revision``: a mismatch makes the outcome
+    ``inconclusive`` (``revision_mismatch``) whatever the checks say, because the read was not
+    of the agent's commit; an unconfirmable revision keeps an all-pass outcome ``inconclusive``
+    (``revision_unconfirmed``).
+    """
     after: dict[str, dict] = {}
     verdicts: list[CheckVerdict] = []
     for cid in row.check_ids:
@@ -314,10 +359,19 @@ def _record_after(row: AgentVerificationRow, fresh: Repo) -> None:
         verdict = _VERDICT.get(det, CheckVerdict.unconfirmed)
         verdicts.append(verdict)
         after[cid] = {**_view(det, reason), "verdict": verdict.value}
-    if any(v is CheckVerdict.still_failing for v in verdicts):
+    row.observed_revision = None if simulated else fresh.observed_revision
+    revision = revision_status(row.expected_revision, row.observed_revision)
+    all_pass = all(v is CheckVerdict.verified_pass for v in verdicts)
+    if revision is RevisionStatus.mismatch:
+        outcome = VerifyOutcome.inconclusive
+        row.error_code = "revision_mismatch"
+    elif any(v is CheckVerdict.still_failing for v in verdicts):
         outcome = VerifyOutcome.not_verified
-    elif all(v is CheckVerdict.verified_pass for v in verdicts):
-        outcome = VerifyOutcome.inconclusive if row.expected_revision else VerifyOutcome.verified
+    elif all_pass and revision is RevisionStatus.unconfirmed:
+        outcome = VerifyOutcome.inconclusive
+        row.error_code = "revision_unconfirmed"
+    elif all_pass:
+        outcome = VerifyOutcome.verified
     else:
         outcome = VerifyOutcome.inconclusive
     row.after = after
@@ -325,12 +379,6 @@ def _record_after(row: AgentVerificationRow, fresh: Repo) -> None:
     row.status = VerifyStatus.completed.value
     row.fresh_snapshot = True
     row.evaluated_at = fresh.last_evaluated_at
-    if (
-        row.expected_revision
-        and outcome is VerifyOutcome.inconclusive
-        and all(v is CheckVerdict.verified_pass for v in verdicts)
-    ):
-        row.error_code = "revision_unconfirmed"
     row.completed_at = _now()
 
 
@@ -429,17 +477,7 @@ async def to_contract(session: AsyncSession, row: AgentVerificationRow) -> Verif
         left = COOLDOWN_SECONDS - (_now() - (_aware(row.completed_at) or _now())).total_seconds()
         retry = max(0, int(left) + 1) if left > 0 else 0
 
-    if expected := row.expected_revision:
-        revision = RevisionCheck(
-            expected=expected,
-            observed=None,
-            status=RevisionStatus.unconfirmed,
-            reason=REVISION_UNCONFIRMED,
-        )
-    else:
-        revision = RevisionCheck(
-            expected=None, observed=None, status=RevisionStatus.not_requested, reason=None
-        )
+    revision = _revision_check(row, status, simulated)
 
     return Verification(
         verification_id=row.id,
@@ -459,6 +497,31 @@ async def to_contract(session: AsyncSession, row: AgentVerificationRow) -> Verif
         checks=checks,
         remaining_failures=remaining,
         guidance=_guidance(row, status, simulated),
+    )
+
+
+def _revision_check(
+    row: AgentVerificationRow, status: VerifyStatus, simulated: bool
+) -> RevisionCheck:
+    observed = row.observed_revision if row.fresh_snapshot else None
+    result = revision_status(row.expected_revision, observed)
+    reason: str | None = None
+    if result is RevisionStatus.mismatch:
+        reason = REVISION_MISMATCH
+    elif result is RevisionStatus.unconfirmed:
+        want = (row.expected_revision or "").strip().lower()
+        if not _HEX_RE.match(want):
+            reason = REVISION_NOT_A_COMMIT
+        elif status is VerifyStatus.pending:
+            reason = REVISION_PENDING
+        elif simulated:
+            reason = REVISION_SIMULATED
+        elif not row.fresh_snapshot:
+            reason = REVISION_NOT_READ
+        else:
+            reason = REVISION_UNCONFIRMED
+    return RevisionCheck(
+        expected=row.expected_revision, observed=observed, status=result, reason=reason
     )
 
 
@@ -503,6 +566,13 @@ def _guidance(row: AgentVerificationRow, status: VerifyStatus, simulated: bool) 
             "At least one requested check still fails in a fresh read. Check that the "
             "change is merged into the default branch, fix it, and verify again after the "
             "cooldown." + sim
+        )
+    if row.error_code == "revision_mismatch":
+        return (
+            "The fresh read evaluated a different commit than expected_revision, so it says "
+            "nothing about your change. Check that it is merged into the default branch; if "
+            "newer commits landed since, verify again with expected_revision set to the "
+            "current head (revision.observed) or without it." + sim
         )
     if row.error_code == "revision_unconfirmed":
         return (

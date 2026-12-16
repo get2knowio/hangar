@@ -20,8 +20,9 @@ import base64
 import hashlib
 import hmac
 import json
-from collections.abc import Mapping
-from typing import TYPE_CHECKING
+from collections import OrderedDict
+from collections.abc import Callable, Mapping
+from typing import TYPE_CHECKING, Any
 from urllib.parse import urlsplit
 
 from hangar.domain.models import (
@@ -36,11 +37,15 @@ from hangar.providers.base import (
     DiscoveredRepo,
     Discovery,
     ProviderRateLimited,
+    QuotaState,
     RepoListing,
     WebhookEvent,
     WebhookPullRequest,
+    count_not_modified,
     count_request,
+    quota_from_headers,
 )
+from hangar.providers.tree import BoundedCache, TreeIndex
 
 if TYPE_CHECKING:
     from githubkit import (
@@ -194,6 +199,22 @@ class GitHubAdapter:
         # page is reused verbatim, so an unchanged listing stays authoritative (spec 006 R5)
         # — the 304 suppresses re-reading exactly the page it covers (Constitution VI).
         self._listing_pages: dict[tuple[str, str, int], tuple[str, list]] = {}
+        # (connection_id, path, params) -> (ETag, projected body) for the per-repo reads made
+        # conditional by issue #226. Only the fields detection uses are kept (``project``), so
+        # a revalidated (304) read is answered from memory without a re-download. Bounded LRU.
+        self._bodies: OrderedDict[tuple[str, str, tuple], tuple[str, Any, str | None]] = (
+            OrderedDict()
+        )
+        # connection_id -> the quota the provider last reported on any response (#226).
+        self._quota: dict[str, QuotaState] = {}
+        # (connection_id, repo) -> (commit SHA, tree index) for the default-branch tree, and
+        # (connection_id, blob SHA) -> decoded text. Both are content-addressed, so an entry is
+        # valid for as long as the SHA it is keyed by: an unchanged head costs no tree read and
+        # an unchanged file costs no content read. Bounded LRU, connection-scoped.
+        self.trees: BoundedCache[tuple[str, str], tuple[str, TreeIndex]] = BoundedCache(
+            _TREE_CACHE_MAX
+        )
+        self.blobs: BoundedCache[tuple[str, str], tuple[str | None]] = BoundedCache(_BLOB_CACHE_MAX)
 
     def declared_capabilities(self) -> set[Capability]:
         return {
@@ -262,38 +283,106 @@ class GitHubAdapter:
             auto_retry=_retry_policy(),
         )
 
+    def quota(self, connection: ProviderConnection) -> QuotaState | None:
+        """The connection's request quota as GitHub last reported it (None before any reply)."""
+        return self._quota.get(connection.id)
+
+    def _note_quota(self, connection_id: str, headers: Any) -> None:
+        if headers is None:
+            return
+        state = quota_from_headers(headers)
+        if state is not None:
+            self._quota[connection_id] = state
+
     # --------------------------------------------------- conditional requests
-    async def _conditional_get(
+    async def _cached_get(
         self,
         gh: GitHub,
         connection_id: str,
         path: str,
         params: dict | None = None,
         *,
-        conditional: bool = False,
+        project: Callable[[Any], Any] | None = None,
+        empty_ok: bool = False,
     ) -> object:
-        """GET ``path``. Returns the JSON body, ``NOT_FOUND`` (404), or — only when
-        ``conditional=True`` — ``NOT_MODIFIED`` (304).
+        """GET ``path`` conditionally, answering a ``304`` from the remembered projection.
 
-        Conditional (``If-None-Match``) requests are used ONLY for the primary repo
-        resource: its ETag changes on any push/metadata edit, so a 304 lets the caller
-        reuse the repo-body-derived checks from the prior snapshot (SC-010). Sub-resources
-        are fetched unconditionally so their value is always fresh (recomputed each poll).
-
-        Returns the JSON body, or a sentinel: ``NOT_FOUND`` (404), ``FORBIDDEN`` (403 —
-        feature disabled / insufficient fine-grained scope; the caller maps it to
-        ``unknown``), or — only when ``conditional=True`` — ``NOT_MODIFIED`` (304).
+        Returns ``project(body)`` (the body itself when ``project`` is None) or a status
+        sentinel, exactly like :meth:`_conditional_get`. The ETag and the projected body are
+        remembered per ``(connection, path, params)``; the next read sends ``If-None-Match``
+        and a ``304`` returns the remembered projection — the provider has said the resource
+        is unchanged, so the value is the same one it would return (issue #226). A 404/403
+        forgets the entry. A 304 with nothing remembered is re-read unconditionally.
         """
+        value, _link = await self.cached_page(
+            gh, connection_id, path, params, project=project, empty_ok=empty_ok
+        )
+        return value
+
+    async def cached_page(
+        self,
+        gh: GitHub,
+        connection_id: str,
+        path: str,
+        params: dict | None = None,
+        *,
+        project: Callable[[Any], Any] | None = None,
+        empty_ok: bool = False,
+    ) -> tuple[object, str | None]:
+        """:meth:`_cached_get` that also returns the response's ``Link`` header (remembered
+        with the body), for cursor-paginated endpoints."""
+        key = (connection_id, path, tuple(sorted((params or {}).items())))
+        cached = self._bodies.get(key)
+        headers = {"If-None-Match": cached[0]} if cached is not None else {}
+        resp = await self._send(gh, connection_id, path, params, headers, empty_ok=empty_ok)
+        if isinstance(resp, _Sentinel):
+            self._bodies.pop(key, None)
+            return resp, None
+        if resp.status_code == 304:
+            if cached is not None:
+                self._bodies.move_to_end(key)
+                return cached[1], cached[2]
+            resp = await self._send(gh, connection_id, path, params, {}, empty_ok=empty_ok)
+            if isinstance(resp, _Sentinel):
+                return resp, None
+        if resp.status_code == 304:
+            # A 304 to a read that sent no validator carries nothing to decide on: fail this
+            # repo's read (its snapshot is kept) rather than inventing a body.
+            raise RuntimeError(f"GitHub answered 304 to an unconditional GET {path}")
+        if resp.status_code == 204:
+            self._bodies.pop(key, None)
+            return _NO_CONTENT, None
+        body = resp.json()
+        value = project(body) if project is not None else body
+        link = resp.headers.get("link")
+        if (etag := resp.headers.get("ETag")) is not None:
+            self._bodies[key] = (etag, value, link)
+            self._bodies.move_to_end(key)
+            while len(self._bodies) > _BODY_CACHE_MAX:
+                self._bodies.popitem(last=False)
+        else:
+            self._bodies.pop(key, None)
+        return value, link
+
+    async def _send(
+        self,
+        gh: GitHub,
+        connection_id: str,
+        path: str,
+        params: dict | None,
+        headers: dict,
+        *,
+        empty_ok: bool = False,
+    ) -> Any:
+        """Send one counted GET. Returns the response, or a sentinel for 404/403 (and 409
+        when ``empty_ok``). Records the reported quota and counts a 304 as a revalidation."""
         from githubkit.exception import RequestFailed
 
-        key = (connection_id, path)
-        headers = {}
-        if conditional and (etag := self._etags.get(key)) is not None:
-            headers["If-None-Match"] = etag
         count_request()
         try:
             resp = await gh.arequest("GET", path, params=params, headers=headers)
         except RequestFailed as exc:
+            self._note_quota(connection_id, getattr(exc.response, "headers", None))
             # An exhausted quota is not "forbidden": raise it so the snapshot is kept and the
             # connection backs off (spec 006 FR-009), never recorded as an unknown.
             if (limited := rate_limited_from(exc)) is not None:
@@ -306,7 +395,45 @@ class GitHubAdapter:
                 return _NOT_FOUND
             if exc.response.status_code == 403:
                 return _FORBIDDEN
+            # 409 on a commit/tree read = "Git Repository is empty" (only when the caller
+            # asked for it; anywhere else a 409 is unexpected and propagates).
+            if empty_ok and exc.response.status_code == 409:
+                return _EMPTY
             raise
+        self._note_quota(connection_id, resp.headers)
+        if resp.status_code == 304:
+            count_not_modified()
+        return resp
+
+    async def _conditional_get(
+        self,
+        gh: GitHub,
+        connection_id: str,
+        path: str,
+        params: dict | None = None,
+        *,
+        conditional: bool = False,
+        empty_ok: bool = False,
+    ) -> object:
+        """GET ``path``. Returns the JSON body, ``NOT_FOUND`` (404), or — only when
+        ``conditional=True`` — ``NOT_MODIFIED`` (304); ``EMPTY`` (409) when ``empty_ok``.
+
+        Conditional (``If-None-Match``) requests are used ONLY for the primary repo
+        resource: its ETag changes on any push/metadata edit, so a 304 lets the caller
+        reuse the repo-body-derived checks from the prior snapshot (SC-010). Sub-resources
+        are fetched unconditionally so their value is always fresh (recomputed each poll).
+
+        Returns the JSON body, or a sentinel: ``NOT_FOUND`` (404), ``FORBIDDEN`` (403 —
+        feature disabled / insufficient fine-grained scope; the caller maps it to
+        ``unknown``), or — only when ``conditional=True`` — ``NOT_MODIFIED`` (304).
+        """
+        key = (connection_id, path)
+        headers = {}
+        if conditional and (etag := self._etags.get(key)) is not None:
+            headers["If-None-Match"] = etag
+        resp = await self._send(gh, connection_id, path, params, headers, empty_ok=empty_ok)
+        if isinstance(resp, _Sentinel):
+            return resp  # a status sentinel
         if resp.status_code == 304:  # githubkit passes 304 through (not an error)
             return _NOT_MODIFIED
         if resp.status_code == 204:  # No Content (e.g. vulnerability-alerts = enabled)
@@ -317,30 +444,21 @@ class GitHubAdapter:
 
     _LISTING_PAGE_SIZE = 100
 
-    async def _listing_page(
-        self, gh: GitHub, connection_id: str, path: str, page: int
-    ) -> object:
+    async def _listing_page(self, gh: GitHub, connection_id: str, path: str, page: int) -> object:
         """GET one listing page conditionally. Returns the list body (a cached body on a
         304), ``_NOT_FOUND`` / ``_FORBIDDEN``, or raises (5xx, transport, rate limit)."""
-        from githubkit.exception import RequestFailed
-
         key = (connection_id, path, page)
         cached = self._listing_pages.get(key)
         headers = {"If-None-Match": cached[0]} if cached is not None else {}
-        count_request()
-        try:
-            resp = await gh.arequest(
-                "GET", path, params={"per_page": self._LISTING_PAGE_SIZE, "page": page},
-                headers=headers,
-            )
-        except RequestFailed as exc:
-            if (limited := rate_limited_from(exc)) is not None:
-                raise limited from exc
-            if exc.response.status_code == 404:
-                return _NOT_FOUND
-            if exc.response.status_code == 403:
-                return _FORBIDDEN
-            raise
+        resp = await self._send(
+            gh,
+            connection_id,
+            path,
+            {"per_page": self._LISTING_PAGE_SIZE, "page": page},
+            headers,
+        )
+        if isinstance(resp, _Sentinel):
+            return resp  # a status sentinel
         if resp.status_code == 304:
             if cached is None:  # a 304 we cannot act on: refetch unconditionally
                 self._listing_pages.pop(key, None)
@@ -666,3 +784,12 @@ _NOT_MODIFIED = _Sentinel("NOT_MODIFIED")
 _NOT_FOUND = _Sentinel("NOT_FOUND")
 _FORBIDDEN = _Sentinel("FORBIDDEN")
 _NO_CONTENT = _Sentinel("NO_CONTENT")
+_EMPTY = _Sentinel("EMPTY")  # 409 "Git Repository is empty" on a commit/tree read
+
+# Bound on remembered (ETag, projected body) pairs across all connections (#226). Roughly ten
+# conditional reads per repo, so this covers about 5,000 repos before the oldest are evicted;
+# an evicted entry only costs one unconditional re-read.
+_BODY_CACHE_MAX = 50_000
+# One tree index per repo (a few paths each) and decoded workflow/config files.
+_TREE_CACHE_MAX = 10_000
+_BLOB_CACHE_MAX = 20_000
