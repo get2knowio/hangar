@@ -12,6 +12,23 @@ is the human-readable summary going forward.
 
 _Changes landing on `main` that have not yet been released._
 
+### Changed — bulk remediation runs from a reviewed, frozen plan (spec 011)
+
+- **Plan → review → confirm.** A bulk fix for one check first lists every repository in the
+  connection scope, each with its exact change (spec 009 preview, frozen by its digest) or the
+  reason it is excluded. Confirm acts only on that selection, re-checking each target's
+  connection, credential, write grant and current finding before writing through the
+  single-repository path. Cancel, interrupted (crash or redeploy), resume and retry of failed
+  targets are defined, and per-target history is durable, attributed and redacted.
+- **Bounded.** One target at a time per connection, `HANGAR_BULK_CONCURRENCY` connections at
+  once (default 2), at most 100 targets per run, and a quota floor below the poller's reserve.
+- **Off by default for the beta.** `HANGAR_BULK_WRITES` defaults to `false` until a
+  real-provider bulk run (#235) is recorded: plans can be reviewed but not confirmed, and
+  single-repository fixes are unaffected. Set `HANGAR_BULK_WRITES=true` to opt in.
+- **Breaking:** `POST /api/v1/checks/{check_id}/remediate-batch` is removed; use
+  `/bulk-plans` and `/bulk-runs`. Explicit targets outside the requested connection scope now
+  refuse the request (`422 target_out_of_scope`).
+
 ### Changed — remediation is verified by the provider (spec 009)
 
 - **"Mark merged" is now "Check with provider"** on live connections. It reads the Hangar PR

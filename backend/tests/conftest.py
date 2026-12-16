@@ -69,6 +69,7 @@ def _env(monkeypatch, tmp_path) -> Iterator[None]:
     monkeypatch.delenv("HANGAR_TRUSTED_PROXY_CIDR", raising=False)
     monkeypatch.delenv("HANGAR_TRUSTED_PROXY_SECRET", raising=False)
     monkeypatch.delenv("HANGAR_FORWARD_AUTH_ALLOWED_USER", raising=False)
+    monkeypatch.delenv("HANGAR_BULK_WRITES", raising=False)  # the beta default (off) unless a test opts in
     # Clear any inherited Postgres selection so the per-test SQLite URL above wins —
     # get_engine() resolves via effective_database_url, which HANGAR_POSTGRES_HOST
     # would otherwise override (pointing the suite at a real/absent Postgres).

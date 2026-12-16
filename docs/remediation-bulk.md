@@ -80,11 +80,17 @@ stops at 500, leaving the rest for single-repository actions and agent verificat
 [sync-cost.md](sync-cost.md#bulk-remediation). Only a provider that reports its quota is
 bounded this way.
 
-## Turning bulk writes off
+## Bulk writes are off by default
 
-`HANGAR_BULK_WRITES=false` keeps planning (a read-only review of every target) and refuses
-confirm, resume and retry with `409 bulk_writes_disabled`. Single-repository remediation is
-unaffected. This is the beta fallback if bulk writes misbehave on a real provider.
+During the beta `HANGAR_BULK_WRITES` defaults to `false`: bulk runs are proven only against
+fakes until a real-provider mixed batch (#235) is recorded. With it off, planning still works
+(a read-only review of every target) and confirm, resume and retry are refused with
+`409 bulk_writes_disabled`. Single-repository remediation is unaffected. Set
+`HANGAR_BULK_WRITES=true` to opt in.
+
+Explicit `targets` in a plan request must belong to the requested `connection_ids`; a target
+outside that scope refuses the whole request with `422 target_out_of_scope` rather than being
+dropped.
 
 ## API
 

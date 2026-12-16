@@ -240,7 +240,17 @@ async def create_plan(
     conn_rows = {r.id: r for r in all_rows if scope is None or r.id in scope}
     # Enumerate once, in a deterministic (connection, repo) order; a duplicate pair is one target.
     if targets:
-        wanted = [t for t in targets if scope is None or t[0] in scope]
+        # Fail closed: an explicit target outside the requested connection scope is a caller
+        # error, never something to drop quietly (the operator would review a different set
+        # than the one they asked for).
+        outside = sorted({t[0] for t in targets if scope is not None and t[0] not in scope})
+        if outside:
+            raise BulkError(
+                "target_out_of_scope",
+                "Targets name connections outside the requested scope: " + ", ".join(outside),
+                422,
+            )
+        wanted = list(targets)
     else:
         wanted = []
         for conn_id in conn_rows:

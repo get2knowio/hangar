@@ -2238,7 +2238,7 @@ class = "mocked"
 [[claim]]
 id = "BULK-REMEDIATION"
 title = "Bulk remediation runs only a reviewed, frozen plan, bounded, resumable and audited per target"
-claim = "A bulk run previews every repository in the connection scope and freezes each target's change (spec 009 plan digest) or its typed exclusion reason before anything is written. Confirm executes only that selection, one target at a time per connection with bounded connection parallelism and a quota floor below the poller's reserve; each target is revalidated (connection, repository, grant, current finding) and a changed plan is not written. Cancel, crash or redeploy (interrupted), resume and retry-failed-only are defined; a timeout after the provider accepted a PR does not open a second PR on retry. Per-target history is durable, attributable and redacted, and displayed counts are computed from it after a restart and after a connection is removed. HANGAR_BULK_WRITES=false keeps planning and refuses every bulk write."
+claim = "A bulk run previews every repository in the connection scope and freezes each target's change (spec 009 plan digest) or its typed exclusion reason before anything is written. Confirm executes only that selection, one target at a time per connection with bounded connection parallelism and a quota floor below the poller's reserve; each target is revalidated (connection, repository, grant, current finding) and a changed plan is not written. Cancel, crash or redeploy (interrupted), resume and retry-failed-only are defined; a timeout after the provider accepted a PR does not open a second PR on retry. Per-target history is durable, attributable and redacted, and displayed counts are computed from it after a restart and after a connection is removed. HANGAR_BULK_WRITES (default false for the beta) keeps planning and refuses every bulk write when off; explicit targets outside the requested scope refuse the request."
 source = "spec 011 FR-001..FR-018, SC-001..SC-006"
 journey = "An operator fixes one failing check across many repositories of several connections from the scorecard, reviews the plan, confirms it, and later resumes or retries it."
 owner = "@pofallon"
@@ -2480,7 +2480,7 @@ loses = "Built under QEMU but never executed; stays experimental until spec 08 p
 [[decision.excluded]]
 capability = "Bulk writes"
 classification = "experimental"
-loses = "Spec 011 bounds bulk runs (frozen plan, revalidation, durable history; claim BULK-REMEDIATION) but only against fakes; until the real-provider run (#235) is recorded, treat bulk runs as experimental and set HANGAR_BULK_WRITES=false to keep single-repository fixes only."
+loses = "Spec 011 bounds bulk runs (frozen plan, revalidation, durable history; claim BULK-REMEDIATION) but only against fakes; until the real-provider run (#235) is recorded, bulk writes are off by default (HANGAR_BULK_WRITES=false) and single-repository fixes remain; operators opt in with HANGAR_BULK_WRITES=true."
 
 [[decision.excluded]]
 capability = "Managed hosting, multi-user roles, new providers and automatic fleet-wide changes"

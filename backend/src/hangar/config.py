@@ -198,8 +198,10 @@ class Settings(BaseSettings):
     # The fallback switch the prompt asks for: false keeps bulk PLANNING (read-only previews)
     # and refuses every bulk write (confirm/resume/retry → 409). It only restricts; single-repo
     # remediation is unaffected.
+    # Off by default for the beta: bulk runs are proven only against fakes until the
+    # real-provider mixed batch (#235) is recorded. Planning stays available either way.
     bulk_writes: bool = Field(
-        default=True, description="allow confirming bulk remediation runs (false: plan only)"
+        default=False, description="allow confirming bulk remediation runs (false: plan only)"
     )
     # How many connections a bulk run works on at once. Targets of one connection always run
     # one at a time (GitHub asks for serial requests per credential); a plain bound, not a gate.

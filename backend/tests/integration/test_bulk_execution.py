@@ -33,6 +33,12 @@ from hangar.providers.base import (
 from hangar.services import fleet_remediation as bulk
 from hangar.services.fleet_remediation import BulkError
 
+
+@pytest.fixture(autouse=True)
+def _bulk_writes_on(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Bulk writes are off by default for the beta; these tests exercise them, so opt in."""
+    monkeypatch.setattr(get_settings(), "bulk_writes", True)
+
 CHECK = "security_md"
 WRITE_CAPS = ["read_files", "read_settings", "write_settings", "open_pull_request", "deep_link"]
 EVALUATED = [c.id for c in all_checks()]

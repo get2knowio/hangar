@@ -92,7 +92,7 @@ describe("BulkRemediation", () => {
     currentRun = run({ bulk_writes_enabled: false, can_confirm: false });
     render(<BulkRemediation runId="run1" onClose={() => {}} />);
     expect(screen.getByRole("button", { name: "Confirm 1 change" })).toBeDisabled();
-    expect(screen.getByText(/HANGAR_BULK_WRITES=false/)).toBeInTheDocument();
+    expect(screen.getByText(/HANGAR_BULK_WRITES=true to enable/)).toBeInTheDocument();
   });
 
   it("offers resume for an interrupted run and retry for failed targets only", () => {

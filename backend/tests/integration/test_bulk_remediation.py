@@ -16,6 +16,12 @@ from hangar.config import get_settings
 GH_MAIN_LICENSE_FAILS = {"hangar", "conventional-bot", "dotfiles", "traefik-conf"}
 
 
+@pytest.fixture(autouse=True)
+def _bulk_writes_on(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Bulk writes are off by default for the beta; these tests exercise them, so opt in."""
+    monkeypatch.setattr(get_settings(), "bulk_writes", True)
+
+
 def _plan(client: TestClient, check: str = "license", **body: object) -> dict:
     r = client.post(f"/api/v1/checks/{check}/bulk-plans", json=body)
     assert r.status_code == 200, r.text
@@ -169,3 +175,30 @@ def test_a_cancelled_run_answers_every_operation_with_a_code(client: TestClient,
     r = client.post(f"/api/v1/bulk-runs/{plan['id']}/{op}")
     assert r.status_code == 409
     assert r.json()["detail"]["code"] in {"invalid_state", "nothing_to_do"}
+
+
+def test_bulk_writes_are_off_by_default_for_the_beta() -> None:
+    """Until a real-provider mixed batch is recorded (#235), an instance plans bulk runs but
+    does not write them unless the operator opts in with HANGAR_BULK_WRITES=true."""
+    from hangar.config import Settings
+
+    assert Settings.model_fields["bulk_writes"].default is False
+
+
+def test_a_target_outside_the_requested_scope_refuses_the_plan(client: TestClient) -> None:
+    """Fail closed: an explicit target on a connection outside ``connection_ids`` is a caller
+    error, never dropped quietly (the operator would review a set they did not ask for)."""
+    r = client.post(
+        "/api/v1/checks/license/bulk-plans",
+        json={
+            "connection_ids": ["gh-main"],
+            "targets": [
+                {"connection_id": "gh-main", "repo_id": "hangar"},
+                {"connection_id": "gh-labs", "repo_id": "scorecard-exp"},
+            ],
+        },
+    )
+    assert r.status_code == 422, r.text
+    assert r.json()["detail"]["code"] == "target_out_of_scope"
+    assert "gh-labs" in r.json()["detail"]["message"]
+    assert client.get("/api/v1/bulk-runs").json()["runs"] == []  # nothing was planned

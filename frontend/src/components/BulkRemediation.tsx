@@ -127,7 +127,7 @@ function RunBody({ run }: { run: BulkRun }) {
               : (run.included ?? 0) === 0
                 ? "There is nothing to change."
                 : "This plan has expired — close and plan again."
-            : "Bulk writes are disabled on this instance (HANGAR_BULK_WRITES=false). Fix repositories one at a time from their pages."}
+            : "Bulk writes are off on this instance (the beta default; set HANGAR_BULK_WRITES=true to enable). Fix repositories one at a time from their pages."}
         </p>
       )}
       {run.confirmed_by && (
