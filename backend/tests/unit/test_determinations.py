@@ -152,7 +152,24 @@ def test_overlay_is_pending_working_or_remediated_never_verified() -> None:
     assert effective_status(repo, "license", {key: RemediationState.fixed}) is (
         FindingStatus.passing
     )
-    assert "awaiting" in evidence_for(repo, "license", det)
+    assert "Simulated" in evidence_for(repo, "license", det)
+
+
+def test_provider_evidence_states_never_overlay_a_pass() -> None:
+    """Spec 009: merge evidence, a settings read-back, a closed PR and even a recorded
+    verification add NO overlay — the snapshot alone decides the determination."""
+    repo = _repo(fails=["license"])
+    key = ("c1", "r1", "license")
+    for state in (
+        RemediationState.merged,
+        RemediationState.applied,
+        RemediationState.pr_closed,
+        RemediationState.verified,
+        RemediationState.deep_link,
+    ):
+        det = determination(repo, "license", {key: state})[0]
+        assert det is Determination.fail, state
+        assert effective_status(repo, "license", {key: state}) is FindingStatus.fail
 
 
 # ------------------------------------------------------------------ breakdown + not measured

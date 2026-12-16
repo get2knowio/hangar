@@ -116,6 +116,19 @@ def test_merge_confirmation_on_a_live_connection_is_refused(drill: TestClient) -
 
 
 @pytest.mark.usefixtures("no_adapter")
+@pytest.mark.parametrize(
+    ("method", "action"), [("get", "remediation-preview"), ("post", "reconcile")]
+)
+def test_spec_009_preview_and_reconcile_on_a_live_connection_are_refused(
+    drill: TestClient, method: str, action: str
+) -> None:
+    """The preview and "Check with provider" read the provider, so isolation refuses them."""
+    r = getattr(drill, method)(f"/api/v1/repos/{LIVE_ID}/hangar/checks/security_md/{action}")
+    assert r.status_code == 409
+    assert "HANGAR_ISOLATE_PROVIDERS" in r.json()["detail"]
+
+
+@pytest.mark.usefixtures("no_adapter")
 def test_listing_a_live_connections_repos_is_refused(drill: TestClient) -> None:
     r = drill.get(f"/api/v1/providers/{LIVE_ID}/repos")
     assert r.status_code == 409

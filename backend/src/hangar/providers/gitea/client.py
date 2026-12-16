@@ -117,3 +117,11 @@ class GiteaClient:
         _raise_if_rate_limited(resp)
         resp.raise_for_status()
         return resp.json()
+
+    async def put(self, path: str, json: dict) -> dict:
+        """PUT ``{api_base}{path}`` (update a file on a review branch). Raises on non-2xx."""
+        count_request()
+        resp = await self._client.put(f"{self._base}{path}", json=json)
+        _raise_if_rate_limited(resp)
+        resp.raise_for_status()
+        return resp.json()

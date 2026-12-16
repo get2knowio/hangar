@@ -3,56 +3,21 @@
 from __future__ import annotations
 
 import inspect
-from types import SimpleNamespace
 
 import pytest
+import respx
 
 from hangar.domain.models import Capability, ProviderConnection, RemediationKind, Repo
 from hangar.providers.base import CorrectionRequest
 from hangar.providers.demo import DemoProvider
 from hangar.providers.github.adapter import GitHubAdapter
-
-
-class _Recorder:
-    """A fake githubkit client that records every REST call and returns minimal data."""
-
-    def __init__(self, existing_open_pr: bool = False) -> None:
-        self.calls: list[str] = []
-        self._existing = existing_open_pr
-
-    def _resp(self, data):
-        return SimpleNamespace(parsed_data=data)
-
-    def _make(self, name, data=None):
-        async def _call(**kwargs):
-            self.calls.append(name)
-            self.last = getattr(self, "last", {})
-            self.last[name] = kwargs
-            return self._resp(data() if callable(data) else data)
-        return _call
-
-    @property
-    def rest(self):
-        existing = [SimpleNamespace(html_url="https://github.com/o/r/pull/9", number=9)] if self._existing else []
-        return SimpleNamespace(
-            pulls=SimpleNamespace(
-                async_list=self._make("pulls.async_list", existing),
-                async_create=self._make("pulls.async_create",
-                                         SimpleNamespace(html_url="https://github.com/o/r/pull/77", number=77)),
-            ),
-            git=SimpleNamespace(
-                async_get_ref=self._make("git.async_get_ref", SimpleNamespace(object_=SimpleNamespace(sha="abc"))),
-                async_create_ref=self._make("git.async_create_ref"),
-            ),
-            repos=SimpleNamespace(
-                async_create_or_update_file_contents=self._make("repos.create_or_update_file"),
-            ),
-        )
+from tests.integration.remediation_fakes import GITHUB_API, FakeGitHub
 
 
 def _writable_conn() -> ProviderConnection:
     return ProviderConnection(
         id="gh", label="gh:acme", provider_type="github", scope="org", auth_mode="App",
+        owner="acme",
         granted_capabilities={Capability.open_pull_request, Capability.read_files, Capability.deep_link},
         has_credential=True, token="t",
     )
@@ -63,39 +28,41 @@ def _req(repo_id="r", check="license"):
     return CorrectionRequest(repo=repo, check_id=check, check_label="LICENSE present", kind=RemediationKind.config_pr)
 
 
-async def test_github_open_pr_creates_pr_and_never_writes_default_branch(monkeypatch) -> None:
+@respx.mock(base_url=GITHUB_API, assert_all_called=False)
+async def test_github_open_pr_creates_pr_and_never_writes_default_branch(respx_mock) -> None:
     """The live GitHub correct-path opens a PR on a NEW branch and never pushes/force-pushes
     or mutates the default branch ref (Constitution II / FR-014)."""
-    adapter = GitHubAdapter()
-    rec = _Recorder()
-    monkeypatch.setattr(adapter, "_client", lambda conn: rec)
+    gh = FakeGitHub()
+    gh.install(respx_mock)
 
-    result = await adapter.correct(_writable_conn(), _req())
+    result = await GitHubAdapter().correct(_writable_conn(), _req())
 
     assert result.applied and result.pr_url.endswith("/pull/77")
-    # A PR was opened on a fresh hangar/* branch off the default branch.
-    assert "git.async_create_ref" in rec.calls
-    assert rec.last["git.async_create_ref"]["ref"].startswith("refs/heads/hangar/")
-    assert "pulls.async_create" in rec.calls
-    # The default branch ref was only READ, never written/force-updated.
-    assert "git.async_get_ref" in rec.calls
-    assert not any("update_ref" in c or "force" in c for c in rec.calls)
-    # No call carried a force flag.
-    for kwargs in rec.last.values():
-        assert kwargs.get("force") in (None, False)
+    assert result.branch == "hangar/license"
+    # A PR was opened on a fresh hangar/* branch cut from the default branch's commit.
+    verbs = [w[0] for w in gh.writes]
+    assert verbs == ["create_ref", "put_file", "create_pr"]
+    assert gh.writes[0][2] == {"ref": "refs/heads/hangar/license", "sha": gh.base_sha}
+    assert gh.writes[2][2]["head"] == "hangar/license" and gh.writes[2][2]["base"] == "main"
+    # The default branch was only READ: no file on it, no ref update/delete, no force flag.
+    assert gh.text("main", "LICENSE") is None
+    assert gh.text("hangar/license", "LICENSE").startswith("MIT License")
+    assert gh.violations == []
 
 
-async def test_github_open_pr_is_idempotent_on_existing_pr(monkeypatch) -> None:
+@respx.mock(base_url=GITHUB_API, assert_all_called=False)
+async def test_github_open_pr_is_idempotent_on_existing_pr(respx_mock) -> None:
     """If a Hangar PR is already open for (repo,check), surface it — do not create a branch/PR."""
-    adapter = GitHubAdapter()
-    rec = _Recorder(existing_open_pr=True)
-    monkeypatch.setattr(adapter, "_client", lambda conn: rec)
+    gh = FakeGitHub()
+    gh.branch_from_base("hangar/license", edits={"LICENSE": "user edit"})
+    gh.open_pr("hangar/license", 9)
+    gh.install(respx_mock)
 
-    result = await adapter.correct(_writable_conn(), _req())
+    result = await GitHubAdapter().correct(_writable_conn(), _req())
 
     assert result.idempotent_hit and result.pr_number == 9
-    assert "git.async_create_ref" not in rec.calls
-    assert "pulls.async_create" not in rec.calls
+    assert gh.writes == []
+    assert gh.text("hangar/license", "LICENSE") == "user edit"
 
 
 async def test_github_adapter_requires_credential() -> None:
@@ -162,31 +129,10 @@ def test_idle_hangar_makes_no_mutations(client) -> None:
     assert statuses["two_fa"] == "unknown"
 
 
-class _SettingsRecorder:
-    """Fake githubkit client recording only the repo-settings mutations."""
-
-    def __init__(self) -> None:
-        self.calls: list[str] = []
-
-    def _make(self, name):
-        async def _call(**kwargs):
-            self.calls.append(name)
-            return SimpleNamespace(parsed_data=None)
-        return _call
-
-    @property
-    def rest(self):
-        return SimpleNamespace(
-            repos=SimpleNamespace(
-                async_enable_vulnerability_alerts=self._make("enable_vulnerability_alerts"),
-                async_enable_automated_security_fixes=self._make("enable_automated_security_fixes"),
-            ),
-        )
-
-
 def _settings_conn() -> ProviderConnection:
     return ProviderConnection(
         id="gh", label="gh:acme", provider_type="github", scope="org", auth_mode="App",
+        owner="acme",
         granted_capabilities={Capability.write_settings, Capability.deep_link},
         has_credential=True, token="t",
     )
@@ -198,26 +144,30 @@ def _settings_req(check: str) -> CorrectionRequest:
                              kind=RemediationKind.settings_patch)
 
 
-async def test_security_updates_patch_enables_alerts_first(monkeypatch) -> None:
+@respx.mock(base_url=GITHUB_API, assert_all_called=False)
+async def test_security_updates_patch_enables_alerts_first(respx_mock) -> None:
     """GitHub gates security updates on alerts, so the patch must enable alerts first —
-    otherwise it reports success without converging on an alerts-off repo."""
-    adapter = GitHubAdapter()
-    rec = _SettingsRecorder()
-    monkeypatch.setattr(adapter, "_client", lambda conn: rec)
+    otherwise it reports success without converging on an alerts-off repo. Both settings are
+    then READ BACK (spec 009 FR-010)."""
+    gh = FakeGitHub()
+    gh.install(respx_mock)
 
-    result = await adapter.correct(_settings_conn(), _settings_req("dependabot_security_updates"))
+    result = await GitHubAdapter().correct(
+        _settings_conn(), _settings_req("dependabot_security_updates"))
 
-    assert result.applied
-    assert rec.calls == ["enable_vulnerability_alerts", "enable_automated_security_fixes"]
+    assert result.applied and not result.partial
+    assert [w[0] for w in gh.writes] == ["enable_alerts", "enable_security_updates"]
+    assert result.readback == {
+        "dependabot_alerts": True, "dependabot_security_updates": True}
 
 
-async def test_unhandled_settings_patch_refuses_rather_than_faking_success(monkeypatch) -> None:
+@respx.mock(base_url=GITHUB_API, assert_all_called=False)
+async def test_unhandled_settings_patch_refuses_rather_than_faking_success(respx_mock) -> None:
     """A settings_patch with no implementation must raise, never return a silent no-op
     that the audit log would record as a fix (Constitution: honest state, no fakes)."""
-    adapter = GitHubAdapter()
-    rec = _SettingsRecorder()
-    monkeypatch.setattr(adapter, "_client", lambda conn: rec)
+    gh = FakeGitHub()
+    gh.install(respx_mock)
 
     with pytest.raises(ValueError, match="no settings-patch remediation"):
-        await adapter.correct(_settings_conn(), _settings_req("secret_scanning"))
-    assert rec.calls == []
+        await GitHubAdapter().correct(_settings_conn(), _settings_req("secret_scanning"))
+    assert gh.writes == []

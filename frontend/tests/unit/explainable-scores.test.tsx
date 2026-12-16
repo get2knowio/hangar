@@ -27,7 +27,9 @@ vi.mock("../../src/lib/api", () => ({
   useProviders: () => ({ data: { connections: [] } }),
   useRemediateBatch: () => ({ mutate: vi.fn(), isPending: false }),
   useRemediate: () => ({ mutate: vi.fn(), isPending: false }),
-  useMarkMerged: () => ({ mutate: vi.fn(), isPending: false }),
+  useReconcile: () => ({ mutate: vi.fn(), isPending: false }),
+  useRemediationPreview: () => ({ mutate: vi.fn(), isPending: false }),
+  remediationError: () => undefined,
   useRepoDetail: (connectionId: string, id: string) => ({
     data: { id, ...golden.current.repo_detail[`${connectionId}/${id}`] },
     isLoading: false,
@@ -56,10 +58,10 @@ describe("explainable scores — shared hand-calculated fixture", () => {
         <Scorecard />
       </MemoryRouter>,
     );
-    expect(screen.getByText(/76% fleet compliance · mean of 3 measured repos/)).toBeInTheDocument();
-    expect(screen.getByText(/1\/5 clear/)).toBeInTheDocument();
+    expect(screen.getByText(/74% fleet compliance · mean of 3 measured repos/)).toBeInTheDocument();
+    expect(screen.getByText(/0\/5 clear/)).toBeInTheDocument();
     // Five rows: three scored, two (all-suppressed, nothing determined) shown as a dash.
-    expect(screen.getByText("87%")).toBeInTheDocument();
+    expect(screen.getByText("83%")).toBeInTheDocument();
     expect(screen.getByText("81%")).toBeInTheDocument();
     expect(screen.getByText("59%")).toBeInTheDocument();
     const dashes = screen.getAllByText("—");
@@ -81,23 +83,26 @@ describe("explainable scores — shared hand-calculated fixture", () => {
     expect(screen.getAllByText("not measured")).toHaveLength(2);
     expect(screen.queryByText("0%")).toBeNull();
     expect(screen.queryByText("100%")).toBeNull();
-    expect(screen.getByText("87%").closest("[title]")).toHaveAttribute(
+    expect(screen.getByText("83%").closest("[title]")).toHaveAttribute(
       "title",
-      "26 ÷ 30 scored · coverage 97% · 2 suppressed",
+      "25 ÷ 30 scored · coverage 97% · 2 suppressed",
     );
   });
 
   it("Repo Detail explains numerator, denominator, coverage and the unknown reason", () => {
     renderRepo("gh-acme", "api");
-    expect(screen.getByText("87%")).toBeInTheDocument();
+    expect(screen.getByText("83%")).toBeInTheDocument();
     const breakdown = screen.getByTestId("score-breakdown");
-    expect(within(breakdown).getByText("26 ÷ 30 scored · coverage 97%")).toBeInTheDocument();
-    expect(within(breakdown).getByText(/1 fixed awaiting re-read · 1 fix PR open/)).toBeInTheDocument();
+    expect(within(breakdown).getByText("25 ÷ 30 scored · coverage 97%")).toBeInTheDocument();
+    // Spec 009: the cooldown PR merged on a LIVE connection but no fresh read has passed it,
+    // so it is a failure — never "fixed" — and nothing about it reaches the numerator.
+    expect(within(breakdown).getByText("1 fix PR open")).toBeInTheDocument();
+    expect(within(breakdown).queryByText(/simulated fix/)).toBeNull();
     expect(within(breakdown).getByText("1 unknown: 1 missing permission")).toBeInTheDocument();
     // Each finding links to its catalog entry.
     expect(screen.getByRole("link", { name: "license" })).toHaveAttribute("href", "/catalog#check-license");
     expect(screen.getByTestId("determination-license")).toHaveTextContent("Fix PR open");
-    expect(screen.getByTestId("determination-cooldown")).toHaveTextContent("Fixed, awaiting re-read");
+    expect(screen.getByTestId("determination-cooldown")).toHaveTextContent("Failing");
   });
 
   it("an all-suppressed repo reads 'not measured', not 100%", () => {

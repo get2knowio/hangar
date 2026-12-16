@@ -96,6 +96,21 @@ export type RemediationKind = NonNullable<
 type RemediateOk = RemediatePath["responses"][200]["content"]["application/json"];
 export type RemediateResult = RemediateOk & { deep_link_url?: string };
 
+// Spec 009: preview before consent, and "Check with provider" (merge evidence + verification).
+export type CorrectionPlan = components["schemas"]["CorrectionPlan"];
+export type RemediationRecord = components["schemas"]["RemediationRecord"];
+export type ReconcileResult = components["schemas"]["ReconcileResult"];
+export type RemediationError = components["schemas"]["RemediationError"];
+
+/** The structured `detail` of a remediation error response, if the server sent one. */
+export function remediationError(err: unknown): RemediationError | undefined {
+  const data = (err as { data?: { detail?: unknown } } | undefined)?.data;
+  const detail = data?.detail;
+  return detail && typeof detail === "object" && "code" in detail
+    ? (detail as RemediationError)
+    : undefined;
+}
+
 type RemediateBatchPath = paths["/checks/{check_id}/remediate-batch"]["post"];
 export type RemediateBatchResult = RemediateBatchPath["responses"][200]["content"]["application/json"];
 export type BatchTarget = { connection_id: string; repo_id: string };
@@ -164,11 +179,12 @@ export function usePolicyPatch() {
 export function useRemediate(connectionId: string, repoId: string) {
   const qc = useQueryClient();
   return useMutation({
-    mutationFn: async (vars: { checkId: string; kind: RemediationKind }) => {
+    mutationFn: async (vars: { checkId: string; kind: RemediationKind; planDigest?: string }) => {
       const { status, data } = await send<RemediateResult>(
         "POST",
         `/repos/${connectionId}/${repoId}/checks/${vars.checkId}/remediate`,
-        { kind: vars.kind },
+        // The digest binds consent to the previewed change (409 plan_changed if it moved).
+        vars.planDigest ? { kind: vars.kind, plan_digest: vars.planDigest } : { kind: vars.kind },
       );
       return { ...data, status } as RemediateResult & { status: number };
     },
@@ -193,11 +209,27 @@ export function useRemediateBatch() {
   });
 }
 
-export function useMarkMerged(connectionId: string, repoId: string) {
+// Preview the exact change a fix would make (an explicit read of the provider; writes nothing).
+export function useRemediationPreview(connectionId: string, repoId: string) {
+  return useMutation({
+    mutationFn: async (vars: { checkId: string; kind: RemediationKind }) =>
+      (
+        await send<CorrectionPlan>(
+          "GET",
+          `/repos/${connectionId}/${repoId}/checks/${vars.checkId}/remediation-preview?kind=${vars.kind}`,
+        )
+      ).data,
+  });
+}
+
+// "Check with provider": read the PR / settings from the provider, then verify with a fresh
+// read. Never a pass from the click itself (spec 009). Replaces the old local "Mark merged".
+export function useReconcile(connectionId: string, repoId: string) {
   const qc = useQueryClient();
   return useMutation({
-    mutationFn: (checkId: string) =>
-      send<RemediateResult>("POST", `/repos/${connectionId}/${repoId}/checks/${checkId}/merge`),
+    mutationFn: async (checkId: string) =>
+      (await send<ReconcileResult>("POST", `/repos/${connectionId}/${repoId}/checks/${checkId}/reconcile`))
+        .data,
     onSuccess: () => invalidateFleet(qc, connectionId, repoId),
   });
 }

@@ -89,7 +89,8 @@ where the shared single-repo code it calls changes underneath it. The agent fix 
   `CODEOWNERS` line assigning the connection owner, a bug-report issue template with YAML
   front matter, a Dependabot `version: 2` config with a weekly `github-actions` update and a
   cooldown at the policy target (GitHub), a Renovate JSON config with `minimumReleaseAge`
-  (Gitea), and a `release-please-config.json` + `.release-please-manifest.json` pair. The
+  (Gitea), and a `release-please-config.json` (the config only — the detector accepts it
+  alone; that it does not by itself produce releases is disclosed as a side effect). The
   cooldown fix edits the existing config in place (inserting `cooldown:` into each Dependabot
   update entry, or merging `minimumReleaseAge` into Renovate JSON) and refuses — with an
   honest error, no PR — when the file cannot be edited safely. The license choice and the

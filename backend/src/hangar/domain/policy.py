@@ -73,6 +73,10 @@ def determination(
     """
     if check_id in repo.suppressions:
         return Determination.suppressed, None
+    # The overlay holds in-flight states only, plus a demo connection's simulated ``fixed``
+    # (``repositories.overlay_state`` decides). Any other remediation state — merged, closed,
+    # applied, verified — leaves the provider's own determination in charge: on a live
+    # connection a pass comes only from a fresh read (spec 009, Constitution VIII).
     rem = (remediations or {}).get((repo.connection_id, repo.id, check_id))
     if rem is RemediationState.fixed:
         return Determination.remediated, None
@@ -235,7 +239,9 @@ def evidence_for(
     if det is Determination.pending:
         return "Correction opened as a pull request"
     if det is Determination.remediated:
-        return "Fix recorded by Hangar; awaiting the next provider read to verify"
+        # Only a demo connection's simulated fix reaches here (spec 009): a live remediation
+        # never overlays a pass, so this text never describes a real repository.
+        return "Simulated fix on a demo connection; no provider was read"
     # verified pass. Enrich the license finding with the detected SPDX id (e.g. "MIT").
     if check_id == "license" and repo.license_spdx:
         return repo.license_spdx

@@ -12,6 +12,38 @@ is the human-readable summary going forward.
 
 _Changes landing on `main` that have not yet been released._
 
+### Changed — remediation is verified by the provider (spec 009)
+
+- **"Mark merged" is now "Check with provider"** on live connections. It reads the Hangar PR
+  from GitHub or Gitea (open, closed without merging, merged) and records that as merge
+  evidence. After a merge or a settings write, a fresh read of the repository decides the
+  finding; that verification is recorded separately. A click, a merged PR or an accepted
+  settings write is never a pass. If the provider is down, the error is recorded and nothing
+  else changes. `POST …/merge` remains as an alias of the new `POST …/reconcile`.
+  Demo connections keep the simulated merge, labelled *simulated*.
+- **Preview before consent.** `GET …/remediation-preview` returns the exact diff or settings
+  change, the review branch and its side effects. The remediate call can carry the
+  preview's `plan_digest`; if the change has moved since the preview, it gets
+  `409 plan_changed` and nothing is written.
+- **Valid fix content (#203).** Every PR-tier fix writes real content:
+  - MIT `LICENSE`, `SECURITY.md`, `CONTRIBUTING.md`, `CODEOWNERS`, and an issue template with
+    front matter;
+  - Dependabot `version: 2` with a cooldown, or Renovate `minimumReleaseAge`;
+  - `release-please-config.json`.
+
+  A cooldown fix edits the existing config in place. A file Hangar cannot edit safely is
+  refused, never replaced.
+- **Idempotent retries keep your edits.** An open Hangar PR is reused. An existing review
+  branch is reused, and a file already on it is not overwritten. A spent branch is replaced by
+  `hangar/<check>-<sha7>`. No ref is ever updated or deleted.
+- **Security updates** enable alerts first (disclosed in the preview), then read back both
+  settings. A partial completion is reported and audited as `partial`.
+- **Audit**: every attempt is recorded with a structured `outcome` and `check_id`, including
+  failed corrections, merge evidence and verification results.
+- **Migration `c9f0d2e4a6b8`** (applied automatically) adds the evidence columns. It converts a
+  live connection's stored `fixed` (decided by a click or a write, never a read) to `merged` or
+  `applied`, so those findings show the provider's state until checked again.
+
 ### Changed — default sync cycle size
 
 - `HANGAR_SYNC_REPOS_PER_CYCLE` now defaults to **100** (was 500). A connection of up to 100

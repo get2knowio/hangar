@@ -3,7 +3,7 @@
 
 import { Link, useNavigate, useParams } from "react-router-dom";
 import { ErrorState } from "../components/ErrorState";
-import { RemediationControl } from "../components/RemediationControl";
+import { RemediationControl, RemediationStatus } from "../components/RemediationControl";
 import { TierBadge } from "../components/widgets";
 import { useRepoDetail } from "../lib/api";
 import {
@@ -209,6 +209,7 @@ export function RepoDetail() {
                       </Link>
                     </div>
                     <div style={{ fontSize: 11, color: "var(--muted)", marginTop: 2 }}>{c.evidence}</div>
+                    <RemediationStatus check={c} />
                   </div>
                   <RemediationControl connectionId={connectionId!} repoId={data.id!} check={c} />
                 </div>
@@ -238,7 +239,7 @@ function ScoreBreakdownLine({ score }: { score: RepoScore }) {
       )}
       {(score.pending ?? 0) + (score.remediated ?? 0) > 0 && (
         <div>
-          {score.remediated ? `${score.remediated} fixed awaiting re-read` : ""}
+          {score.remediated ? `${score.remediated} simulated fix (demo)` : ""}
           {score.remediated && score.pending ? " · " : ""}
           {score.pending ? `${score.pending} fix PR open` : ""}
         </div>

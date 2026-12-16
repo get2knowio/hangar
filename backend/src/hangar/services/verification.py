@@ -40,10 +40,11 @@ from hangar.agent_contract import (
     VerifyStatus,
 )
 from hangar.auth.agent_tokens import AgentPrincipal, agent_http_error
-from hangar.domain.models import Determination, Repo, UnknownReason
+from hangar.domain.models import Determination, ProviderConnection, Repo, UnknownReason
 from hangar.domain.policy import determination, enabled_checks
 from hangar.persistence import repositories as repo_store
 from hangar.persistence.models import AgentVerificationRow, ConnectionRow, RepoRow
+from hangar.providers.base import RepoProvider
 from hangar.services.agent_findings import load_repo_context
 
 log = structlog.get_logger(__name__)
@@ -246,13 +247,57 @@ async def _finish_failed(session: AsyncSession, row: AgentVerificationRow, code:
     )
 
 
+class FreshReadError(Exception):
+    """The bounded fresh read did not complete; ``code`` is ``timed_out`` or
+    ``provider_unavailable``. The cached snapshot is left untouched."""
+
+    def __init__(self, code: str, error_type: str) -> None:
+        super().__init__(code)
+        self.code = code
+        self.error_type = error_type
+
+
+async def fresh_read(
+    session: AsyncSession,
+    provider: RepoProvider,
+    connection: ProviderConnection,
+    repo_id: str,
+    previous: Repo | None,
+) -> Repo | None:
+    """ONE bounded provider read of one repository, stored through the poller's own upsert.
+
+    Shared by the agent verification (spec 008) and remediation reconciliation (spec 009) so
+    both evaluate exactly as the poller does and the UI shows the same evaluation. Returns
+    the stored snapshot, or None when the adapter had nothing fresh to report. Raises
+    :class:`FreshReadError` on a timeout or provider error (no retry; snapshot untouched).
+    The caller attaches the credential and resolves the provider first (fail closed).
+    """
+    from hangar.persistence.db import get_sessionmaker
+    from hangar.services.sync import SyncService
+
+    try:
+        snapshot = await asyncio.wait_for(
+            provider.interrogate(connection, repo_id, previous=previous),
+            timeout=READ_TIMEOUT_SECONDS,
+        )
+    except TimeoutError as exc:
+        raise FreshReadError("timed_out", type(exc).__name__) from exc
+    except Exception as exc:  # noqa: BLE001 - provider outage boundary
+        raise FreshReadError("provider_unavailable", type(exc).__name__) from exc
+    if snapshot is None or snapshot.id != repo_id or snapshot.connection_id != connection.id:
+        return None
+    await SyncService(get_sessionmaker())._upsert_repo(session, snapshot)
+    await session.commit()
+    fresh_row = await session.get(RepoRow, (repo_id, connection.id))
+    return fresh_row.to_domain() if fresh_row is not None else snapshot
+
+
 async def run_verification(verification_id: str) -> None:
     """Perform the one bounded provider read for a pending verification. Never raises."""
     from hangar.persistence.crypto import CredentialEncryptionError, CredentialMissingError
     from hangar.persistence.db import get_sessionmaker
     from hangar.providers.registry import provider_for
     from hangar.services.connections import attach_credential
-    from hangar.services.sync import SyncService
 
     sessionmaker = get_sessionmaker()
     async with sessionmaker() as session:
@@ -276,27 +321,17 @@ async def run_verification(verification_id: str) -> None:
                 await _finish_failed(session, row, "credential_unavailable")
                 return
             try:
-                snapshot = await asyncio.wait_for(
-                    provider.interrogate(connection, row.repo_id, previous=previous),
-                    timeout=READ_TIMEOUT_SECONDS,
-                )
-            except TimeoutError:
-                await _finish_failed(session, row, "timed_out")
-                return
-            except Exception as exc:  # noqa: BLE001 - provider outage boundary
+                fresh = await fresh_read(session, provider, connection, row.repo_id, previous)
+            except FreshReadError as err:
                 log.warning(
                     "agent.verification_provider_error",
                     verification=row.id,
-                    error_type=type(exc).__name__,
+                    error_type=err.error_type,
                 )
-                await _finish_failed(session, row, "provider_unavailable")
+                await _finish_failed(session, row, err.code)
                 return
 
-            if (
-                snapshot is None
-                or snapshot.id != row.repo_id
-                or (snapshot.connection_id != row.connection_id)
-            ):
+            if fresh is None:
                 # The adapter had nothing fresh to report: nothing can be verified.
                 row.status = VerifyStatus.completed.value
                 row.outcome = VerifyOutcome.inconclusive.value
@@ -309,11 +344,6 @@ async def run_verification(verification_id: str) -> None:
                 await session.commit()
                 return
 
-            # Store through the poller's own upsert so the UI shows this same evaluation.
-            await SyncService(sessionmaker)._upsert_repo(session, snapshot)
-            await session.commit()
-            fresh_row = await session.get(RepoRow, (row.repo_id, row.connection_id))
-            fresh = fresh_row.to_domain() if fresh_row is not None else snapshot
             _record_after(row, fresh, simulated=bool(connection.is_demo))
             await session.commit()
             log.info(

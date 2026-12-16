@@ -158,6 +158,8 @@ def _reconcile_columns(conn: Connection) -> None:
             log.info("schema.reconcile.added_column", table=table.name, column=column.name)
             if (table.name, column.name) == ("connections", "is_demo"):
                 _backfill_is_demo(conn)
+            if (table.name, column.name) == ("remediations", "simulated"):
+                _convert_legacy_fixed(conn)
 
 
 def _backfill_is_demo(conn: Connection) -> None:
@@ -170,6 +172,27 @@ def _backfill_is_demo(conn: Connection) -> None:
         )
     )
     log.info("schema.reconcile.backfilled", table="connections", column="is_demo")
+
+
+def _convert_legacy_fixed(conn: Connection) -> None:
+    """Mirror migration c9f0d2e4a6b8's data step on the pre-Alembic reconcile path (spec 009):
+    a live ``fixed`` row was decided by a click or a write request, never a provider read, so it
+    keeps its evidence class (``merged``/``applied``) without the pass; demo rows are labelled
+    simulated."""
+    conn.execute(
+        text(
+            "UPDATE remediations SET state = CASE WHEN kind = 'settings_patch' THEN 'applied' "
+            "ELSE 'merged' END WHERE state = 'fixed' AND connection_id IN "
+            "(SELECT id FROM connections WHERE is_demo = :f)"
+        ).bindparams(f=False)
+    )
+    conn.execute(
+        text(
+            "UPDATE remediations SET simulated = :t WHERE connection_id IN "
+            "(SELECT id FROM connections WHERE is_demo = :t)"
+        ).bindparams(t=True)
+    )
+    log.info("schema.reconcile.converted_legacy_fixed", table="remediations")
 
 
 def _migrations_dir() -> Path:

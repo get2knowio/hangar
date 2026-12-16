@@ -1145,6 +1145,77 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/repos/{connection_id}/{repo_id}/checks/{check_id}/remediation-preview": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Preview a correction before consent (spec 009 FR-006): the exact file diff or the settings change, the review branch, and every side effect. An explicit operator action: it reads the provider and writes and records nothing. The returned `plan_digest` is sent back with the remediate call to bind consent to exactly this change. */
+        get: {
+            parameters: {
+                query?: {
+                    kind?: components["schemas"]["RemediationKind"];
+                };
+                header?: never;
+                path: {
+                    connection_id: string;
+                    repo_id: string;
+                    check_id: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description The proposed change */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["CorrectionPlan"];
+                    };
+                };
+                /** @description Unknown repo or check */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description `content_unsafe`: the existing file cannot be edited safely, so no change is proposed (never a replacement); or the connection's credential is unusable. */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            detail?: components["schemas"]["RemediationError"];
+                        };
+                    };
+                };
+                /** @description `provider_unavailable`: the provider could not be read, so no change was proposed */
+                502: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            detail?: components["schemas"]["RemediationError"];
+                        };
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/repos/{connection_id}/{repo_id}/checks/{check_id}/remediate": {
         parameters: {
             query?: never;
@@ -1154,7 +1225,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Human-triggered remediation (FR-011–FR-018). kind=settings_patch applies a scoped change; kind=config_pr opens a PR (never push/force-push, FR-014); deep_link/report are recorded only. Idempotent: an existing open Hangar PR is surfaced, not duplicated (FR-015). */
+        /** Human-triggered remediation (FR-011–FR-018; spec 009). kind=settings_patch applies a scoped change and reads every setting back; kind=config_pr opens a PR from a review branch (never push/force-push, never a ref update, FR-014); deep_link/report are recorded only. Idempotent: an existing open Hangar PR is surfaced, not duplicated, and an existing review branch is reused without overwriting its files (FR-015). Neither the click nor a successful write is a pass: on a live connection a settings write is verified at once by a fresh provider read; a PR waits for "Check with provider". */
         post: {
             parameters: {
                 query?: never;
@@ -1169,8 +1240,9 @@ export interface paths {
             requestBody: {
                 content: {
                     "application/json": {
-                        /** @enum {string} */
-                        kind: "report" | "deep_link" | "settings_patch" | "config_pr";
+                        kind: components["schemas"]["RemediationKind"];
+                        /** @description the `plan_digest` of the preview the operator consented to; when given and the change would now differ, nothing is written and 409 `plan_changed` returns the new plan */
+                        plan_digest?: string | null;
                     };
                 };
             };
@@ -1182,12 +1254,25 @@ export interface paths {
                     };
                     content: {
                         "application/json": {
-                            /** @enum {string} */
-                            state?: "working" | "pr_open" | "fixed" | "deep_link";
+                            /** @description null for a report (nothing is recorded as a remediation) */
+                            state?: components["schemas"]["RemediationState"] | null;
                             pr_url?: string | null;
-                            audit?: components["schemas"]["AuditEntry"];
+                            /** @description the first audit entry this call wrote; null for an idempotent re-click */
+                            audit?: components["schemas"]["AuditEntry"] | null;
+                            /** @description every audit entry this call wrote */
+                            audits?: components["schemas"]["AuditEntry"][];
                             /** @description true if an existing open PR was surfaced (FR-015) */
                             idempotent_hit?: boolean;
+                            outcome?: components["schemas"]["AuditOutcome"] | null;
+                            /** @description true only on a demo connection */
+                            simulated?: boolean;
+                            /** @description each setting as read back after a settings write (null = could not be read) */
+                            readback?: {
+                                [key: string]: boolean | null;
+                            } | null;
+                            /** @description a settings write that did not fully take effect */
+                            partial?: boolean;
+                            remediation?: components["schemas"]["RemediationRecord"] | null;
                         };
                     };
                 };
@@ -1199,6 +1284,79 @@ export interface paths {
                     content: {
                         "application/json": {
                             deep_link_url?: string;
+                        };
+                    };
+                };
+                /** @description `plan_changed` (the change differs from the consented preview; `plan` is the new one), or `content_unsafe` (the existing file cannot be edited safely; audited as failed) */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            detail?: components["schemas"]["RemediationError"];
+                        };
+                    };
+                };
+                /** @description `correction_failed`: the provider refused or failed the write; the failure is audited */
+                502: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            detail?: components["schemas"]["RemediationError"];
+                        };
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/repos/{connection_id}/{repo_id}/checks/{check_id}/reconcile": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** "Check with provider" (spec 009): read the Hangar PR (open, closed without merging, merged) and record merge evidence, then — after a merge or a settings write — verify with a fresh evaluation, recorded separately. Only a fresh passing read verifies; a merge, a write or a click never does. A provider outage is recorded and changes nothing else. A demo connection simulates the merge, labelled simulated. */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    connection_id: string;
+                    repo_id: string;
+                    check_id: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description The remediation record and the check's current determination */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ReconcileResult"];
+                    };
+                };
+                /** @description There is no Hangar remediation to reconcile for this check */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            detail?: string;
                         };
                     };
                 };
@@ -1219,7 +1377,10 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Mark a Hangar-authored PR merged — the finding flips to pass and the merge is audited (prototype markMerged; FR-005a, FR-016). */
+        /**
+         * Legacy "Mark merged" — an alias of `reconcile` (spec 009). It never records a merge or a pass from the click: on a live connection it reads the PR from the provider.
+         * @deprecated
+         */
         post: {
             parameters: {
                 query?: never;
@@ -1233,21 +1394,16 @@ export interface paths {
             };
             requestBody?: never;
             responses: {
-                /** @description Finding flipped to pass */
+                /** @description Same as reconcile */
                 200: {
                     headers: {
                         [name: string]: unknown;
                     };
                     content: {
-                        "application/json": {
-                            /** @enum {string} */
-                            state?: "fixed";
-                            pr_url?: string | null;
-                            idempotent_hit?: boolean;
-                        };
+                        "application/json": components["schemas"]["ReconcileResult"];
                     };
                 };
-                /** @description No open Hangar PR exists for this check, so there is nothing to mark merged (prevents fabricating a 'PR merged' pass + audit entry, FR-016). */
+                /** @description There is no Hangar remediation to reconcile for this check */
                 409: {
                     headers: {
                         [name: string]: unknown;
@@ -1311,8 +1467,11 @@ export interface paths {
                             results?: {
                                 connection_id?: string;
                                 repo_id?: string;
-                                /** @enum {string} */
-                                status?: "pr_open" | "fixed" | "deep_link" | "not_found" | "error";
+                                /**
+                                 * @description `fixed` only on a demo connection (simulated); `applied` is a live settings write awaiting verification, never a pass
+                                 * @enum {string}
+                                 */
+                                status?: "pr_open" | "fixed" | "applied" | "deep_link" | "reported" | "not_found" | "error";
                                 pr_url?: string | null;
                                 deep_link_url?: string | null;
                                 idempotent_hit?: boolean;
@@ -1808,7 +1967,7 @@ export interface components {
          */
         UnknownReason: "missing_permission" | "unavailable" | "undeterminable" | "not_evaluated";
         /**
-         * @description what a finding's status rests on. `remediated` is a fix Hangar recorded that no provider read has confirmed yet — counted in the numerator, never a verified pass.
+         * @description what a finding's status rests on. `remediated` is a SIMULATED fix on a demo connection that no provider read has confirmed — counted in the numerator, never a verified pass. A live connection never yields `remediated` (spec 009).
          * @enum {string}
          */
         Determination: "verified_pass" | "remediated" | "pending" | "working" | "fail" | "unknown" | "suppressed";
@@ -2063,8 +2222,111 @@ export interface components {
             check_label?: string;
             connection_label?: string;
             actor?: string;
+            /** @description display text */
             result?: string;
             pr_url?: string | null;
+            /** @description the check this entry is about (spec 009); null on older entries */
+            check_id?: string | null;
+            /** @description structured outcome (spec 009); null on older entries */
+            outcome?: components["schemas"]["AuditOutcome"] | null;
+        };
+        /**
+         * @description a remediation's lifecycle (spec 009). `fixed` is a simulated fix on a demo connection only. `merged` and `applied` are provider evidence awaiting verification; `verified` means a fresh provider read passed the check after it. Only `working`, `pr_open` and a demo `fixed` affect a finding's determination; every other state leaves it to the snapshot.
+         * @enum {string}
+         */
+        RemediationState: "working" | "pr_open" | "fixed" | "deep_link" | "merged" | "pr_closed" | "applied" | "verified";
+        /** @enum {string} */
+        AuditOutcome: "pr_opened" | "pr_reused" | "settings_applied" | "partial" | "failed" | "pr_open" | "pr_merged" | "pr_closed" | "verified" | "not_verified" | "verification_unavailable" | "provider_unavailable" | "deep_link" | "reported" | "simulated";
+        RemediationError: {
+            /** @enum {string} */
+            code?: "plan_changed" | "content_unsafe" | "correction_failed" | "provider_unavailable";
+            message?: string;
+            /** @description the new plan */
+            plan?: components["schemas"]["CorrectionPlan"] | null;
+            /** @description the audited failure */
+            audit?: components["schemas"]["AuditEntry"] | null;
+        };
+        /** @description The exact change a correction makes, read from the provider (spec 009 FR-006). */
+        CorrectionPlan: {
+            check_id: string;
+            kind: components["schemas"]["RemediationKind"];
+            /** @description true on a demo connection (nothing real is read or written) */
+            simulated: boolean;
+            /** @description the file the PR writes */
+            path?: string | null;
+            base_branch?: string | null;
+            /** @description the base commit the content was computed against */
+            base_revision?: string | null;
+            /** @description the review branch the PR comes from */
+            branch?: string | null;
+            title?: string | null;
+            body?: string | null;
+            /** @description true when the file exists and is edited in place (never replaced) */
+            existing?: boolean;
+            /** @description the full proposed file content */
+            content?: string | null;
+            /** @description unified diff against the base revision */
+            diff?: string | null;
+            settings: {
+                name?: string;
+                label?: string;
+                /** @description as read now; null when it could not be read */
+                current?: boolean | null;
+                proposed?: boolean;
+            }[];
+            side_effects: string[];
+            deep_link_url?: string | null;
+            existing_pr_number?: number | null;
+            existing_pr_url?: string | null;
+            branch_exists?: boolean;
+            /** @description binds consent to this exact change */
+            plan_digest: string;
+        };
+        /** @description One check's remediation (spec 009 FR-015): merge evidence, settings read-back and verification are reported separately and never turn into a pass by themselves. */
+        RemediationRecord: {
+            state?: components["schemas"]["RemediationState"] | null;
+            kind?: string;
+            simulated?: boolean;
+            pr_url?: string | null;
+            pr_number?: number | null;
+            branch?: string | null;
+            merge?: {
+                /** @enum {string|null} */
+                state?: "open" | "closed" | "merged" | null;
+                /** Format: date-time */
+                merged_at?: string | null;
+                merge_commit_sha?: string | null;
+                /** Format: date-time */
+                checked_at?: string | null;
+            } | null;
+            /** Format: date-time */
+            applied_at?: string | null;
+            readback?: {
+                [key: string]: boolean | null;
+            } | null;
+            verification?: {
+                /** @enum {string} */
+                status?: "verified_pass" | "still_failing" | "unknown" | "suppressed" | "unavailable";
+                /** Format: date-time */
+                verified_at?: string | null;
+                /** @description the observed revision the verifying read evaluated */
+                revision?: string | null;
+            } | null;
+            /** @description why the last check with the provider could not be completed */
+            reconcile_error?: string | null;
+            /** @description verified earlier */
+            drifted?: boolean;
+            can_reconcile?: boolean;
+        };
+        ReconcileResult: {
+            state?: components["schemas"]["RemediationState"] | null;
+            pr_url?: string | null;
+            idempotent_hit?: boolean;
+            remediation?: components["schemas"]["RemediationRecord"];
+            determination?: components["schemas"]["Determination"];
+            unknown_reason?: components["schemas"]["UnknownReason"] | null;
+            audit?: components["schemas"]["AuditEntry"] | null;
+            audits?: components["schemas"]["AuditEntry"][];
         };
         RepoDetail: {
             id?: string;
@@ -2126,8 +2388,10 @@ export interface components {
                     open_pr_number?: number | null;
                     /** @description display label only, e.g. Open fix PR | Enable | Open in GitHub */
                     primary_action?: string | null;
-                    /** @example Mark merged */
+                    /** @example Check with provider */
                     secondary_action?: string | null;
+                    /** @description the check's remediation record, if any (spec 009) */
+                    remediation?: components["schemas"]["RemediationRecord"] | null;
                 }[];
             }[];
         };

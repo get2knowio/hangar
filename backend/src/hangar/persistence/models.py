@@ -203,6 +203,24 @@ class RemediationRow(Base):
     pr_number: Mapped[int | None] = mapped_column(Integer, nullable=True)
     idempotency_key: Mapped[str | None] = mapped_column(String(256), nullable=True)
     created_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    # Spec 009 — every column below is nullable; a row written before them reads as "no
+    # evidence recorded", never as evidence.
+    simulated: Mapped[bool | None] = mapped_column(Boolean, nullable=True)
+    branch: Mapped[str | None] = mapped_column(String(256), nullable=True)
+    # Merge evidence: the PR as the provider last reported it.
+    pr_state: Mapped[str | None] = mapped_column(String(16), nullable=True)
+    merged_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    merge_commit_sha: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    pr_checked_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    # Settings evidence: when the write was accepted and what the provider read back.
+    applied_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    readback: Mapped[dict | None] = mapped_column(JSON, nullable=True)
+    # Verification, recorded separately from the evidence above: the fresh evaluation.
+    verification: Mapped[str | None] = mapped_column(String(16), nullable=True)
+    verified_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    verified_revision: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    reconcile_error: Mapped[str | None] = mapped_column(String(32), nullable=True)
+    updated_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
 
 
 class AuditRow(Base):
@@ -216,6 +234,8 @@ class AuditRow(Base):
     check_label: Mapped[str] = mapped_column(String(128))
     result: Mapped[str] = mapped_column(String(256))
     pr_url: Mapped[str | None] = mapped_column(String(512), nullable=True)
+    check_id: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    outcome: Mapped[str | None] = mapped_column(String(32), nullable=True)
 
 
 class PolicyRow(Base):

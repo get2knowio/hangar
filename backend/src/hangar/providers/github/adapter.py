@@ -22,29 +22,36 @@ import hmac
 import json
 from collections import OrderedDict
 from collections.abc import Callable, Mapping
+from datetime import UTC, datetime
 from typing import TYPE_CHECKING, Any
 from urllib.parse import urlsplit
 
 from hangar.domain.models import (
     Capability,
     ProviderConnection,
+    PrState,
     RemediationKind,
     Repo,
 )
 from hangar.providers.base import (
+    ContentUnsafe,
+    CorrectionPlan,
     CorrectionRequest,
     CorrectionResult,
     DiscoveredRepo,
     Discovery,
     ProviderRateLimited,
+    PullRequestStatus,
     QuotaState,
     RepoListing,
+    SettingChange,
     WebhookEvent,
     WebhookPullRequest,
     count_not_modified,
     count_request,
     quota_from_headers,
 )
+from hangar.providers.bots import parse_provider_time
 from hangar.providers.tree import BoundedCache, TreeIndex
 
 if TYPE_CHECKING:
@@ -169,7 +176,9 @@ def github_app_delete_url(base_url: str | None, slug: str) -> str:
     return f"{github_web_base(base_url)}/settings/apps/{slug}/advanced"
 
 
-# Files/config Hangar writes via PR for the writable PR-tier checks (research.md §9).
+# Files/config Hangar writes via PR for the writable PR-tier checks (research.md §9). Every
+# path is one this adapter's detector reads, and the content is rendered per format by
+# ``providers.remediation_content`` (spec 009, #203).
 _PR_FILES = {
     "license": "LICENSE",
     "security_md": "SECURITY.md",
@@ -180,6 +189,18 @@ _PR_FILES = {
     "cooldown": ".github/dependabot.yml",
     "release_please": "release-please-config.json",
 }
+# Update-bot configs the cooldown fix may edit, in the detector's order of preference.
+_COOLDOWN_CANDIDATES = (
+    ".github/dependabot.yml",
+    ".github/dependabot.yaml",
+    "renovate.json",
+    ".github/renovate.json",
+    "renovate.json5",
+    ".github/renovate.json5",
+    ".renovaterc",
+    ".renovaterc.json",
+    ".renovaterc.json5",
+)
 
 
 class GitHubAdapter:
@@ -604,10 +625,11 @@ class GitHubAdapter:
     async def correct(
         self, connection: ProviderConnection, request: CorrectionRequest
     ) -> CorrectionResult:
-        """Apply a human-triggered correction. PR-first; settings via scoped PATCH.
+        """Apply a human-triggered correction. PR-first; settings via scoped writes.
 
-        NEVER pushes to or force-pushes a branch: content changes are delivered
-        exclusively as an opened pull request (Constitution II, FR-014).
+        NEVER pushes to or force-pushes a branch, never updates or deletes a ref, never
+        merges: content changes are delivered exclusively as an opened pull request from a
+        review branch (Constitution II, FR-014).
         """
         if request.kind is RemediationKind.deep_link:
             url = self.deep_link(connection, request.repo, request.check_id)
@@ -620,72 +642,395 @@ class GitHubAdapter:
             return await self._open_pr(connection, request)
         raise ValueError(f"unknown remediation kind: {request.kind}")
 
+    # ------------------------------------------------------- spec 009 reads
+    async def _read(self, gh: GitHub, path: str, params: dict | None = None) -> Any:
+        """GET ``path`` for a remediation read. Returns the JSON body, ``None`` on 404, or
+        ``_NO_CONTENT`` on 204; anything else (403, 5xx, transport) raises."""
+        from githubkit.exception import RequestFailed
+
+        count_request()
+        try:
+            resp = await gh.arequest("GET", path, params=params)
+        except RequestFailed as exc:
+            if (limited := rate_limited_from(exc)) is not None:
+                raise limited from exc
+            if exc.response.status_code == 404:
+                return None
+            raise
+        if resp.status_code == 204:
+            return _NO_CONTENT
+        return resp.json()
+
+    async def _file_at(
+        self, gh: GitHub, owner: str, repo: str, path: str, ref: str
+    ) -> tuple[str, str] | None:
+        """``(text, blob sha)`` of ``path`` at ``ref``, or None when absent."""
+        body = await self._read(gh, f"/repos/{owner}/{repo}/contents/{path}", {"ref": ref})
+        if body is None:
+            return None
+        if not isinstance(body, dict) or body.get("type") != "file":
+            raise ContentUnsafe(f"{path} exists but is not a regular file.")
+        raw = base64.b64decode(body.get("content") or "")
+        try:
+            return raw.decode("utf-8"), str(body.get("sha"))
+        except UnicodeDecodeError as exc:
+            raise ContentUnsafe(f"{path} is not UTF-8 text.") from exc
+
+    async def _branch_sha(self, gh: GitHub, owner: str, repo: str, branch: str) -> str | None:
+        body = await self._read(gh, f"/repos/{owner}/{repo}/git/ref/heads/{branch}")
+        if not isinstance(body, dict):
+            return None
+        return str((body.get("object") or {}).get("sha") or "") or None
+
+    async def _open_pr_for(
+        self, gh: GitHub, owner: str, repo: str, branch: str
+    ) -> tuple[int, str] | None:
+        body = await self._read(
+            gh, f"/repos/{owner}/{repo}/pulls", {"state": "open", "head": f"{owner}:{branch}"}
+        )
+        if isinstance(body, list) and body and isinstance(body[0], dict):
+            return int(body[0]["number"]), str(body[0].get("html_url") or "")
+        return None
+
+    async def _was_merged(self, gh: GitHub, owner: str, repo: str, branch: str) -> bool:
+        """Whether a pull request from ``branch`` was ever merged."""
+        body = await self._read(
+            gh, f"/repos/{owner}/{repo}/pulls", {"state": "closed", "head": f"{owner}:{branch}"}
+        )
+        return isinstance(body, list) and any(
+            isinstance(pr, dict) and pr.get("merged_at") for pr in body
+        )
+
+    async def _resolve_branch(
+        self, gh: GitHub, owner: str, repo: str, check_id: str, base_sha: str
+    ) -> tuple[str, bool, tuple[int, str] | None]:
+        """Pick the review branch (spec 009 D7): ``(branch, exists, open PR or None)``.
+
+        The canonical ``hangar/<check>`` branch is reused while it carries commits the base
+        does not have (an open PR, a closed one, or a retry after a partial failure) — so a
+        user's edits on it are kept. A canonical branch with nothing new (its PR merged, then
+        the check drifted) is spent: a branch named after the base revision is used instead,
+        which is deterministic, so retries at the same base converge on it.
+        """
+        canonical = f"hangar/{check_id}"
+        if (pr := await self._open_pr_for(gh, owner, repo, canonical)) is not None:
+            return canonical, True, pr
+        if await self._branch_sha(gh, owner, repo, canonical) is None:
+            return canonical, False, None
+        # A branch whose PR was merged is spent even when it still looks "ahead": a squash or
+        # rebase merge lands new commits, so the branch's own commits never reach the base.
+        if not await self._was_merged(gh, owner, repo, canonical):
+            cmp = await self._read(gh, f"/repos/{owner}/{repo}/compare/{base_sha}...{canonical}")
+            if isinstance(cmp, dict) and int(cmp.get("ahead_by") or 0) > 0:
+                return canonical, True, None
+        alt = f"{canonical}-{base_sha[:7]}"
+        if (pr := await self._open_pr_for(gh, owner, repo, alt)) is not None:
+            return alt, True, pr
+        return alt, await self._branch_sha(gh, owner, repo, alt) is not None, None
+
+    async def _pr_target_path(
+        self, gh: GitHub, owner: str, repo: str, check_id: str, base: str
+    ) -> tuple[str, tuple[str, str] | None]:
+        """The file a content fix writes, and its current content on the base branch."""
+        if check_id == "cooldown":
+            # Edit the update-bot config the repo actually has; create Dependabot's otherwise.
+            for path in _COOLDOWN_CANDIDATES:
+                found = await self._file_at(gh, owner, repo, path, base)
+                if found is not None:
+                    return path, found
+            return _PR_FILES["cooldown"], None
+        if check_id not in _PR_FILES:
+            raise ValueError(f"no content correction for check '{check_id}'")
+        path = _PR_FILES[check_id]
+        return path, await self._file_at(gh, owner, repo, path, base)
+
+    async def plan_correction(
+        self, connection: ProviderConnection, request: CorrectionRequest
+    ) -> CorrectionPlan:
+        """The exact change a correction makes, read from GitHub at the base head (FR-006)."""
+        from hangar.providers import remediation_content as rc
+
+        repo_name = request.repo.id
+        if request.kind is RemediationKind.deep_link:
+            return CorrectionPlan(
+                check_id=request.check_id,
+                kind=request.kind,
+                deep_link_url=self.deep_link(connection, request.repo, request.check_id),
+            )
+        if request.kind is RemediationKind.report:
+            return CorrectionPlan(check_id=request.check_id, kind=request.kind)
+        gh = self._client(connection)
+        owner = connection.owner
+        if request.kind is RemediationKind.settings_patch:
+            return await self._plan_settings(gh, owner, repo_name, request)
+        if request.kind is not RemediationKind.config_pr:
+            raise ValueError(f"unknown remediation kind: {request.kind}")
+        base = request.repo.default_branch
+        base_sha = await self._branch_sha(gh, owner, repo_name, base)
+        if base_sha is None:
+            raise ContentUnsafe(f"The default branch '{base}' could not be read.")
+        path, found = await self._pr_target_path(gh, owner, repo_name, request.check_id, base_sha)
+        before = found[0] if found else None
+        content = rc.proposed_content(
+            request.check_id,
+            path,
+            owner=owner,
+            repo=repo_name,
+            year=datetime.now(UTC).year,
+            target=request.target,
+            existing=before,
+        )
+        branch, exists, pr = await self._resolve_branch(
+            gh, owner, repo_name, request.check_id, base_sha
+        )
+        effects = rc.side_effects(request.check_id, path, existing=before is not None)
+        if pr is not None:
+            effects.insert(
+                0,
+                f"Pull request #{pr[0]} is already open for this fix; Hangar "
+                "will show it and write nothing new.",
+            )
+        elif exists:
+            effects.insert(
+                0,
+                f"The review branch '{branch}' already exists and is reused as "
+                "is: a file already on it is not overwritten, so edits made "
+                "there are kept.",
+            )
+        return CorrectionPlan(
+            check_id=request.check_id,
+            kind=request.kind,
+            path=path,
+            base_branch=base,
+            base_revision=base_sha,
+            branch=branch,
+            title=rc.pr_title(request.check_label),
+            body=rc.pr_body(request.check_label, path, effects),
+            existing=before is not None,
+            content=content,
+            diff=rc.unified_diff(path, before, content),
+            side_effects=effects,
+            existing_pr_number=pr[0] if pr else None,
+            existing_pr_url=pr[1] if pr else None,
+            branch_exists=exists,
+        )
+
+    async def _alerts_on(self, gh: GitHub, owner: str, repo: str) -> bool | None:
+        import httpx
+        from githubkit.exception import RequestFailed
+
+        try:
+            body = await self._read(gh, f"/repos/{owner}/{repo}/vulnerability-alerts")
+        except (RequestFailed, ProviderRateLimited, httpx.HTTPError):
+            # A read-back that cannot be made is unknown (None), never a guess.
+            return None
+        if body is _NO_CONTENT:
+            return True
+        return False if body is None else None
+
+    async def _security_updates_on(self, gh: GitHub, owner: str, repo: str) -> bool | None:
+        import httpx
+        from githubkit.exception import RequestFailed
+
+        try:
+            body = await self._read(gh, f"/repos/{owner}/{repo}/automated-security-fixes")
+        except (RequestFailed, ProviderRateLimited, httpx.HTTPError):
+            return None
+        if body is None:
+            return False
+        if isinstance(body, dict):
+            return bool(body.get("enabled")) and not body.get("paused")
+        return None
+
+    async def _plan_settings(
+        self, gh: GitHub, owner: str, repo: str, request: CorrectionRequest
+    ) -> CorrectionPlan:
+        from hangar.providers import remediation_content as rc
+
+        if request.check_id not in rc.SETTINGS:
+            raise ValueError(
+                f"no settings-patch remediation implemented for check '{request.check_id}'"
+            )
+        readers = {
+            "dependabot_alerts": self._alerts_on,
+            "dependabot_security_updates": self._security_updates_on,
+        }
+        return CorrectionPlan(
+            check_id=request.check_id,
+            kind=request.kind,
+            settings=[
+                SettingChange(name, label, await readers[name](gh, owner, repo), True)
+                for name, label in rc.SETTINGS[request.check_id]
+            ],
+            side_effects=rc.settings_side_effects(request.check_id),
+        )
+
+    async def pull_request_status(
+        self, connection: ProviderConnection, repo: Repo, pr_number: int
+    ) -> PullRequestStatus:
+        """Read one PR from GitHub: merge evidence (state, merge time, merge commit)."""
+        gh = self._client(connection)
+        body = await self._read(gh, f"/repos/{connection.owner}/{repo.id}/pulls/{pr_number}")
+        if not isinstance(body, dict):
+            raise LookupError(f"pull request #{pr_number} was not found on GitHub")
+        merged = bool(body.get("merged")) or bool(body.get("merged_at"))
+        state = (
+            PrState.merged
+            if merged
+            else (PrState.open if body.get("state") == "open" else PrState.closed)
+        )
+        return PullRequestStatus(
+            number=pr_number,
+            state=state,
+            merged_at=parse_provider_time(body.get("merged_at")) if merged else None,
+            merge_commit_sha=(body.get("merge_commit_sha") or None) if merged else None,
+            url=body.get("html_url"),
+        )
+
+    # ------------------------------------------------------------- spec 009 writes
     async def _apply_settings(
         self, connection: ProviderConnection, request: CorrectionRequest
     ) -> CorrectionResult:
+        """Enable the setting(s), then read back EVERY one requested (spec 009 FR-010).
+
+        Security updates enable alerts first (GitHub requires them). When a later write fails
+        after an earlier one succeeded, the result is ``partial`` with each read-back value —
+        never a success — and the provider error is not swallowed silently.
+        """
+        from githubkit.exception import RequestFailed
+
         gh = self._client(connection)
         owner, repo = connection.owner, request.repo.id
-        if request.check_id == "dependabot_alerts":
+        if request.check_id not in ("dependabot_alerts", "dependabot_security_updates"):
+            # A settings write that would not converge the finding is refused, never faked.
+            raise ValueError(
+                f"no settings-patch remediation implemented for check '{request.check_id}'"
+            )
+        errors: list[str] = []
+        try:
+            count_request()
             await gh.rest.repos.async_enable_vulnerability_alerts(owner=owner, repo=repo)
-            return CorrectionResult(applied=True, summary="Dependabot alerts enabled")
+        except RequestFailed as exc:
+            if request.check_id == "dependabot_alerts":
+                raise
+            errors.append(f"enabling Dependabot alerts failed ({exc.response.status_code})")
         if request.check_id == "dependabot_security_updates":
-            # GitHub gates security updates on the dependency graph + alerts, and enabling
-            # alerts is idempotent, so do that first — otherwise this PATCH silently fails
-            # to converge on a repo that has alerts off.
-            await gh.rest.repos.async_enable_vulnerability_alerts(owner=owner, repo=repo)
-            await gh.rest.repos.async_enable_automated_security_fixes(owner=owner, repo=repo)
-            return CorrectionResult(applied=True, summary="Dependabot security updates enabled")
-        # A settings PATCH must converge the finding. Anything not handled here would be a
-        # silent no-op that falsely reports success, so refuse it (checks that Hangar
-        # cannot auto-apply are modelled as link/report tiers, not settings_patch).
-        raise ValueError(
-            f"no settings-patch remediation implemented for check '{request.check_id}'"
+            try:
+                count_request()
+                await gh.rest.repos.async_enable_automated_security_fixes(owner=owner, repo=repo)
+            except RequestFailed as exc:
+                if errors:  # nothing took effect at all
+                    raise
+                errors.append(
+                    f"enabling Dependabot security updates failed ({exc.response.status_code})"
+                )
+        readback: dict[str, bool | None] = {
+            "dependabot_alerts": await self._alerts_on(gh, owner, repo)
+        }
+        if request.check_id == "dependabot_security_updates":
+            readback["dependabot_security_updates"] = await self._security_updates_on(
+                gh, owner, repo
+            )
+        partial = bool(errors) or any(v is not True for v in readback.values())
+        summary = (
+            "; ".join(errors)
+            if errors
+            else (
+                "Settings applied and read back"
+                if not partial
+                else "Settings did not all read back on"
+            )
         )
+        return CorrectionResult(applied=True, summary=summary, readback=readback, partial=partial)
 
     async def _open_pr(
         self, connection: ProviderConnection, request: CorrectionRequest
     ) -> CorrectionResult:
+        """Deliver the plan as a PR from a review branch (spec 009 D7).
+
+        Idempotent: an open PR from the review branch is returned untouched. An existing
+        review branch is reused as is — a file already on it is never overwritten, so edits
+        made there survive a retry. A new branch is created from the base commit; no ref is
+        ever updated, force-updated or deleted, and the default branch is never written.
+        """
+        plan = request.plan or await self.plan_correction(connection, request)
+        if plan.path is None or plan.content is None or plan.branch is None:
+            raise ValueError("a content correction needs a path, content and branch")
         gh = self._client(connection)
         owner, repo = connection.owner, request.repo.id
-        branch = f"hangar/{request.check_id}"
-        head = request.repo.default_branch
-
-        # Idempotency: surface an existing open Hangar PR for this (repo, check) (FR-015).
-        existing = await gh.rest.pulls.async_list(
-            owner=owner, repo=repo, state="open", head=f"{owner}:{branch}"
-        )
-        if existing.parsed_data:
-            # githubkit types parsed_data as Optional and mypy doesn't narrow the
-            # property access on re-read; the truthiness guard above ensures it is a
-            # non-empty list here.
-            pr = existing.parsed_data[0]  # type: ignore[index]
+        branch = plan.branch
+        if (pr := await self._open_pr_for(gh, owner, repo, branch)) is not None:
             return CorrectionResult(
-                applied=True, pr_url=pr.html_url, pr_number=pr.number, idempotent_hit=True,
-                summary=f"PR #{pr.number} already open",
+                applied=True,
+                pr_url=pr[1],
+                pr_number=pr[0],
+                idempotent_hit=True,
+                branch=branch,
+                summary=f"PR #{pr[0]} already open",
             )
-
-        # Create a branch off the default branch and commit the remediation file, then
-        # open a PR. No direct push to the default branch ever occurs.
-        ref = await gh.rest.git.async_get_ref(owner=owner, repo=repo, ref=f"heads/{head}")
-        await gh.rest.git.async_create_ref(
-            owner=owner, repo=repo, ref=f"refs/heads/{branch}", sha=ref.parsed_data.object_.sha
+        reused = False
+        if await self._branch_sha(gh, owner, repo, branch) is None:
+            if not plan.base_revision:
+                raise ValueError("a new review branch needs the base revision")
+            count_request()
+            await gh.rest.git.async_create_ref(
+                owner=owner, repo=repo, ref=f"refs/heads/{branch}", sha=plan.base_revision
+            )
+            on_branch = await self._file_at(gh, owner, repo, plan.path, branch)
+            write = True
+        else:
+            on_branch = await self._file_at(gh, owner, repo, plan.path, branch)
+            base_file = (
+                await self._file_at(gh, owner, repo, plan.path, plan.base_revision)
+                if plan.existing and plan.base_revision
+                else None
+            )
+            # Write only when the branch does not already carry its own version of the file.
+            write = on_branch is None or (base_file is not None and on_branch[0] == base_file[0])
+            reused = not write
+        if write:
+            count_request()
+            encoded = base64.b64encode(plan.content.encode()).decode()
+            message = f"chore: {request.check_label} (via Hangar)"
+            if on_branch is None:
+                await gh.rest.repos.async_create_or_update_file_contents(
+                    owner=owner,
+                    repo=repo,
+                    path=plan.path,
+                    message=message,
+                    content=encoded,
+                    branch=branch,
+                )
+            else:
+                # The file exists on the review branch as on the base (the cooldown edit):
+                # GitHub requires the blob being replaced, so nothing is overwritten blindly.
+                await gh.rest.repos.async_create_or_update_file_contents(
+                    owner=owner,
+                    repo=repo,
+                    path=plan.path,
+                    message=message,
+                    content=encoded,
+                    branch=branch,
+                    sha=on_branch[1],
+                )
+        count_request()
+        pr_resp = await gh.rest.pulls.async_create(
+            owner=owner,
+            repo=repo,
+            title=plan.title or f"{request.check_label} (via Hangar)",
+            head=branch,
+            base=request.repo.default_branch,
+            body=plan.body or "",
         )
-        path = _PR_FILES.get(request.check_id, f".github/hangar-{request.check_id}.md")
-        body = base64.b64encode(
-            f"# {request.check_label}\n\nAdded by Hangar to remediate `{request.check_id}`.\n".encode()
-        ).decode()
-        await gh.rest.repos.async_create_or_update_file_contents(
-            owner=owner, repo=repo, path=path,
-            message=f"chore: {request.check_label} (via Hangar)", content=body, branch=branch,
-        )
-        pr = await gh.rest.pulls.async_create(
-            owner=owner, repo=repo, title=f"{request.check_label} (via Hangar)",
-            head=branch, base=head,
-            body="Opened by Hangar — review and merge to remediate this finding.",
-        )
+        created = pr_resp.json()  # only number + html_url are used; no full-model parse
+        number = int(created["number"])
         return CorrectionResult(
-            applied=True, pr_url=pr.parsed_data.html_url, pr_number=pr.parsed_data.number,
-            summary=f"PR #{pr.parsed_data.number} opened",
+            applied=True,
+            pr_url=str(created.get("html_url") or ""),
+            pr_number=number,
+            branch=branch,
+            reused_branch=reused,
+            summary=f"PR #{number} opened",
         )
 
     async def subscribe(self, connection: ProviderConnection) -> None:

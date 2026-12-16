@@ -62,7 +62,9 @@ one-shot into a standing control plane** — continuous visibility, a declarativ
   carry their originating provider connection — two same-named repos across connections never
   collide.
 - **Honest state.** A signal Hangar can't determine (missing scope, or a platform that has no
-  equivalent) is reported as `unknown` — never a fabricated pass or fail.
+  equivalent) is reported as `unknown` — never a fabricated pass or fail. A fix counts only
+  when a fresh provider read passes it: a click, a merged PR or an accepted settings write is
+  recorded as evidence, never as a pass (simulated fixes exist only on demo connections).
 
 The **core concepts** are deliberately platform-neutral so GitHub and Gitea map onto the same
 vocabulary: a **Fleet** is the union of watched repos; a **Provider connection** is one

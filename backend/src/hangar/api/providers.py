@@ -382,6 +382,8 @@ async def audit_log(
             "actor": e.actor,
             "result": e.result,
             "pr_url": e.pr_url,
+            "check_id": e.check_id,
+            "outcome": e.outcome.value if e.outcome else None,
         }
         for e in entries
     ]

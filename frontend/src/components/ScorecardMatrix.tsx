@@ -41,7 +41,9 @@ export function ScorecardMatrix({ data, failingOnly }: { data: Scorecard; failin
           const s = res.summary ?? {};
           const parts = [
             s.pr_open ? `${s.pr_open} PR${s.pr_open === 1 ? "" : "s"} opened` : "",
-            s.fixed ? `${s.fixed} applied` : "",
+            s.fixed ? `${s.fixed} applied (simulated)` : "",
+            s.applied ? `${s.applied} applied, awaiting verification` : "",
+            s.reported ? `${s.reported} reported` : "",
             s.deep_link ? `${s.deep_link} read-only (deep-link)` : "",
             s.error ? `${s.error} failed` : "",
           ].filter(Boolean);

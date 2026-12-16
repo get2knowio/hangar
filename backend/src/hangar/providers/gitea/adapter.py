@@ -16,21 +16,25 @@ import hashlib
 import hmac
 import json
 from collections.abc import Mapping
+from datetime import UTC, datetime
 
 import httpx
 
-from hangar.domain.models import Capability, ProviderConnection, RemediationKind, Repo
+from hangar.domain.models import Capability, ProviderConnection, PrState, RemediationKind, Repo
 from hangar.providers.base import (
+    ContentUnsafe,
+    CorrectionPlan,
     CorrectionRequest,
     CorrectionResult,
     DiscoveredRepo,
     Discovery,
+    PullRequestStatus,
     RepoListing,
     WebhookEvent,
     WebhookPullRequest,
 )
 from hangar.providers.bots import is_bot_login, parse_provider_time, pr_kind
-from hangar.providers.gitea.client import _FORBIDDEN, GiteaClient, gitea_web_base
+from hangar.providers.gitea.client import _FORBIDDEN, _NOT_FOUND, GiteaClient, gitea_web_base
 
 # Files/config Hangar writes via PR for the writable PR-tier checks. Mostly the same paths as
 # GitHub, but Gitea is a Renovate (not Dependabot) world, so the update-bot remediation writes
@@ -41,10 +45,23 @@ _PR_FILES = {
     "security_md": "SECURITY.md",
     "codeowners": ".gitea/CODEOWNERS",
     "templates": ".gitea/ISSUE_TEMPLATE/bug_report.md",
+    "contributing": "CONTRIBUTING.md",
     "dependabot_updates": "renovate.json",
     "cooldown": "renovate.json",
     "release_please": "release-please-config.json",
 }
+# Update-bot configs the cooldown fix may edit, in the detector's order.
+_COOLDOWN_CANDIDATES = (
+    ".github/dependabot.yml",
+    ".github/dependabot.yaml",
+    "renovate.json",
+    ".github/renovate.json",
+    "renovate.json5",
+    ".github/renovate.json5",
+    ".renovaterc",
+    ".renovaterc.json",
+    ".renovaterc.json5",
+)
 
 
 class GiteaAdapter:
@@ -187,51 +204,254 @@ class GiteaAdapter:
             )
         raise ValueError(f"unknown remediation kind: {request.kind}")
 
+    # ------------------------------------------------------- spec 009 reads
+    @staticmethod
+    async def _file_at(
+        client: GiteaClient, owner: str, repo: str, path: str, ref: str
+    ) -> tuple[str, str] | None:
+        body = await client.get(f"/repos/{owner}/{repo}/contents/{path}", {"ref": ref})
+        if body is _NOT_FOUND:
+            return None
+        if not isinstance(body, dict):
+            raise RuntimeError(f"{path} could not be read from Gitea")
+        if body.get("type") != "file":
+            raise ContentUnsafe(f"{path} exists but is not a regular file.")
+        try:
+            return base64.b64decode(body.get("content") or "").decode("utf-8"), str(body["sha"])
+        except UnicodeDecodeError as exc:
+            raise ContentUnsafe(f"{path} is not UTF-8 text.") from exc
+
+    @staticmethod
+    async def _branch_sha(client: GiteaClient, owner: str, repo: str, branch: str) -> str | None:
+        body = await client.get(f"/repos/{owner}/{repo}/branches/{branch}")
+        if not isinstance(body, dict):
+            return None
+        return str((body.get("commit") or {}).get("id") or "") or None
+
+    @staticmethod
+    async def _open_pr_for(
+        client: GiteaClient, owner: str, repo: str, branch: str
+    ) -> tuple[int, str] | None:
+        existing = await client.get(f"/repos/{owner}/{repo}/pulls", {"state": "open", "limit": 50})
+        if isinstance(existing, list):
+            for pr in existing:
+                if isinstance(pr, dict) and (pr.get("head") or {}).get("ref") == branch:
+                    return int(pr["number"]), str(pr.get("html_url") or "")
+        return None
+
+    @staticmethod
+    async def _was_merged(client: GiteaClient, owner: str, repo: str, branch: str) -> bool:
+        """Whether a pull request from ``branch`` was ever merged."""
+        closed = await client.get(f"/repos/{owner}/{repo}/pulls", {"state": "closed", "limit": 50})
+        return isinstance(closed, list) and any(
+            isinstance(pr, dict)
+            and (pr.get("head") or {}).get("ref") == branch
+            and (pr.get("merged") or pr.get("merged_at"))
+            for pr in closed
+        )
+
+    async def _resolve_branch(
+        self, client: GiteaClient, owner: str, repo: str, check_id: str, base_sha: str
+    ) -> tuple[str, bool, tuple[int, str] | None]:
+        """Same rule as GitHub (spec 009 D7): reuse a branch with commits of its own; replace a
+        spent one with a branch named after the base revision. A server too old to compare
+        keeps the canonical branch (reuse preserves edits; nothing is overwritten)."""
+        canonical = f"hangar/{check_id}"
+        if (pr := await self._open_pr_for(client, owner, repo, canonical)) is not None:
+            return canonical, True, pr
+        if await self._branch_sha(client, owner, repo, canonical) is None:
+            return canonical, False, None
+        # A branch whose PR was merged is spent even if it still looks ahead (squash merges).
+        if not await self._was_merged(client, owner, repo, canonical):
+            cmp = await client.get(f"/repos/{owner}/{repo}/compare/{base_sha}...{canonical}")
+            if not isinstance(cmp, dict) or int(cmp.get("total_commits") or 0) > 0:
+                return canonical, True, None
+        alt = f"{canonical}-{base_sha[:7]}"
+        if (pr := await self._open_pr_for(client, owner, repo, alt)) is not None:
+            return alt, True, pr
+        return alt, await self._branch_sha(client, owner, repo, alt) is not None, None
+
+    async def plan_correction(
+        self, connection: ProviderConnection, request: CorrectionRequest
+    ) -> CorrectionPlan:
+        from hangar.providers import remediation_content as rc
+
+        if request.kind is RemediationKind.deep_link:
+            return CorrectionPlan(
+                check_id=request.check_id,
+                kind=request.kind,
+                deep_link_url=self.deep_link(connection, request.repo, request.check_id),
+            )
+        if request.kind is RemediationKind.report:
+            return CorrectionPlan(check_id=request.check_id, kind=request.kind)
+        if request.kind is not RemediationKind.config_pr:
+            raise ValueError(f"no settings-patch remediation for Gitea check '{request.check_id}'")
+        owner, repo = connection.owner, request.repo.id
+        base = request.repo.default_branch
+        async with self._client(connection) as client:
+            base_sha = await self._branch_sha(client, owner, repo, base)
+            if base_sha is None:
+                raise ContentUnsafe(f"The default branch '{base}' could not be read.")
+            found: tuple[str, str] | None = None
+            if request.check_id == "cooldown":
+                path = _PR_FILES["cooldown"]
+                for candidate in _COOLDOWN_CANDIDATES:
+                    if hit := await self._file_at(client, owner, repo, candidate, base_sha):
+                        path, found = candidate, hit
+                        break
+            elif request.check_id in _PR_FILES:
+                path = _PR_FILES[request.check_id]
+                found = await self._file_at(client, owner, repo, path, base_sha)
+            else:
+                raise ValueError(f"no content correction for check '{request.check_id}'")
+            before = found[0] if found else None
+            content = rc.proposed_content(
+                request.check_id,
+                path,
+                owner=owner,
+                repo=repo,
+                year=datetime.now(UTC).year,
+                target=request.target,
+                existing=before,
+            )
+            branch, exists, pr = await self._resolve_branch(
+                client, owner, repo, request.check_id, base_sha
+            )
+        effects = rc.side_effects(request.check_id, path, existing=before is not None)
+        if pr is not None:
+            effects.insert(
+                0,
+                f"Pull request #{pr[0]} is already open for this fix; Hangar "
+                "will show it and write nothing new.",
+            )
+        elif exists:
+            effects.insert(
+                0,
+                f"The review branch '{branch}' already exists and is reused as "
+                "is: a file already on it is not overwritten, so edits made "
+                "there are kept.",
+            )
+        return CorrectionPlan(
+            check_id=request.check_id,
+            kind=request.kind,
+            path=path,
+            base_branch=base,
+            base_revision=base_sha,
+            branch=branch,
+            title=rc.pr_title(request.check_label),
+            body=rc.pr_body(request.check_label, path, effects),
+            existing=before is not None,
+            content=content,
+            diff=rc.unified_diff(path, before, content),
+            side_effects=effects,
+            existing_pr_number=pr[0] if pr else None,
+            existing_pr_url=pr[1] if pr else None,
+            branch_exists=exists,
+        )
+
+    async def pull_request_status(
+        self, connection: ProviderConnection, repo: Repo, pr_number: int
+    ) -> PullRequestStatus:
+        async with self._client(connection) as client:
+            body = await client.get(f"/repos/{connection.owner}/{repo.id}/pulls/{pr_number}")
+        if not isinstance(body, dict):
+            raise LookupError(f"pull request #{pr_number} was not found on Gitea")
+        merged = bool(body.get("merged")) or bool(body.get("merged_at"))
+        state = (
+            PrState.merged
+            if merged
+            else (PrState.open if body.get("state") == "open" else PrState.closed)
+        )
+        return PullRequestStatus(
+            number=pr_number,
+            state=state,
+            merged_at=parse_provider_time(body.get("merged_at")) if merged else None,
+            merge_commit_sha=(body.get("merge_commit_sha") or None) if merged else None,
+            url=body.get("html_url"),
+        )
+
     async def _open_pr(
         self, connection: ProviderConnection, request: CorrectionRequest
     ) -> CorrectionResult:
+        """Deliver the plan as a PR from a review branch; same guarantees as GitHub: an open PR
+        is reused, a reused branch keeps files already on it, and no ref is ever updated."""
+        plan = request.plan or await self.plan_correction(connection, request)
+        if plan.path is None or plan.content is None or plan.branch is None:
+            raise ValueError("a content correction needs a path, content and branch")
         owner, repo = connection.owner, request.repo.id
-        branch = f"hangar/{request.check_id}"
-        base = request.repo.default_branch
-
+        branch, base = plan.branch, request.repo.default_branch
+        content = base64.b64encode(plan.content.encode()).decode()
+        message = f"chore: {request.check_label} (via Hangar)"
+        reused = False
         async with self._client(connection) as client:
-            # Idempotency: surface an existing open Hangar PR for this (repo, check) rather
-            # than opening a duplicate (FR-015). Gitea's pulls list carries each PR's head ref.
-            existing = await client.get(
-                f"/repos/{owner}/{repo}/pulls", {"state": "open", "limit": 50}
-            )
-            if isinstance(existing, list):
-                for pr in existing:
-                    if (pr.get("head") or {}).get("ref") == branch:
-                        return CorrectionResult(
-                            applied=True, pr_url=pr.get("html_url"), pr_number=pr.get("number"),
-                            idempotent_hit=True, summary=f"PR #{pr.get('number')} already open",
-                        )
-
-            # Create a fresh branch off the default branch and commit the remediation file
-            # onto it, then open a PR. The default branch is never written to directly.
-            await client.post(
-                f"/repos/{owner}/{repo}/branches",
-                {"new_branch_name": branch, "old_branch_name": base},
-            )
-            path = _PR_FILES.get(request.check_id, f".gitea/hangar-{request.check_id}.md")
-            content = base64.b64encode(
-                f"# {request.check_label}\n\nAdded by Hangar to remediate "
-                f"`{request.check_id}`.\n".encode()
-            ).decode()
-            await client.post(
-                f"/repos/{owner}/{repo}/contents/{path}",
-                {"content": content, "message": f"chore: {request.check_label} (via Hangar)",
-                 "branch": branch},
-            )
-            pr = await client.post(
+            if (pr := await self._open_pr_for(client, owner, repo, branch)) is not None:
+                return CorrectionResult(
+                    applied=True,
+                    pr_url=pr[1],
+                    pr_number=pr[0],
+                    idempotent_hit=True,
+                    branch=branch,
+                    summary=f"PR #{pr[0]} already open",
+                )
+            if await self._branch_sha(client, owner, repo, branch) is None:
+                # A fresh branch off the default branch; the default branch is never written.
+                await client.post(
+                    f"/repos/{owner}/{repo}/branches",
+                    {"new_branch_name": branch, "old_branch_name": base},
+                )
+                on_branch = await self._file_at(client, owner, repo, plan.path, branch)
+                # Gitea cuts the branch from the base branch's CURRENT head, which may have
+                # moved since the preview: never write content computed against another file.
+                base_file = (
+                    await self._file_at(client, owner, repo, plan.path, plan.base_revision)
+                    if plan.existing and plan.base_revision
+                    else None
+                )
+                if (on_branch is None) != (base_file is None) or (
+                    on_branch is not None and base_file is not None and on_branch[0] != base_file[0]
+                ):
+                    raise ContentUnsafe(
+                        f"{plan.path} changed on '{base}' since the preview; preview the fix "
+                        "again. The review branch was created and is left for reuse."
+                    )
+                write = True
+            else:
+                on_branch = await self._file_at(client, owner, repo, plan.path, branch)
+                base_file = (
+                    await self._file_at(client, owner, repo, plan.path, plan.base_revision)
+                    if plan.existing and plan.base_revision
+                    else None
+                )
+                write = on_branch is None or (
+                    base_file is not None and on_branch[0] == base_file[0]
+                )
+                reused = not write
+            if write and on_branch is None:
+                await client.post(
+                    f"/repos/{owner}/{repo}/contents/{plan.path}",
+                    {"content": content, "message": message, "branch": branch},
+                )
+            elif write and on_branch is not None:
+                await client.put(
+                    f"/repos/{owner}/{repo}/contents/{plan.path}",
+                    {"content": content, "message": message, "branch": branch, "sha": on_branch[1]},
+                )
+            created = await client.post(
                 f"/repos/{owner}/{repo}/pulls",
-                {"title": f"{request.check_label} (via Hangar)", "head": branch, "base": base,
-                 "body": "Opened by Hangar — review and merge to remediate this finding."},
+                {
+                    "title": plan.title or f"{request.check_label} (via Hangar)",
+                    "head": branch,
+                    "base": base,
+                    "body": plan.body or "",
+                },
             )
         return CorrectionResult(
-            applied=True, pr_url=pr.get("html_url"), pr_number=pr.get("number"),
-            summary=f"PR #{pr.get('number')} opened",
+            applied=True,
+            pr_url=created.get("html_url"),
+            pr_number=created.get("number"),
+            branch=branch,
+            reused_branch=reused,
+            summary=f"PR #{created.get('number')} opened",
         )
 
     async def subscribe(self, connection: ProviderConnection) -> None:

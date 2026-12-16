@@ -14,7 +14,7 @@ import structlog
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from hangar.config import AccessMode, Settings, get_settings
-from hangar.domain.models import AuditLogEntry
+from hangar.domain.models import AuditLogEntry, AuditOutcome
 from hangar.persistence import repositories as repo
 
 log = structlog.get_logger(__name__)
@@ -40,6 +40,8 @@ async def record_correction(
     check_label: str,
     result: str,
     pr_url: str | None = None,
+    check_id: str | None = None,
+    outcome: AuditOutcome | None = None,
 ) -> AuditLogEntry:
     entry = AuditLogEntry(
         timestamp=datetime.now(UTC),
@@ -49,11 +51,19 @@ async def record_correction(
         check_label=check_label,
         result=result,
         pr_url=pr_url,
+        check_id=check_id,
+        outcome=outcome,
     )
     saved = await repo.append_audit(session, entry)
     log.info(
         "audit.correction",
-        actor=actor, connection=connection_label, repo=repo_id,
-        check=check_label, result=result, pr_url=pr_url,
+        actor=actor,
+        connection=connection_label,
+        repo=repo_id,
+        check=check_label,
+        result=result,
+        pr_url=pr_url,
+        check_id=check_id,
+        outcome=outcome.value if outcome else None,
     )
     return saved

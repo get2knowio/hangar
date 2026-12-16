@@ -30,7 +30,7 @@ coarse status; the determination says *why*.
 | Determination | Glyph | Meaning | Counts toward |
 |---|---|---|---|
 | `verified_pass` | ● pass | The provider was read this sync and the check passed. | numerator |
-| `remediated` | ● pass | Hangar recorded a fix (merged PR / applied setting) that the provider has not re-read yet. Shown as *Fixed, awaiting re-read*. | numerator |
+| `remediated` | ● pass | A **simulated** fix on a demo connection (no provider exists to read). Shown as *Simulated fix (demo)*. A live connection never produces it: a merged PR or applied setting is evidence only, and the finding keeps the snapshot's determination until a fresh read passes it (spec 009). | numerator |
 | `pending` | ◐ | A fix PR is open. Not a pass until it merges. | denominator only |
 | `working` | ◐ | A remediation is being submitted. | denominator only |
 | `fail` | ✕ | The provider was read and the check failed. | denominator only |

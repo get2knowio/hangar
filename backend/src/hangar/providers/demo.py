@@ -11,13 +11,17 @@ service owns idempotency/audit/state, so the simulation only needs to return the
 from __future__ import annotations
 
 from collections.abc import Mapping
+from datetime import UTC, datetime
 
-from hangar.domain.models import Capability, ProviderConnection, RemediationKind, Repo
+from hangar.domain.models import Capability, ProviderConnection, PrState, RemediationKind, Repo
 from hangar.providers.base import (
+    CorrectionPlan,
     CorrectionRequest,
     CorrectionResult,
     Discovery,
+    PullRequestStatus,
     RepoListing,
+    SettingChange,
     WebhookEvent,
     provider_name,
 )
@@ -63,6 +67,75 @@ class DemoProvider:
     def pr_url(self, connection: ProviderConnection, repo: Repo, pr_number: int | None) -> str:
         host = _PROVIDER_HOST.get(self.provider_type, "example.com")
         return f"https://{host}/{connection.owner}/{repo.id}/pull/{pr_number}"
+
+    def _pr_path(self, check_id: str) -> str:
+        if self.provider_type == "gitea":
+            from hangar.providers.gitea.adapter import _PR_FILES as files
+        else:
+            from hangar.providers.github.adapter import _PR_FILES as files
+        if check_id not in files:
+            raise ValueError(f"no content correction for check '{check_id}'")
+        return files[check_id]
+
+    async def plan_correction(
+        self, connection: ProviderConnection, request: CorrectionRequest
+    ) -> CorrectionPlan:
+        """A SIMULATED plan (``simulated=True``): rendered with the same content templates as
+        the live adapters, against no provider — the demo has no files or settings to read,
+        so current values are unknown (None) and the file is treated as absent."""
+        from hangar.providers import remediation_content as rc
+
+        kind = request.kind
+        if kind is RemediationKind.deep_link:
+            return CorrectionPlan(
+                check_id=request.check_id,
+                kind=kind,
+                simulated=True,
+                deep_link_url=self.deep_link(connection, request.repo, request.check_id),
+            )
+        if kind is RemediationKind.report:
+            return CorrectionPlan(check_id=request.check_id, kind=kind, simulated=True)
+        if kind is RemediationKind.settings_patch:
+            return CorrectionPlan(
+                check_id=request.check_id,
+                kind=kind,
+                simulated=True,
+                settings=[
+                    SettingChange(name, label, None, True)
+                    for name, label in rc.SETTINGS.get(request.check_id, [])
+                ],
+                side_effects=rc.settings_side_effects(request.check_id),
+            )
+        path = self._pr_path(request.check_id)
+        content = rc.proposed_content(
+            request.check_id,
+            path,
+            owner=connection.owner,
+            repo=request.repo.id,
+            year=datetime.now(UTC).year,
+            target=request.target,
+        )
+        effects = rc.side_effects(request.check_id, path, existing=False)
+        return CorrectionPlan(
+            check_id=request.check_id,
+            kind=kind,
+            simulated=True,
+            path=path,
+            base_branch=request.repo.default_branch,
+            branch=f"hangar/{request.check_id}",
+            title=rc.pr_title(request.check_label),
+            body=rc.pr_body(request.check_label, path, effects),
+            content=content,
+            diff=rc.unified_diff(path, None, content),
+            side_effects=effects,
+        )
+
+    async def pull_request_status(
+        self, connection: ProviderConnection, repo: Repo, pr_number: int
+    ) -> PullRequestStatus:
+        """Simulated: a demo PR is reported merged when asked (the prototype's Mark merged).
+        The remediation service labels everything that follows as simulated."""
+        return PullRequestStatus(number=pr_number, state=PrState.merged)
 
     async def correct(
         self, connection: ProviderConnection, request: CorrectionRequest

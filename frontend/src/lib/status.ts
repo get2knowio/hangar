@@ -104,7 +104,7 @@ export function unknownReasonLabel(reason: UnknownReason | null | undefined): st
   }
 }
 
-/** What a finding rests on — "Verified pass" vs "Fixed, awaiting re-read", and why unknown. */
+/** What a finding rests on — "Verified pass" vs a demo "Simulated fix", and why unknown. */
 export function determinationLabel(
   det: Determination | null | undefined,
   reason?: UnknownReason | null,
@@ -113,7 +113,8 @@ export function determinationLabel(
     case "verified_pass":
       return "Verified pass";
     case "remediated":
-      return "Fixed, awaiting re-read";
+      // Only a demo connection yields this (spec 009): a live fix is verified by a read.
+      return "Simulated fix (demo)";
     case "pending":
       return "Fix PR open";
     case "working":

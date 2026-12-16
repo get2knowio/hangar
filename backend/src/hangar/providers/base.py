@@ -26,6 +26,7 @@ from typing import Protocol, runtime_checkable
 from hangar.domain.models import (
     Capability,
     ProviderConnection,
+    PrState,
     RemediationKind,
     Repo,
     UnknownReason,
@@ -245,6 +246,95 @@ class CorrectionResult:
     deep_link_url: str | None = None
     idempotent_hit: bool = False
     summary: str = ""
+    # Spec 009: the review branch a PR was opened from, and — for a settings change — what
+    # the provider read back after the write (setting -> True/False, None = unreadable).
+    branch: str | None = None
+    readback: dict[str, bool | None] | None = None
+    # True when only part of a multi-step settings change took effect (or read back on).
+    partial: bool = False
+    # True when the write was reused rather than performed (an existing review branch whose
+    # file was left as found — user edits preserved).
+    reused_branch: bool = False
+
+
+@dataclass(frozen=True, slots=True)
+class SettingChange:
+    """One provider setting a correction changes, as previewed before consent (spec 009)."""
+
+    name: str
+    label: str
+    current: bool | None  # None when the current value could not be read
+    proposed: bool
+
+
+@dataclass(slots=True)
+class CorrectionPlan:
+    """The exact change a correction will make, shown before consent (spec 009 FR-006).
+
+    Computed from provider content at ``base_revision`` (or simulated for a demo connection),
+    never from local state. ``digest`` binds the operator's consent to this exact change.
+    """
+
+    check_id: str
+    kind: RemediationKind
+    simulated: bool = False
+    path: str | None = None
+    base_branch: str | None = None
+    base_revision: str | None = None
+    branch: str | None = None
+    title: str | None = None
+    body: str | None = None
+    existing: bool = False  # the target file already exists on the base branch
+    content: str | None = None
+    diff: str | None = None
+    settings: list[SettingChange] = field(default_factory=list)
+    side_effects: list[str] = field(default_factory=list)
+    deep_link_url: str | None = None
+    # Retry/idempotency facts the preview discloses: an open Hangar PR that would be reused
+    # (nothing written), or a review branch that already exists and would be reused as is.
+    existing_pr_number: int | None = None
+    existing_pr_url: str | None = None
+    branch_exists: bool = False
+
+    @property
+    def digest(self) -> str:
+        return plan_digest(self)
+
+
+def plan_digest(plan: CorrectionPlan) -> str:
+    """SHA-256 over every field that decides what is written (not the prose)."""
+    import hashlib
+    import json
+
+    material = json.dumps(
+        {
+            "check": plan.check_id,
+            "kind": plan.kind.value,
+            "path": plan.path,
+            "base": plan.base_branch,
+            "revision": plan.base_revision,
+            "branch": plan.branch,
+            "content": plan.content,
+            "settings": [[s.name, s.proposed] for s in plan.settings],
+        },
+        sort_keys=True,
+    )
+    return "sha256:" + hashlib.sha256(material.encode()).hexdigest()
+
+
+class ContentUnsafe(Exception):  # noqa: N818 - a refusal, not a programming error
+    """The existing file cannot be edited safely, so no PR is proposed (spec 009, #203)."""
+
+
+@dataclass(frozen=True, slots=True)
+class PullRequestStatus:
+    """A Hangar PR as the provider reports it — merge evidence, never a check result."""
+
+    number: int
+    state: PrState
+    merged_at: datetime | None = None
+    merge_commit_sha: str | None = None
+    url: str | None = None
 
 
 @dataclass(slots=True)
@@ -253,6 +343,10 @@ class CorrectionRequest:
     check_id: str
     check_label: str
     kind: RemediationKind
+    # The policy target for a parameterised check (e.g. cooldown days); None = check default.
+    target: int | None = None
+    # The plan the operator consented to; when given, the adapter writes exactly its content.
+    plan: CorrectionPlan | None = None
 
 
 @runtime_checkable
@@ -305,6 +399,22 @@ class RepoProvider(Protocol):
         self, connection: ProviderConnection, request: CorrectionRequest
     ) -> CorrectionResult:
         """Apply a human-triggered correction. PR-first, idempotent (Constitution II)."""
+        ...
+
+    async def plan_correction(
+        self, connection: ProviderConnection, request: CorrectionRequest
+    ) -> CorrectionPlan:
+        """Compute the exact change ``correct`` would make, without writing anything.
+
+        Reads current provider content for content corrections (spec 009 FR-006). Raises
+        :class:`ContentUnsafe` when an existing file cannot be edited safely.
+        """
+        ...
+
+    async def pull_request_status(
+        self, connection: ProviderConnection, repo: Repo, pr_number: int
+    ) -> PullRequestStatus:
+        """Read one PR's state from the provider (merge evidence for reconciliation)."""
         ...
 
     def deep_link(self, connection: ProviderConnection, repo: Repo, check_id: str) -> str:
