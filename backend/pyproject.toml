@@ -37,6 +37,7 @@ dev = [
 
 [project.scripts]
 hangar-mcp = "hangar.mcp.__main__:main"
+hangar-fix = "hangar.agent_workflow.cli:main"
 
 [build-system]
 requires = ["hatchling"]

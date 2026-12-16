@@ -14,6 +14,9 @@ This release is **read-only**. It offers four tools:
 | `hangar_get_fix_plan` | `findings:read` | Explains one finding: the rule, what was observed, policy, constraints, validation, and suggestions (labelled as such). |
 | `hangar_verify_fix` | `verify` | Starts one bounded fresh provider read of that repository and reports before/after for each check. |
 
+To have an agent fix findings end to end (assess, prepare a local patch, or open one PR) with
+these read-only tools, see [agent-workflow.md](agent-workflow.md) (spec 010).
+
 Two tools are deferred. Opening fix PRs from an agent (`hangar_open_fix_pr`) is tracked in
 [#220](https://github.com/get2knowio/hangar/issues/220). The real-repository acceptance demo
 is tracked in [#221](https://github.com/get2knowio/hangar/issues/221).

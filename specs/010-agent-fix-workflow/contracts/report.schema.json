@@ -1,0 +1,318 @@
+{
+  "$defs": {
+    "Cls": {
+      "description": "Where a finding lands. The first four classify failures; the rest are visible sections.",
+      "enum": [
+        "locally_fixable",
+        "covered_by_pr",
+        "blocked_missing_evidence",
+        "requires_maintainer",
+        "unknown",
+        "suppressed",
+        "working",
+        "remediated"
+      ],
+      "title": "Cls",
+      "type": "string"
+    },
+    "Evidence": {
+      "enum": [
+        "current",
+        "refreshed",
+        "stale",
+        "revision_unconfirmed"
+      ],
+      "title": "Evidence",
+      "type": "string"
+    },
+    "Mode": {
+      "description": "What the operator asked for. Fixed when the run starts; every later step checks it.",
+      "enum": [
+        "assess",
+        "patch",
+        "pr"
+      ],
+      "title": "Mode",
+      "type": "string"
+    },
+    "PullRequest": {
+      "properties": {
+        "branch": {
+          "title": "Branch",
+          "type": "string"
+        },
+        "draft": {
+          "default": false,
+          "title": "Draft",
+          "type": "boolean"
+        },
+        "url": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Url"
+        }
+      },
+      "required": [
+        "branch"
+      ],
+      "title": "PullRequest",
+      "type": "object"
+    },
+    "ReportRow": {
+      "properties": {
+        "check_id": {
+          "title": "Check Id",
+          "type": "string"
+        },
+        "cls": {
+          "$ref": "#/$defs/Cls"
+        },
+        "determination": {
+          "title": "Determination",
+          "type": "string"
+        },
+        "evidence": {
+          "title": "Evidence",
+          "type": "string"
+        },
+        "files": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Files",
+          "type": "array"
+        },
+        "next_action": {
+          "title": "Next Action",
+          "type": "string"
+        },
+        "pr_url": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Pr Url"
+        },
+        "reason": {
+          "default": "",
+          "title": "Reason",
+          "type": "string"
+        },
+        "status": {
+          "$ref": "#/$defs/Status"
+        },
+        "untrusted_note": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Untrusted Note"
+        },
+        "validation": {
+          "default": "",
+          "title": "Validation",
+          "type": "string"
+        }
+      },
+      "required": [
+        "check_id",
+        "status",
+        "cls",
+        "determination",
+        "evidence",
+        "next_action"
+      ],
+      "title": "ReportRow",
+      "type": "object"
+    },
+    "Status": {
+      "description": "A report row's status. Local success, awaiting review and provider-verified are distinct.",
+      "enum": [
+        "local_success",
+        "awaiting_review",
+        "provider_verified",
+        "still_failing",
+        "inconclusive",
+        "deferred"
+      ],
+      "title": "Status",
+      "type": "string"
+    },
+    "ValidationOutcome": {
+      "enum": [
+        "passed",
+        "failed",
+        "skipped"
+      ],
+      "title": "ValidationOutcome",
+      "type": "string"
+    },
+    "ValidationResult": {
+      "properties": {
+        "detail": {
+          "default": "",
+          "title": "Detail",
+          "type": "string"
+        },
+        "exit_code": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Exit Code"
+        },
+        "name": {
+          "title": "Name",
+          "type": "string"
+        },
+        "outcome": {
+          "$ref": "#/$defs/ValidationOutcome"
+        },
+        "seconds": {
+          "default": 0.0,
+          "title": "Seconds",
+          "type": "number"
+        },
+        "source": {
+          "title": "Source",
+          "type": "string"
+        }
+      },
+      "required": [
+        "name",
+        "source",
+        "outcome"
+      ],
+      "title": "ValidationResult",
+      "type": "object"
+    }
+  },
+  "description": "The run's answer: one row per check plus the run-level facts a later run needs.",
+  "properties": {
+    "connection_id": {
+      "title": "Connection Id",
+      "type": "string"
+    },
+    "default_branch": {
+      "title": "Default Branch",
+      "type": "string"
+    },
+    "evaluation_id": {
+      "title": "Evaluation Id",
+      "type": "string"
+    },
+    "evidence": {
+      "$ref": "#/$defs/Evidence"
+    },
+    "evidence_note": {
+      "title": "Evidence Note",
+      "type": "string"
+    },
+    "mode": {
+      "$ref": "#/$defs/Mode"
+    },
+    "observed_revision": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "title": "Observed Revision"
+    },
+    "patch_file": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "title": "Patch File"
+    },
+    "pr": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/PullRequest"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "remote_head": {
+      "title": "Remote Head",
+      "type": "string"
+    },
+    "repo_id": {
+      "title": "Repo Id",
+      "type": "string"
+    },
+    "rows": {
+      "items": {
+        "$ref": "#/$defs/ReportRow"
+      },
+      "title": "Rows",
+      "type": "array"
+    },
+    "simulated": {
+      "title": "Simulated",
+      "type": "boolean"
+    },
+    "summary": {
+      "title": "Summary",
+      "type": "string"
+    },
+    "validation": {
+      "items": {
+        "$ref": "#/$defs/ValidationResult"
+      },
+      "title": "Validation",
+      "type": "array"
+    }
+  },
+  "required": [
+    "mode",
+    "connection_id",
+    "repo_id",
+    "default_branch",
+    "simulated",
+    "evaluation_id",
+    "observed_revision",
+    "remote_head",
+    "evidence",
+    "evidence_note",
+    "rows",
+    "validation",
+    "pr",
+    "patch_file",
+    "summary"
+  ],
+  "title": "Report",
+  "type": "object"
+}
