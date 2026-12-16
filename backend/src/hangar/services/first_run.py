@@ -46,6 +46,8 @@ _REASON_TEXT = {
     "provider_error": "the provider refused or could not be reached",
     "rate_limited": "the provider rate-limited Hangar",
     "credential_unavailable": "the stored credential is missing or cannot be decrypted",
+    "credential_rejected": "the provider rejected the stored credential (expired, revoked or "
+    "uninstalled); replace it or reconnect on the Providers screen",
     "listing_incomplete": "the provider returned only part of the repository list",
     "repo_errors": "some repositories could not be read",
 }
@@ -56,7 +58,7 @@ class ConnectionFacts:
     """One connection as the guide needs it: the domain object and its credential state."""
 
     connection: ProviderConnection
-    credential_status: str  # demo | ok | missing | unreadable
+    credential_status: str  # demo | ok | missing | unreadable | rejected
 
 
 def _step(

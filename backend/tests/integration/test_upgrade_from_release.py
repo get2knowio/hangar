@@ -86,7 +86,13 @@ def test_upgrade_preserves_every_seeded_item(
         # Connections: credential-less seeded rows are demo, the credentialed one is live,
         # and its stored credential decrypts with the key it was written under.
         posture = client.get("/api/v1/access").json()
-        assert posture["credentials"] == {"ok": 1, "missing": 0, "unreadable": 0, "demo": 3}
+        assert posture["credentials"] == {
+            "ok": 1,
+            "missing": 0,
+            "unreadable": 0,
+            "rejected": 0,
+            "demo": 3,
+        }
         cards = {c["id"]: c for c in client.get("/api/v1/providers").json()["connections"]}
         assert set(cards) == {*DEMO_IDS, LIVE_ID}
 

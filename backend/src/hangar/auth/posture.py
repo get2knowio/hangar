@@ -182,6 +182,13 @@ def warnings_for(
             f"{credentials['unreadable']} stored credential(s) cannot be decrypted with the "
             "configured key. Restore the key, set HANGAR_SECRET_KEY_PREVIOUS, or replace them.",
         )
+    if credentials and credentials.get("rejected"):
+        add(
+            "rejected-credentials",
+            f"{credentials['rejected']} connection(s) hold a credential the provider rejected "
+            "(expired, revoked or uninstalled). They serve their last good snapshots until the "
+            "credential is replaced or the connection reconnected on the Providers screen.",
+        )
     return out
 
 
