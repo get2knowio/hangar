@@ -12,6 +12,33 @@ is the human-readable summary going forward.
 
 _Changes landing on `main` that have not yet been released._
 
+### Changed — least-privilege first fleet connection (spec 013)
+
+- **Read-only by default.** The one-click GitHub App flow now asks only for read permissions
+  unless *Writable* is ticked, and a connection is granted a write capability only when the
+  installation's own permissions back it. Cards list the capabilities a connection cannot use
+  and the exact grant each one needs, without prompting for wider access.
+- **Installation outcomes.** An install that waits for approval, comes back without an
+  installation, or is cancelled creates nothing. A return for an installation Hangar already
+  knows reconnects that connection in place. A change of repository selection on GitHub
+  triggers a resync.
+- **Credential rejected.** A revoked or expired token, or an uninstalled or suspended App, is
+  recorded as `credential_rejected`, with the last good data kept and no sample data shown.
+  The card then offers *Reconnect* or *Replace credential*.
+- **Same name, different connections.** Two connections with the same label or owner get
+  distinct ids, so they no longer collide. Deselecting a repository also removes it as a fix
+  target; its audit history is kept.
+- **Qualification by path.** GitHub.com App, bring-your-own App, PAT, GHES, GHEC with data
+  residency and Gitea 1.24 are each labeled *not verified against a live account* until a real
+  read-only run is recorded (#239). See the new [connecting guide](docs/connecting.md). A CI
+  job (`gitea-live.yml`) exercises the Gitea path against a real Gitea 1.24.6 container.
+- **Breaking:**
+  - An empty repository selection (`repo_allowlist: []`) now means *watch none*; it used to
+    mean *watch all*. Use `null` for all.
+  - `GET /api/v1/providers/github/app/new` now defaults to `writable=false`.
+  - The App install no longer copies GitHub's repository selection into Hangar's selection;
+    the installation's grant is read live.
+
 ### Docs — operator guide, support boundaries and reporting (spec 015)
 
 - **README rewritten** for a first-time reader: who Hangar is for and not for, the version

@@ -69,6 +69,7 @@ export type Policy = JSONResponse<"/policy", "get">;
 export type Providers = JSONResponse<"/providers", "get">;
 export type ConnectionCard = NonNullable<Providers["connections"]>[number];
 export type AppRegistration = NonNullable<Providers["app_registrations"]>[number];
+export type ConnectionPath = components["schemas"]["ConnectionPath"];
 export type RemoveConnectionResult =
   paths["/providers/{connection_id}"]["delete"]["responses"][200]["content"]["application/json"];
 export type ConnectionRepos = JSONResponse<"/providers/{connection_id}/repos", "get">;
@@ -318,6 +319,20 @@ export function useRemoveConnection() {
   });
 }
 
+// Replace a live connection's credential (spec 003 FR-020) — the recovery for a token the
+// provider rejected (spec 013). The response is the card; no secret ever comes back.
+export function useReplaceCredential(connectionId: string) {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (credential: string) =>
+      send<ConnectionCard>("PUT", `/providers/${connectionId}/credential`, { credential }),
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: ["providers"] });
+      qc.invalidateQueries({ queryKey: ["access"] });
+    },
+  });
+}
+
 // Live list of repos a connection's credential can see, plus the current allowlist. Only
 // fetched when a picker is open (enabled), since it makes a real provider call.
 export const useConnectionRepos = (connectionId: string | undefined, enabled: boolean) =>
@@ -330,7 +345,7 @@ export const useConnectionRepos = (connectionId: string | undefined, enabled: bo
 export function useSetConnectionRepos(connectionId: string) {
   const qc = useQueryClient();
   return useMutation({
-    // null ⇒ watch all; a list scopes the connection's fleet to exactly those repos.
+    // null ⇒ watch all; [] ⇒ watch none; a list scopes the fleet to exactly those repos.
     mutationFn: (repos: string[] | null) =>
       send<ConnectionCard>("PUT", `/providers/${connectionId}/repos`, { repos }),
     onSuccess: () => {

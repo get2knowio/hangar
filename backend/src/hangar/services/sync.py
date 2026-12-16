@@ -35,6 +35,7 @@ from hangar.persistence.seed import seed_if_empty
 from hangar.providers.base import (
     DiscoveredRepo,
     Discovery,
+    ProviderCredentialRejected,
     ProviderRateLimited,
     QuotaState,
     RepoProvider,
@@ -213,6 +214,20 @@ class SyncService:
                 log.warning("sync.rate_limited", connection=connection_id, stage="discovery",
                             backoff_until=until.isoformat(),
                             note="serving last good snapshots; waiting for the quota reset")
+                await self._record_attempt(connection_id, attempt, meter)
+                return 0
+            except ProviderCredentialRejected as exc:
+                # Expired, revoked or uninstalled (spec 013): name it so the operator can
+                # reconnect, keep the last good snapshots, and never simulate data instead.
+                until = self._record_failure(connection_id)
+                attempt["reason"] = SyncReason.credential_rejected.value
+                log.warning(
+                    "sync.credential_rejected",
+                    connection=connection_id,
+                    error=str(exc),
+                    backoff_until=until.isoformat(),
+                    note="serving last good snapshots; reconnect or replace the credential",
+                )
                 await self._record_attempt(connection_id, attempt, meter)
                 return 0
             except Exception as exc:  # noqa: BLE001 - resilience boundary (whole connection)

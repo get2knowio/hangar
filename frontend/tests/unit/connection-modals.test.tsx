@@ -24,6 +24,7 @@ vi.mock("../../src/lib/api", () => ({
   useSetConnectionRepos: () => ({ mutate: vi.fn(), isPending: false }),
   useSyncConnection: () => ({ mutate: vi.fn(), isPending: false, variables: undefined }),
   useRemoveConnection: () => ({ mutate: removeMutate, isPending: false }),
+  useReplaceCredential: () => ({ mutate: vi.fn(), isPending: false }),
 }));
 vi.mock("../../src/app/state", () => ({ useToast: () => ({ show: vi.fn() }) }));
 
@@ -43,8 +44,17 @@ function renderModal() {
 const connectLink = () => screen.queryByRole("link", { name: /connect with github/i });
 
 describe("AddConnectionModal — Connect with GitHub", () => {
-  it("links to the App-manifest start endpoint with the default github.com host", () => {
+  it("links to the App-manifest start endpoint read-only by default (spec 013 D1)", () => {
     renderModal();
+    expect(connectLink()).toHaveAttribute(
+      "href",
+      "/api/v1/providers/github/app/new?base_url=https%3A%2F%2Fgithub.com&writable=false",
+    );
+  });
+
+  it("asks for write grants only when Writable is ticked", () => {
+    renderModal();
+    fireEvent.click(screen.getByRole("checkbox", { name: /writable/i }));
     expect(connectLink()).toHaveAttribute(
       "href",
       "/api/v1/providers/github/app/new?base_url=https%3A%2F%2Fgithub.com&writable=true",
