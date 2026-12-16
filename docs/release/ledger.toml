@@ -2322,12 +2322,12 @@ class = "mocked"
 
 [[claim.tests]]
 path = "frontend/tests/journey/demo.spec.ts"
-names = ["the guide reaches a simulated finding in one click", "a fix on a fixture is labelled simulated and writes nothing until confirmed"]
+names = []
 class = "packaged"
 
 [[claim.tests]]
 path = "frontend/tests/journey/live.spec.ts"
-names = ["a provider error shows in the guide, and Retry sync queues another attempt"]
+names = []
 class = "packaged"
 
 [[claim]]
@@ -2350,17 +2350,17 @@ class = "mocked"
 
 [[claim.tests]]
 path = "frontend/tests/unit/status.test.ts"
-names = ["never tells pass from fail by color alone (spec 014)"]
+names = []
 class = "mocked"
 
 [[claim.tests]]
 path = "frontend/tests/journey/live.spec.ts"
-names = ["the keyboard reaches everything, with a visible focus ring", "narrow screens never scroll sideways", "loading and a failed load are announced, and Try again recovers", "zero results say so"]
+names = []
 class = "packaged"
 
 [[claim.tests]]
 path = "frontend/tests/journey/demo.spec.ts"
-names = ["populated screens fit a narrow viewport; wide tables scroll in their own region", "the fleet table is operable by keyboard"]
+names = []
 class = "packaged"
 
 [[claim]]

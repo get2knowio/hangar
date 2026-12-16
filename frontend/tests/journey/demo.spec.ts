@@ -36,11 +36,12 @@ test("the guide reaches a simulated finding in one click", async ({ page, reques
   await expect(guide).toContainText("simulated fixture");
   const review = guideStep(page, "review_finding");
   await expect(review).toContainText("Review a failing check — Done");
-  await expect(review).toContainText(/^.*Demo: /);
+  await expect(review).toContainText("Demo: ");
 
   await review.getByRole("link").click();
-  const path = target.href.split("#")[0];
-  await expect(page).toHaveURL(new RegExp(`${path.replace(/[/.]/g, "\\$&")}#check-${target.check_id}$`));
+  // The target's href is an in-app path with the check's anchor (`…#check-<id>`).
+  expect(target.href.endsWith(`#check-${target.check_id}`)).toBe(true);
+  await expect(page).toHaveURL(new URL(target.href, page.url()).href);
   await expect(page.locator(`#check-${target.check_id}`)).toBeVisible();
 });
 

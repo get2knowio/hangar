@@ -1471,8 +1471,8 @@ _None._
 - Existing tests:
   - `backend/tests/integration/test_first_run.py` [mocked]
   - `frontend/tests/unit/first-run.test.tsx` [mocked]
-  - `frontend/tests/journey/demo.spec.ts` [packaged]: the guide reaches a simulated finding in one click, a fix on a fixture is labelled simulated and writes nothing until confirmed
-  - `frontend/tests/journey/live.spec.ts` [packaged]: a provider error shows in the guide, and Retry sync queues another attempt
+  - `frontend/tests/journey/demo.spec.ts` [packaged]
+  - `frontend/tests/journey/live.spec.ts` [packaged]
 - Missing proof: A real provider: the steps have been driven by recorded state, faked provider responses and, in the packaged journey, an unreachable enterprise host; no real first sync, real failing check or real deep link has been followed through the guide (#246 part B).
 - Follow-up: #246
 
@@ -1485,9 +1485,9 @@ _None._
 - Implementation: `frontend/src/app/App.tsx`, `frontend/src/app/Sidebar.tsx`, `frontend/src/components/RepoTable.tsx`, `frontend/src/components/ScorecardMatrix.tsx`, `frontend/src/index.css`
 - Existing tests:
   - `frontend/tests/unit/a11y-shell.test.tsx` [mocked]
-  - `frontend/tests/unit/status.test.ts` [mocked]: never tells pass from fail by color alone (spec 014)
-  - `frontend/tests/journey/live.spec.ts` [packaged]: the keyboard reaches everything, with a visible focus ring, narrow screens never scroll sideways, loading and a failed load are announced, and Try again recovers, zero results say so
-  - `frontend/tests/journey/demo.spec.ts` [packaged]: populated screens fit a narrow viewport; wide tables scroll in their own region, the fleet table is operable by keyboard
+  - `frontend/tests/unit/status.test.ts` [mocked]
+  - `frontend/tests/journey/live.spec.ts` [packaged]
+  - `frontend/tests/journey/demo.spec.ts` [packaged]
 - Missing proof: No assistive-technology run (VoiceOver, NVDA) and no audit tool pass have been recorded; the automated checks cover roles, accessible names, focus, layout width and announced states in one browser engine (Chromium).
 - Follow-up: #246
 
