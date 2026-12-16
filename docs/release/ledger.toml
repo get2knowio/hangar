@@ -2297,6 +2297,17 @@ path = "frontend/tests/journey/restart.spec.ts"
 names = []
 class = "packaged"
 
+[[claim.evidence]]
+date = 2026-12-16
+class = "packaged"
+environment = "GitHub Actions ubuntu-24.04, Docker Compose v2.38.2, image built from the PR head and loaded locally as hangar:journey (not pushed; digest is the manifest digest the build step reported, image ID sha256:05c9258346e4), Chromium via Playwright; workflow First run, job Quickstart journey"
+steps = "scripts/quickstart/run_journey.py --image hangar:journey: the guide's marked blocks run as written in an empty temporary directory (substitutions S1 files from the checkout, S2 HANGAR_IMAGE), in the order fetch, demo-up, ui:demo, env, up, health, ui:live, restart, ui:restart, leave-demo, then verification."
+expected = "Every block exits 0; after leaving the demo, hangar-demo_data is gone, hangar_data remains, /api/v1/health answers in disabled mode with the connection added in the live phase."
+observed = "All eleven steps PASS (fetch 18:54:18, verify 18:55:07 UTC; about 49 s in all). Not proven: the download from a published tag (S1 replaces it)."
+revision = "9ed38e35fd8c00137d39f10b98f29ce1fd525cad"
+digest = "sha256:af5e8ee74b9dce3226452b883b1f23329e1106bb348ef9286216f8f7e7e57a6f"
+artifact = "https://github.com/get2knowio/hangar/actions/runs/49877319092/job/153703288655"
+
 [[claim]]
 id = "FIRST-RUN-GUIDANCE"
 title = "The first-run guide shows five honest steps and the safest next action on one failing check"
@@ -2329,6 +2340,17 @@ class = "packaged"
 path = "frontend/tests/journey/live.spec.ts"
 names = []
 class = "packaged"
+
+[[claim.evidence]]
+date = 2026-12-16
+class = "packaged"
+environment = "GitHub Actions ubuntu-24.04, Docker Compose v2.38.2, image built from the PR head and loaded locally as hangar:journey (not pushed; digest is the manifest digest the build step reported, image ID sha256:05c9258346e4), Chromium via Playwright; workflow First run, job Quickstart journey"
+steps = "Same run, Playwright phases demo, live and restart against the containers the guide started."
+expected = "The demo guide reaches a simulated finding in one click and a fixture fix is labelled simulated; on the live instance a connection to an unreachable enterprise host is waiting, then needs attention with Retry sync (202), and still does after the restart."
+observed = "ui:demo, ui:live and ui:restart PASS. The provider error came from a refused connection on the container's loopback, not from a real provider."
+revision = "9ed38e35fd8c00137d39f10b98f29ce1fd525cad"
+digest = "sha256:af5e8ee74b9dce3226452b883b1f23329e1106bb348ef9286216f8f7e7e57a6f"
+artifact = "https://github.com/get2knowio/hangar/actions/runs/49877319092/job/153703288655"
 
 [[claim]]
 id = "FIRST-RUN-ACCESSIBILITY"
@@ -2363,6 +2385,17 @@ path = "frontend/tests/journey/demo.spec.ts"
 names = []
 class = "packaged"
 
+[[claim.evidence]]
+date = 2026-12-16
+class = "packaged"
+environment = "GitHub Actions ubuntu-24.04, Docker Compose v2.38.2, image built from the PR head and loaded locally as hangar:journey (not pushed; digest is the manifest digest the build step reported, image ID sha256:05c9258346e4), Chromium via Playwright; workflow First run, job Quickstart journey"
+steps = "Same run: keyboard (skip link first, Tab to a sidebar link, Enter), 360 px viewport on every screen with and without data, loading and a forced 502 with Try again, scorecard zero results."
+expected = "Focus visible and moved to the new screen; no sideways scrolling of the document, the app body or main; loading announced as a status, the failure as an alert that recovers."
+observed = "ui:demo and ui:live PASS in Chromium. No assistive technology was used."
+revision = "9ed38e35fd8c00137d39f10b98f29ce1fd525cad"
+digest = "sha256:af5e8ee74b9dce3226452b883b1f23329e1106bb348ef9286216f8f7e7e57a6f"
+artifact = "https://github.com/get2knowio/hangar/actions/runs/49877319092/job/153703288655"
+
 [[claim]]
 id = "FIRST-RUN-TEN-MINUTES"
 title = "A first-time tester reaches a useful demo within ten minutes"
@@ -2380,6 +2413,17 @@ follow_up = ["#246", "#216"]
 path = "scripts/quickstart/run_journey.py"
 names = []
 class = "packaged"
+
+[[claim.evidence]]
+date = 2026-12-16
+class = "packaged"
+environment = "GitHub Actions ubuntu-24.04, Docker Compose v2.38.2, image built from the PR head and loaded locally as hangar:journey (not pushed; digest is the manifest digest the build step reported, image ID sha256:05c9258346e4), Chromium via Playwright; workflow First run, job Quickstart journey"
+steps = "Same run: the runner times the empty directory to the end of the demo phase against a 600 s budget."
+expected = "Under 600 s."
+observed = "About 18 s (fetch started 18:54:18, ui:demo passed 18:54:36 UTC), with the image already built on the runner and no pull. This is a script, not a person; the claim stays open for #246."
+revision = "9ed38e35fd8c00137d39f10b98f29ce1fd525cad"
+digest = "sha256:af5e8ee74b9dce3226452b883b1f23329e1106bb348ef9286216f8f7e7e57a6f"
+artifact = "https://github.com/get2knowio/hangar/actions/runs/49877319092/job/153703288655"
 
 [[claim]]
 id = "FIRST-RUN-REAL-ONBOARDING"

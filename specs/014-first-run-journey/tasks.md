@@ -82,4 +82,4 @@
   - Filed as #246.
 - [X] T032 Full gates (backend, frontend, ledger, inventory, ruff format on new files)
 - [X] T033 Adversarial review of the diff; regression tests for every confirmed defect
-- [ ] T034 PR; CI watched to completion; packaged evidence recorded only for an observed pass
+- [X] T034 PR; CI watched to completion; packaged evidence recorded only for an observed pass

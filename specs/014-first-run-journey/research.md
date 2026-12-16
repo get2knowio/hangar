@@ -106,3 +106,8 @@ against the image, which needs Docker):
 | F18 | The review step's button said "Open the finding" when it opened the check's guidance in the catalog | Labelled by what it opens | `test_first_run.py` |
 
 Findings discovered while running the journey in CI are appended here with the retest run URL.
+
+CI: the packaged journey passed on its first run in CI and again at `9ed38e3`
+(https://github.com/get2knowio/hangar/actions/runs/49877319092/job/153703288655); it surfaced no
+new product finding. CodeQL flagged hand-rolled regex escaping in a journey spec (test code), fixed
+the same day.

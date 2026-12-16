@@ -1460,6 +1460,16 @@ _None._
   - `frontend/tests/journey/restart.spec.ts` [packaged]
 - Missing proof: The guide's download URL at a published tag: the files first ship in the release after 0.3.11 (#216), so until then the packaged journey downloads them from the checkout (contract substitution S1) and nobody can follow the published guide end to end. A first-time person following it is #246.
 - Follow-up: #216, #246
+- Evidence 1: 2026-12-16 [packaged] revision `9ed38e35fd8c00137d39f10b98f29ce1fd525cad` digest `sha256:af5e8ee74b9dce3226452b883b1f23329e1106bb348ef9286216f8f7e7e57a6f`
+  - Environment: GitHub Actions ubuntu-24.04, Docker Compose v2.38.2, image built from the PR head and loaded locally as hangar:journey (not pushed; digest is the manifest digest the build step reported, image ID sha256:05c9258346e4), Chromium via Playwright; workflow First run, job Quickstart journey
+  - Expected: Every block exits 0; after leaving the demo, hangar-demo_data is gone, hangar_data remains, /api/v1/health answers in disabled mode with the connection added in the live phase.
+  - Observed: All eleven steps PASS (fetch 18:54:18, verify 18:55:07 UTC; about 49 s in all). Not proven: the download from a published tag (S1 replaces it).
+  - Artifact: https://github.com/get2knowio/hangar/actions/runs/49877319092/job/153703288655
+  - Steps:
+
+    ~~~text
+    scripts/quickstart/run_journey.py --image hangar:journey: the guide's marked blocks run as written in an empty temporary directory (substitutions S1 files from the checkout, S2 HANGAR_IMAGE), in the order fetch, demo-up, ui:demo, env, up, health, ui:live, restart, ui:restart, leave-demo, then verification.
+    ~~~
 
 ### FIRST-RUN-GUIDANCE — The first-run guide shows five honest steps and the safest next action on one failing check
 
@@ -1475,6 +1485,16 @@ _None._
   - `frontend/tests/journey/live.spec.ts` [packaged]
 - Missing proof: A real provider: the steps have been driven by recorded state, faked provider responses and, in the packaged journey, an unreachable enterprise host; no real first sync, real failing check or real deep link has been followed through the guide (#246 part B).
 - Follow-up: #246
+- Evidence 1: 2026-12-16 [packaged] revision `9ed38e35fd8c00137d39f10b98f29ce1fd525cad` digest `sha256:af5e8ee74b9dce3226452b883b1f23329e1106bb348ef9286216f8f7e7e57a6f`
+  - Environment: GitHub Actions ubuntu-24.04, Docker Compose v2.38.2, image built from the PR head and loaded locally as hangar:journey (not pushed; digest is the manifest digest the build step reported, image ID sha256:05c9258346e4), Chromium via Playwright; workflow First run, job Quickstart journey
+  - Expected: The demo guide reaches a simulated finding in one click and a fixture fix is labelled simulated; on the live instance a connection to an unreachable enterprise host is waiting, then needs attention with Retry sync (202), and still does after the restart.
+  - Observed: ui:demo, ui:live and ui:restart PASS. The provider error came from a refused connection on the container's loopback, not from a real provider.
+  - Artifact: https://github.com/get2knowio/hangar/actions/runs/49877319092/job/153703288655
+  - Steps:
+
+    ~~~text
+    Same run, Playwright phases demo, live and restart against the containers the guide started.
+    ~~~
 
 ### FIRST-RUN-ACCESSIBILITY — Keyboard, focus, narrow screens, non-color cues, loading, zero results and errors with retry
 
@@ -1490,6 +1510,16 @@ _None._
   - `frontend/tests/journey/demo.spec.ts` [packaged]
 - Missing proof: No assistive-technology run (VoiceOver, NVDA) and no audit tool pass have been recorded; the automated checks cover roles, accessible names, focus, layout width and announced states in one browser engine (Chromium).
 - Follow-up: #246
+- Evidence 1: 2026-12-16 [packaged] revision `9ed38e35fd8c00137d39f10b98f29ce1fd525cad` digest `sha256:af5e8ee74b9dce3226452b883b1f23329e1106bb348ef9286216f8f7e7e57a6f`
+  - Environment: GitHub Actions ubuntu-24.04, Docker Compose v2.38.2, image built from the PR head and loaded locally as hangar:journey (not pushed; digest is the manifest digest the build step reported, image ID sha256:05c9258346e4), Chromium via Playwright; workflow First run, job Quickstart journey
+  - Expected: Focus visible and moved to the new screen; no sideways scrolling of the document, the app body or main; loading announced as a status, the failure as an alert that recovers.
+  - Observed: ui:demo and ui:live PASS in Chromium. No assistive technology was used.
+  - Artifact: https://github.com/get2knowio/hangar/actions/runs/49877319092/job/153703288655
+  - Steps:
+
+    ~~~text
+    Same run: keyboard (skip link first, Tab to a sidebar link, Enter), 360 px viewport on every screen with and without data, loading and a forced 502 with Try again, scorecard zero results.
+    ~~~
 
 ### FIRST-RUN-TEN-MINUTES — A first-time tester reaches a useful demo within ten minutes
 
@@ -1502,6 +1532,16 @@ _None._
   - `scripts/quickstart/run_journey.py` [packaged]
 - Missing proof: The timed run by a person (#246 part A, procedure in specs/014-first-run-journey/contracts/timed-run-record.md). The packaged journey enforces a 600 s budget for the same path, but it measures a script on a CI runner with the image already built, not a person reading the guide.
 - Follow-up: #246, #216
+- Evidence 1: 2026-12-16 [packaged] revision `9ed38e35fd8c00137d39f10b98f29ce1fd525cad` digest `sha256:af5e8ee74b9dce3226452b883b1f23329e1106bb348ef9286216f8f7e7e57a6f`
+  - Environment: GitHub Actions ubuntu-24.04, Docker Compose v2.38.2, image built from the PR head and loaded locally as hangar:journey (not pushed; digest is the manifest digest the build step reported, image ID sha256:05c9258346e4), Chromium via Playwright; workflow First run, job Quickstart journey
+  - Expected: Under 600 s.
+  - Observed: About 18 s (fetch started 18:54:18, ui:demo passed 18:54:36 UTC), with the image already built on the runner and no pull. This is a script, not a person; the claim stays open for #246.
+  - Artifact: https://github.com/get2knowio/hangar/actions/runs/49877319092/job/153703288655
+  - Steps:
+
+    ~~~text
+    Same run: the runner times the empty directory to the end of the demo phase against a 600 s budget.
+    ~~~
 
 ### FIRST-RUN-REAL-ONBOARDING — Real onboarding is timed, with external delays kept separate
 
