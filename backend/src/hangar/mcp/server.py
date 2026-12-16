@@ -25,7 +25,7 @@ from mcp.server.lowlevel import Server
 from pydantic import ValidationError
 
 from hangar import __version__
-from hangar.agent_contract import AgentError, AgentErrorCode
+from hangar.agent_contract import AgentError, AgentErrorCode, AgentScope
 from hangar.auth.agent_tokens import INVALID_TOKEN_ACTION, AgentPrincipal
 from hangar.mcp.tools import TOOLS, TOOLS_BY_NAME, ToolContext, ToolSpec
 
@@ -87,11 +87,19 @@ def _problems(exc: ValidationError) -> str:
     )
 
 
+def _scope_enabled(scope: AgentScope) -> bool:
+    """The write scope counts only while HANGAR_AGENT_FIX_PR is on, read on every request
+    (the same rule ``hangar.api.agent.require_fix_pr`` applies to the REST route)."""
+    from hangar.config import get_settings
+
+    return scope is not AgentScope.fix_pr or get_settings().agent_fix_pr
+
+
 def allowed_tools(principal: AgentPrincipal | None) -> list[ToolSpec]:
     """The tools this token may use right now (none without an authenticated token)."""
     if principal is None:
         return []
-    return [t for t in TOOLS if principal.has(t.scope)]
+    return [t for t in TOOLS if principal.has(t.scope) and _scope_enabled(t.scope)]
 
 
 async def call(
@@ -109,7 +117,7 @@ async def call(
         return _error(
             AgentErrorCode.unknown_tool,
             f"There is no Hangar tool named '{name[:64]}'.",
-            "List the tools again; this release offers read-only tools only.",
+            "List the tools again and call one of those.",
         )
     try:
         args = spec.input_model.model_validate(arguments or {})
@@ -126,6 +134,11 @@ async def call(
             f"This agent token lacks the '{spec.scope.value}' scope.",
             f"Ask the operator to issue a token with the '{spec.scope.value}' scope.",
         )
+    if not _scope_enabled(spec.scope):
+        from hangar.services import agent_fix_pr
+
+        detail = agent_fix_pr.disabled_error().detail
+        return error_result(detail)
 
     from hangar.persistence.db import get_sessionmaker
 

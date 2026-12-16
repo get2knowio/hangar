@@ -25,15 +25,18 @@ from hangar.mcp.tools import TOOLS, TOOLS_BY_NAME
 TOKEN = "hgr_at_0123456789ab_" + "A" * 43
 
 
-def test_exactly_the_four_read_only_scope_tools_are_offered() -> None:
+def test_exactly_the_four_read_tools_and_the_one_fix_pr_tool_are_offered() -> None:
     assert [t.name for t in TOOLS] == [
         "hangar_resolve_repo",
         "hangar_list_findings",
         "hangar_get_fix_plan",
         "hangar_verify_fix",
+        "hangar_open_fix_pr",
     ]
-    assert "hangar_open_fix_pr" not in TOOLS_BY_NAME  # deferred: no write tool exists
     assert set(TOOL_SCOPES) == set(TOOLS_BY_NAME)
+    # Spec 012: the only write tool needs its own opt-in scope, never a read scope.
+    writes = [t.name for t in TOOLS if t.scope is AgentScope.fix_pr]
+    assert writes == ["hangar_open_fix_pr"]
 
 
 @pytest.mark.parametrize("spec", TOOLS, ids=lambda t: t.name)
@@ -50,12 +53,18 @@ def test_tool_definitions_are_valid_json_schema_and_small(spec) -> None:
         # It asks Hangar to read the provider: not read-only, but never destructive.
         assert (ann.readOnlyHint, ann.openWorldHint) == (False, True)
         assert spec.scope is AgentScope.verify
+    elif spec.name == "hangar_open_fix_pr":
+        # Spec 012 / #220: it opens a review PR — a write, never destructive, idempotent.
+        assert (ann.readOnlyHint, ann.destructiveHint) == (False, False)
+        assert (ann.idempotentHint, ann.openWorldHint) == (True, True)
+        assert spec.scope is AgentScope.fix_pr
     else:
         assert (ann.readOnlyHint, ann.openWorldHint) == (True, False)
         assert spec.scope is AgentScope.findings_read
     assert "untrusted" in spec.description or spec.name in {
         "hangar_resolve_repo",
         "hangar_verify_fix",
+        "hangar_open_fix_pr",
     }
 
 
@@ -276,6 +285,20 @@ def test_tools_are_listed_by_the_tokens_scopes_and_hidden_without_one() -> None:
     assert mcp_server.allowed_tools(None) == []
 
 
+def test_the_fix_pr_tool_is_listed_only_for_a_fix_pr_token_while_the_server_allows_it(
+    monkeypatch,
+) -> None:
+    from hangar.config import get_settings
+
+    monkeypatch.setattr(get_settings(), "agent_fix_pr", True)
+    names = [t.name for t in mcp_server.allowed_tools(_principal(AgentScope.fix_pr))]
+    assert names == ["hangar_open_fix_pr"]
+    read = [t.name for t in mcp_server.allowed_tools(_principal(AgentScope.findings_read))]
+    assert "hangar_open_fix_pr" not in read
+    monkeypatch.setattr(get_settings(), "agent_fix_pr", False)
+    assert mcp_server.allowed_tools(_principal(AgentScope.fix_pr)) == []
+
+
 def test_dispatch_fails_closed_and_validates_before_any_service_runs(monkeypatch) -> None:
     from hangar.persistence import db
 
@@ -291,7 +314,18 @@ def test_dispatch_fails_closed_and_validates_before_any_service_runs(monkeypatch
 
     p = _principal(AgentScope.findings_read)
     assert run(None, "hangar_list_findings", {}) == "invalid_token"
-    assert run(p, "hangar_open_fix_pr", {}) == "unknown_tool"
+    assert run(p, "hangar_delete_repo", {}) == "unknown_tool"
+    assert run(p, "hangar_open_fix_pr", {}) == "invalid_arguments"
+    fix_args = {"connection_id": "c", "repo_id": "r", "check_id": "x", "plan_id": "fp1.x.y"}
+    # A read token never reaches the write path: refused for the scope before anything runs.
+    assert run(p, "hangar_open_fix_pr", fix_args) == "missing_scope"
+    # A fix:pr token is still refused while HANGAR_AGENT_FIX_PR is off (checked every call).
+    from hangar.config import get_settings
+
+    monkeypatch.setattr(get_settings(), "agent_fix_pr", False)
+    assert run(_principal(AgentScope.fix_pr), "hangar_open_fix_pr", fix_args) == (
+        "agent_writes_disabled"
+    )
     assert run(
         p, "hangar_list_findings", {"connection_id": "c", "repo_id": "r", "limit": 1000}
     ) == ("invalid_arguments")

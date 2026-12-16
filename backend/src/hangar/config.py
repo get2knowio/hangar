@@ -130,6 +130,21 @@ class Settings(BaseSettings):
         default=False,
         description="enable the opt-in MCP agent channel (/mcp and /api/v1/agent/)",
     )
+    # Spec 012: agent fix PRs (``hangar_open_fix_pr``). Off by default. When false no
+    # ``fix:pr`` token can be issued, no plan id is issued, and every fix-PR call is refused —
+    # checked on every request, so turning it off stops existing tokens at once. It only adds
+    # a capability on top of HANGAR_AGENT_ACCESS; it relaxes no gate. See docs/agent-mcp.md.
+    agent_fix_pr: bool = Field(
+        default=False, description="allow fix:pr agent tokens to open fix pull requests"
+    )
+    # Durable limits on agent PR attempts (a plain bound; lower is stricter). Per token per
+    # rolling 24 h, and per (connection, repo) per rolling hour across all agent tokens.
+    agent_fix_pr_per_token_daily: int = Field(
+        default=10, ge=1, le=100, description="agent fix-PR attempts per token per 24 h"
+    )
+    agent_fix_pr_per_repo_hourly: int = Field(
+        default=3, ge=1, le=20, description="agent fix-PR attempts per repository per hour"
+    )
 
     # --- webhooks (FR-033) ---
     webhook_secret: str | None = Field(

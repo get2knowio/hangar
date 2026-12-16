@@ -12,8 +12,8 @@ with its own Git provider access, and a maintainer merges it.
 
 The workflow is built on the read-only MCP tools from [spec 008](agent-mcp.md):
 `hangar_resolve_repo`, `hangar_list_findings`, `hangar_get_fix_plan` and `hangar_verify_fix`. It
-needs no Hangar write tool. The agent PR tool (`#220`) does not exist, and the workflow does not
-depend on it.
+needs no Hangar write tool. Hangar's optional agent PR tool (`hangar_open_fix_pr`, spec 012) is
+separate: the workflow never calls it, and its helper refuses to.
 
 It has three parts:
 

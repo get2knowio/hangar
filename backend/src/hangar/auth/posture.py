@@ -148,6 +148,14 @@ def warnings_for(
                 else ""
             ),
         )
+    if settings.agent_access and settings.agent_fix_pr:
+        add(
+            "agent-fix-pr",
+            "HANGAR_AGENT_FIX_PR=true: agent tokens with the fix:pr scope can open fix pull "
+            "requests (never a push, merge or settings change) for the repositories they name, "
+            "bound to the change Hangar previewed. Unset it to refuse every agent write at once "
+            "(docs/agent-mcp.md).",
+        )
     key = classify_key(settings.secret_key)
     if key is KeyStatus.derived:
         add(

@@ -73,9 +73,10 @@ Last reviewed: 2026-12-16, against `main` at `1e1858d`.
 
 - **Bulk writes are off by default** (`HANGAR_BULK_WRITES=false`) until a real-provider bulk run
   is recorded ([#235](https://github.com/get2knowio/hangar/issues/235)).
-- **The agent write tool is not available**: agents read over MCP and fix through the helper
-  workflow; an approval-bound agent fix-PR tool is
-  [#220](https://github.com/get2knowio/hangar/issues/220).
+- **Agent fix PRs are off by default and unverified against a real provider**: with
+  `HANGAR_AGENT_FIX_PR=true` an agent can open one approval-bound fix PR per previewed change
+  ([agent-mcp.md](agent-mcp.md)); the real-provider run is
+  [#238](https://github.com/get2knowio/hangar/issues/238).
 - **Hangar never deletes a branch**: closed or merged `hangar/*` review branches stay until you
   delete them.
 

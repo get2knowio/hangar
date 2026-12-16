@@ -2,8 +2,9 @@
 
 Every call is an MCP ``tools/call`` to Hangar's ``/mcp`` endpoint (spec 016), the same endpoint and
 server path an agent's MCP client uses, so arguments are validated and scope is enforced by Hangar
-exactly as in an agent's MCP session. Only the read tools below can be reached from here. There is
-no write tool (the agent PR tool is deferred to #220); this module could not call one if it tried.
+exactly as in an agent's MCP session. Only the read tools below can be reached from here: the
+workflow opens its PR with the agent's own provider access and never asks Hangar to write, and
+``tool`` refuses any name outside ``READ_TOOLS``, including the opt-in write tool (spec 012).
 """
 
 from __future__ import annotations

@@ -15,6 +15,7 @@ from fastapi.testclient import TestClient
 
 from hangar.auth.agent_tokens import limiter
 from hangar.config import Settings, set_settings
+from hangar.services.agent_fix_pr import preview_limiter
 
 
 @contextmanager
@@ -25,11 +26,13 @@ def agent_app(monkeypatch: Any, **env: str) -> Iterator[TestClient]:
         monkeypatch.setenv(k, v)
     set_settings(Settings())
     limiter.reset()
+    preview_limiter.reset()
     from hangar.main import create_app
 
     with TestClient(create_app()) as c:
         yield c
     limiter.reset()
+    preview_limiter.reset()
 
 
 def issue(

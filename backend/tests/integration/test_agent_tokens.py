@@ -75,9 +75,16 @@ def test_issue_validates_connections_repos_scopes_and_expiry(monkeypatch) -> Non
         # Review regression: a whitespace-only name used to be stored as an empty name.
         assert c.post(url, json={"name": "   ", "connection_ids": ["gh-main"]}).status_code == 422
         assert c.post(url, json={"name": "x", "connection_ids": ["nope"]}).status_code == 422
+        # fix:pr exists since spec 012 but is refused while HANGAR_AGENT_FIX_PR is off.
         assert (
             c.post(
                 url, json={"name": "x", "connection_ids": ["gh-main"], "scopes": ["fix:pr"]}
+            ).status_code
+            == 409
+        )
+        assert (
+            c.post(
+                url, json={"name": "x", "connection_ids": ["gh-main"], "scopes": ["admin"]}
             ).status_code
             == 422
         )

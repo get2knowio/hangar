@@ -2,7 +2,10 @@
 
    The token value is shown exactly once, right after issuing; Hangar stores only its digest
    and can never show it again. Everything here goes through the same access boundary as the
-   rest of the UI. The channel itself is opt-in (HANGAR_AGENT_ACCESS=true on the server). */
+   rest of the UI. The channel itself is opt-in (HANGAR_AGENT_ACCESS=true on the server).
+   Spec 012: the fix:pr scope (agent fix pull requests) is offered only while the server allows
+   it (HANGAR_AGENT_FIX_PR=true), for one connection and an explicit repository list, and with
+   a shorter maximum expiry — the server enforces the same rules. */
 
 import { useState } from "react";
 
@@ -49,6 +52,8 @@ export function AgentAccess({ connections }: { connections: ConnectionCard[] }) 
   const [name, setName] = useState("");
   const [selected, setSelected] = useState<string[]>([]);
   const [verify, setVerify] = useState(false);
+  const [fixPr, setFixPr] = useState(false);
+  const [repoText, setRepoText] = useState("");
   const [days, setDays] = useState(30);
   const [issued, setIssued] = useState<IssuedAgentToken | null>(null);
   const [confirming, setConfirming] = useState<string | null>(null);
@@ -65,7 +70,13 @@ export function AgentAccess({ connections }: { connections: ConnectionCard[] }) 
   }
   if (!data) return null;
 
-  const canIssue = name.trim().length > 0 && selected.length > 0 && !issue.isPending;
+  const fixPrOn = fixPr && data.agent_fix_pr_enabled;
+  const repoNames = [...new Set(repoText.split(/[\s,]+/).map((s) => s.trim()).filter(Boolean))];
+  const maxDays = fixPrOn ? data.fix_pr_max_expiry_days : data.max_expiry_days;
+  const effectiveDays = Math.min(days, maxDays);
+  // A fix:pr token names one connection and the repositories it may open PRs for.
+  const fixPrReady = !fixPrOn || (selected.length === 1 && repoNames.length > 0);
+  const canIssue = name.trim().length > 0 && selected.length > 0 && fixPrReady && !issue.isPending;
   const toggle = (id: string) =>
     setSelected((s) => (s.includes(id) ? s.filter((x) => x !== id) : [...s, id]));
 
@@ -84,8 +95,11 @@ export function AgentAccess({ connections }: { connections: ConnectionCard[] }) 
             <p style={{ margin: "0 0 10px", color: "var(--fg-2)" }}>
               A token lets a coding agent read this fleet’s findings for the connections you pick
               (and, with “verify”, ask Hangar for one bounded re-read of a repository). It never
-              grants provider credentials or write access. It is bound to the current access mode
-              and to you; revoke it at any time.
+              grants provider credentials.{" "}
+              {data.agent_fix_pr_enabled
+                ? "With “fix PRs” it may ask Hangar to open the exact fix pull request Hangar previewed, for the repositories you list — never a push, merge or settings change."
+                : "It grants no write access."}{" "}
+              It is bound to the current access mode and to you; revoke it at any time.
             </p>
             <div style={{ display: "flex", gap: 14, flexWrap: "wrap", alignItems: "center" }}>
               <label>
@@ -115,10 +129,27 @@ export function AgentAccess({ connections }: { connections: ConnectionCard[] }) 
                 <input type="checkbox" checked={verify} onChange={(e) => setVerify(e.target.checked)} />{" "}
                 Allow verify (bounded re-read)
               </label>
+              {data.agent_fix_pr_enabled && (
+                <label>
+                  <input type="checkbox" checked={fixPr} onChange={(e) => setFixPr(e.target.checked)} />{" "}
+                  Allow fix PRs (fix:pr)
+                </label>
+              )}
+              {fixPrOn && (
+                <label>
+                  Repositories{" "}
+                  <input
+                    aria-label="Repositories"
+                    value={repoText}
+                    onChange={(e) => setRepoText(e.target.value)}
+                    placeholder="api, web"
+                  />
+                </label>
+              )}
               <label>
                 Expires in{" "}
-                <select aria-label="Expiry" value={days} onChange={(e) => setDays(Number(e.target.value))}>
-                  {[1, 7, 30, data.max_expiry_days].map((d) => (
+                <select aria-label="Expiry" value={effectiveDays} onChange={(e) => setDays(Number(e.target.value))}>
+                  {[...new Set([1, 7, 30, maxDays])].filter((d) => d <= maxDays).map((d) => (
                     <option key={d} value={d}>
                       {d} days
                     </option>
@@ -133,9 +164,15 @@ export function AgentAccess({ connections }: { connections: ConnectionCard[] }) 
                     {
                       name: name.trim(),
                       connection_ids: selected,
-                      repos: null,
-                      scopes: verify ? ["findings:read", "verify"] : ["findings:read"],
-                      expires_in_days: days,
+                      repos: fixPrOn
+                        ? repoNames.map((repo_id) => ({ connection_id: selected[0], repo_id }))
+                        : null,
+                      scopes: [
+                        "findings:read",
+                        ...(verify ? (["verify"] as const) : []),
+                        ...(fixPrOn ? (["fix:pr"] as const) : []),
+                      ],
+                      expires_in_days: effectiveDays,
                     },
                     {
                       onSuccess: (t) => {
@@ -143,6 +180,8 @@ export function AgentAccess({ connections }: { connections: ConnectionCard[] }) 
                         setName("");
                         setSelected([]);
                         setVerify(false);
+                        setFixPr(false);
+                        setRepoText("");
                       },
                     },
                   )
@@ -151,6 +190,12 @@ export function AgentAccess({ connections }: { connections: ConnectionCard[] }) 
                 Issue token
               </button>
             </div>
+            {fixPrOn && !fixPrReady && (
+              <p style={{ color: "var(--fg-2)", margin: "8px 0 0" }}>
+                A fix-PR token needs exactly one connection and the repositories it may open pull
+                requests for.
+              </p>
+            )}
             {issue.isError && (
               <p role="alert" style={{ color: "var(--warn)", margin: "8px 0 0" }}>
                 {issue.error.message}
@@ -196,7 +241,9 @@ export function AgentAccess({ connections }: { connections: ConnectionCard[] }) 
                   <tr key={t.id} style={{ borderTop: "1px solid var(--border-2)" }}>
                     <td>{t.name}</td>
                     <td className="mono">{t.scopes.join(", ")}</td>
-                    <td className="mono">{t.connection_ids.join(", ")}</td>
+                    <td className="mono">
+                      {t.repos ? t.repos.map((r) => `${r.connection_id}/${r.repo_id}`).join(", ") : t.connection_ids.join(", ")}
+                    </td>
                     <td>{t.issued_by}</td>
                     <td>{t.expires_at.slice(0, 10)}</td>
                     <td>{t.last_used_at ? t.last_used_at.slice(0, 16).replace("T", " ") : "never"}</td>

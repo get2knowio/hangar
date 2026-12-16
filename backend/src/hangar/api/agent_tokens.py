@@ -16,6 +16,7 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from hangar.agent_contract import (
+    MAX_FIX_PR_TOKEN_DAYS,
     AgentScope,
     AgentTokenList,
     IssuedToken,
@@ -44,7 +45,10 @@ async def list_agent_tokens(
     )
     return AgentTokenList(
         agent_access_enabled=settings.agent_access,
-        scopes_available=list(AgentScope),
+        agent_fix_pr_enabled=settings.agent_fix_pr,
+        scopes_available=[
+            s for s in AgentScope if s is not AgentScope.fix_pr or settings.agent_fix_pr
+        ],
         tokens=[token_info(r, settings) for r in rows],
     )
 
@@ -96,6 +100,27 @@ async def issue_agent_token(
     scopes = [AgentScope.findings_read.value]
     if AgentScope.verify in body.scopes:
         scopes.append(AgentScope.verify.value)
+    # fix:pr (spec 012) is the one write scope: only while the instance allows agent fix PRs,
+    # only for named repositories, and only short-lived.
+    if AgentScope.fix_pr in body.scopes:
+        if not settings.agent_fix_pr:
+            raise HTTPException(
+                status_code=409,
+                detail="Agent fix pull requests are disabled. Set HANGAR_AGENT_FIX_PR=true and "
+                "restart Hangar before issuing a fix:pr token.",
+            )
+        if not repos:
+            raise HTTPException(
+                status_code=422,
+                detail="A fix:pr token must name the repositories it may open pull requests "
+                "for; a connection-wide write token is not issued.",
+            )
+        if body.expires_in_days > MAX_FIX_PR_TOKEN_DAYS:
+            raise HTTPException(
+                status_code=422,
+                detail=f"A fix:pr token expires within {MAX_FIX_PR_TOKEN_DAYS} days.",
+            )
+        scopes.append(AgentScope.fix_pr.value)
 
     # Record who issued it (and, in oidc mode, the identity the allowlist is checked
     # against later) so the token dies when the issuer is no longer admitted.

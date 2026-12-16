@@ -9,10 +9,10 @@ Ledger updated 2026-12-16 · schema 1
 | Status | Claims |
 |---|---|
 | verified | 0 |
-| unverified | 74 |
+| unverified | 75 |
 | failed | 1 |
 | contradicted | 3 |
-| total | 78 |
+| total | 79 |
 
 ### Current candidate
 
@@ -46,7 +46,7 @@ Ledger updated 2026-12-16 · schema 1
 |---|---|---|---|---|
 | `REL-TAGS` | Moving image tags resolve to the latest release | @pofallon | Spec 005 replaces the workflow: one trigger (tag push), promotion serialized across the repository, and a convergent highest-wins alias rule recomputed from the registry on every promotion (mocked tests cover the #202 burst in any order). The live tags are still stale. The claim stays failed until `compare` shows latest, 0 and 0.3 matching the newest release, after the owner runs `promotion.py realign --apply` or cuts the next release (#216). | spec 08, #202, #216 |
 
-### Unverified (74)
+### Unverified (75)
 
 | Claim | Title | Owner | Missing proof | Follow-up |
 |---|---|---|---|---|
@@ -103,9 +103,10 @@ Ledger updated 2026-12-16 · schema 1
 | `OPS-STARTUP-FAILSAFE` | Startup fails safe on an unavailable database, a failed migration or the wrong key | @pofallon | The packaged rehearsal (image.yml, interrupted-migration-*, database-unavailable-*, wrong-key, newer-revision-refused) observed passing on a merged revision. | #223 |
 | `OPS-ROLLBACK` | Rollback restores the pre-upgrade backup and runs the previous image | @pofallon | The packaged rehearsal (image.yml, rollback) observed passing on a merged revision. | #223 |
 | `OPS-DRILL-ISOLATION` | A restored drill instance cannot contact production providers | @pofallon | The packaged rehearsal (image.yml, restore-clean-instance isolation checks) observed passing on a merged revision; the owner drill on a replacement host (#223). | #223 |
-| `AGENT-MCP-READONLY` | A coding agent can diagnose one repo over MCP and sees what the UI sees | @pofallon | The real-repository acceptance demo against a live provider account (#221), with a real coding agent connected to /mcp on a real deployment (#243); only demo/fixture data has been exercised, so the transcript is simulated. | #221, #243, #220 |
+| `AGENT-MCP-READONLY` | A coding agent can diagnose one repo over MCP and sees what the UI sees | @pofallon | The real-repository acceptance demo against a live provider account (#221), with a real coding agent connected to /mcp on a real deployment (#243); only demo/fixture data has been exercised, so the transcript is simulated. | #221, #243, #238 |
 | `AGENT-TOKEN-BOUNDARY` | Agent tokens pass the same fail-closed access boundary and can be revoked | @pofallon | A packaged run behind a real forward-auth proxy routing /mcp and /api/v1/agent/ past SSO, and in OIDC mode, with the owner's review of the token design (#221, #243). | #221, #243 |
 | `AGENT-VERIFY-HONEST` | Agent verification reports a pass only from a fresh provider read | @pofallon | A verification against a real provider after a real merge (#221). The GitHub and Gitea adapters now record the default-branch head commit a read evaluated and verification compares expected_revision with it (#222), but only against mocked providers; no real merge has been verified at a real revision. | #221 |
+| `AGENT-FIX-PR` | An agent opens only the fix PR Hangar previewed, bound to the evaluation, policy, commit and change | @pofallon | A real-provider run of an agent-opened PR on an owner-controlled account (#238), and the owner's review of the approval binding. The hermetic proof drives the real GitHub adapter against a faked API (writes are create-ref, put-file, create-PR only; a moved head writes nothing) and the demo provider. | #238 |
 | `AGENT-FIX-WORKFLOW` | A coding agent fixes a repo's findings in the requested mode, with one focused PR and honest verification | @pofallon | A run with a real coding agent (Claude Code and Codex) against a real repository and provider (#231, building on #221). The hermetic suite uses a scripted agent, a fixture provider over a local bare remote and a file-backed forge. | #231, #221 |
 | `AGENT-MCP-HTTP` | Hangar serves MCP at /mcp over streamable HTTP, behind the agent-token boundary, with no local adapter | @pofallon | Real coding-agent clients (Claude Code, Codex) against /mcp on a real deployment behind a real forward-auth proxy and in OIDC mode (#243). Hermetic tests and the official SDK client against a live loopback server cover the protocol and the boundary; the packaged smoke covers the image. | #243, #221 |
 | `BULK-REMEDIATION` | Bulk remediation runs only a reviewed, frozen plan, bounded, resumable and audited per target | @pofallon | A real-provider mixed batch (#235): duplicate repository names across two connections, a suppressed check, a read-only connection, an existing PR, a grant revoked between plan and confirm, a restart mid-run and resume, retry-failed-only, and connection removal, with the per-target table, the audit rows and the PR URLs recorded. The hermetic proof drives the real GitHub adapter against a faked API (including a timeout after the PR was created) and a scripted provider. | #235 |
@@ -198,6 +199,7 @@ Excluded:
 | Postgres | experimental | Never executed in tests or CI. |
 | arm64 image | experimental | Built under QEMU but never executed; stays experimental until spec 08 proves it. |
 | Bulk writes | experimental | Spec 011 bounds bulk runs (frozen plan, revalidation, durable history; claim BULK-REMEDIATION) but only against fakes; until the real-provider run (#235) is recorded, bulk writes are off by default (HANGAR_BULK_WRITES=false) and single-repository fixes remain; operators opt in with HANGAR_BULK_WRITES=true. |
+| Agent fix PRs | experimental | Spec 012 binds an agent-opened PR to the previewed change (claim AGENT-FIX-PR) but only against fakes; until the real-provider run (#238) is recorded, HANGAR_AGENT_FIX_PR is off by default and agent tokens stay read-only; operators opt in with HANGAR_AGENT_FIX_PR=true. |
 | Managed hosting, multi-user roles, new providers and automatic fleet-wide changes | deferred | Outside the single-operator beta. |
 
 Gating claims: `REL-TAGS`, `REL-CANDIDATE`, `SC-007`, `SC-008`, `SC-009`, `SC-010`, `README-REMEDIATION-VERIFIED`, `README-COMPOSE-SETTINGS`, `README-CREDENTIAL-FAILCLOSED`, `README-QUICKSTART`, `README-GITHUB-CONNECT`, `README-ACCESS-MODES`, `README-PR-FIRST`, `SC-002`
@@ -1439,7 +1441,7 @@ _None._
 
 - Status: **unverified** · Owner: @pofallon · Role: product
 - Source: spec 008 FR-001..FR-012, SC-001, SC-003; spec 016 FR-005..FR-007, SC-001, SC-003
-- Claim: Hangar's MCP server (served in-app at POST /mcp over streamable HTTP since spec 016; previously the hangar-mcp stdio adapter) offers four read-only-scope tools (resolve, list findings, fix plan, verify) whose findings, unknown reasons, kinds and score equal the repo-detail screen and the REST agent API for the same evaluation; no write tool is offered.
+- Claim: Hangar's MCP server (served in-app at POST /mcp over streamable HTTP since spec 016; previously the hangar-mcp stdio adapter) offers four read-only-scope tools (resolve, list findings, fix plan, verify) whose findings, unknown reasons, kinds and score equal the repo-detail screen and the REST agent API for the same evaluation; the only write tool (hangar_open_fix_pr, claim AGENT-FIX-PR) is offered only to fix:pr tokens while HANGAR_AGENT_FIX_PR is on.
 - Journey: A developer asks their coding agent to fix the Hangar findings for the repo it has checked out.
 - Implementation: `backend/src/hangar/mcp/`, `backend/src/hangar/api/agent.py`, `backend/src/hangar/services/agent_findings.py`, `backend/src/hangar/main.py`, `docs/agent-mcp.md`
 - Existing tests:
@@ -1447,7 +1449,7 @@ _None._
   - `backend/tests/integration/test_agent_findings.py` [mocked]: test_agent_findings_agree_with_the_ui_for_the_same_evaluation
   - `backend/tests/unit/test_mcp_schemas.py` [mocked]
 - Missing proof: The real-repository acceptance demo against a live provider account (#221), with a real coding agent connected to /mcp on a real deployment (#243); only demo/fixture data has been exercised, so the transcript is simulated.
-- Follow-up: #221, #243, #220
+- Follow-up: #221, #243, #238
 
 ### AGENT-TOKEN-BOUNDARY — Agent tokens pass the same fail-closed access boundary and can be revoked
 
@@ -1475,6 +1477,21 @@ _None._
   - `backend/tests/integration/test_agent_revision.py` [mocked]: test_a_mismatch_is_never_a_pass, test_a_confirmed_revision_lets_a_passing_read_verify, test_a_read_without_a_revision_cannot_confirm_one
 - Missing proof: A verification against a real provider after a real merge (#221). The GitHub and Gitea adapters now record the default-branch head commit a read evaluated and verification compares expected_revision with it (#222), but only against mocked providers; no real merge has been verified at a real revision.
 - Follow-up: #221
+
+### AGENT-FIX-PR — An agent opens only the fix PR Hangar previewed, bound to the evaluation, policy, commit and change
+
+- Status: **unverified** · Owner: @pofallon · Role: security
+- Source: spec 012 FR-001..FR-011, SC-001..SC-004
+- Claim: With HANGAR_AGENT_FIX_PR (default false) on, an operator can issue a fix:pr token for one connection and named repositories, for at most 30 days. For that token the fix plan carries the exact diff, the proposed change and a 15-minute plan_id signed with a process-local key that binds the token, connection, repository, check, evaluation_id, policy version, observed default-branch commit and the spec 009 plan digest, and is issued only for a confirmed failure fixable by PR on a writable connection whose live base commit equals the evaluated one. hangar_open_fix_pr re-checks every binding and the finding, then writes through the operator's single-repository remediation path with the digest, so a changed plan writes nothing; the default branch is never written. Attempts are limited per token (10 per 24 h) and per repository (3 per hour), recorded durably, replayed idempotently, and audited with the actor agent:<token id>.
+- Journey: A developer's coding agent reviews Hangar's fix for a failing content check and asks Hangar to open that PR for a maintainer to merge.
+- Implementation: `backend/src/hangar/services/agent_fix_pr.py`, `backend/src/hangar/api/agent.py`, `backend/src/hangar/api/agent_tokens.py`, `backend/src/hangar/mcp/tools.py`, `frontend/src/components/AgentAccess.tsx`, `docs/agent-mcp.md`
+- Existing tests:
+  - `backend/tests/integration/test_agent_fix_pr.py` [mocked]
+  - `backend/tests/integration/test_agent_fix_pr_github.py` [mocked]
+  - `backend/tests/unit/test_agent_plan_binding.py` [mocked]
+  - `frontend/tests/unit/agent-access.test.tsx` [mocked]
+- Missing proof: A real-provider run of an agent-opened PR on an owner-controlled account (#238), and the owner's review of the approval binding. The hermetic proof drives the real GitHub adapter against a faked API (writes are create-ref, put-file, create-PR only; a moved head writes nothing) and the demo provider.
+- Follow-up: #238
 
 ### AGENT-FIX-WORKFLOW — A coding agent fixes a repo's findings in the requested mode, with one focused PR and honest verification
 

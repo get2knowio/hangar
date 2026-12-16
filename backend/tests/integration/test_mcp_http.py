@@ -371,7 +371,12 @@ def test_a_verify_only_token_sees_and_runs_only_verify(app) -> None:
 
 def test_unknown_tools_and_bad_arguments_are_structured_errors(app) -> None:
     token, _ = issue(app, ["gh-main"], scopes=["findings:read", "verify"])
-    assert err(call(app, token, "hangar_open_fix_pr", {}))["code"] == "unknown_tool"
+    assert err(call(app, token, "hangar_delete_repo", {}))["code"] == "unknown_tool"
+    # The write tool (spec 012) exists, so bad arguments are refused as such; this token has no
+    # fix:pr scope, so well-formed ones are refused for the scope before anything runs.
+    assert err(call(app, token, "hangar_open_fix_pr", {}))["code"] == "invalid_arguments"
+    fix = {"connection_id": "gh-main", "repo_id": "get2know-web", "check_id": "x", "plan_id": "p"}
+    assert err(call(app, token, "hangar_open_fix_pr", fix))["code"] == "missing_scope"
     for args in (
         {"connection_id": "gh-main", "repo_id": "get2know-web", "limit": 1000},
         {"connection_id": "gh-main", "repo_id": "get2know-web", "extra": 1},
@@ -741,7 +746,13 @@ def test_the_official_sdk_client_diagnoses_and_verifies_over_http(live) -> None:
             assert res.isError and _structured(res)["code"] == "rate_limited"
             rec.add("hangar_verify_fix (cooldown)", args, _structured(res))
 
+            # The write tool (spec 012) is not listed for this token (no fix:pr scope); bad
+            # arguments are refused as such, and an unknown tool is refused.
+            listed = [t.name for t in (await client.list_tools()).tools]
+            assert "hangar_open_fix_pr" not in listed
             res = await client.call_tool("hangar_open_fix_pr", {})
+            assert res.isError and _structured(res)["code"] == "invalid_arguments"
+            res = await client.call_tool("hangar_delete_repo", {})
             assert res.isError and _structured(res)["code"] == "unknown_tool"
 
     anyio.run(session)

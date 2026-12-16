@@ -26,7 +26,9 @@ const connections = [
 function list(over: Partial<AgentTokenList> = {}): AgentTokenList {
   return {
     agent_access_enabled: true,
+    agent_fix_pr_enabled: false,
     max_expiry_days: 90,
+    fix_pr_max_expiry_days: 30,
     scopes_available: ["findings:read", "verify"],
     tokens: [
       {
@@ -98,6 +100,43 @@ describe("AgentAccess", () => {
     fireEvent.click(screen.getByLabelText(/Allow verify/));
     fireEvent.click(screen.getByRole("button", { name: "Issue token" }));
     expect(issueMutate.mock.calls[0][0].scopes).toEqual(["findings:read", "verify"]);
+  });
+
+  it("offers fix PRs only when the server allows them (spec 012)", () => {
+    tokens.current = list();
+    render(<AgentAccess connections={connections} />);
+    expect(screen.queryByLabelText(/Allow fix PRs/)).toBeNull();
+    expect(screen.getByText(/It grants no write access/)).toBeTruthy();
+  });
+
+  it("issues a fix:pr token only for one connection and named repositories, short-lived", () => {
+    tokens.current = list({ agent_fix_pr_enabled: true });
+    render(<AgentAccess connections={connections} />);
+    fireEvent.change(screen.getByLabelText("Token name"), { target: { value: "fixer" } });
+    fireEvent.click(screen.getByLabelText("gh:get2knowio"));
+    fireEvent.change(screen.getByLabelText("Expiry"), { target: { value: "90" } });
+    fireEvent.click(screen.getByLabelText(/Allow fix PRs/));
+    const issueBtn = screen.getByRole("button", { name: "Issue token" }) as HTMLButtonElement;
+    expect(issueBtn.disabled).toBe(true); // no repositories yet
+    expect(screen.getByText(/exactly one connection and the repositories/)).toBeTruthy();
+    fireEvent.change(screen.getByLabelText("Repositories"), { target: { value: "api, web api" } });
+    fireEvent.click(screen.getByLabelText("gitea:homelab"));
+    expect(issueBtn.disabled).toBe(true); // two connections
+    fireEvent.click(screen.getByLabelText("gitea:homelab"));
+    expect(issueBtn.disabled).toBe(false);
+    const expiry = screen.getByLabelText("Expiry") as HTMLSelectElement;
+    expect([...expiry.options].map((o) => Number(o.value))).toEqual([1, 7, 30]);
+    fireEvent.click(issueBtn);
+    expect(issueMutate.mock.calls[0][0]).toEqual({
+      name: "fixer",
+      connection_ids: ["gh-main"],
+      repos: [
+        { connection_id: "gh-main", repo_id: "api" },
+        { connection_id: "gh-main", repo_id: "web" },
+      ],
+      scopes: ["findings:read", "fix:pr"],
+      expires_in_days: 30,
+    });
   });
 
   it("revokes only after confirmation and never lists a token value", () => {
