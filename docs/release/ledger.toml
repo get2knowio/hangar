@@ -10,7 +10,7 @@
 # result at the current candidate revision. Nothing in this file is verified yet.
 
 schema_version = 1
-updated = 2026-12-15
+updated = 2026-12-16
 
 # --- current release candidate (output of `compare`, observed values only) ---
 
@@ -385,7 +385,7 @@ role = "launch"
 implementation = ["README.md", "CONTRIBUTING.md", "deploy/docker-compose.example.yml"]
 missing_proof = "A second person, with no private instructions, follows the README to a working instance connected to their own provider."
 status = "contradicted"
-follow_up = ["spec 10", "spec 11"]
+follow_up = ["spec 10", "#237"]
 tests = []
 
 [[claim.evidence]]
@@ -396,6 +396,15 @@ steps = "Read README.md § Running Hangar and deploy/docker-compose.example.yml 
 expected = "The README alone carries the steps."
 observed = "README § Running Hangar says the full run modes and the complete configuration reference live in CONTRIBUTING.md. deploy/docker-compose.example.yml:19 points to 'the table in README.md', which does not exist. The quickstart command needs a checkout."
 revision = "5ebdb6492a7ac2906151cfc2458889e05f2990de"
+
+[[claim.evidence]]
+date = 2026-12-16
+class = "inspection"
+environment = "Worktree of branch 015-operator-docs (source checkout, read-only inspection, no product run)"
+steps = "Read README.md § Running Hangar, docs/operator-guide.md and CONTRIBUTING.md; python scripts/check_links.py."
+expected = "The README leads a stranger to every step without undocumented ones."
+observed = "README § Running Hangar sends the reader to docs/quickstart.md (spec 014, not on main yet; declared pending in scripts/links_pending.txt) and to docs/operator-guide.md, which covers install, authentication, providers, backup, upgrade, uninstall and troubleshooting and ends with a fresh-host walkthrough. Operator content is no longer in CONTRIBUTING.md. No second person has followed it (#237), and the quickstart's packaged run belongs to spec 014."
+revision = "cfc570f697388769e0ba37988e345881cfa7cdb5"
 
 [[claim]]
 id = "SC-007"
@@ -739,15 +748,15 @@ class = "mocked"
 
 [[claim]]
 id = "README-ETAG-QUOTA"
-title = "Conditional requests; an unchanged poll costs no quota"
-claim = "A poll that finds nothing changed costs no API quota."
+title = "Conditional requests and a bounded quota; an unchanged poll is not free"
+claim = "Most GitHub reads are conditional (ETag), but an unchanged poll is not free: about two quota-consuming requests per unchanged repository in the mocked measurement; ETags are kept in memory; Gitea sends no conditional requests; the poller spends at most a configured share of the hourly quota (spec 015 wording; previously 'A poll that finds nothing changed costs no API quota')."
 source = "README § How it works"
 journey = "An operator leaves Hangar polling a large fleet."
 owner = "@pofallon"
 role = "operator"
 implementation = ["backend/src/hangar/providers/github/adapter.py", "backend/src/hangar/providers/github/detection.py"]
 missing_proof = "A real-provider run measuring rate-limit consumption across consecutive unchanged polls (#225). Since #226 the listing and every GitHub sub-resource read that returns a body are conditional, and an unchanged head commit re-reads no tree or file (mocked: 13 requests per unchanged typical repo, 11 of them 304s). An unchanged poll still costs quota: the vulnerability-alerts probe answers 204 with no ETag and the signed-commits read answers 404 when the branch is unprotected, so neither can be a 304 (2 per typical repo in the mocked measurement), ETags and remembered answers are memory-only (a restart pays a full read), and Gitea sends no conditional requests. Whether GitHub charges 304s is unverified."
-status = "contradicted"
+status = "unverified"
 follow_up = ["#225", "#226"]
 
 [[claim.tests]]
@@ -773,6 +782,15 @@ revision = "5ebdb6492a7ac2906151cfc2458889e05f2990de"
 path = "backend/tests/integration/test_request_measurement.py"
 names = ["test_second_cycle_revalidates_the_listing"]
 class = "mocked"
+
+[[claim.evidence]]
+date = 2026-12-16
+class = "inspection"
+environment = "Worktree of branch 015-operator-docs (source checkout, read-only inspection, no product run)"
+steps = "grep -rn -i 'no API quota|costs no quota' README.md CONTRIBUTING.md docs/; compare README § How it works and the operator guide § Polling limits with docs/sync-cost.md."
+expected = "No document claims an unchanged poll is free; the stated cost matches the mocked measurement."
+observed = "README § How it works and the operator guide § Polling limits say an unchanged poll is not free (about two quota-consuming requests per unchanged repository, mocked), ETags are memory-only and Gitea sends no conditional requests, and link docs/sync-cost.md and #225. The 'costs no quota' sentences in README and CONTRIBUTING are gone. Whether GitHub charges 304s remains unmeasured."
+revision = "cfc570f697388769e0ba37988e345881cfa7cdb5"
 
 [[claim]]
 id = "README-CONNECTION-SCOPE"
@@ -906,6 +924,15 @@ steps = "cd backend && pytest tests/unit/test_check_inventory.py tests/unit/test
 expected = "The README count equals len(CATALOG), enforced by a test."
 observed = "len(CATALOG) is 32; README lines 54, 77 and 191 and the app_flow.py docstring say 32; test_readme_and_docstring_check_counts_match_the_registry and test_readme_catalog_has_one_row_per_check_label pass; docs/checks.md matches the registry."
 revision = "dc2a5177bb47304269729a6c65ce551c730d832b"
+
+[[claim.evidence]]
+date = 2026-12-16
+class = "mocked"
+environment = "Worktree of branch 015-operator-docs, hermetic pytest (no provider, no image)"
+steps = "cd backend && pytest tests/unit/test_check_inventory.py tests/unit/test_catalog_doc_urls.py"
+expected = "Every check count in the README, the App-flow docstring and the operator docs equals len(CATALOG)."
+observed = "Pass. test_readme_and_docstring_check_counts_match_the_registry now also reads CONTRIBUTING.md, docs/operator-guide.md, docs/configuration.md and docs/known-limitations.md; on main CONTRIBUTING.md § Gitea setup said '23-check catalog', which the extended test rejects. The README catalog tables are unchanged."
+revision = "cfc570f697388769e0ba37988e345881cfa7cdb5"
 
 [[claim]]
 id = "README-TIERS-DEGRADE"
@@ -1072,7 +1099,7 @@ class = "mocked"
 [[claim]]
 id = "README-GITEA"
 title = "Gitea is first-class"
-claim = "Gitea is 'designed-for' in the introduction and 'a first-class provider' in § Providers; the same catalog, scorecard and PR-first remediation apply."
+claim = "Gitea is experimental: implemented, with the same catalog, scorecard and PR-first remediation, and tested only against simulated Gitea (spec 015 wording; previously 'designed-for' in the introduction and 'a first-class provider' in § Providers)."
 source = "README § Introduction (designed-for) and README § Providers (first-class)"
 journey = "An operator connects a Gitea server and remediates a repo."
 owner = "@pofallon"
@@ -1082,9 +1109,9 @@ implementation = [
   "backend/src/hangar/providers/gitea/detection.py",
   "backend/src/hangar/providers/registry.py",
 ]
-missing_proof = "One wording chosen and proven by a real-provider run against a Gitea server. Gitea has no conditional requests, a 50-repo discovery cap, a non-detected contributing path and no settings patch."
-status = "contradicted"
-follow_up = ["spec 03", "spec 11"]
+missing_proof = "A real-provider run against a named Gitea version (spec 03). The wording is now one, 'experimental', in the README introduction, § Providers, the operator guide support matrix and docs/known-limitations.md, matching the scope decision DEC-2026-12-15. Gitea sends no conditional requests and reports no rate limit; the repository listing is paginated (50 per page, bounded by HANGAR_DISCOVERY_MAX_REPOS), so the earlier 50-repository cap no longer applies."
+status = "unverified"
+follow_up = ["spec 03"]
 
 [[claim.tests]]
 path = "backend/tests/integration/test_gitea_interrogate.py"
@@ -1114,6 +1141,15 @@ steps = "Read README.md lines 3-4 and the § Providers Gitea bullet."
 expected = "One consistent description of Gitea support."
 observed = "The introduction says GitHub today, Gitea 'designed-for'; § Providers says 'a first-class provider'. A Gitea adapter exists and is registered, but every test uses respx and no real Gitea has been run."
 revision = "5ebdb6492a7ac2906151cfc2458889e05f2990de"
+
+[[claim.evidence]]
+date = 2026-12-16
+class = "inspection"
+environment = "Worktree of branch 015-operator-docs (source checkout, read-only inspection, no product run)"
+steps = "grep -n -i 'gitea' README.md CONTRIBUTING.md docs/operator-guide.md docs/known-limitations.md; read backend/src/hangar/providers/gitea/adapter.py (_LISTING_PAGE_SIZE and the paging loop)."
+expected = "One consistent description of Gitea support that does not exceed the evidence."
+observed = "README introduction and § Providers, the operator guide and known limitations all call Gitea experimental and say it is tested only against simulated Gitea; CONTRIBUTING.md no longer describes providers (its stale '23-check catalog' Gitea section moved out). The adapter pages the listing 50 at a time until exhausted or HANGAR_DISCOVERY_MAX_REPOS."
+revision = "cfc570f697388769e0ba37988e345881cfa7cdb5"
 
 [[claim]]
 id = "README-FAILCLOSED-STARTUP"
@@ -1468,9 +1504,9 @@ journey = "A prospective user checks the terms."
 owner = "@pofallon"
 role = "launch"
 implementation = ["README.md", "LICENSE"]
-missing_proof = "README names the license (AGPL-3.0) and links LICENSE."
-status = "contradicted"
-follow_up = ["spec 11"]
+missing_proof = "Re-observe at a candidate revision that includes the spec 015 README (the next release, #216): README § License names the GNU AGPLv3, links LICENSE and the source repository."
+status = "unverified"
+follow_up = ["#216"]
 tests = []
 
 [[claim.evidence]]
@@ -1481,6 +1517,15 @@ steps = "Read README.md § License; head LICENSE."
 expected = "README names the license."
 observed = "README § License says only 'See repository for license details.' It neither names the license nor links it. The LICENSE file is the GNU Affero General Public License v3."
 revision = "5ebdb6492a7ac2906151cfc2458889e05f2990de"
+
+[[claim.evidence]]
+date = 2026-12-16
+class = "inspection"
+environment = "Worktree of branch 015-operator-docs (source checkout, read-only inspection, no product run)"
+steps = "Read README.md § License and the README introduction; GET https://api.github.com/repos/get2knowio/hangar anonymously (license.spdx_id)."
+expected = "README names the license and links it and the source."
+observed = "README § License names the GNU Affero General Public License v3.0, links LICENSE and https://github.com/get2knowio/hangar, and notes the network-use source obligation; the introduction repeats 'License: GNU AGPLv3' with the source link. GitHub reports license.spdx_id AGPL-3.0. Not yet at the candidate revision."
+revision = "cfc570f697388769e0ba37988e345881cfa7cdb5"
 
 [[claim]]
 id = "README-REMEDIATION-VERIFIED"
@@ -2268,6 +2313,185 @@ class = "mocked"
 path = "backend/tests/integration/test_bulk_remediation.py"
 names = []
 class = "mocked"
+
+[[claim]]
+id = "README-FIT"
+title = "The README says who Hangar is for and what it does not do"
+claim = "Hangar is for a single operator who runs a container behind their own proxy or IdP; it is not hosted, not multi-user, makes no unattended fleet-wide changes, does not push to a default branch, does not store source code and does not use the git provider as its login; Postgres, GitHub Enterprise and Gitea are experimental."
+source = "README § Is Hangar for you?"
+journey = "A stranger decides from the README whether Hangar fits."
+owner = "@pofallon"
+role = "launch"
+implementation = ["README.md", "docs/operator-guide.md", "docs/known-limitations.md"]
+missing_proof = "Each statement is backed by its own claim (README-PR-FIRST, README-ACCESS-MODES, README-GITEA, BULK-REMEDIATION) or the scope decision; the fit statement itself is re-observed at the candidate revision that includes it (#216). That repository files are read but not stored is from the persistence model (the repos table holds results, not file bodies) and is not separately tested."
+status = "unverified"
+follow_up = ["#216"]
+tests = []
+
+[[claim.evidence]]
+date = 2026-12-16
+class = "inspection"
+environment = "Worktree of branch 015-operator-docs (source checkout, read-only inspection, no product run)"
+steps = "Read README.md § Is Hangar for you? against DEC-2026-12-15 and backend/src/hangar/persistence/models.py (RepoRow columns)."
+expected = "Every fit statement matches the ledger scope decision and the code."
+observed = "Matches: single operator and experimental paths as in DEC-2026-12-15; bulk writes off by default; RepoRow stores results, reasons, PR details and the evaluated SHA, no file contents."
+revision = "cfc570f697388769e0ba37988e345881cfa7cdb5"
+
+[[claim]]
+id = "README-VERSION-STATUS"
+title = "The README names the newest release, what it lacks and how to pin"
+claim = "The newest published release is 0.3.11 and predates everything under [Unreleased]; the docs describe main; latest, 0 and 0.3 do not point at 0.3.11; 0.3.11 and earlier are unsigned; operators pin a version and digest."
+source = "README § Status and versions"
+journey = "An operator chooses which image to run."
+owner = "@pofallon"
+role = "release"
+implementation = ["README.md", "docs/operator-guide.md", "SECURITY.md", "CHANGELOG.md"]
+missing_proof = "Re-observe after the first gated release (#216): the README must then name that release and its digest, and the alias statement must be re-checked with compare."
+status = "unverified"
+follow_up = ["#216"]
+tests = []
+
+[[claim.evidence]]
+date = 2026-12-16
+class = "inspection"
+environment = "Anonymous GitHub REST and GHCR endpoints from the spec 015 worktree; no token"
+steps = "env -u GITHUB_TOKEN python scripts/release_ledger.py compare; read README.md § Status and versions."
+expected = "The README's version and tag statements match the registry."
+observed = "compare (anonymous): release v0.3.11 at 281f15e, main 70 commits ahead at 1e1858d; latest, 0 and 0.3 resolve to sha256:44449ec0e63c735d335c631ea7d729849dcf334185af5900998d1eacb7910cfc and 0.3.11 to sha256:fd57a43e07e796d204d5b181ac712f8260f8ebbe464522b5a62708dc512c9c77, so the aliases do not match the release. The README states exactly this and pins 0.3.11 by that digest."
+revision = "cfc570f697388769e0ba37988e345881cfa7cdb5"
+
+[[claim]]
+id = "SECURITY-REPORTING"
+title = "Security reports have a private route that exists"
+claim = "A reporter is never sent to a public issue with details: GitHub private vulnerability reporting is the intended channel, and while it is disabled a content-free Security contact request form gets the reporter a private channel."
+source = "README § Getting help; SECURITY.md § Reporting a vulnerability"
+journey = "Someone who found a vulnerability looks for where to report it."
+owner = "@pofallon"
+role = "security"
+implementation = ["SECURITY.md", ".github/ISSUE_TEMPLATE/security_contact.yml", ".github/ISSUE_TEMPLATE/config.yml", ".github/ISSUE_TEMPLATE/bug_report.yml"]
+missing_proof = "Private vulnerability reporting enabled on the repository and observed anonymously as enabled (#237); then a test report through it, acknowledged."
+status = "contradicted"
+follow_up = ["#237"]
+
+[[claim.tests]]
+path = "backend/tests/unit/test_doc_links.py"
+names = ["test_the_security_contact_form_collects_no_details", "test_the_issue_chooser_links_only_channels_that_exist_in_the_repository", "test_every_issue_form_linked_from_the_docs_exists"]
+class = "mocked"
+
+[[claim.evidence]]
+date = 2026-12-16
+class = "inspection"
+environment = "Anonymous GitHub REST request; no token"
+steps = "curl https://api.github.com/repos/get2knowio/hangar/private-vulnerability-reporting; read SECURITY.md and .github/ISSUE_TEMPLATE/ on main."
+expected = "The channel SECURITY.md names is enabled."
+observed = "The response is {\"enabled\": false}. On main, SECURITY.md, the bug form and the issue chooser all sent reporters to security/advisories/new; the chooser also linked Discussions, which are disabled (has_discussions false). Spec 015 states the observed state in SECURITY.md and adds the content-free form; the intended channel stays disabled until the owner enables it."
+revision = "1e1858d1ecd54144620504e2ed90fa17ca4a73be"
+
+[[claim]]
+id = "SECURITY-ACK"
+title = "Security reports are acknowledged within seven days"
+claim = "SECURITY.md states a seven-day acknowledgment target."
+source = "SECURITY.md § What to expect"
+journey = "A reporter waits for a response."
+owner = "@pofallon"
+role = "security"
+implementation = ["SECURITY.md"]
+missing_proof = "An open owner decision (#237): who receives and acknowledges reports and how they are notified. No responder is named in the repository; the docs call the seven days a target and invent no owner."
+status = "unverified"
+follow_up = ["#237"]
+tests = []
+
+[[claim]]
+id = "DOCS-OPERATOR-GUIDE"
+title = "A second person reaches real results from the operator docs alone"
+claim = "The operator guide covers the support matrix, install, authentication, permissions, data stored and sent, network, webhooks, polling limits, scoring, remediation tiers, backup, upgrade, uninstall and troubleshooting, separately from development setup, so a second person can go from an empty host to real results without private instructions."
+source = "docs/operator-guide.md"
+sc = ["SC-006"]
+journey = "A new operator follows the README and the operator guide on a fresh host to a working instance connected to their own provider."
+owner = "@pofallon"
+role = "launch"
+implementation = ["README.md", "docs/operator-guide.md", "docs/configuration.md", "docs/known-limitations.md", "CONTRIBUTING.md"]
+missing_proof = "The fresh-host walkthrough (docs/operator-guide.md) performed by someone other than the authors, with no private instructions, recorded sanitized in #237. Steps that need Docker were not run by the spec 015 author (no daemon in its environment)."
+status = "unverified"
+follow_up = ["#237", "spec 10"]
+
+[[claim.tests]]
+path = "backend/tests/unit/test_doc_links.py"
+names = ["test_the_committed_docs_have_no_broken_relative_link_or_anchor", "test_the_operator_docs_are_in_scope"]
+class = "mocked"
+
+[[claim.tests]]
+path = "backend/tests/unit/test_settings_trace.py"
+names = ["test_every_setting_is_in_the_configuration_reference"]
+class = "mocked"
+
+[[claim.evidence]]
+date = 2026-12-16
+class = "inspection"
+environment = "Worktree of branch 015-operator-docs (source checkout, read-only inspection, no product run)"
+steps = "Read docs/operator-guide.md headings against the 13 topics of prompt 11; grep CONTRIBUTING.md for operator content; python scripts/check_links.py."
+expected = "Every topic has a section; development and operation are separate; links resolve."
+observed = "All 13 topics have a section, plus install, known limitations, getting help and a fresh-host walkthrough. CONTRIBUTING.md holds development only and points to the guide; the configuration table moved to docs/configuration.md and the settings-trace test reads it there. 0 broken relative links or anchors. Not followed by a second person."
+revision = "cfc570f697388769e0ba37988e345881cfa7cdb5"
+
+[[claim]]
+id = "DOCS-LINKS"
+title = "Published links and anchors resolve for an unauthenticated reader"
+claim = "Every relative link and anchor in the published Markdown resolves (checked offline on every pull request), and absolute links are checked anonymously by the Docs links workflow, which fails only on 404 or 410."
+source = "docs/release/repository-controls.md § Links and commands"
+journey = "A reader with no GitHub account follows the docs' links."
+owner = "@pofallon"
+role = "launch"
+implementation = ["scripts/check_links.py", "scripts/links_pending.txt", ".github/workflows/docs-links.yml"]
+missing_proof = "A passing anonymous run of the Docs links workflow on main after merge (the PR #241 run passed on its head), and re-observation at the next candidate revision (#216). From the spec 015 sandbox 38 of 55 absolute links could not be fetched (egress limits), which is not evidence either way."
+status = "unverified"
+follow_up = ["#216"]
+
+[[claim.tests]]
+path = "backend/tests/unit/test_doc_links.py"
+names = []
+class = "mocked"
+
+[[claim.evidence]]
+date = 2026-12-16
+class = "mocked"
+environment = "Worktree of branch 015-operator-docs, hermetic pytest and the script offline; external run with no token from a sandbox with restricted egress"
+steps = "python scripts/check_links.py; env -u GITHUB_TOKEN -u GH_TOKEN python scripts/check_links.py --external"
+expected = "0 broken relative links or anchors; no absolute link broken."
+observed = "Offline: 0 broken across the published Markdown. External (anonymous): 17 ok, 0 broken, 38 unavailable to this sandbox (third-party hosts refused by its egress proxy; github.com answered 403 to scripted requests)."
+revision = "cfc570f697388769e0ba37988e345881cfa7cdb5"
+
+[[claim.evidence]]
+date = 2026-12-16
+class = "inspection"
+environment = "GitHub-hosted ubuntu runner, workflow 'Docs links' job 'Docs links (unauthenticated)' on PR #241; the script reads no token and sends no credentials"
+steps = "python scripts/check_links.py --external --timeout 20; run https://github.com/get2knowio/hangar/actions/runs/49873459559/job/153689591490, PR head 2ff6dab764bb125ae68185b8bfd6fe2903d688b5"
+expected = "0 broken relative links or anchors; no absolute link broken."
+observed = "relative links: 0 broken across 28 Markdown files; external links: 57 ok, 0 broken, 0 unavailable to an unauthenticated reader. Observed on the PR head, not on main."
+revision = "2ff6dab764bb125ae68185b8bfd6fe2903d688b5"
+
+[[claim]]
+id = "REPO-CONTROLS-62"
+title = "Hangar's own repository controls are reviewed with evidence"
+claim = "Each #62 control has an observed value or 'not visible' and a disposition, recorded in docs/release/repository-controls.md."
+source = "docs/release/repository-controls.md"
+journey = "A maintainer checks Hangar's repository against its own policy."
+owner = "@pofallon"
+role = "security"
+implementation = ["docs/release/repository-controls.md"]
+missing_proof = "Owner actions in #237: enable secret scanning and push protection, add topics, read and set the default GITHUB_TOKEN permission, read and require organization 2FA, decide release-please versus a recorded suppression. Rows marked 'not visible' stay unverified until the owner records them."
+status = "unverified"
+follow_up = ["#237", "#62"]
+tests = []
+
+[[claim.evidence]]
+date = 2026-12-16
+class = "inspection"
+environment = "GitHub REST from the spec 015 worktree: anonymous curl where possible, else a repository-scoped token; no organization or Actions-settings access"
+steps = "GET /repos/get2knowio/hangar, /private-vulnerability-reporting and /dependency-graph/sbom (anonymous); /branches/main/protection, /community/profile, /commits/<sha>/check-runs and /contents/release-please-config.json (token)."
+expected = "A value or 'not visible' and a disposition for every #62 control."
+observed = "Secret scanning and push protection disabled; topics empty; dependency graph available (SBOM export 200; Dependency review succeeded on PR #236); CodeQL runs succeeded on main; no release-please config; private vulnerability reporting disabled; discussions disabled; workflow-permission default and org 2FA not visible to the reviewer."
+revision = "1e1858d1ecd54144620504e2ed90fa17ca4a73be"
 
 [[matrix]]
 path = "github-app"

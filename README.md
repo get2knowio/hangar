@@ -1,28 +1,93 @@
 # Hangar
 
-**Hangar** is a self-hosted, single-operator *fleet control plane* for your repositories.
-It aggregates every repo across one or more provider connections (GitHub today, Gitea
-designed-for) into one dashboard, scores each repo against a declarative best-practice
-**policy**, and lets you remediate hygiene drift in place — every content change delivered
-as a **pull request, never a push**.
+**Hangar** is a self-hosted, single-operator *fleet control plane* for your repositories. It
+gathers every repository from one or more provider connections into one dashboard, scores each
+against a declarative best-practice **policy** of 32 checks, and lets you fix hygiene drift in
+place — every content change delivered as a **pull request, never a push**.
 
-It is provider-agnostic at its core, fail-closed behind a reverse-proxy SSO layer, and
-built to run as a single Docker Compose stack on a modest homelab host.
+The beta targets GitHub.com through a GitHub App. GitHub Enterprise Server, personal access
+tokens and Gitea are implemented too; GitHub Enterprise Cloud with data residency is deferred.
+Every path — the GitHub App one included — is still classified **experimental**: implemented
+and tested against simulated providers, not yet run against a real one. Hangar runs as one
+container behind your own login (a forward-auth reverse proxy or OIDC) on a modest homelab
+host.
+
+**Status: beta candidate, not yet released.** Read [Status and versions](#status-and-versions)
+before installing. Source: <https://github.com/get2knowio/hangar> · License: GNU AGPLv3
+([LICENSE](LICENSE)).
+
+---
+
+## Is Hangar for you?
+
+**A good fit if you** maintain a portfolio of repositories on GitHub (or, experimentally, GHES
+or Gitea), want one standing answer to *what needs my attention* and *is every repository
+configured the way I decided*, and are comfortable running a Docker container behind your own
+reverse proxy or identity provider.
+
+**Not a fit if you need**: a hosted service; several users with roles (Hangar has one
+operator); automatic, unattended changes across the fleet (every fix is operator-triggered and
+bulk writes are off by default); a code-quality or vulnerability scanner (Hangar reads the
+signals your provider already exposes); or support you can rely on today for Postgres,
+GitHub Enterprise or Gitea (all experimental).
+
+What it does **not** do: push to a default branch, store your source code, or use your git
+provider as its login. What it has **not** proven yet: any run against a real provider — see
+[known limitations](docs/known-limitations.md).
+
+---
+
+## Status and versions
+
+| | |
+|---|---|
+| Newest published release | **0.3.11** (2026-07-07), `ghcr.io/get2knowio/hangar:0.3.11@sha256:fd57a43e07e796d204d5b181ac712f8260f8ebbe464522b5a62708dc512c9c77` |
+| These docs describe | the **next release** — the `main` branch, unreleased |
+| What 0.3.11 lacks | everything under `[Unreleased]` in the [CHANGELOG](CHANGELOG.md): the `HANGAR_ACCESS_MODE` selector and its startup checks, provider-verified remediation, safe bulk remediation, agent access over MCP and the agent fix workflow, backup/upgrade tooling. If you run 0.3.11, follow [its own README](https://github.com/get2knowio/hangar/blob/v0.3.11/README.md). |
+| Image tags | `latest`, `0` and `0.3` **do not** point at 0.3.11 today; 0.3.11 and earlier are unsigned. Pin a version **and** digest. |
+| Next release | through the gated, signed release pipeline; pending an owner action ([#216](https://github.com/get2knowio/hangar/issues/216)) |
+| Beta scope and evidence | the maintainer's recorded scope decision and the per-claim evidence: [release ledger](docs/release/LEDGER.md) |
+
+The beta's **support matrix** (every path *experimental* or *deferred*; none *supported* until
+it has been run against a real provider and recorded) is in the
+[operator guide](docs/operator-guide.md#support-matrix). Changes per version are in the
+[CHANGELOG](CHANGELOG.md); current gaps are in [known limitations](docs/known-limitations.md).
+
+---
+
+## See it
+
+Screenshots of the current `main` build running with the offline **demo data**
+(`HANGAR_SEED_DEMO_DATA=true`) — sample fixtures, not a real fleet; the demo connections are
+labelled *Demo* on the Providers screen.
+
+| Fleet overview | Repository detail |
+|---|---|
+| ![Fleet overview with demo data: open PRs, CI failing, security alerts, compliance and a needs-attention list](docs/images/overview.png) | ![Repository detail with demo data: score breakdown, open pull requests, CI and the per-check findings with their fix tier](docs/images/repo-detail.png) |
+| **Scorecard** | **Providers & access** |
+| ![Scorecard with demo data: the repository by check matrix](docs/images/scorecard.png) | ![Providers and access with demo data: the evaluation-mode warning and three demo connections](docs/images/providers.png) |
+
+---
 
 ## Running Hangar
 
-Hangar ships as a prebuilt multi-arch **Docker image** on GHCR —
-[`ghcr.io/get2knowio/hangar`](https://github.com/get2knowio/hangar/pkgs/container/hangar) — and
-runs as a single Docker Compose stack. The fastest look, no source checkout:
+Hangar ships as a multi-arch image, [`ghcr.io/get2knowio/hangar`](https://github.com/get2knowio/hangar/pkgs/container/hangar),
+and runs as a single Docker Compose stack.
 
-```bash
-docker compose -f deploy/docker-compose.example.yml up -d   # then open http://127.0.0.1:8000
-```
+1. **First run**: the [quickstart](docs/quickstart.md) takes you from an empty host to the
+   running UI.
+2. **Pin the image** by version and digest (`HANGAR_IMAGE=ghcr.io/get2knowio/hangar:<version>@sha256:<digest>`);
+   never deploy `latest` — see [Status and versions](#status-and-versions) and
+   [Install a pinned image](docs/operator-guide.md#install-a-pinned-image).
+3. **Before exposing it to a network**, choose an access mode (`forward-auth` or `oidc`) and set
+   `HANGAR_SECRET_KEY`. The example Compose file starts in `disabled` mode — **no access
+   control** — published on `127.0.0.1` only.
+4. **Everything else** — authentication, connecting providers and their permissions, what is
+   stored and sent, webhooks, polling limits, backup, upgrade, uninstall and troubleshooting —
+   is in the [**operator guide**](docs/operator-guide.md); every setting is in the
+   [configuration reference](docs/configuration.md).
 
-That boots a no-auth instance bound to loopback — fine for kicking the tyres. **Before exposing
-it to a network, set an access mode and a secret key.** The full run modes (local dev, the
-Traefik + SSO stack, Postgres) and the complete configuration reference live in
-[**CONTRIBUTING.md**](CONTRIBUTING.md).
+Developing Hangar instead? See [CONTRIBUTING.md](CONTRIBUTING.md).
 
 ---
 
@@ -52,12 +117,17 @@ one-shot into a standing control plane** — continuous visibility, a declarativ
 ```
  connect a provider ──▶ poll & interrogate ──▶ score against policy ──▶ remediate (PR-first)
  (GitHub App / token)   (background, cached,    (32-check catalog,       (operator-triggered,
-                         ETag-conditional)       pass/fail/unknown)        audit-logged)
+                         rate-limit budgeted)    pass/fail/unknown)        audit-logged)
 ```
 
-- **Reads never hit the provider live.** A background poller interrogates each repo with
-  conditional (ETag) requests and stores a normalized snapshot; page loads read the cache and
-  evaluate the catalog. A poll that finds nothing changed costs no API quota.
+- **Reads never hit the provider live.** A background poller interrogates each repo and stores a
+  normalized snapshot; page loads read the cache and evaluate the catalog. The poller spends at
+  most a configurable share of the provider's hourly quota and keeps the rest in reserve. Most
+  GitHub reads are conditional (ETag), but an unchanged poll is **not** free: about two
+  quota-consuming requests per unchanged repository in the mocked measurement, and Gitea sends
+  no conditional requests. Real-provider measurement is pending
+  ([#225](https://github.com/get2knowio/hangar/issues/225)); the arithmetic is in
+  [docs/sync-cost.md](docs/sync-cost.md).
 - **Every connection is scoped and attributed.** Repos, findings, and remediations always
   carry their originating provider connection — two same-named repos across connections never
   collide.
@@ -70,7 +140,8 @@ The **core concepts** are deliberately platform-neutral so GitHub and Gitea map 
 vocabulary: a **Fleet** is the union of watched repos; a **Provider connection** is one
 configured credential + scope; a **Check** is one evaluable rule; a **Policy** is an ordered
 set of checks; a **Finding** is one check evaluated against one repo; a **Remediation** is the
-action that resolves it.
+action that resolves it. How a score is computed, with worked examples:
+[operator guide → Scoring examples](docs/operator-guide.md#scoring-examples).
 
 ---
 
@@ -182,6 +253,9 @@ intentionally doesn't satisfy.
   is still interrogated. Suppressions are picked up on the **next sync** after you commit the
   file, and the check is re-scored when you remove it.
 
+How suppressions are validated and re-evaluated, and how they change the score:
+[docs/scoring.md](docs/scoring.md).
+
 This keeps the score meaningful: it reflects the checks you've actually decided *should* apply
 to a given repo, per repo, in version control — not a blanket global waiver.
 
@@ -189,16 +263,18 @@ to a given repo, per repo, in version control — not a blanket global waiver.
 
 ## Providers
 
-- **GitHub** — the live adapter. Connect in two clicks with the built-in **Connect with
-  GitHub** flow (Hangar creates *your own* least-privilege GitHub App — no tokens to paste),
-  or bring your own App / PAT. GitHub Enterprise (GHES and GHEC data-residency) is supported.
-- **[Gitea](https://about.gitea.com/)** — a first-class provider; because Gitea's REST API is GitHub-shaped, the same
-  32-check catalog, scorecard, and PR-first remediation apply. Signals OSS Gitea has no
-  equivalent for (alerts, secret/code scanning, workflow-permissions, org 2FA) honestly report
-  `unknown` rather than a fabricated result.
+| Provider | Beta classification | Notes |
+|---|---|---|
+| **GitHub.com** via a GitHub App | experimental; the beta's included path | The built-in **Connect with GitHub** flow creates *your own* least-privilege GitHub App — no tokens to paste — or bring your own App. |
+| GitHub personal access token | experimental | Only mocked coverage. |
+| GitHub Enterprise Server | experimental | Host derivation and one mocked flow; no GHES version run. |
+| GitHub Enterprise Cloud with data residency | deferred | Not offered in the beta. |
+| **[Gitea](https://about.gitea.com/)** | experimental | The same 32-check catalog, scorecard and PR-first remediation apply. Signals OSS Gitea has no equivalent for (alerts, secret/code scanning, workflow permissions, org 2FA) report `unknown`. No conditional requests; no real Gitea version run. |
 
-Setup for both — including least-privilege scopes, webhooks, and Enterprise hosts — is in
-[**CONTRIBUTING.md**](CONTRIBUTING.md#github-app-setup).
+"Experimental" means implemented and tested against simulated providers only. Connecting each
+provider, the permissions each check needs, webhooks and Enterprise hosts:
+[docs/connecting.md](docs/connecting.md) and the
+[operator guide](docs/operator-guide.md#connect-a-provider-and-grant-permissions).
 
 ---
 
@@ -216,26 +292,42 @@ Setup for both — including least-privilege scopes, webhooks, and Enterprise ho
 - **Remediation is PR-first.** Content changes are always pull requests — Hangar never pushes
   or force-pushes — and every correction is operator-triggered and written to an audit log.
 
-Details and configuration: [**CONTRIBUTING.md → Choosing an access mode**](CONTRIBUTING.md#choosing-an-access-mode).
+These are tested against simulated providers on every pull request; the packaged run against a
+real proxy and IdP is pending ([#209](https://github.com/get2knowio/hangar/issues/209)). Details:
+[operator guide → Authentication](docs/operator-guide.md#authentication) and
+[data stored and sent](docs/operator-guide.md#data-stored-and-data-sent). Reporting a
+vulnerability: [SECURITY.md](SECURITY.md).
 
 ---
 
 ## Documentation
 
-- [**CONTRIBUTING.md**](CONTRIBUTING.md) — run, configure, develop, and deploy Hangar.
-- Design & scope under [`specs/001-fleet-control-plane/`](specs/001-fleet-control-plane/):
-  [spec](specs/001-fleet-control-plane/spec.md) ·
-  [plan](specs/001-fleet-control-plane/plan.md) ·
-  [research](specs/001-fleet-control-plane/research.md) ·
-  [data model](specs/001-fleet-control-plane/data-model.md) ·
-  [OpenAPI contract](specs/001-fleet-control-plane/contracts/openapi.yaml) ·
-  [UI contract](specs/001-fleet-control-plane/contracts/ui-spec.md) ·
-  [quickstart](specs/001-fleet-control-plane/quickstart.md).
-- [Release qualification](docs/release/README.md) · [evidence ledger](docs/release/LEDGER.md) — what is and is not yet proven for the beta.
-- [Product requirements](prd.md) · Governance: [constitution](.specify/memory/constitution.md).
+| For | Read |
+|---|---|
+| Running Hangar | [Operator guide](docs/operator-guide.md) · [Quickstart](docs/quickstart.md) · [Configuration reference](docs/configuration.md) · [Connecting providers](docs/connecting.md) |
+| Operations | [Backup, upgrade, recovery](docs/operations/README.md) · [Verifying an image](docs/release/image-verification.md) · [Sync cost](docs/sync-cost.md) |
+| Understanding results | [Scoring](docs/scoring.md) · [Check inventory](docs/checks.md) · [Bulk remediation](docs/remediation-bulk.md) · [Agent access (MCP)](docs/agent-mcp.md) · [Agent fix workflow](docs/agent-workflow.md) |
+| What is proven | [Release ledger](docs/release/LEDGER.md) · [Known limitations](docs/known-limitations.md) · [Repository controls review](docs/release/repository-controls.md) · [CHANGELOG](CHANGELOG.md) |
+| Developing Hangar | [CONTRIBUTING.md](CONTRIBUTING.md) · design under [`specs/`](specs/001-fleet-control-plane/) · [Product requirements](prd.md) · [Constitution](.specify/memory/constitution.md) |
+
+---
+
+## Getting help
+
+| You have | Go to |
+|---|---|
+| A bug, a wrong result or a docs error | a [bug report](https://github.com/get2knowio/hangar/issues/new?template=bug_report.yml) — public; redact as the form asks |
+| An idea or a new check | a [feature request](https://github.com/get2knowio/hangar/issues/new?template=feature_request.yml) |
+| A vulnerability, an exposed credential, anything sensitive | **not a public issue** — [SECURITY.md](SECURITY.md) |
+
+Private vulnerability reporting is not enabled on this repository yet (observed 2026-12-16);
+[SECURITY.md](SECURITY.md) gives the interim route, which never asks you to post details in
+public.
 
 ---
 
 ## License
 
-See repository for license details.
+Hangar is free software under the **GNU Affero General Public License v3.0** — see
+[LICENSE](LICENSE). If you run a modified Hangar for others over a network, the AGPL requires
+you to offer them its source. Source code: <https://github.com/get2knowio/hangar>.
