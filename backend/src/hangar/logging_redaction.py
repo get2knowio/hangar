@@ -9,6 +9,7 @@ with a URL carrying a token, a library error quoting its input) is caught here.
 
 from __future__ import annotations
 
+import re
 from collections.abc import MutableMapping
 from typing import Any
 
@@ -49,6 +50,21 @@ def redact_text(text: str, secrets: list[str] | None = None) -> str:
         if secret in text:
             text = text.replace(secret, REDACTED)
     return text
+
+
+# ``scheme://user:secret@host`` — credentials embedded in a URL an error message echoes.
+_URL_USERINFO = re.compile(r"([A-Za-z][A-Za-z0-9+.-]*://)[^/@\s]+@")
+
+
+def redact_detail(text: str, *, limit: int = 240) -> str:
+    """A stored, operator-visible detail (audit result, bulk target detail), made safe.
+
+    Replaces every configured and decrypted secret, strips URL userinfo, and bounds the
+    length. Applied BEFORE a provider's error text is persisted (spec 011 FR-011), so a
+    message that echoes a token never reaches the database or the UI.
+    """
+    cleaned = _URL_USERINFO.sub(r"\1[redacted]@", redact_text(text))
+    return cleaned if len(cleaned) <= limit else cleaned[: limit - 1] + "…"
 
 
 def _scrub(value: Any, secrets: list[str]) -> Any:

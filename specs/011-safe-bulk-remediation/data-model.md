@@ -34,7 +34,7 @@ PK `(run_id, seq)`; index `(connection_id, repo_id)`.
 | `plan` | JSON \| null | frozen preview summary (below) |
 | `plan_digest` | str(80) \| null | spec 009 digest |
 | `state` | str(16) | `excluded`, `pending`, `running`, `succeeded`, `skipped`, `failed`, `cancelled` |
-| `outcome` | str(32) \| null | D5 codes, plus `interrupted`, `connection_removed`, `repo_removed`, `credential_unavailable`, `permission_revoked`, `finding_resolved`, `suppressed`, `quota_reserve`, `cancelled`, `error` |
+| `outcome` | str(32) \| null | D5 codes, plus `in_flight` (another correction is mid-write), `interrupted`, `connection_removed`, `repo_removed`, `credential_unavailable`, `permission_revoked`, `finding_resolved`, `suppressed`, `quota_reserve`, `cancelled`, `error` |
 | `pr_url`, `deep_link_url` | str(512) \| null | |
 | `audit_id` | int \| null | spec 009 audit row of the last attempt |
 | `attempts` | int | |
@@ -55,6 +55,7 @@ the change).
 run:    planned ─confirm→ running ─all terminal→ completed
         planned ─cancel→ cancelled (targets pending→cancelled)
         running ─cancel→ cancelling ─in-flight done→ cancelled
+        interrupted ─cancel→ cancelled (targets pending→cancelled)
         running/cancelling ─lease lost→ interrupted ─resume→ running
         completed/cancelled/interrupted ─retry (failed>0)→ running
 target: pending → running → succeeded | skipped | failed

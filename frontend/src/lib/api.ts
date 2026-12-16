@@ -111,9 +111,23 @@ export function remediationError(err: unknown): RemediationError | undefined {
     : undefined;
 }
 
-type RemediateBatchPath = paths["/checks/{check_id}/remediate-batch"]["post"];
-export type RemediateBatchResult = RemediateBatchPath["responses"][200]["content"]["application/json"];
-export type BatchTarget = { connection_id: string; repo_id: string };
+// ---- Bulk remediation (spec 011): plan → confirm → execute, with durable history ----
+export type BulkRun = components["schemas"]["BulkRun"];
+export type BulkTarget = components["schemas"]["BulkTarget"];
+export type BulkTargetRef = components["schemas"]["BulkTargetRef"];
+export type BulkError = components["schemas"]["BulkError"];
+export type BulkOutcome = components["schemas"]["BulkOutcome"];
+export type BulkExclusionReason = components["schemas"]["BulkExclusionReason"];
+export type BulkRunStatus = components["schemas"]["BulkRunStatus"];
+export type BulkTargetState = components["schemas"]["BulkTargetState"];
+export type BulkRunList = JSONResponse<"/bulk-runs", "get">;
+export type BulkAction = "confirm" | "resume" | "retry" | "cancel";
+
+/** The structured `detail` of a bulk error response (code + message), if the server sent one. */
+export function bulkError(err: unknown): BulkError | undefined {
+  const detail = (err as { data?: { detail?: unknown } } | undefined)?.data?.detail;
+  return detail && typeof detail === "object" && "code" in detail ? (detail as BulkError) : undefined;
+}
 
 // ---- Auth (pre-login probe lives at /auth/info, NOT under /api/v1) ----
 // Derived from the generated contract — /auth/info is documented in openapi.yaml.
@@ -192,19 +206,57 @@ export function useRemediate(connectionId: string, repoId: string) {
   });
 }
 
-export function useRemediateBatch() {
+const BULK_ACTIVE: BulkRunStatus[] = ["running", "cancelling"];
+
+export const useBulkRuns = () =>
+  useQuery({
+    queryKey: ["bulk-runs"],
+    queryFn: () => get<BulkRunList>("/bulk-runs"),
+    refetchInterval: (q) =>
+      q.state.data?.runs?.some((r) => BULK_ACTIVE.includes(r.status)) ? 2000 : false,
+  });
+
+/** One run; polled while it executes so progress and the final counts appear on their own. */
+export const useBulkRun = (runId: string | null) =>
+  useQuery({
+    queryKey: ["bulk-run", runId],
+    queryFn: () => get<BulkRun>(`/bulk-runs/${runId}`),
+    enabled: !!runId,
+    refetchInterval: (q) => (q.state.data && BULK_ACTIVE.includes(q.state.data.status) ? 1000 : false),
+  });
+
+function invalidateBulk(qc: ReturnType<typeof useQueryClient>) {
+  // A run touches many repos and the fleet aggregates + audit; invalidate broadly.
+  for (const key of ["bulk-runs", "bulk-run", "repo", "scorecard", "overview", "audit"]) {
+    qc.invalidateQueries({ queryKey: [key] });
+  }
+}
+
+/** Plan a bulk run: previews every in-scope target and freezes the plan. Writes nothing. */
+export function usePlanBulk() {
   const qc = useQueryClient();
   return useMutation({
-    mutationFn: async (vars: { checkId: string; targets: BatchTarget[] }) =>
-      (await send<RemediateBatchResult>(
-        "POST", `/checks/${vars.checkId}/remediate-batch`, { targets: vars.targets },
-      )).data,
-    onSuccess: () => {
-      // A batch touches many repos and the fleet aggregates + audit; invalidate broadly.
-      qc.invalidateQueries({ queryKey: ["repo"] });
-      qc.invalidateQueries({ queryKey: ["scorecard"] });
-      qc.invalidateQueries({ queryKey: ["overview"] });
-      qc.invalidateQueries({ queryKey: ["audit"] });
+    mutationFn: async (vars: { checkId: string; connectionIds: string[] | null; targets?: BulkTargetRef[] }) =>
+      (await send<BulkRun>("POST", `/checks/${vars.checkId}/bulk-plans`, {
+        connection_ids: vars.connectionIds,
+        ...(vars.targets ? { targets: vars.targets } : {}),
+      })).data,
+    onSuccess: (run) => {
+      qc.setQueryData(["bulk-run", run.id], run);
+      qc.invalidateQueries({ queryKey: ["bulk-runs"] });
+    },
+  });
+}
+
+/** Confirm, resume, retry (failed only) or cancel a run. */
+export function useBulkAction() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: async (vars: { runId: string; action: BulkAction }) =>
+      (await send<BulkRun>("POST", `/bulk-runs/${vars.runId}/${vars.action}`)).data,
+    onSuccess: (run) => {
+      qc.setQueryData(["bulk-run", run.id], run);
+      invalidateBulk(qc);
     },
   });
 }

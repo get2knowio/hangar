@@ -104,6 +104,18 @@ A repository that changes every cycle costs more than the steady-state figure; t
 still caps the cycle, so a busier fleet rotates more slowly rather than exhausting the quota.
 Lower `HANGAR_SYNC_QUOTA_SHARE` when the token is shared with other heavy users.
 
+## Bulk remediation
+
+A bulk remediation run (spec 011, [remediation-bulk.md](remediation-bulk.md)) spends the
+reserve the poller leaves, never all of it: before each target it checks the provider's
+reported quota and stops that connection's targets once `remaining ≤ reserve ÷ 2` (500 of
+5,000 at the defaults). The rest of that connection's targets fail as `quota_reserve` and
+can be retried after the reset; a 403/429 rate limit does the same as `rate_limited`. A
+connection is written one target at a time, at most `HANGAR_BULK_CONCURRENCY` connections in
+parallel, and a run includes at most 100 repositories. Planning previews each included
+target (a few reads each) and is bounded the same way: a target at the floor is excluded as
+`quota_reserve`.
+
 ## Gitea
 
 Gitea reports no rate-limit headers, so only `HANGAR_SYNC_REPOS_PER_CYCLE` bounds it (at the default, ~100 × 9 = 900 requests per cycle). File

@@ -636,13 +636,15 @@ paths:
             application/json:
               schema: { type: object, properties: { detail: { type: string } } }
 
-  /checks/{check_id}/remediate-batch:
+  /checks/{check_id}/bulk-plans:
     post:
       tags: [remediation]
       summary: >
-        Fleet-wide remediation — apply one check's correction across many repos in a single
-        operator action (PR-first, idempotent, one audit entry per repo; read-only
-        connections collapse to a deep-link). The kind is resolved server-side.
+        Plan a bulk remediation (spec 011). Enumerates every repository in the connection
+        scope (or the explicit subset), previews each included target with the spec 009
+        preview, and freezes the result as a `planned` run: each target's exact change and
+        `plan_digest`, or its exclusion reason. Writes nothing to any provider and records no
+        audit entry. Execution is a separate, explicit `confirm`.
       parameters:
         - { name: check_id, in: path, required: true, schema: { type: string } }
       requestBody:
@@ -651,42 +653,176 @@ paths:
           application/json:
             schema:
               type: object
-              required: [targets]
               properties:
+                connection_ids:
+                  type: array
+                  nullable: true
+                  items: { type: string }
+                  description: the scorecard's connection scope; null or empty means every connection
                 targets:
                   type: array
-                  items:
-                    type: object
-                    required: [connection_id, repo_id]
-                    properties:
-                      connection_id: { type: string }
-                      repo_id: { type: string }
+                  nullable: true
+                  description: an optional explicit subset (deduplicated); an unknown pair is listed as `not_found`
+                  items: { $ref: "#/components/schemas/BulkTargetRef" }
       responses:
         "200":
-          description: Per-target outcomes + a status roll-up
+          description: The frozen plan, with every target
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/BulkRun" }
+        "404": { description: Unknown check }
+        "409":
+          description: "`bulk_run_active`: another bulk run is in progress"
+          content:
+            application/json:
+              schema: { type: object, properties: { detail: { $ref: "#/components/schemas/BulkError" } } }
+        "422":
+          description: "`not_bulk_eligible` (a deep-link or report check) or `check_disabled`"
+          content:
+            application/json:
+              schema: { type: object, properties: { detail: { $ref: "#/components/schemas/BulkError" } } }
+
+  /bulk-runs:
+    get:
+      tags: [remediation]
+      summary: >
+        Bulk run history (spec 011), newest first, with counts computed from the durable
+        per-target rows. Never calls a provider. Survives restarts and connection removal.
+      parameters:
+        - { name: limit, in: query, required: false, schema: { type: integer, default: 20 } }
+      responses:
+        "200":
+          description: Runs without their targets, and whether bulk writes are enabled
           content:
             application/json:
               schema:
                 type: object
+                required: [runs, bulk_writes_enabled]
                 properties:
-                  check_id: { type: string }
-                  summary:
-                    type: object
-                    additionalProperties: { type: integer }
-                    description: count of targets per outcome status
-                  results:
-                    type: array
-                    items:
-                      type: object
-                      properties:
-                        connection_id: { type: string }
-                        repo_id: { type: string }
-                        status: { type: string, enum: [pr_open, fixed, applied, deep_link, reported, not_found, error], description: "`fixed` only on a demo connection (simulated); `applied` is a live settings write awaiting verification, never a pass" }
-                        pr_url: { type: string, nullable: true }
-                        deep_link_url: { type: string, nullable: true }
-                        idempotent_hit: { type: boolean }
-                        detail: { type: string, nullable: true }
-        "404": { description: Unknown check }
+                  runs: { type: array, items: { $ref: "#/components/schemas/BulkRun" } }
+                  bulk_writes_enabled: { type: boolean, description: HANGAR_BULK_WRITES; false means plans can be reviewed but not confirmed }
+
+  /bulk-runs/{run_id}:
+    get:
+      tags: [remediation]
+      summary: One bulk run with every target's plan, state, outcome and attribution (spec 011).
+      parameters:
+        - { name: run_id, in: path, required: true, schema: { type: string } }
+      responses:
+        "200":
+          description: The run
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/BulkRun" }
+        "404":
+          description: Unknown run
+          content:
+            application/json:
+              schema: { type: object, properties: { detail: { $ref: "#/components/schemas/BulkError" } } }
+
+  /bulk-runs/{run_id}/confirm:
+    post:
+      tags: [remediation]
+      summary: >
+        Confirm a planned run (spec 011): execute exactly the frozen selection, one target at
+        a time per connection and a bounded number of connections in parallel. Each target is
+        revalidated (connection, repository, grant, current finding, quota floor) and written
+        through spec 009 with its frozen `plan_digest`; a changed plan is not written.
+      parameters:
+        - { name: run_id, in: path, required: true, schema: { type: string } }
+      responses:
+        "202":
+          description: Accepted; poll the run
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/BulkRun" }
+        "404":
+          description: Unknown run
+          content:
+            application/json:
+              schema: { type: object, properties: { detail: { $ref: "#/components/schemas/BulkError" } } }
+        "409":
+          description: "`invalid_state`, `plan_expired`, `nothing_to_do`, `bulk_run_active` or `bulk_writes_disabled`"
+          content:
+            application/json:
+              schema: { type: object, properties: { detail: { $ref: "#/components/schemas/BulkError" } } }
+
+  /bulk-runs/{run_id}/resume:
+    post:
+      tags: [remediation]
+      summary: >
+        Resume an `interrupted` run (spec 011): continue its pending targets only. A target
+        that was mid-write is revalidated and spec 009 reuse surfaces an already-opened PR
+        instead of opening a second one.
+      parameters:
+        - { name: run_id, in: path, required: true, schema: { type: string } }
+      responses:
+        "202":
+          description: Accepted; poll the run
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/BulkRun" }
+        "404":
+          description: Unknown run
+          content:
+            application/json:
+              schema: { type: object, properties: { detail: { $ref: "#/components/schemas/BulkError" } } }
+        "409":
+          description: "`invalid_state`, `nothing_to_do`, `bulk_run_active` or `bulk_writes_disabled`"
+          content:
+            application/json:
+              schema: { type: object, properties: { detail: { $ref: "#/components/schemas/BulkError" } } }
+
+  /bulk-runs/{run_id}/retry:
+    post:
+      tags: [remediation]
+      summary: >
+        Retry the failed targets of a finished run (spec 011) — failed only; succeeded,
+        skipped, excluded and cancelled targets are never re-run.
+      parameters:
+        - { name: run_id, in: path, required: true, schema: { type: string } }
+      responses:
+        "202":
+          description: Accepted; poll the run
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/BulkRun" }
+        "404":
+          description: Unknown run
+          content:
+            application/json:
+              schema: { type: object, properties: { detail: { $ref: "#/components/schemas/BulkError" } } }
+        "409":
+          description: "`invalid_state`, `nothing_to_do`, `bulk_run_active` or `bulk_writes_disabled`"
+          content:
+            application/json:
+              schema: { type: object, properties: { detail: { $ref: "#/components/schemas/BulkError" } } }
+
+  /bulk-runs/{run_id}/cancel:
+    post:
+      tags: [remediation]
+      summary: >
+        Cancel a run (spec 011). A planned or interrupted run is cancelled at once (its pending
+        targets become `cancelled`). A running run stops starting targets: pending targets
+        become `cancelled`, a target already being written finishes and keeps its real outcome.
+      parameters:
+        - { name: run_id, in: path, required: true, schema: { type: string } }
+      responses:
+        "200":
+          description: The run after the cancel
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/BulkRun" }
+        "404":
+          description: Unknown run
+          content:
+            application/json:
+              schema: { type: object, properties: { detail: { $ref: "#/components/schemas/BulkError" } } }
+        "409":
+          description: "`invalid_state`: the run has already finished"
+          content:
+            application/json:
+              schema: { type: object, properties: { detail: { $ref: "#/components/schemas/BulkError" } } }
 
   /access/agent-tokens:
     get:
@@ -1272,6 +1408,91 @@ components:
         existing_pr_url: { type: string, nullable: true }
         branch_exists: { type: boolean }
         plan_digest: { type: string, description: binds consent to this exact change }
+    BulkTargetRef:
+      type: object
+      required: [connection_id, repo_id]
+      properties:
+        connection_id: { type: string }
+        repo_id: { type: string }
+    BulkRunStatus:
+      type: string
+      enum: [planned, running, cancelling, completed, cancelled, interrupted]
+      description: >-
+        `interrupted` means the process stopped (crash, redeploy, shutdown) while the run was
+        executing; it never resumes on its own.
+    BulkTargetState:
+      type: string
+      enum: [excluded, pending, running, succeeded, skipped, failed, cancelled]
+    BulkExclusionReason:
+      type: string
+      enum: [suppressed, not_failing, in_flight, read_only, pr_already_open, credential_unavailable, preview_failed, quota_reserve, not_found, over_limit]
+    BulkOutcome:
+      type: string
+      enum: [pr_opened, pr_reused, pr_already_open, in_flight, settings_applied, simulated, partial, plan_changed, content_unsafe, read_only, permission_revoked, permission_denied, finding_resolved, suppressed, connection_removed, repo_removed, credential_unavailable, rate_limited, quota_reserve, timeout, provider_error, interrupted, cancelled, error]
+      description: >-
+        a target's last result. `settings_applied` and `pr_opened` are writes awaiting
+        verification, never a pass. `timeout` means the provider did not answer: the change
+        may have been accepted, and a retry surfaces it rather than writing twice.
+    BulkError:
+      type: object
+      required: [code, message]
+      properties:
+        code: { type: string, enum: [not_found, not_bulk_eligible, check_disabled, bulk_run_active, invalid_state, plan_expired, nothing_to_do, bulk_writes_disabled] }
+        message: { type: string }
+    BulkTarget:
+      type: object
+      required: [seq, connection_id, connection_label, repo_id, disposition, state, attempts]
+      properties:
+        seq: { type: integer }
+        connection_id: { type: string }
+        connection_label: { type: string, description: recorded at plan time; kept after the connection is removed }
+        repo_id: { type: string }
+        disposition: { type: string, enum: [included, excluded] }
+        exclusion_reason: { allOf: [{ $ref: "#/components/schemas/BulkExclusionReason" }], nullable: true }
+        state: { $ref: "#/components/schemas/BulkTargetState" }
+        outcome: { allOf: [{ $ref: "#/components/schemas/BulkOutcome" }], nullable: true }
+        plan: { allOf: [{ $ref: "#/components/schemas/CorrectionPlan" }], nullable: true, description: the frozen change the operator confirmed }
+        plan_digest: { type: string, nullable: true }
+        pr_url: { type: string, nullable: true }
+        deep_link_url: { type: string, nullable: true }
+        audit_id: { type: integer, nullable: true, description: the audit entry of the last attempt }
+        attempts: { type: integer }
+        actor: { type: string, nullable: true, description: who started the last attempt }
+        detail: { type: string, nullable: true, description: redacted and bounded }
+        started_at: { type: string, format: date-time, nullable: true }
+        finished_at: { type: string, format: date-time, nullable: true }
+    BulkRun:
+      type: object
+      required: [id, check_id, check_label, kind, status, summary, outcomes, total, included, bulk_writes_enabled, can_confirm, can_cancel, can_resume, can_retry]
+      properties:
+        id: { type: string }
+        check_id: { type: string }
+        check_label: { type: string }
+        kind: { $ref: "#/components/schemas/RemediationKind" }
+        status: { $ref: "#/components/schemas/BulkRunStatus" }
+        connection_ids: { type: array, nullable: true, items: { type: string } }
+        planned_by: { type: string }
+        confirmed_by: { type: string, nullable: true }
+        created_at: { type: string, format: date-time, nullable: true }
+        confirmed_at: { type: string, format: date-time, nullable: true }
+        finished_at: { type: string, format: date-time, nullable: true }
+        expires_at: { type: string, format: date-time, nullable: true, description: a planned run cannot be confirmed after this }
+        summary:
+          type: object
+          additionalProperties: { type: integer }
+          description: count of targets per BulkTargetState (every state present), from the durable rows
+        outcomes:
+          type: object
+          additionalProperties: { type: integer }
+          description: count of targets per BulkOutcome
+        total: { type: integer }
+        included: { type: integer }
+        bulk_writes_enabled: { type: boolean }
+        can_confirm: { type: boolean }
+        can_cancel: { type: boolean }
+        can_resume: { type: boolean }
+        can_retry: { type: boolean }
+        targets: { type: array, items: { $ref: "#/components/schemas/BulkTarget" }, description: present on a single-run read }
     RemediationRecord:
       type: object
       description: >-

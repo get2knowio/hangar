@@ -37,6 +37,7 @@ class _Repo:
     ahead: dict[str, int] = field(default_factory=dict)
     pulls: list[dict] = field(default_factory=list)
     writes: list[tuple[str, str, dict]] = field(default_factory=list)  # (verb, path, body)
+    requests: list[tuple[str, str]] = field(default_factory=list)  # every (method, path) seen
     violations: list[str] = field(default_factory=list)
     next_pr: int = 77
 
@@ -128,6 +129,10 @@ class FakeGitHub(_Repo):
         self.security_updates_on = False
         self.fail_enable_security_updates = False
         self.pr_read_status: int | None = None  # force an error status on PR reads
+        # Spec 011 switches. ``revoked``: the grant was withdrawn — every request answers 401.
+        # ``timeout_after_pr``: the next PR creation is ACCEPTED, then the reply never arrives.
+        self.revoked = False
+        self.timeout_after_pr = False
 
     def install(self, mock: respx.MockRouter) -> None:
         base = rf"{re.escape(GITHUB_API)}/repos/{self.owner}/{self.name}"
@@ -138,6 +143,9 @@ class FakeGitHub(_Repo):
         path = request.url.path.split(f"/repos/{self.owner}/{self.name}", 1)[1]
         q = request.url.params
         body = json.loads(request.content) if request.content else {}
+        self.requests.append((method, path))
+        if self.revoked:
+            return httpx.Response(401, json={"message": "Bad credentials"})
         if body.get("force"):
             self.violations.append(f"force flag on {method} {path}")
         if method in ("PATCH", "DELETE") and "/git/refs" in path:
@@ -180,8 +188,14 @@ class FakeGitHub(_Repo):
             self.writes.append(("create_pr", body["head"], body))
             if body["head"] == self.default_branch:
                 self.violations.append("PR from the default branch")
+            if any(p["state"] == "open" and p["head"]["ref"] == body["head"] for p in self.pulls):
+                # As GitHub does: one open PR per head branch, so no retry can duplicate it.
+                return httpx.Response(422, json={"message": "A pull request already exists"})
             pr = self.open_pr(body["head"], self.next_pr)
             self.next_pr += 1
+            if self.timeout_after_pr:
+                self.timeout_after_pr = False
+                raise httpx.ReadTimeout("the reply never arrived", request=request)
             return httpx.Response(201, json=self._pr_json(pr))
         if m := re.fullmatch(r"/pulls/(\d+)", path):
             if self.pr_read_status is not None:

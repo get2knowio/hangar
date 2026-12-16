@@ -33,6 +33,7 @@ from hangar.domain.models import (
     Repo,
     kind_for_tier,
 )
+from hangar.logging_redaction import redact_detail
 from hangar.persistence import repositories as repo_store
 from hangar.providers.base import (
     ContentUnsafe,
@@ -184,7 +185,8 @@ class RemediationService:
             connection_label=connection.label,
             repo_id=repo.id,
             check_label=CATALOG[check_id].label,
-            result=result[:256],
+            # A provider error may echo a secret: redact before it is stored (spec 011).
+            result=redact_detail(result, limit=256),
             pr_url=pr_url,
             check_id=check_id,
             outcome=outcome,

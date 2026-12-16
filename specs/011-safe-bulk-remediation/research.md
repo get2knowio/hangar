@@ -36,6 +36,7 @@ the provider read is the last gate before the write.
 |---|---|
 | `idempotent_hit` | succeeded / `pr_already_open` |
 | (pre-check) cached determination `pending`: a Hangar PR is recorded open | succeeded / `pr_already_open`, no provider call |
+| (pre-check) cached determination `working`: another correction is mid-write | skipped / `in_flight`, no provider call |
 | `pr_opened` / `pr_reused` | succeeded / same |
 | `settings_applied` | succeeded / `settings_applied` |
 | `partial` | failed / `partial` (retry re-applies; enabling is idempotent) |

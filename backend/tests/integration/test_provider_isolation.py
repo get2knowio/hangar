@@ -137,7 +137,7 @@ def test_listing_a_live_connections_repos_is_refused(drill: TestClient) -> None:
 @pytest.mark.usefixtures("no_adapter")
 def test_bulk_remediation_refuses_live_targets_and_serves_demo_ones(drill: TestClient) -> None:
     r = drill.post(
-        "/api/v1/checks/security_md/remediate-batch",
+        "/api/v1/checks/security_md/bulk-plans",
         json={
             "targets": [
                 {"connection_id": LIVE_ID, "repo_id": "hangar"},
@@ -146,10 +146,11 @@ def test_bulk_remediation_refuses_live_targets_and_serves_demo_ones(drill: TestC
         },
     )
     assert r.status_code == 200, r.text
-    results = {x["connection_id"]: x for x in r.json()["results"]}
+    results = {x["connection_id"]: x for x in r.json()["targets"]}
+    # Spec 011: a live target under isolation is excluded with the refusal, never previewed.
+    assert results[LIVE_ID]["exclusion_reason"] == "credential_unavailable"
     assert "HANGAR_ISOLATE_PROVIDERS" in (results[LIVE_ID]["detail"] or "")
-    assert results[LIVE_ID]["pr_url"] is None
-    assert results["gh-main"]["pr_url"]
+    assert results["gh-main"]["disposition"] == "included"
 
 
 @pytest.mark.usefixtures("no_adapter")

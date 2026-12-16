@@ -57,3 +57,7 @@ Gains `check_id` and `outcome` (nullable for legacy rows): `pr_opened`, `pr_reus
 ## Bulk (`POST /checks/{check}/remediate-batch`)
 
 Unchanged, except a live settings result reports `applied` (was `fixed`).
+
+> Superseded by spec 011: the endpoint was removed in favour of planned bulk runs
+> (`/checks/{check_id}/bulk-plans`, `/bulk-runs/…`), which reuse this contract's preview,
+> `plan_digest` and branch/PR reuse per target.

@@ -2,6 +2,7 @@
    toggle (FR-005–FR-007). */
 
 import { useState } from "react";
+import { BulkRuns } from "../components/BulkRuns";
 import { ErrorState } from "../components/ErrorState";
 import { ScorecardMatrix } from "../components/ScorecardMatrix";
 import { useConnection } from "../app/state";
@@ -92,7 +93,7 @@ export function Scorecard() {
         </button>
       </div>
 
-      <ScorecardMatrix data={data} failingOnly={failingOnly} />
+      <ScorecardMatrix data={data} failingOnly={failingOnly} scope={active} />
 
       <div style={{ display: "flex", gap: 18, marginTop: 12, fontSize: 11, color: "var(--muted)", flexWrap: "wrap" }}>
         <span>
@@ -117,7 +118,10 @@ export function Scorecard() {
           </a>
         </span>
         <span>Click a repo to drill in →</span>
+        <span>Click a check's fail count to plan a bulk fix.</span>
       </div>
+
+      <BulkRuns />
     </div>
   );
 }

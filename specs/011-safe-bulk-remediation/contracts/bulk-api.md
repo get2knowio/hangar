@@ -34,7 +34,7 @@ Start (or continue) execution in the background; respond 202 with the `BulkRun`.
 
 ## `POST /bulk-runs/{run_id}/cancel`
 
-`planned` → `cancelled`; `running` → `cancelling` (→ `cancelled` when the in-flight target ends).
+`planned` → `cancelled`; `interrupted` → `cancelled` (pending targets abandoned); `running` → `cancelling` (→ `cancelled` when the in-flight target ends).
 200 `BulkRun`; 409 `invalid_state` otherwise.
 
 ## `BulkRun`

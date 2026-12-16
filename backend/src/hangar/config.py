@@ -194,6 +194,18 @@ class Settings(BaseSettings):
     github_max_concurrency: int = Field(
         default=8, description="max concurrent provider sub-requests per repo interrogation"
     )
+    # --- bulk remediation (spec 011) ---
+    # The fallback switch the prompt asks for: false keeps bulk PLANNING (read-only previews)
+    # and refuses every bulk write (confirm/resume/retry → 409). It only restricts; single-repo
+    # remediation is unaffected.
+    bulk_writes: bool = Field(
+        default=True, description="allow confirming bulk remediation runs (false: plan only)"
+    )
+    # How many connections a bulk run works on at once. Targets of one connection always run
+    # one at a time (GitHub asks for serial requests per credential); a plain bound, not a gate.
+    bulk_concurrency: int = Field(
+        default=2, ge=1, le=8, description="connections a bulk run works on in parallel"
+    )
     # Off by default — production runs against real provider connections only. Set true
     # (or use the test/offline harness) to load the prototype sample fixtures.
     seed_demo_data: bool = Field(default=False, description="load sample fixtures on first boot")

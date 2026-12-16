@@ -9,10 +9,10 @@ Ledger updated 2026-12-15 · schema 1
 | Status | Claims |
 |---|---|
 | verified | 0 |
-| unverified | 54 |
+| unverified | 55 |
 | failed | 1 |
 | contradicted | 5 |
-| total | 60 |
+| total | 61 |
 
 ### Current candidate
 
@@ -48,7 +48,7 @@ Ledger updated 2026-12-15 · schema 1
 |---|---|---|---|---|
 | `REL-TAGS` | Moving image tags resolve to the latest release | @pofallon | Spec 005 replaces the workflow: one trigger (tag push), promotion serialized across the repository, and a convergent highest-wins alias rule recomputed from the registry on every promotion (mocked tests cover the #202 burst in any order). The live tags are still stale. The claim stays failed until `compare` shows latest, 0 and 0.3 matching the newest release, after the owner runs `promotion.py realign --apply` or cuts the next release (#216). | spec 08, #202, #216 |
 
-### Unverified (54)
+### Unverified (55)
 
 | Claim | Title | Owner | Missing proof | Follow-up |
 |---|---|---|---|---|
@@ -106,6 +106,7 @@ Ledger updated 2026-12-15 · schema 1
 | `AGENT-TOKEN-BOUNDARY` | Agent tokens pass the same fail-closed access boundary and can be revoked | @pofallon | A packaged run behind a real forward-auth proxy routing /api/v1/agent/ past SSO, and in OIDC mode, with the owner's review of the token design (#221). | #221 |
 | `AGENT-VERIFY-HONEST` | Agent verification reports a pass only from a fresh provider read | @pofallon | A verification against a real provider after a real merge (#221). The GitHub and Gitea adapters now record the default-branch head commit a read evaluated and verification compares expected_revision with it (#222), but only against mocked providers; no real merge has been verified at a real revision. | #221 |
 | `AGENT-FIX-WORKFLOW` | A coding agent fixes a repo's findings in the requested mode, with one focused PR and honest verification | @pofallon | A run with a real coding agent (Claude Code and Codex) against a real repository and provider (#231, building on #221). The hermetic suite uses a scripted agent, a fixture provider over a local bare remote and a file-backed forge. | #231, #221 |
+| `BULK-REMEDIATION` | Bulk remediation runs only a reviewed, frozen plan, bounded, resumable and audited per target | @pofallon | A real-provider mixed batch (#235): duplicate repository names across two connections, a suppressed check, a read-only connection, an existing PR, a grant revoked between plan and confirm, a restart mid-run and resume, retry-failed-only, and connection removal, with the per-target table, the audit rows and the PR URLs recorded. The hermetic proof drives the real GitHub adapter against a faked API (including a timeout after the PR was created) and a scripted provider. | #235 |
 
 ## Verified (0)
 
@@ -179,7 +180,7 @@ Excluded:
 | GitHub Enterprise Cloud data residency | deferred | Not offered; there is no flow or detection test. |
 | Postgres | experimental | Never executed in tests or CI. |
 | arm64 image | experimental | Built under QEMU but never executed; stays experimental until spec 08 proves it. |
-| Bulk writes | experimental | Pending spec 07; users should apply corrections one at a time. |
+| Bulk writes | experimental | Spec 011 bounds bulk runs (frozen plan, revalidation, durable history; claim BULK-REMEDIATION) but only against fakes; until the real-provider run (#235) is recorded, treat bulk runs as experimental and set HANGAR_BULK_WRITES=false to keep single-repository fixes only. |
 | Managed hosting, multi-user roles, new providers and automatic fleet-wide changes | deferred | Outside the single-operator beta. |
 
 Gating claims: `REL-TAGS`, `REL-CANDIDATE`, `SC-007`, `SC-008`, `SC-009`, `SC-010`, `README-REMEDIATION-VERIFIED`, `README-COMPOSE-SETTINGS`, `README-CREDENTIAL-FAILCLOSED`, `README-QUICKSTART`, `README-GITHUB-CONNECT`, `README-ACCESS-MODES`, `README-PR-FIRST`, `SC-002`
@@ -1426,3 +1427,17 @@ _None._
   - `backend/tests/unit/test_agent_workflow_changes.py` [mocked]
 - Missing proof: A run with a real coding agent (Claude Code and Codex) against a real repository and provider (#231, building on #221). The hermetic suite uses a scripted agent, a fixture provider over a local bare remote and a file-backed forge.
 - Follow-up: #231, #221
+
+### BULK-REMEDIATION — Bulk remediation runs only a reviewed, frozen plan, bounded, resumable and audited per target
+
+- Status: **unverified** · Owner: @pofallon · Role: security
+- Source: spec 011 FR-001..FR-018, SC-001..SC-006
+- Claim: A bulk run previews every repository in the connection scope and freezes each target's change (spec 009 plan digest) or its typed exclusion reason before anything is written. Confirm executes only that selection, one target at a time per connection with bounded connection parallelism and a quota floor below the poller's reserve; each target is revalidated (connection, repository, grant, current finding) and a changed plan is not written. Cancel, crash or redeploy (interrupted), resume and retry-failed-only are defined; a timeout after the provider accepted a PR does not open a second PR on retry. Per-target history is durable, attributable and redacted, and displayed counts are computed from it after a restart and after a connection is removed. HANGAR_BULK_WRITES=false keeps planning and refuses every bulk write.
+- Journey: An operator fixes one failing check across many repositories of several connections from the scorecard, reviews the plan, confirms it, and later resumes or retries it.
+- Implementation: `backend/src/hangar/services/fleet_remediation.py`, `backend/src/hangar/persistence/bulk_store.py`, `backend/src/hangar/api/bulk.py`, `frontend/src/components/BulkRemediation.tsx`, `docs/remediation-bulk.md`
+- Existing tests:
+  - `backend/tests/integration/test_bulk_mixed_batch.py` [mocked]: test_the_mixed_batch
+  - `backend/tests/integration/test_bulk_execution.py` [mocked]
+  - `backend/tests/integration/test_bulk_remediation.py` [mocked]
+- Missing proof: A real-provider mixed batch (#235): duplicate repository names across two connections, a suppressed check, a read-only connection, an existing PR, a grant revoked between plan and confirm, a restart mid-run and resume, retry-failed-only, and connection removal, with the per-target table, the audit rows and the PR URLs recorded. The hermetic proof drives the real GitHub adapter against a faked API (including a timeout after the PR was created) and a scripted provider.
+- Follow-up: #235

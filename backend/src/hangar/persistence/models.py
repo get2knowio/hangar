@@ -238,6 +238,61 @@ class AuditRow(Base):
     outcome: Mapped[str | None] = mapped_column(String(32), nullable=True)
 
 
+class BulkRunRow(Base):
+    """One bulk remediation run: a frozen plan for one check over one filter (spec 011).
+
+    Durable history: no foreign key to connections, so a run outlives a connection's removal
+    just as the audit log does. Counts are never stored here — they are computed from
+    :class:`BulkTargetRow` on every read.
+    """
+
+    __tablename__ = "bulk_runs"
+
+    id: Mapped[str] = mapped_column(String(32), primary_key=True)
+    check_id: Mapped[str] = mapped_column(String(64))
+    kind: Mapped[str] = mapped_column(String(32))
+    connection_ids: Mapped[list | None] = mapped_column(JSON, nullable=True)
+    requested_targets: Mapped[list | None] = mapped_column(JSON, nullable=True)
+    status: Mapped[str] = mapped_column(String(16))
+    planned_by: Mapped[str] = mapped_column(String(128))
+    confirmed_by: Mapped[str | None] = mapped_column(String(128), nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    confirmed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    finished_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    updated_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    # The executing process's token and how long its claim lasts (restart detection, D7).
+    lease_owner: Mapped[str | None] = mapped_column(String(32), nullable=True)
+    lease_until: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+
+
+class BulkTargetRow(Base):
+    """One ``(connection, repo)`` of a bulk run, keyed by the pair — never the name alone."""
+
+    __tablename__ = "bulk_targets"
+    __table_args__ = (Index("ix_bulk_targets_repo", "connection_id", "repo_id"),)
+
+    run_id: Mapped[str] = mapped_column(String(32), primary_key=True)
+    seq: Mapped[int] = mapped_column(Integer, primary_key=True)
+    connection_id: Mapped[str] = mapped_column(String(64))
+    # The label as it was when planned, so history still reads after the connection is gone.
+    connection_label: Mapped[str] = mapped_column(String(128))
+    repo_id: Mapped[str] = mapped_column(String(128))
+    disposition: Mapped[str] = mapped_column(String(16))
+    exclusion_reason: Mapped[str | None] = mapped_column(String(32), nullable=True)
+    plan: Mapped[dict | None] = mapped_column(JSON, nullable=True)
+    plan_digest: Mapped[str | None] = mapped_column(String(80), nullable=True)
+    state: Mapped[str] = mapped_column(String(16))
+    outcome: Mapped[str | None] = mapped_column(String(32), nullable=True)
+    pr_url: Mapped[str | None] = mapped_column(String(512), nullable=True)
+    deep_link_url: Mapped[str | None] = mapped_column(String(512), nullable=True)
+    audit_id: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    attempts: Mapped[int] = mapped_column(Integer, default=0)
+    actor: Mapped[str | None] = mapped_column(String(128), nullable=True)
+    detail: Mapped[str | None] = mapped_column(String(256), nullable=True)
+    started_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    finished_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+
+
 class PolicyRow(Base):
     __tablename__ = "policy"
 
