@@ -1282,8 +1282,13 @@ components:
         demo: { type: boolean, description: "seeded demo fixture served by the offline simulator; never holds a live credential (spec 003)" }
         credential_status:
           type: string
-          enum: [demo, ok, missing, unreadable]
-          description: "secret-free credential state; missing/unreadable connections fail closed"
+          enum: [demo, ok, missing, unreadable, rejected]
+          description: "secret-free credential state; missing/unreadable connections fail closed; rejected = the provider refused a credential that still decrypts (401, or a refused GitHub App installation-token mint), until it accepts it again or the credential is replaced/reconnected (#210)"
+        credential_rejected_at:
+          type: string
+          format: date-time
+          nullable: true
+          description: "when the provider was first seen rejecting the credential; null unless credential_status is rejected (#210)"
         scope: { type: string }
         auth_mode: { type: string }
         base_url: { type: string, description: "provider browser host this connection targets (github.com, or a GHES/GHEC enterprise host)" }
@@ -1359,7 +1364,8 @@ components:
           type: string
           enum: [evaluation-mode, legacy-selector, public-bind, ignored-setting, broad-proxy-cidr,
                  oidc-tls-disabled, insecure-cookie, derived-redirect, derived-key,
-                 no-encryption-key, unreadable-credentials, provider-isolation]
+                 no-encryption-key, unreadable-credentials, rejected-credentials,
+                 provider-isolation, agent-access, agent-fix-pr]
         message: { type: string }
     FirstRun:
       type: object
@@ -1471,11 +1477,12 @@ components:
             can_store: { type: boolean }
         credentials:
           type: object
-          required: [ok, missing, unreadable, demo]
+          required: [ok, missing, unreadable, rejected, demo]
           properties:
             ok: { type: integer }
             missing: { type: integer }
             unreadable: { type: integer }
+            rejected: { type: integer, description: "connections whose credential the provider rejected (#210)" }
             demo: { type: integer }
         ignored: { type: array, items: { type: string }, description: "configured settings the active mode does not enforce" }
         warnings: { type: array, items: { $ref: "#/components/schemas/AccessWarning" } }

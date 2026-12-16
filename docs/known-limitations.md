@@ -45,8 +45,9 @@ Last reviewed: 2026-12-16, against `main` at `1e1858d`.
   platform (reported `unknown`), and no real Gitea version run (ledger `README-GITEA`).
 - **GitHub PATs and GitHub Enterprise Server are experimental**; **GitHub Enterprise Cloud with
   data residency is deferred** (ledger support matrix).
-- **Provider-side credential revocation** is not shown as a connection state yet
-  ([#210](https://github.com/get2knowio/hangar/issues/210)).
+- **Provider-side credential revocation** is noticed only when Hangar next calls the provider
+  (the next sync, or opening the repository picker): until then the connection still reports
+  its credential as usable.
 - **Dependency graph**: Hangar does not read whether it is enabled; `dep_review` passes on the
   workflow's presence ([#110](https://github.com/get2knowio/hangar/issues/110)).
 

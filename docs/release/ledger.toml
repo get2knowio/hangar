@@ -291,13 +291,21 @@ implementation = [
   "backend/src/hangar/services/connections.py",
   "frontend/src/components/ConnectionModals.tsx",
 ]
-missing_proof = "Packaged run adding a second connection on a fresh instance. Connections are added in the app and stored in the database, while `.env.example` says there is no in-app config UI; slug-from-label ids may collide."
+missing_proof = "Packaged run adding a second connection on a fresh instance. Connections are added in the app's Add-connection dialog and stored in the database; deploy/.env.example's 'no in-app config UI' refers to application settings, which stay in the environment. Connection ids no longer collide: a repeated label or the same owner on another host gets a -2/-3 suffix (spec 013 D6), covered hermetically below."
 status = "unverified"
 follow_up = ["spec 03"]
 
 [[claim.tests]]
 path = "backend/tests/integration/test_multi_connection.py"
 names = []
+class = "mocked"
+
+[[claim.tests]]
+path = "backend/tests/integration/test_first_connection.py"
+names = [
+  "test_same_owner_on_two_hosts_gets_two_connections",
+  "test_deselection_drops_overlay_keeps_audit_and_other_connection",
+]
 class = "mocked"
 
 [[claim.tests]]
@@ -1082,12 +1090,22 @@ implementation = [
   "backend/src/hangar/providers/github/adapter.py",
   "backend/src/hangar/providers/github/app_flow.py",
 ]
-missing_proof = "A real-provider run on a GHES host and on a GHEC-DR tenant. Support rests on URL derivation and one mocked flow test; no GHEC-DR flow or detection test exists."
+missing_proof = "A real-provider run on a GHES host and on a GHEC-DR tenant. Support rests on URL derivation (both hosts), one mocked GHES App-flow test, and hermetic GHEC-DR path detection from spec 013 (a *.ghe.com host is classified github-ghec-dr by the backend and the add-connection form, and gets its own connection id); there is no App-flow test against a *.ghe.com host and no tenant has been run."
 status = "unverified"
 follow_up = ["spec 03"]
 
 [[claim.tests]]
 path = "backend/tests/unit/test_github_host_derivation.py"
+names = []
+class = "mocked"
+
+[[claim.tests]]
+path = "backend/tests/integration/test_first_connection.py"
+names = ["test_same_owner_on_two_hosts_gets_two_connections"]
+class = "mocked"
+
+[[claim.tests]]
+path = "backend/tests/unit/test_connection_permissions.py"
 names = []
 class = "mocked"
 
@@ -1248,9 +1266,9 @@ implementation = [
   "backend/src/hangar/persistence/crypto.py",
   "backend/src/hangar/services/sync.py",
 ]
-missing_proof = "A packaged run of deploy/acceptance/run.sh against the built image (and, for oidc, the quickstart's packaged OIDC procedure against a real IdP), recorded with the image digest. Only hermetic TestClient evidence exists. Provider-side revocation of a still-decryptable credential is not yet surfaced as a connection state."
+missing_proof = "A packaged run of deploy/acceptance/run.sh against the built image (and, for oidc, the quickstart's packaged OIDC procedure against a real IdP), recorded with the image digest. Only hermetic TestClient evidence exists. Provider-side revocation of a still-decryptable credential is now a connection state (credential_status rejected, #210; claim CONNECT-CREDENTIAL-STATE), tested only against respx."
 status = "unverified"
-follow_up = ["#209", "#210"]
+follow_up = ["#209"]
 beta_gating = true
 
 [[claim.tests]]
@@ -2888,6 +2906,47 @@ expected = "A value or 'not visible' and a disposition for every #62 control."
 observed = "Secret scanning and push protection disabled; topics empty; dependency graph available (SBOM export 200; Dependency review succeeded on PR #236); CodeQL runs succeeded on main; no release-please config; private vulnerability reporting disabled; discussions disabled; workflow-permission default and org 2FA not visible to the reviewer."
 revision = "1e1858d1ecd54144620504e2ed90fa17ca4a73be"
 
+[[claim]]
+id = "CONNECT-CREDENTIAL-STATE"
+title = "A credential the provider rejected is a connection state until it is replaced"
+claim = "When GitHub or Gitea refuses a connection's credential that still decrypts (401, or a refused GitHub App installation-token mint) during a sync, mid-cycle, or a repository listing, the connection's credential_status becomes rejected with the time it was first observed. The card shows it and GET /api/v1/access counts it with a rejected-credentials warning, without the credential or the provider's error body. Replacing or reconnecting the credential clears it at once, and a later call the provider accepts clears it too; a refusal of a credential that was replaced while the call was in flight is not recorded against the new one. A rate limit or outage changes nothing."
+source = "#210 (deferred from spec 003 research.md)"
+sc = ["SC-004"]
+journey = "An operator's token is revoked at the provider; the next sync marks the connection Credential rejected on the card and in the access posture; replacing the credential clears it before the next sync."
+owner = "@pofallon"
+role = "security"
+implementation = [
+  "backend/src/hangar/services/connections.py",
+  "backend/src/hangar/services/sync.py",
+  "backend/src/hangar/api/providers.py",
+  "backend/src/hangar/auth/posture.py",
+  "backend/src/hangar/persistence/models.py",
+  "backend/src/hangar/migrations/versions/d4c1e8a7f3b6_add_connection_credential_rejected_at.py",
+  "frontend/src/lib/connections.ts",
+  "frontend/src/screens/Providers.tsx",
+]
+missing_proof = "A real run per path (#239) in which a real token is revoked (and an App uninstalled), the card and GET /api/v1/access show rejected, and replacing or reconnecting clears it. Only respx and a scripted provider stand in for the providers here."
+status = "unverified"
+follow_up = ["#239"]
+
+[[claim.tests]]
+path = "backend/tests/integration/test_credential_rejection.py"
+names = []
+class = "mocked"
+
+[[claim.tests]]
+path = "backend/tests/unit/test_contract_consistency.py"
+names = [
+  "test_every_access_warning_code_is_in_the_contract",
+  "test_credential_states_match_the_contract",
+]
+class = "mocked"
+
+[[claim.tests]]
+path = "frontend/tests/unit/first-connection.test.tsx"
+names = []
+class = "mocked"
+
 [[matrix]]
 path = "github-app"
 provider_version = "untested"
@@ -3007,7 +3066,7 @@ database = "sqlite"
 arch = "amd64"
 classification = "deferred"
 claims = ["README-GITHUB-ENTERPRISE"]
-loses = "Not offered in the beta: there is no flow or detection test for data-residency hosts."
+loses = "Not verified: a *.ghe.com host is detected and labeled github-ghec-dr ('not verified against a live account') and its API host derivation is unit-tested, but there is no App-flow test against a data-residency host and no tenant has been run."
 
 [[matrix]]
 path = "gitea"

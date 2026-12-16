@@ -26,7 +26,7 @@ from hangar.providers.registry import get_provider
 log = structlog.get_logger(__name__)
 
 
-CredentialStatus = Literal["demo", "ok", "missing", "unreadable"]
+CredentialStatus = Literal["demo", "ok", "missing", "unreadable", "rejected"]
 
 
 def attach_credential(connection: ProviderConnection, row: ConnectionRow) -> ProviderConnection:
@@ -43,12 +43,46 @@ def attach_credential(connection: ProviderConnection, row: ConnectionRow) -> Pro
 
 
 def credential_status(row: ConnectionRow) -> CredentialStatus:
-    """Secret-free credential state of a connection (spec 003 data-model)."""
+    """Secret-free credential state of a connection (spec 003 data-model, #210).
+
+    ``missing``/``unreadable`` are what Hangar can tell from what it stores; ``rejected`` is
+    what the provider last said about a credential that still decrypts (it refused it). A
+    credential that cannot even be decrypted reports ``unreadable`` first: that is the problem
+    to fix, and replacing the credential clears both."""
     if row.is_demo:
         return "demo"
     if not row.credential_ciphertext:
         return "missing"
-    return "ok" if is_readable(row.credential_ciphertext) else "unreadable"
+    if not is_readable(row.credential_ciphertext):
+        return "unreadable"
+    return "rejected" if row.credential_rejected_at is not None else "ok"
+
+
+async def record_credential_verdict(
+    session: AsyncSession,
+    connection_id: str,
+    *,
+    rejected: bool,
+    credential_used: bytes | None,
+) -> None:
+    """Record what the provider said about the credential a call was made with (#210).
+
+    ``rejected=True`` marks the connection ``rejected`` (keeping the time it was FIRST
+    observed); ``False`` — the provider accepted it — clears the mark. ``credential_used`` is
+    the stored ciphertext the call decrypted: if the operator replaced the credential while
+    the call was in flight, the verdict is about the OLD credential and is dropped, so a new
+    credential is never marked rejected by a refusal it did not receive. The caller commits.
+    """
+    row = await session.get(ConnectionRow, connection_id)
+    if row is None or row.is_demo or row.credential_ciphertext != credential_used:
+        return
+    if rejected:
+        if row.credential_rejected_at is None:
+            row.credential_rejected_at = datetime.now(UTC)
+            log.warning("connection.credential_rejected", id=connection_id)
+    elif row.credential_rejected_at is not None:
+        row.credential_rejected_at = None
+        log.info("connection.credential_accepted", id=connection_id)
 
 
 def webhook_secret_for(row: ConnectionRow) -> str | None:
@@ -228,6 +262,7 @@ async def reconnect_connection(
         raise ValueError("credential must not be blank")
     ciphertext = encrypt(credential)
     row.credential_ciphertext = ciphertext
+    row.credential_rejected_at = None  # reconnected: the old refusal is not this credential's
     row.app_id = app_id
     row.installation_id = installation_id
     if write_capabilities is not None:
@@ -302,6 +337,8 @@ async def replace_credential(
     new_hook = encrypt(webhook_secret) if webhook_secret else None
     if new_cred is not None:
         row.credential_ciphertext = new_cred
+        # A new credential has not been refused by anyone yet (#210); the next sync says.
+        row.credential_rejected_at = None
     if new_hook is not None:
         row.webhook_secret_ciphertext = new_hook
     elif clear_webhook_secret:
@@ -320,7 +357,7 @@ async def replace_credential(
 
 async def credential_counts(session: AsyncSession) -> dict[str, int]:
     """Count connections by credential status (for the access posture; no secrets)."""
-    counts = {"ok": 0, "missing": 0, "unreadable": 0, "demo": 0}
+    counts = {"ok": 0, "missing": 0, "unreadable": 0, "rejected": 0, "demo": 0}
     rows = (await session.execute(select(ConnectionRow))).scalars().all()
     for row in rows:
         counts[credential_status(row)] += 1

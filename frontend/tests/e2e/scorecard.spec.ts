@@ -10,7 +10,7 @@ test.describe("Hygiene scorecard", () => {
     await expect(page.getByText("Top drift")).toBeVisible();
     await expect(page.getByText(/repos · \d+ checks/)).toBeVisible();
     // legend present
-    await expect(page.getByText("unknown (scope)")).toBeVisible();
+    await expect(page.getByText(/unknown \(hover a repo for the reason\)/)).toBeVisible();
   });
 
   test("failing-only toggle flips label", async ({ page }) => {

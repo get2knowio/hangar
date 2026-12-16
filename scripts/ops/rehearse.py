@@ -421,7 +421,8 @@ class Rehearsal:
         status, posture = self.http("GET", "/api/v1/access", headers=h)
         check(status == 200, f"/api/v1/access → {status}")
         check(
-            posture["credentials"] == {"ok": 1, "missing": 0, "unreadable": 0, "demo": 3},
+            posture["credentials"]
+            == {"ok": 1, "missing": 0, "unreadable": 0, "rejected": 0, "demo": 3},
             f"credential posture {posture['credentials']}",
         )
         status, providers = self.http("GET", "/api/v1/providers", headers=h)

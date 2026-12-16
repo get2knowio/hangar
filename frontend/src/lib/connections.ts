@@ -65,6 +65,9 @@ export function pathForForm(
   return "github-pat";
 }
 
+/** The provider refused this connection's stored credential (#210). Read from the connection's
+ *  own credential state, not the last sync attempt: replacing the credential clears the state at
+ *  once, while the last attempt keeps describing the old credential until the next sync. */
 export function credentialRejected(card: ConnectionCard): boolean {
-  return card.last_attempt?.reason === "credential_rejected";
+  return card.credential_status === "rejected";
 }
