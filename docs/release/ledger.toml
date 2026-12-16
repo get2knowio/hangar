@@ -2202,6 +2202,39 @@ path = "backend/tests/integration/test_agent_revision.py"
 names = ["test_a_mismatch_is_never_a_pass", "test_a_confirmed_revision_lets_a_passing_read_verify", "test_a_read_without_a_revision_cannot_confirm_one"]
 class = "mocked"
 
+[[claim]]
+id = "AGENT-FIX-WORKFLOW"
+title = "A coding agent fixes a repo's findings in the requested mode, with one focused PR and honest verification"
+claim = "hangar-fix (installed with hangar[mcp]) drives the four read-only MCP tools unchanged: it resolves the upstream (stopping on ambiguous remotes and forks), reads every findings page of one evaluation, refreshes evidence whose revision differs from the remote head, classifies every failure, and keeps unknown and suppressed checks visible. It enforces the mode, edits only declared files in an isolated worktree, refuses silencing, test dilution and invented contacts, validates with the project's own declared commands, opens no PR after a failed validation or with nothing to change, never opens a duplicate PR, never pushes to the default branch and never merges. After the merge it reports a check as provider-verified only from Hangar's fresh read at the merged revision. It needs no Hangar write tool and leaves no Hangar file in the target repository."
+source = "spec 010 FR-001..FR-021, SC-001..SC-005"
+journey = "A maintainer asks Claude Code or Codex to fix the Hangar findings for the repository it has checked out, in assess, patch or pr mode, and later verifies the merged PR."
+owner = "@pofallon"
+role = "product"
+implementation = ["backend/src/hangar/agent_workflow/", "docs/agent-workflow.md"]
+missing_proof = "A run with a real coding agent (Claude Code and Codex) against a real repository and provider (#231, building on #221). The hermetic suite uses a scripted agent, a fixture provider over a local bare remote and a file-backed forge."
+status = "unverified"
+follow_up = ["#231", "#221"]
+
+[[claim.tests]]
+path = "backend/tests/e2e_agent_workflow/test_mixed_repo.py"
+names = ["test_one_focused_pr_then_no_duplicate_on_rerun"]
+class = "mocked"
+
+[[claim.tests]]
+path = "backend/tests/e2e_agent_workflow/test_modes.py"
+names = []
+class = "mocked"
+
+[[claim.tests]]
+path = "backend/tests/e2e_agent_workflow/test_verify.py"
+names = []
+class = "mocked"
+
+[[claim.tests]]
+path = "backend/tests/unit/test_agent_workflow_changes.py"
+names = []
+class = "mocked"
+
 [[matrix]]
 path = "github-app"
 provider_version = "untested"

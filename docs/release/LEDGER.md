@@ -9,10 +9,10 @@ Ledger updated 2026-12-15 · schema 1
 | Status | Claims |
 |---|---|
 | verified | 0 |
-| unverified | 53 |
+| unverified | 54 |
 | failed | 1 |
 | contradicted | 5 |
-| total | 59 |
+| total | 60 |
 
 ### Current candidate
 
@@ -48,7 +48,7 @@ Ledger updated 2026-12-15 · schema 1
 |---|---|---|---|---|
 | `REL-TAGS` | Moving image tags resolve to the latest release | @pofallon | Spec 005 replaces the workflow: one trigger (tag push), promotion serialized across the repository, and a convergent highest-wins alias rule recomputed from the registry on every promotion (mocked tests cover the #202 burst in any order). The live tags are still stale. The claim stays failed until `compare` shows latest, 0 and 0.3 matching the newest release, after the owner runs `promotion.py realign --apply` or cuts the next release (#216). | spec 08, #202, #216 |
 
-### Unverified (53)
+### Unverified (54)
 
 | Claim | Title | Owner | Missing proof | Follow-up |
 |---|---|---|---|---|
@@ -105,6 +105,7 @@ Ledger updated 2026-12-15 · schema 1
 | `AGENT-MCP-READONLY` | A coding agent can diagnose one repo over MCP and sees what the UI sees | @pofallon | The real-repository acceptance demo against a live provider account (#221); only demo/fixture data has been exercised, so the transcript is simulated. | #221, #220 |
 | `AGENT-TOKEN-BOUNDARY` | Agent tokens pass the same fail-closed access boundary and can be revoked | @pofallon | A packaged run behind a real forward-auth proxy routing /api/v1/agent/ past SSO, and in OIDC mode, with the owner's review of the token design (#221). | #221 |
 | `AGENT-VERIFY-HONEST` | Agent verification reports a pass only from a fresh provider read | @pofallon | A verification against a real provider after a real merge (#221). The GitHub and Gitea adapters now record the default-branch head commit a read evaluated and verification compares expected_revision with it (#222), but only against mocked providers; no real merge has been verified at a real revision. | #221 |
+| `AGENT-FIX-WORKFLOW` | A coding agent fixes a repo's findings in the requested mode, with one focused PR and honest verification | @pofallon | A run with a real coding agent (Claude Code and Codex) against a real repository and provider (#231, building on #221). The hermetic suite uses a scripted agent, a fixture provider over a local bare remote and a file-backed forge. | #231, #221 |
 
 ## Verified (0)
 
@@ -1410,3 +1411,18 @@ _None._
   - `backend/tests/integration/test_agent_revision.py` [mocked]: test_a_mismatch_is_never_a_pass, test_a_confirmed_revision_lets_a_passing_read_verify, test_a_read_without_a_revision_cannot_confirm_one
 - Missing proof: A verification against a real provider after a real merge (#221). The GitHub and Gitea adapters now record the default-branch head commit a read evaluated and verification compares expected_revision with it (#222), but only against mocked providers; no real merge has been verified at a real revision.
 - Follow-up: #221
+
+### AGENT-FIX-WORKFLOW — A coding agent fixes a repo's findings in the requested mode, with one focused PR and honest verification
+
+- Status: **unverified** · Owner: @pofallon · Role: product
+- Source: spec 010 FR-001..FR-021, SC-001..SC-005
+- Claim: hangar-fix (installed with hangar[mcp]) drives the four read-only MCP tools unchanged: it resolves the upstream (stopping on ambiguous remotes and forks), reads every findings page of one evaluation, refreshes evidence whose revision differs from the remote head, classifies every failure, and keeps unknown and suppressed checks visible. It enforces the mode, edits only declared files in an isolated worktree, refuses silencing, test dilution and invented contacts, validates with the project's own declared commands, opens no PR after a failed validation or with nothing to change, never opens a duplicate PR, never pushes to the default branch and never merges. After the merge it reports a check as provider-verified only from Hangar's fresh read at the merged revision. It needs no Hangar write tool and leaves no Hangar file in the target repository.
+- Journey: A maintainer asks Claude Code or Codex to fix the Hangar findings for the repository it has checked out, in assess, patch or pr mode, and later verifies the merged PR.
+- Implementation: `backend/src/hangar/agent_workflow/`, `docs/agent-workflow.md`
+- Existing tests:
+  - `backend/tests/e2e_agent_workflow/test_mixed_repo.py` [mocked]: test_one_focused_pr_then_no_duplicate_on_rerun
+  - `backend/tests/e2e_agent_workflow/test_modes.py` [mocked]
+  - `backend/tests/e2e_agent_workflow/test_verify.py` [mocked]
+  - `backend/tests/unit/test_agent_workflow_changes.py` [mocked]
+- Missing proof: A run with a real coding agent (Claude Code and Codex) against a real repository and provider (#231, building on #221). The hermetic suite uses a scripted agent, a fixture provider over a local bare remote and a file-backed forge.
+- Follow-up: #231, #221
