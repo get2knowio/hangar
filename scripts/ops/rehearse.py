@@ -324,6 +324,13 @@ class Rehearsal:
     def app_counts(info: dict[str, Any]) -> dict[str, int]:
         return {t: n for t, n in info["counts"].items() if t != "alembic_version"}
 
+    def same_rows(self, info: dict[str, Any]) -> bool:
+        """An upgraded database holds the baseline: every baseline table keeps its row count,
+        and a table added by a later migration exists only empty (nothing was invented)."""
+        counts = self.app_counts(info)
+        kept = all(counts.get(t) == n for t, n in self.baseline.items())
+        return kept and not any(n for t, n in counts.items() if t not in self.baseline)
+
     # --- scenario runner -------------------------------------------------------------------
 
     def scenario(
@@ -460,7 +467,7 @@ class Rehearsal:
             info["schema_revision"] == self.head,
             f"revision {info['schema_revision']} != {self.head}",
         )
-        check(self.app_counts(info) == self.baseline, f"counts {self.app_counts(info)} != baseline")
+        check(self.same_rows(info), f"counts {self.app_counts(info)} != baseline")
         backups = self.pre_migration_backups(self.prod)
         check(len(backups) == 1 and "pre-alembic" in backups[0], f"pre-migration backups {backups}")
         self.signals(
@@ -531,7 +538,7 @@ class Rehearsal:
         self.stop(name)
         info = self.inspect(vol)
         check(
-            info["schema_revision"] == self.head and self.app_counts(info) == self.baseline,
+            info["schema_revision"] == self.head and self.same_rows(info),
             "retry did not converge",
         )
         record["details"].update(
@@ -563,13 +570,13 @@ class Rehearsal:
             info["schema_revision"] in (None, self.head),
             f"kill at {delay}s left revision {info['schema_revision']}",
         )
-        check(self.app_counts(info) == self.baseline, f"kill at {delay}s changed data")
+        check(self.same_rows(info), f"kill at {delay}s changed data")
         name = self.run("kill", self.image, vol, self.new_env())
         self.wait_healthy(name)
         self.stop(name)
         after = self.inspect(vol)
         check(
-            after["schema_revision"] == self.head and self.app_counts(after) == self.baseline,
+            after["schema_revision"] == self.head and self.same_rows(after),
             f"the start after the kill at {delay}s did not converge",
         )
         self.docker("volume", "rm", "-f", vol, check_rc=False)
