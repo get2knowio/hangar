@@ -1,0 +1,46 @@
+name: Docs links
+
+# Spec 015: check the published Markdown the way an unauthenticated reader sees it.
+# Relative links and anchors are already checked offline on every pull request by the backend
+# suite (backend/tests/unit/test_doc_links.py). This workflow adds the absolute links, fetched
+# anonymously from a GitHub-hosted runner: no token is passed to the script, and it sends no
+# Authorization header. Only a 404/410 fails the job; a login wall, rate limit or refused
+# connection is reported as unavailable. It gates nothing (not a required check).
+
+on:
+  pull_request:
+    paths:
+      - "**/*.md"
+      - ".github/ISSUE_TEMPLATE/**"
+      - "scripts/check_links.py"
+      - "scripts/links_pending.txt"
+      - ".github/workflows/docs-links.yml"
+  schedule:
+    - cron: "17 6 * * 1"
+  workflow_dispatch:
+
+concurrency:
+  group: docs-links-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  links:
+    name: Docs links (unauthenticated)
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Set up Python 3.14
+        uses: actions/setup-python@5fda3b95a4ea91299a34e894583c3862153e4b97 # v7.0.0
+        with:
+          python-version: "3.14"
+
+      - name: Check relative and absolute links anonymously
+        # The script reads no environment variable; GITHUB_TOKEN is deliberately not passed.
+        run: python scripts/check_links.py --external --timeout 20

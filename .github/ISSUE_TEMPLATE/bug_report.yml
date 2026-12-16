@@ -1,12 +1,19 @@
 name: Bug report
-description: Something in Hangar isn't working as expected.
+description: Something in Hangar isn't working as expected, or the docs are wrong.
 labels: ["bug"]
 body:
   - type: markdown
     attributes:
       value: |
-        Thanks for filing a bug. Please do **not** report security issues here —
-        use [private vulnerability reporting](https://github.com/get2knowio/hangar/security/advisories/new).
+        Thanks for filing a bug. **This issue is public.** Do not report security problems
+        here — see [SECURITY.md](https://github.com/get2knowio/hangar/blob/main/SECURITY.md).
+
+        **Redact before you paste.** Remove tokens, GitHub App private keys, webhook and client
+        secrets, session cookies, `HANGAR_SECRET_KEY` and every other secret; private
+        repository and organization names; internal hostnames and IP addresses; and personal
+        data (emails, user names) you do not want public. Replace each with a placeholder such
+        as `<token>` or `<private-repo>`. `GET /api/v1/access` is secret-free and is the most
+        useful thing to attach.
   - type: textarea
     id: what-happened
     attributes:
@@ -18,24 +25,65 @@ body:
   - type: input
     id: version
     attributes:
-      label: Hangar version / image digest
-      placeholder: "e.g. v0.3.11 or ghcr.io/get2knowio/hangar@sha256:…"
+      label: Hangar version and image digest
+      description: The image reference you run (`docker inspect -f '{{.Config.Image}}' hangar`) and its digest, or the commit for a build from source. Not just `latest`.
+      placeholder: "e.g. ghcr.io/get2knowio/hangar:0.3.11@sha256:… or main at 1e1858d"
     validations:
       required: true
   - type: dropdown
-    id: run-mode
+    id: access-mode
     attributes:
-      label: Run mode
+      label: Access mode
       options:
-        - Local dev
-        - Docker Compose (no-auth loopback)
-        - Traefik + SSO stack
-        - Other (describe above)
+        - disabled (local evaluation)
+        - forward-auth
+        - oidc
+        - Hangar refused to start
     validations:
       required: true
+  - type: dropdown
+    id: provider
+    attributes:
+      label: Provider involved
+      multiple: true
+      options:
+        - GitHub.com (GitHub App via Connect with GitHub)
+        - GitHub.com (my own App)
+        - GitHub.com (personal access token)
+        - GitHub Enterprise Server
+        - GitHub Enterprise Cloud (data residency)
+        - Gitea
+        - Demo data only
+        - None / not provider-related
+    validations:
+      required: true
+  - type: dropdown
+    id: deployment
+    attributes:
+      label: Deployment
+      options:
+        - Example Compose file (deploy/docker-compose.example.yml)
+        - Compose behind Traefik (deploy/docker-compose.yml)
+        - Other container setup (describe above)
+        - Local development (uvicorn / npm run dev)
+    validations:
+      required: true
+  - type: textarea
+    id: access
+    attributes:
+      label: Access posture
+      description: Output of `GET /api/v1/access` (secret-free by design). Redact host and user names if they are private.
+      render: json
   - type: textarea
     id: logs
     attributes:
       label: Relevant logs
-      description: Paste any relevant log output. This will be rendered as code.
+      description: The relevant `docker logs hangar` lines (JSON). Logs contain no secrets but do contain repository names and identities — redact as above.
       render: shell
+  - type: checkboxes
+    id: redacted
+    attributes:
+      label: Redaction
+      options:
+        - label: I removed secrets, private names, internal hostnames and personal data from everything above.
+          required: true
