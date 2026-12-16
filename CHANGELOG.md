@@ -12,6 +12,13 @@ is the human-readable summary going forward.
 
 _Changes landing on `main` that have not yet been released._
 
+### Changed — default sync cycle size
+
+- `HANGAR_SYNC_REPOS_PER_CYCLE` now defaults to **100** (was 500). A connection of up to 100
+  repositories is still refreshed every cycle; larger connections rotate, least recently
+  attempted first. Set it higher for big fleets — on GitHub the quota allowance
+  (`HANGAR_SYNC_QUOTA_SHARE`) bounds a cycle either way. See `docs/sync-cost.md`.
+
 ### Added — agent access over MCP, read-only (spec 008)
 
 - **Opt-in agent channel** (`HANGAR_AGENT_ACCESS=true`, off by default). Operators issue

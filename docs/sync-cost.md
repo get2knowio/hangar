@@ -74,7 +74,7 @@ The check runs *before* each repository, so one cycle can overshoot the allowanc
 one repository's cost. Repositories not reached are **deferred**, not failed: they keep their
 last snapshot, the attempt records `budget_stop` (`request_budget` or `quota_reserve`) and
 `quota_remaining`, and least-recently-attempted repositories go first next cycle. The
-existing `HANGAR_SYNC_REPOS_PER_CYCLE` (default 500) still applies on top.
+existing `HANGAR_SYNC_REPOS_PER_CYCLE` (default 100) still applies on top.
 
 ### The arithmetic at the defaults (GitHub, 5,000 requests/hour, 300 s poll, share 0.8)
 
@@ -83,8 +83,14 @@ existing `HANGAR_SYNC_REPOS_PER_CYCLE` (default 500) still applies on top.
 | Per-cycle allowance | 5,000 × 0.8 × 300 ÷ 3600 ≈ **333** quota-consuming requests |
 | Poller spend per hour | 12 cycles × 333 ≈ 4,000, plus at most one repository's overshoot per cycle |
 | Reserve never spent by the poller | 5,000 − 4,000 = **1,000** per hour |
-| Cold start, typical repositories (16 each) | ~20 repositories per cycle → a 500-repository org is fully read in ~25 cycles (~2 h) |
-| Steady state, unchanged typical repositories (2 each) | ~166 repositories per cycle → 500 repositories every 3 cycles (15 min, equal to the default `HANGAR_STALE_AFTER_SECONDS`) |
+| Cold start, typical repositories (16 each) | ~20 repositories per cycle → 50 repositories in ~3 cycles (15 min), 100 in ~5 (25 min) |
+| Steady state, unchanged typical repositories (2 each) | the 100-repository cap (~200 requests) binds before the allowance: a fleet of up to 100 repositories per connection is refreshed every cycle |
+
+A connection with more than 100 repositories is rotated: at the default cap it is fully
+refreshed every ⌈N ÷ 100⌉ cycles, so beyond ~300 repositories some exceed the default
+`HANGAR_STALE_AFTER_SECONDS` (15 min) and show as stale. To keep such a fleet fresh, raise
+`HANGAR_SYNC_REPOS_PER_CYCLE`; on GitHub the quota allowance then decides (~166 unchanged
+repositories per cycle, so a 500-repository org every 3 cycles, with a first pass of ~2 h).
 
 Before #226 the same org cost 500 × 50 = 25,000 requests per cycle with nothing stopping it
 short of the provider's own 403/429.
@@ -100,7 +106,7 @@ Lower `HANGAR_SYNC_QUOTA_SHARE` when the token is shared with other heavy users.
 
 ## Gitea
 
-Gitea reports no rate-limit headers, so only `HANGAR_SYNC_REPOS_PER_CYCLE` bounds it. File
+Gitea reports no rate-limit headers, so only `HANGAR_SYNC_REPOS_PER_CYCLE` bounds it (at the default, ~100 × 9 = 900 requests per cycle). File
 checks use the same approach: one branch read for the head commit, one
 `git/trees/{sha}?recursive=true` read, and per-file reads pinned to `?ref={sha}`. A tree that
 is truncated, or whose `total_count` exceeds the entries returned, is treated as partial:

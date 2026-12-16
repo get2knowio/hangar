@@ -203,3 +203,11 @@ async def test_different_connections_sync_concurrently(fake) -> None:
     svc = SyncService(get_sessionmaker())
     results = await asyncio.gather(svc.sync_connection(a), svc.sync_connection(b))
     assert results == [1, 1]
+
+
+def test_default_per_cycle_cap_fits_a_single_operator_fleet() -> None:
+    """The default cap is sized for a typical fleet (one steady-state cycle refreshes up to
+    100 repos per connection), not the 500-repo sizing target; larger fleets raise it."""
+    from hangar.config import Settings
+
+    assert Settings.model_fields["sync_repos_per_cycle"].default == 100
