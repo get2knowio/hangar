@@ -15,7 +15,7 @@ from types import TracebackType
 import httpx
 
 from hangar.domain.models import ProviderConnection
-from hangar.providers.base import ProviderRateLimited, count_request
+from hangar.providers.base import ProviderCredentialRejected, ProviderRateLimited, count_request
 
 
 class _Sentinel:
@@ -26,7 +26,8 @@ class _Sentinel:
         return f"<{self.name}>"
 
 
-# A read outcome that isn't a JSON body: absent (404), unreadable (401/403), or empty (204).
+# A read outcome that isn't a JSON body: absent (404), unreadable (403), or empty (204).
+# 401 raises ProviderCredentialRejected instead (spec 013).
 _NOT_FOUND = _Sentinel("NOT_FOUND")
 _FORBIDDEN = _Sentinel("FORBIDDEN")
 _NO_CONTENT = _Sentinel("NO_CONTENT")
@@ -102,7 +103,11 @@ class GiteaClient:
         _raise_if_rate_limited(resp)
         if resp.status_code == 404:
             return _NOT_FOUND
-        if resp.status_code in (401, 403):
+        if resp.status_code == 401:
+            # Gitea answers 401 to a missing, expired or revoked token; a token that lacks a
+            # scope gets 403. 401 is the credential, not this resource (spec 013).
+            raise ProviderCredentialRejected("Gitea rejected the access token (401)")
+        if resp.status_code == 403:
             return _FORBIDDEN
         if resp.status_code == 204:
             return _NO_CONTENT

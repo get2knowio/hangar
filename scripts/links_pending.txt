@@ -1,2 +1,1 @@
 # Links to documents that sibling specs (batch 6) create. Accepted only while absent.
-docs/connecting.md  # spec 013 (013-first-fleet-connection)

@@ -46,10 +46,15 @@ def test_clearing_the_allowlist_returns_to_watch_all(client) -> None:
     assert card["repo_allowlist"] is None
 
 
-def test_empty_selection_normalizes_to_watch_all(client) -> None:
-    # Deselecting everything means "no filter" (watch all), not "watch nothing".
+def test_empty_selection_watches_none(client) -> None:
+    # Spec 013 D4: deselecting everything means "watch nothing" — it used to mean the
+    # opposite (watch all), so the operator's choice polled every repo.
     card = client.put("/api/v1/providers/gh-main/repos", json={"repos": []}).json()
-    assert card["repo_allowlist"] is None
+    assert card["repo_allowlist"] == []
+    assert card["selection"] == "none"
+    assert card["repos"] == 0
+    picker = client.get("/api/v1/providers/gh-main/repos").json()
+    assert picker["selected"] == [] and picker["watching_all"] is False
 
 
 def test_set_repos_on_unknown_connection_is_404(client) -> None:

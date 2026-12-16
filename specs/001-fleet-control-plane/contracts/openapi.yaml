@@ -288,6 +288,10 @@ paths:
                   connections:
                     type: array
                     items: { $ref: "#/components/schemas/ConnectionCard" }
+                  connection_paths:
+                    type: array
+                    description: "every advertised way to connect, each qualified independently (spec 013). live_verified is true only when a real read-only run is recorded in the release ledger."
+                    items: { $ref: "#/components/schemas/ConnectionPath" }
                   app_registrations:
                     type: array
                     description: "stored GitHub App registrations (per host) — surfaced so the UI can note that connecting reuses an already-registered App. Non-secret fields only."
@@ -318,7 +322,7 @@ paths:
                   type: array
                   nullable: true
                   items: { type: string }
-                  description: "repo names to watch; omit/null ⇒ watch every repo the credential can see"
+                  description: "repo names to watch; omit/null ⇒ watch every repo the credential can see (now and later); [] ⇒ watch none"
       responses:
         "201": { description: Created, content: { application/json: { schema: { $ref: "#/components/schemas/ConnectionCard" } } } }
         "400": { description: "No credential supplied (a live connection must carry one, #205) or invalid input" }
@@ -398,7 +402,7 @@ paths:
                   type: array
                   nullable: true
                   items: { type: string }
-                  description: "repo names to watch; null/empty ⇒ watch all"
+                  description: "null ⇒ watch all (including repos that become visible later); [] ⇒ watch none (nothing polled); a list ⇒ exactly those repos (spec 013 — [] used to mean all)"
       responses:
         "200": { description: Updated, content: { application/json: { schema: { $ref: "#/components/schemas/ConnectionCard" } } } }
         "404": { description: Unknown connection }
@@ -434,7 +438,7 @@ paths:
         to the install page. Behind the access-control middleware (the operator is logged in).
       parameters:
         - { name: base_url, in: query, schema: { type: string, default: "https://github.com" }, description: "target GitHub host (github.com, a GHEC tenant, or a GHES instance)" }
-        - { name: writable, in: query, schema: { type: boolean, default: true }, description: "request contents/pull_requests write so Hangar can open fix PRs" }
+        - { name: writable, in: query, schema: { type: boolean, default: false }, description: "least privilege (spec 013): read-only by default; true adds contents/pull_requests/administration write to the manifest. The connection claims a write tier only if the installation actually grants it." }
       responses:
         "200": { description: Auto-submitting manifest form (HTML) }
         "303": { description: Redirect to GitHub's App install page (App already provisioned for this host) }
@@ -455,17 +459,24 @@ paths:
   /providers/github/app/installed:
     get:
       tags: [providers]
-      summary: App setup_url — create the connection from the real installation, return to SPA.
+      summary: App setup_url — create (or reconnect) the connection from the real installation.
       description: >
-        Browser-navigated. Validates the CSRF state, resolves the installation's owner and
-        repo selection (selected repos ⇒ allowlist; all ⇒ watch everything), creates the
-        connection, and 303-redirects to the SPA `/providers?connected=<id>`. State mismatch → 400.
+        Browser-navigated. With a valid CSRF state it resolves the installation's owner and
+        permissions and creates the connection watching everything the installation grants
+        (the GitHub-side selection is NOT copied into the allowlist; discovery reads the
+        installation's grant), or updates an existing one-click connection for the same host +
+        owner in place. Redirects (spec 013): `/providers?connected=<id>` (new),
+        `?connected=<id>&connect_status=reconnected`, `?connect_status=approval_pending`
+        (setup_action=request; nothing created), `?connect_error=installation_incomplete` (no
+        installation id; nothing created), `?connect_status=selection_updated&connection=<id>`
+        (setup_action=update WITHOUT state for an installation Hangar already holds: only a
+        read-only re-sync is scheduled). Any other state mismatch → 400.
       parameters:
-        - { name: installation_id, in: query, required: true, schema: { type: integer } }
-        - { name: setup_action, in: query, schema: { type: string } }
-        - { name: state, in: query, required: true, schema: { type: string } }
+        - { name: installation_id, in: query, required: false, schema: { type: integer } }
+        - { name: setup_action, in: query, schema: { type: string, description: "install | update | request" } }
+        - { name: state, in: query, required: false, schema: { type: string } }
       responses:
-        "303": { description: Redirect to the SPA providers screen with the new connection id }
+        "303": { description: Redirect to the SPA providers screen with a structured status }
         "400": { description: CSRF state mismatch }
 
   /providers/audit:
@@ -1063,7 +1074,8 @@ components:
       description: "how a sync attempt ended (spec 006): ok = every attempted repo observed from a complete listing"
     SyncReason:
       type: string
-      enum: [provider_error, rate_limited, credential_unavailable, listing_incomplete, repo_errors]
+      enum: [provider_error, rate_limited, credential_unavailable, credential_rejected, listing_incomplete, repo_errors]
+      description: "credential_rejected (spec 013) = the provider refused the stored credential (401, or a refused GitHub App installation-token mint): expired, revoked, uninstalled or suspended — reconnect or replace it"
     SyncAttempt:
       type: object
       description: the summary of one sync attempt of a connection (spec 006)
@@ -1262,7 +1274,41 @@ components:
           type: array
           nullable: true
           items: { type: string }
-          description: "operator's repo selection; null ⇒ watching all repos"
+          description: "operator's repo selection; null ⇒ watching all repos; [] ⇒ none"
+        selection:
+          type: string
+          enum: [all, subset, none]
+          description: "the repo selection as a structured value (spec 013)"
+        capabilities:
+          type: array
+          items: { type: string }
+          description: "capabilities this connection holds (least privilege)"
+        unavailable_capabilities:
+          type: array
+          description: "write capabilities this connection lacks, each with the grant it would need — shown, never requested (spec 013)"
+          items:
+            type: object
+            required: [capability, needs]
+            properties:
+              capability: { type: string, enum: [open_pull_request, write_settings] }
+              needs: { type: string }
+        connection_path:
+          type: string
+          nullable: true
+          description: "the advertised path this connection was made through (null for a demo fixture); see ConnectionPath"
+        path_verified_live:
+          type: boolean
+          description: "whether that path has a recorded real read-only run (spec 013)"
+    ConnectionPath:
+      type: object
+      required: [id, label, provider_type, hermetic_tests, live_verified, note]
+      properties:
+        id: { type: string, enum: [github-app, github-byo-app, github-pat, github-ghes, github-ghec-dr, gitea-1.24] }
+        label: { type: string }
+        provider_type: { type: string, enum: [github, gitea] }
+        hermetic_tests: { type: array, items: { type: string } }
+        live_verified: { type: boolean }
+        note: { type: string }
     CredentialUpdate:
       type: object
       properties:

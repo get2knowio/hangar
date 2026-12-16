@@ -578,6 +578,8 @@ export interface paths {
                                 fail_closed?: boolean;
                             };
                             connections?: components["schemas"]["ConnectionCard"][];
+                            /** @description every advertised way to connect, each qualified independently (spec 013). live_verified is true only when a real read-only run is recorded in the release ledger. */
+                            connection_paths?: components["schemas"]["ConnectionPath"][];
                             /** @description stored GitHub App registrations (per host) — surfaced so the UI can note that connecting reuses an already-registered App. Non-secret fields only. */
                             app_registrations?: components["schemas"]["AppRegistration"][];
                         };
@@ -620,7 +622,7 @@ export interface paths {
                         owner?: string;
                         /** @description provider browser host; github.com when omitted. Set to a GHES host (https://ghe.example.com) or GHEC data-residency tenant (https://acme.ghe.com) — the adapter derives the API host from it */
                         base_url?: string | null;
-                        /** @description repo names to watch; omit/null ⇒ watch every repo the credential can see */
+                        /** @description repo names to watch; omit/null ⇒ watch every repo the credential can see (now and later); [] ⇒ watch none */
                         repo_allowlist?: string[] | null;
                     };
                 };
@@ -838,7 +840,7 @@ export interface paths {
             requestBody: {
                 content: {
                     "application/json": {
-                        /** @description repo names to watch; null/empty ⇒ watch all */
+                        /** @description null ⇒ watch all (including repos that become visible later); [] ⇒ watch none (nothing polled); a list ⇒ exactly those repos (spec 013 — [] used to mean all) */
                         repos?: string[] | null;
                     };
                 };
@@ -969,7 +971,7 @@ export interface paths {
                 query?: {
                     /** @description target GitHub host (github.com, a GHEC tenant, or a GHES instance) */
                     base_url?: string;
-                    /** @description request contents/pull_requests write so Hangar can open fix PRs */
+                    /** @description least privilege (spec 013): read-only by default; true adds contents/pull_requests/administration write to the manifest. The connection claims a write tier only if the installation actually grants it. */
                     writable?: boolean;
                 };
                 header?: never;
@@ -1057,15 +1059,15 @@ export interface paths {
             cookie?: never;
         };
         /**
-         * App setup_url — create the connection from the real installation, return to SPA.
-         * @description Browser-navigated. Validates the CSRF state, resolves the installation's owner and repo selection (selected repos ⇒ allowlist; all ⇒ watch everything), creates the connection, and 303-redirects to the SPA `/providers?connected=<id>`. State mismatch → 400.
+         * App setup_url — create (or reconnect) the connection from the real installation.
+         * @description Browser-navigated. With a valid CSRF state it resolves the installation's owner and permissions and creates the connection watching everything the installation grants (the GitHub-side selection is NOT copied into the allowlist; discovery reads the installation's grant), or updates an existing one-click connection for the same host + owner in place. Redirects (spec 013): `/providers?connected=<id>` (new), `?connected=<id>&connect_status=reconnected`, `?connect_status=approval_pending` (setup_action=request; nothing created), `?connect_error=installation_incomplete` (no installation id; nothing created), `?connect_status=selection_updated&connection=<id>` (setup_action=update WITHOUT state for an installation Hangar already holds: only a read-only re-sync is scheduled). Any other state mismatch → 400.
          */
         get: {
             parameters: {
-                query: {
-                    installation_id: number;
+                query?: {
+                    installation_id?: number;
                     setup_action?: string;
-                    state: string;
+                    state?: string;
                 };
                 header?: never;
                 path?: never;
@@ -1073,7 +1075,7 @@ export interface paths {
             };
             requestBody?: never;
             responses: {
-                /** @description Redirect to the SPA providers screen with the new connection id */
+                /** @description Redirect to the SPA providers screen with a structured status */
                 303: {
                     headers: {
                         [name: string]: unknown;
@@ -2269,8 +2271,11 @@ export interface components {
          * @enum {string}
          */
         SyncOutcome: "ok" | "partial" | "failed";
-        /** @enum {string} */
-        SyncReason: "provider_error" | "rate_limited" | "credential_unavailable" | "listing_incomplete" | "repo_errors";
+        /**
+         * @description credential_rejected (spec 013) = the provider refused the stored credential (401, or a refused GitHub App installation-token mint): expired, revoked, uninstalled or suspended — reconnect or replace it
+         * @enum {string}
+         */
+        SyncReason: "provider_error" | "rate_limited" | "credential_unavailable" | "credential_rejected" | "listing_incomplete" | "repo_errors";
         /** @description the summary of one sync attempt of a connection (spec 006) */
         SyncAttempt: {
             /** @enum {string} */
@@ -2496,8 +2501,35 @@ export interface components {
             coverage?: components["schemas"]["Coverage"];
             /** @description last success stale or missing, or last attempt not ok */
             degraded?: boolean;
-            /** @description operator's repo selection; null ⇒ watching all repos */
+            /** @description operator's repo selection; null ⇒ watching all repos; [] ⇒ none */
             repo_allowlist?: string[] | null;
+            /**
+             * @description the repo selection as a structured value (spec 013)
+             * @enum {string}
+             */
+            selection?: "all" | "subset" | "none";
+            /** @description capabilities this connection holds (least privilege) */
+            capabilities?: string[];
+            /** @description write capabilities this connection lacks, each with the grant it would need — shown, never requested (spec 013) */
+            unavailable_capabilities?: {
+                /** @enum {string} */
+                capability: "open_pull_request" | "write_settings";
+                needs: string;
+            }[];
+            /** @description the advertised path this connection was made through (null for a demo fixture); see ConnectionPath */
+            connection_path?: string | null;
+            /** @description whether that path has a recorded real read-only run (spec 013) */
+            path_verified_live?: boolean;
+        };
+        ConnectionPath: {
+            /** @enum {string} */
+            id: "github-app" | "github-byo-app" | "github-pat" | "github-ghes" | "github-ghec-dr" | "gitea-1.24";
+            label: string;
+            /** @enum {string} */
+            provider_type: "github" | "gitea";
+            hermetic_tests: string[];
+            live_verified: boolean;
+            note: string;
         };
         CredentialUpdate: {
             /** @description write-only; replacement token or App private-key PEM */

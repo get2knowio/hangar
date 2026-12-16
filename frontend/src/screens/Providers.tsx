@@ -6,10 +6,22 @@ import { useSearchParams } from "react-router-dom";
 
 import { AgentAccess } from "../components/AgentAccess";
 import { AuditLog } from "../components/AuditLog";
-import { AddConnectionModal, RemoveConnectionModal, RepoPickerModal } from "../components/ConnectionModals";
+import {
+  AddConnectionModal,
+  RemoveConnectionModal,
+  ReplaceCredentialModal,
+  RepoPickerModal,
+} from "../components/ConnectionModals";
 import { ErrorState } from "../components/ErrorState";
 import { useToast } from "../app/state";
 import { useAccess, useAudit, useProviders, useSyncConnection } from "../lib/api";
+import {
+  CAPABILITY_LABEL,
+  SELECTION_LABEL,
+  connectNotice,
+  credentialRejected,
+  pathOf,
+} from "../lib/connections";
 import { ago, attemptTone, describeAttempt, describeCoverage, refreshMessage } from "../lib/freshness";
 
 export function Providers() {
@@ -21,6 +33,7 @@ export function Providers() {
   const [addOpen, setAddOpen] = useState(false);
   const [picker, setPicker] = useState<{ id: string; label: string } | null>(null);
   const [removing, setRemoving] = useState<{ id: string; label: string } | null>(null);
+  const [replacing, setReplacing] = useState<{ id: string; label: string } | null>(null);
   const [params, setParams] = useSearchParams();
 
   // The "Connect with GitHub" flow returns the browser here with ?connected=<id> on success
@@ -32,18 +45,18 @@ export function Providers() {
   // snapshot lands; refetch() shows the new card right away in the meantime.
   const syncMutate = syncConn.mutate;
   useEffect(() => {
+    // Spec 013: every return from the App flow ends in a named state (connected, reconnected,
+    // approval pending, selection changed on GitHub, or an error) read from structured params.
+    const notice = connectNotice(params);
+    if (!notice) return;
     const connected = params.get("connected");
-    const connectError = params.get("connect_error");
+    show(notice.text, notice.tone);
+    setParams({}, { replace: true });
+    refetch();
     if (connected) {
-      show("Connected · fetching repos…");
-      setParams({}, { replace: true });
-      refetch();
       syncMutate(connected, {
         onError: () => show("Couldn’t auto-refresh — hit Refresh on the connection", "error"),
       });
-    } else if (connectError) {
-      show(`Couldn’t connect to GitHub (${connectError.replace(/_/g, " ")})`, "error");
-      setParams({}, { replace: true });
     }
   }, [params, show, refetch, setParams, syncMutate]);
 
@@ -151,6 +164,20 @@ export function Providers() {
                   Demo
                 </span>
               )}
+              {!cn.demo && pathOf(cn, data.connection_paths) && !cn.path_verified_live && (
+                <span
+                  data-testid="path-unverified"
+                  title={`${pathOf(cn, data.connection_paths)?.label}: ${pathOf(cn, data.connection_paths)?.note}`}
+                  style={{ fontSize: 10, fontWeight: 600, color: "var(--muted)", border: "1px dashed var(--border)", borderRadius: 4, padding: "2px 8px" }}
+                >
+                  Not verified against a live account
+                </span>
+              )}
+              {credentialRejected(cn) && (
+                <span style={{ fontSize: 11, fontWeight: 600, color: "var(--warn)", background: "var(--warn-bg)", borderRadius: 5, padding: "3px 9px" }}>
+                  Credential rejected
+                </span>
+              )}
               {(cn.credential_status === "missing" || cn.credential_status === "unreadable") && (
                 <span style={{ fontSize: 11, fontWeight: 600, color: "var(--warn)", background: "var(--warn-bg)", borderRadius: 5, padding: "3px 9px" }}>
                   {cn.credential_status === "missing" ? "No credential" : "Credential unreadable"}
@@ -179,6 +206,23 @@ export function Providers() {
                   </button>
                 );
               })()}
+              {credentialRejected(cn) &&
+                (cn.connection_path === "github-app" ? (
+                  <a
+                    // Reconnect re-runs the one-click flow; the same org is updated in place.
+                    href={`/api/v1/providers/github/app/new?base_url=${encodeURIComponent(cn.base_url ?? "https://github.com")}&writable=${cn.writes ? "true" : "false"}`}
+                    style={{ fontSize: 11, fontWeight: 600, color: "var(--fg)", border: "1px solid var(--warn)", borderRadius: 6, padding: "4px 10px", textDecoration: "none" }}
+                  >
+                    Reconnect
+                  </a>
+                ) : (
+                  <button
+                    onClick={() => setReplacing({ id: cn.id ?? "", label: cn.label ?? "" })}
+                    style={{ fontSize: 11, fontWeight: 600, color: "var(--fg)", border: "1px solid var(--warn)", borderRadius: 6, padding: "4px 10px", cursor: "pointer", background: "transparent", fontFamily: "inherit" }}
+                  >
+                    Replace credential
+                  </button>
+                ))}
               <button
                 onClick={() => setPicker({ id: cn.id ?? "", label: cn.label ?? "" })}
                 style={{ fontSize: 11, fontWeight: 600, color: "var(--fg)", border: "1px solid var(--border)", borderRadius: 6, padding: "4px 10px", cursor: "pointer", background: "transparent", fontFamily: "inherit" }}
@@ -198,11 +242,20 @@ export function Providers() {
               <Field label="Auth" value={cn.auth_mode ?? ""} />
               <Field
                 label="Repos"
-                value={`${cn.repos} · ${cn.repo_allowlist ? "selected" : "all"}`}
+                value={`${cn.repos} · ${SELECTION_LABEL[cn.selection ?? "all"] ?? cn.selection}`}
                 mono
               />
               <Field label="Remediation" value={cn.remediation ?? ""} />
             </div>
+            {!cn.demo && (cn.unavailable_capabilities ?? []).length > 0 && (
+              // Shown, never requested: no "grant more access" prompt by default (spec 013).
+              <div data-testid="unavailable-capabilities" style={{ fontSize: 11, color: "var(--muted)", marginTop: 12 }}>
+                Unavailable on this connection:{" "}
+                {(cn.unavailable_capabilities ?? [])
+                  .map((u) => `${CAPABILITY_LABEL[u.capability] ?? u.capability} (needs ${u.needs})`)
+                  .join("; ")}
+              </div>
+            )}
             {!cn.demo && (
               <div data-testid="freshness-facts" style={{ display: "grid", gridTemplateColumns: "repeat(3,1fr)", gap: 14, marginTop: 12 }}>
                 <Field
@@ -240,6 +293,13 @@ export function Providers() {
           connectionId={picker.id}
           connectionLabel={picker.label}
           onClose={() => setPicker(null)}
+        />
+      )}
+      {replacing && (
+        <ReplaceCredentialModal
+          connectionId={replacing.id}
+          connectionLabel={replacing.label}
+          onClose={() => setReplacing(null)}
         />
       )}
       {removing && (

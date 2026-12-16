@@ -1,0 +1,99 @@
+name: Gitea live qualification
+
+# Spec 013 FR-022: run Hangar's Gitea path read-only against a REAL Gitea 1.24 server — the
+# official image as a service container, not a mock. scripts/qualify/gitea_live.py provisions a
+# disposable fleet on it (two orgs, each with a repo named `api`), connects Hangar with a
+# read-only token, and checks first refresh, selection none/subset/all with a repo created
+# between syncs, connection isolation, and token revocation → credential_rejected. The JSON
+# evidence is printed, added to the job summary and uploaded. It qualifies Hangar against a
+# fresh Gitea 1.24.6, not any operator's own instance.
+
+on:
+  pull_request:
+  workflow_dispatch:
+
+concurrency:
+  group: gitea-live-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  gitea:
+    name: Gitea 1.24 read-only (real server)
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    services:
+      gitea:
+        image: gitea/gitea:1.24.6
+        env:
+          GITEA__security__INSTALL_LOCK: "true"
+          GITEA__database__DB_TYPE: sqlite3
+          GITEA__server__ROOT_URL: http://localhost:3000/
+          GITEA__service__DISABLE_REGISTRATION: "true"
+        ports:
+          - 3000:3000
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Set up Python 3.14
+        uses: actions/setup-python@5fda3b95a4ea91299a34e894583c3862153e4b97 # v7.0.0
+        with:
+          python-version: "3.14"
+          cache: pip
+          cache-dependency-path: backend/uv.lock
+
+      - name: Set up uv
+        uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          version: "0.11.32"
+
+      - name: Install backend from the lockfile (hash-verified)
+        working-directory: backend
+        run: |
+          uv export --locked --all-extras --no-emit-project --format requirements-txt \
+            --output-file "$RUNNER_TEMP/requirements.txt"
+          pip install --require-hashes --no-deps -r "$RUNNER_TEMP/requirements.txt"
+          pip install --no-deps -e .
+
+      - name: Wait for Gitea and create a disposable admin
+        run: |
+          for _ in $(seq 1 60); do
+            curl -fsS http://localhost:3000/api/v1/version && break
+            sleep 2
+          done
+          curl -fsS http://localhost:3000/api/v1/version
+          password="$(openssl rand -hex 16)"
+          echo "::add-mask::$password"
+          echo "GITEA_ADMIN_PASSWORD=$password" >> "$GITHUB_ENV"
+          docker exec -u git "${{ job.services.gitea.id }}" gitea admin user create \
+            --admin --username hangar-admin --password "$password" \
+            --email admin@example.invalid --must-change-password=false
+
+      - name: Qualify the Gitea path (read-only, real server)
+        run: |
+          python scripts/qualify/gitea_live.py --base-url http://localhost:3000 \
+            --admin-user hangar-admin --admin-password "$GITEA_ADMIN_PASSWORD" \
+            --evidence "$RUNNER_TEMP/gitea-evidence.json"
+
+      - name: Evidence summary
+        if: always()
+        run: |
+          {
+            echo "### Gitea live qualification"
+            echo
+            echo "Head: \`${{ github.event.pull_request.head.sha || github.sha }}\`"
+            echo
+            echo '```json'
+            cat "$RUNNER_TEMP/gitea-evidence.json" 2>/dev/null || echo '{"result": "no evidence written"}'
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Upload evidence
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: gitea-live-evidence
+          path: ${{ runner.temp }}/gitea-evidence.json
+          if-no-files-found: warn
