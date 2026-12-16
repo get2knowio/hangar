@@ -34,6 +34,17 @@ from hangar.domain.models import (
 RemediationMap = dict[tuple[str, str, str], RemediationState]
 
 
+class FilteredRemediationMap(dict[tuple[str, str, str], RemediationState]):
+    """A remediation overlay that ``repositories.overlay_state`` has already filtered.
+
+    Only this type may carry a ``fixed`` that counts: the loaders build it after dropping
+    every state but the in-flight ones and a DEMO connection's simulated fix. A plain dict
+    handed to :func:`determination` — a future caller that skipped the loaders — never turns
+    ``fixed`` into a pass, so the guarantee does not rest on every caller remembering
+    (spec 009, Constitution VIII).
+    """
+
+
 def default_policy() -> Policy:
     """All catalog checks enabled; targets seeded from each check's default (prototype ``buildPolicy``)."""
     entries = [
@@ -73,8 +84,12 @@ def determination(
     """
     if check_id in repo.suppressions:
         return Determination.suppressed, None
+    # The overlay holds in-flight states only, plus a demo connection's simulated ``fixed``
+    # (``repositories.overlay_state`` decides). Any other remediation state — merged, closed,
+    # applied, verified — leaves the provider's own determination in charge: on a live
+    # connection a pass comes only from a fresh read (spec 009, Constitution VIII).
     rem = (remediations or {}).get((repo.connection_id, repo.id, check_id))
-    if rem is RemediationState.fixed:
+    if rem is RemediationState.fixed and isinstance(remediations, FilteredRemediationMap):
         return Determination.remediated, None
     if rem is RemediationState.working:
         return Determination.working, None
@@ -235,7 +250,9 @@ def evidence_for(
     if det is Determination.pending:
         return "Correction opened as a pull request"
     if det is Determination.remediated:
-        return "Fix recorded by Hangar; awaiting the next provider read to verify"
+        # Only a demo connection's simulated fix reaches here (spec 009): a live remediation
+        # never overlays a pass, so this text never describes a real repository.
+        return "Simulated fix on a demo connection; no provider was read"
     # verified pass. Enrich the license finding with the detected SPDX id (e.g. "MIT").
     if check_id == "license" and repo.license_spdx:
         return repo.license_spdx

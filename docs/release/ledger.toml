@@ -462,13 +462,14 @@ owner = "@pofallon"
 role = "product"
 implementation = [
   "backend/src/hangar/domain/remediation.py",
-  "backend/src/hangar/providers/github/adapter.py:322-407",
+  "backend/src/hangar/providers/remediation_content.py",
+  "backend/src/hangar/providers/github/adapter.py",
   "backend/src/hangar/providers/gitea/adapter.py",
   "backend/src/hangar/services/audit.py",
 ]
-missing_proof = "A real-provider run of each PR-tier check producing a valid file in a disposable repository, plus audit rows for failures. Gitea's contributing PR writes a path the check does not detect, and failed corrections are not audited."
-status = "contradicted"
-follow_up = ["spec 06", "#203"]
+missing_proof = "A real-provider run of each PR-tier check producing a valid file in a disposable repository, with the audit rows (actor, outcome) for an opened, a reused and a failed correction (#233). Spec 009 fixed the content, the Gitea contributing path and failure auditing, but only against fakes."
+status = "unverified"
+follow_up = ["#233"]
 beta_gating = true
 
 [[claim.tests]]
@@ -491,6 +492,21 @@ path = "backend/tests/integration/test_gitea_remediation.py"
 names = []
 class = "mocked"
 
+[[claim.tests]]
+path = "backend/tests/unit/test_remediation_content.py"
+names = []
+class = "mocked"
+
+[[claim.tests]]
+path = "backend/tests/integration/test_remediation_branch_reuse.py"
+names = []
+class = "mocked"
+
+[[claim.tests]]
+path = "backend/tests/integration/test_verified_remediation.py"
+names = ["test_idempotent_retry_surfaces_the_pr_and_writes_no_audit", "test_a_failed_correction_is_audited_and_reported"]
+class = "mocked"
+
 [[claim.evidence]]
 date = 2026-12-15
 class = "inspection"
@@ -499,6 +515,15 @@ steps = "Read backend/src/hangar/providers/github/adapter.py lines 391-396 and p
 expected = "Each PR commits valid content for the target file."
 observed = "Every PR commits the same placeholder markdown (a heading and 'Added by Hangar to remediate <check>.') to the path in _PR_FILES: LICENSE, SECURITY.md, .github/dependabot.yml, release-please-config.json and others. Those files are invalid for their formats, and the cooldown check can pass by substring match against the placeholder."
 revision = "5ebdb6492a7ac2906151cfc2458889e05f2990de"
+
+[[claim.evidence]]
+date = 2026-12-16
+class = "mocked"
+environment = "Source checkout of branch 009-verified-remediation, Python 3.13 venv, pytest under TestClient with respx-backed GitHub/Gitea fakes and a scripted provider (no Docker daemon, no real provider)"
+steps = "cd backend && pytest tests/unit/test_remediation_content.py tests/integration/test_remediation_branch_reuse.py tests/integration/test_remediation_pr_first.py tests/integration/test_gitea_remediation.py tests/integration/test_verified_remediation.py"
+expected = "Each PR-tier file parses as its format and sits on a path its detector reads; retries reuse the PR or branch; failed corrections are audited."
+observed = "All pass: every proposed file parses (YAML, JSON, front matter, CODEOWNERS) on GitHub and Gitea paths the detectors read, the cooldown edit keeps every line, an existing file is refused not replaced; a re-click surfaces the open PR with no new audit row; a person's edit on a reused branch is kept; a failed correction returns 502 with a 'failed' audit row."
+revision = "7fa01df50c8e37834187ced0b95b93efe0f27c27"
 
 [[claim]]
 id = "SC-009"
@@ -1382,12 +1407,13 @@ owner = "@pofallon"
 role = "security"
 implementation = [
   "backend/src/hangar/domain/remediation.py",
-  "backend/src/hangar/providers/github/adapter.py:322-407",
+  "backend/src/hangar/providers/github/adapter.py",
+  "backend/src/hangar/providers/gitea/adapter.py",
   "backend/src/hangar/services/audit.py",
 ]
-missing_proof = "A real-provider run on a disposable repository showing the PR, the branch name and the audit row, including a failed correction. Commits go to a new hangar/<check> branch, the PR content is placeholder markdown (see SC-008), and failures are not audited."
-status = "contradicted"
-follow_up = ["spec 06", "#62", "#203"]
+missing_proof = "A real-provider run on a disposable repository showing the PR, the branch name, that the default branch and existing refs were not written, and the audit rows with a real operator as actor, including a failed correction (#233)."
+status = "unverified"
+follow_up = ["#62", "#233"]
 beta_gating = true
 
 [[claim.tests]]
@@ -1410,6 +1436,11 @@ path = "backend/tests/integration/test_gitea_remediation.py"
 names = []
 class = "mocked"
 
+[[claim.tests]]
+path = "backend/tests/integration/test_remediation_branch_reuse.py"
+names = []
+class = "mocked"
+
 [[claim.evidence]]
 date = 2026-12-15
 class = "inspection"
@@ -1418,6 +1449,15 @@ steps = "Read providers/github/adapter.py:391-396 (see SC-008)."
 expected = "Content changes are valid, reviewable pull requests."
 observed = "The PR mechanism never pushes to the default branch, but the content it proposes is placeholder markdown written to config files (invalid YAML/JSON), and failed corrections are not recorded in the audit log."
 revision = "5ebdb6492a7ac2906151cfc2458889e05f2990de"
+
+[[claim.evidence]]
+date = 2026-12-16
+class = "mocked"
+environment = "Source checkout of branch 009-verified-remediation, Python 3.13 venv, pytest under TestClient with respx-backed GitHub/Gitea fakes and a scripted provider (no Docker daemon, no real provider)"
+steps = "cd backend && pytest tests/integration/test_remediation_branch_reuse.py tests/integration/test_remediation_pr_first.py tests/integration/test_gitea_remediation.py"
+expected = "Content goes only to a review branch as a PR; no default-branch write, ref update, delete or force flag; every correction is audited."
+observed = "All pass against stateful respx fakes of GitHub and Gitea that record forbidden writes: none recorded across new, reused, spent (hangar/<check>-<sha7>) and squash-merged branches; a base that moved since the preview is refused on Gitea; the adapters expose no push verb."
+revision = "7fa01df50c8e37834187ced0b95b93efe0f27c27"
 
 [[claim]]
 id = "README-LICENSE"
@@ -1444,19 +1484,21 @@ revision = "5ebdb6492a7ac2906151cfc2458889e05f2990de"
 
 [[claim]]
 id = "README-REMEDIATION-VERIFIED"
-title = "'Mark merged' reflects the provider"
+title = "A fix counts only when the provider confirms it"
 claim = "A remediation becomes fixed only when the provider confirms the change (honest state)."
 source = "spec 001 FR-016; README § How it works (honest state)"
-journey = "An operator clicks 'Mark merged' on an open Hangar PR."
+journey = "An operator clicks 'Check with provider' (formerly 'Mark merged') on a Hangar PR or after a settings write."
 owner = "@pofallon"
 role = "product"
 implementation = [
-  "backend/src/hangar/domain/remediation.py:174-205",
-  "backend/src/hangar/domain/policy.py:55-78",
+  "backend/src/hangar/services/remediation_reconcile.py",
+  "backend/src/hangar/services/verification.py",
+  "backend/src/hangar/persistence/repositories.py",
+  "backend/src/hangar/domain/policy.py",
 ]
-missing_proof = "A real-provider run: the PR is merged (or not) on the provider and Hangar reconciles on the next sync. Today the click alone decides."
-status = "contradicted"
-follow_up = ["spec 06", "#62"]
+missing_proof = "A real-provider run on a disposable repository: an open, a closed-unmerged, a merged-but-failing and a merged-and-passing PR, later drift and a provider outage, each reconciled and audited (#233)."
+status = "unverified"
+follow_up = ["#62", "#233"]
 beta_gating = true
 
 [[claim.tests]]
@@ -1469,6 +1511,21 @@ path = "frontend/tests/e2e/remediation.spec.ts"
 names = []
 class = "mocked"
 
+[[claim.tests]]
+path = "backend/tests/integration/test_verified_remediation.py"
+names = []
+class = "mocked"
+
+[[claim.tests]]
+path = "backend/tests/integration/test_verified_remediation_migration.py"
+names = []
+class = "mocked"
+
+[[claim.tests]]
+path = "frontend/tests/unit/remediation-control.test.tsx"
+names = []
+class = "mocked"
+
 [[claim.evidence]]
 date = 2026-12-15
 class = "inspection"
@@ -1478,6 +1535,58 @@ expected = "Marking merged is confirmed by a provider read."
 observed = "mark_merged checks only that a Hangar PR is recorded as open, then stores state fixed and writes the audit row 'PR merged' with no provider read; effective_status maps fixed to passing. Sync never reconciles RemediationRow, and settings_patch also persists fixed without a re-read."
 revision = "5ebdb6492a7ac2906151cfc2458889e05f2990de"
 
+[[claim.evidence]]
+date = 2026-12-16
+class = "mocked"
+environment = "Source checkout of branch 009-verified-remediation, Python 3.13 venv, pytest under TestClient with respx-backed GitHub/Gitea fakes and a scripted provider (no Docker daemon, no real provider)"
+steps = "cd backend && pytest tests/integration/test_verified_remediation.py tests/integration/test_verified_remediation_migration.py tests/unit/test_determinations.py"
+expected = "A click, merge evidence or a settings write is never a pass; only a fresh passing read verifies."
+observed = "All pass: open PR stays pending; closed-unmerged and merged-but-failing stay fail with the evidence recorded; merged-and-passing is verified only after a fresh read; drift shows on the record and returns to merged; provider down records the error and changes nothing; writing fixed/merged/applied/verified rows directly on a live connection leaves the finding failing; migration c9f0d2e4a6b8 converts live fixed rows to merged/applied."
+revision = "7fa01df50c8e37834187ced0b95b93efe0f27c27"
+
+
+[[claim]]
+id = "REMEDIATION-PREVIEW"
+title = "A fix is previewed before consent"
+claim = "Before Hangar writes anything, the operator sees the exact diff or settings change, the review branch and every side effect (including Dependabot alerts being enabled for security updates), and consent applies only to that previewed change."
+source = "spec 009 FR-006"
+journey = "An operator clicks Open fix PR or Enable, reviews the preview, then confirms."
+owner = "@pofallon"
+role = "product"
+implementation = [
+  "backend/src/hangar/api/repos.py",
+  "backend/src/hangar/domain/remediation.py",
+  "backend/src/hangar/providers/remediation_content.py",
+  "frontend/src/components/RemediationControl.tsx",
+]
+missing_proof = "A real-provider run on a disposable repository showing the preview diff equal to the opened PR's diff, and a 409 plan_changed when the default branch moves between preview and consent (#233)."
+status = "unverified"
+follow_up = ["#233"]
+beta_gating = false
+
+[[claim.tests]]
+path = "backend/tests/integration/test_verified_remediation.py"
+names = ["test_the_preview_writes_nothing_and_its_digest_binds_consent", "test_the_settings_preview_discloses_both_settings_and_alerts"]
+class = "mocked"
+
+[[claim.tests]]
+path = "backend/tests/integration/test_remediation_branch_reuse.py"
+names = ["test_the_pr_carries_exactly_the_previewed_content"]
+class = "mocked"
+
+[[claim.tests]]
+path = "frontend/tests/unit/remediation-control.test.tsx"
+names = []
+class = "mocked"
+
+[[claim.evidence]]
+date = 2026-12-16
+class = "mocked"
+environment = "Source checkout of branch 009-verified-remediation, Python 3.13 venv and Node 22 vitest (no Docker daemon, no real provider)"
+steps = "cd backend && pytest tests/integration/test_verified_remediation.py tests/integration/test_remediation_branch_reuse.py; cd frontend && npm test"
+expected = "The preview writes nothing; a changed plan is refused with the new plan; the PR carries exactly the previewed content."
+observed = "All pass: the preview makes no write and no audit row; a remediate call with a stale plan_digest returns 409 plan_changed with the new plan and writes nothing; the committed file equals the previewed content on GitHub and Gitea fakes; the UI opens the preview before any write and sends the previewed digest on consent."
+revision = "7fa01df50c8e37834187ced0b95b93efe0f27c27"
 [[claim]]
 id = "README-COMPOSE-SETTINGS"
 title = "Documented settings reach the container"

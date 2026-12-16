@@ -488,13 +488,50 @@ paths:
               schema: { $ref: "#/components/schemas/RepoDetail" }
         "404": { description: Not found }
 
+  /repos/{connection_id}/{repo_id}/checks/{check_id}/remediation-preview:
+    get:
+      tags: [remediation]
+      summary: >
+        Preview a correction before consent (spec 009 FR-006): the exact file diff or the
+        settings change, the review branch, and every side effect. An explicit operator action:
+        it reads the provider and writes and records nothing. The returned `plan_digest` is
+        sent back with the remediate call to bind consent to exactly this change.
+      parameters:
+        - { name: connection_id, in: path, required: true, schema: { type: string } }
+        - { name: repo_id, in: path, required: true, schema: { type: string } }
+        - { name: check_id, in: path, required: true, schema: { type: string } }
+        - { name: kind, in: query, required: false, schema: { $ref: "#/components/schemas/RemediationKind" } }
+      responses:
+        "200":
+          description: The proposed change
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/CorrectionPlan" }
+        "404": { description: Unknown repo or check }
+        "409":
+          description: >
+            `content_unsafe`: the existing file cannot be edited safely, so no change is
+            proposed (never a replacement); or the connection's credential is unusable.
+          content:
+            application/json:
+              schema: { type: object, properties: { detail: { $ref: "#/components/schemas/RemediationError" } } }
+        "502":
+          description: "`provider_unavailable`: the provider could not be read, so no change was proposed"
+          content:
+            application/json:
+              schema: { type: object, properties: { detail: { $ref: "#/components/schemas/RemediationError" } } }
+
   /repos/{connection_id}/{repo_id}/checks/{check_id}/remediate:
     post:
       tags: [remediation]
       summary: >
-        Human-triggered remediation (FR-011–FR-018). kind=settings_patch applies a scoped
-        change; kind=config_pr opens a PR (never push/force-push, FR-014); deep_link/report
-        are recorded only. Idempotent: an existing open Hangar PR is surfaced, not duplicated (FR-015).
+        Human-triggered remediation (FR-011–FR-018; spec 009). kind=settings_patch applies a
+        scoped change and reads every setting back; kind=config_pr opens a PR from a review
+        branch (never push/force-push, never a ref update, FR-014); deep_link/report are
+        recorded only. Idempotent: an existing open Hangar PR is surfaced, not duplicated,
+        and an existing review branch is reused without overwriting its files (FR-015).
+        Neither the click nor a successful write is a pass: on a live connection a settings
+        write is verified at once by a fresh provider read; a PR waits for "Check with provider".
       parameters:
         - { name: connection_id, in: path, required: true, schema: { type: string } }
         - { name: repo_id, in: path, required: true, schema: { type: string } }
@@ -507,7 +544,14 @@ paths:
               type: object
               required: [kind]
               properties:
-                kind: { type: string, enum: [report, deep_link, settings_patch, config_pr] }
+                kind: { $ref: "#/components/schemas/RemediationKind" }
+                plan_digest:
+                  type: string
+                  nullable: true
+                  description: >
+                    the `plan_digest` of the preview the operator consented to; when given and
+                    the change would now differ, nothing is written and 409 `plan_changed` returns
+                    the new plan
       responses:
         "200":
           description: Result of the correction
@@ -516,41 +560,78 @@ paths:
               schema:
                 type: object
                 properties:
-                  state: { type: string, enum: [working, pr_open, fixed, deep_link] }
+                  state: { allOf: [{ $ref: "#/components/schemas/RemediationState" }], nullable: true, description: null for a report (nothing is recorded as a remediation) }
                   pr_url: { type: string, nullable: true }
-                  audit: { $ref: "#/components/schemas/AuditEntry" }
+                  audit: { allOf: [{ $ref: "#/components/schemas/AuditEntry" }], nullable: true, description: the first audit entry this call wrote; null for an idempotent re-click }
+                  audits: { type: array, items: { $ref: "#/components/schemas/AuditEntry" }, description: every audit entry this call wrote, in order }
                   idempotent_hit: { type: boolean, description: true if an existing open PR was surfaced (FR-015) }
+                  outcome: { allOf: [{ $ref: "#/components/schemas/AuditOutcome" }], nullable: true }
+                  simulated: { type: boolean, description: true only on a demo connection, whose provider is simulated }
+                  readback: { type: object, nullable: true, additionalProperties: { type: boolean, nullable: true }, description: "each setting as read back after a settings write (null = could not be read)" }
+                  partial: { type: boolean, description: a settings write that did not fully take effect }
+                  remediation: { allOf: [{ $ref: "#/components/schemas/RemediationRecord" }], nullable: true }
         "403":
           description: Connection lacks write scope — collapses to deep-link (FR-018)
           content:
             application/json:
               schema: { type: object, properties: { deep_link_url: { type: string } } }
+        "409":
+          description: >
+            `plan_changed` (the change differs from the consented preview; `plan` is the new
+            one), or `content_unsafe` (the existing file cannot be edited safely; audited as failed)
+          content:
+            application/json:
+              schema: { type: object, properties: { detail: { $ref: "#/components/schemas/RemediationError" } } }
+        "502":
+          description: "`correction_failed`: the provider refused or failed the write; the failure is audited"
+          content:
+            application/json:
+              schema: { type: object, properties: { detail: { $ref: "#/components/schemas/RemediationError" } } }
 
-  /repos/{connection_id}/{repo_id}/checks/{check_id}/merge:
+  /repos/{connection_id}/{repo_id}/checks/{check_id}/reconcile:
     post:
       tags: [remediation]
       summary: >
-        Mark a Hangar-authored PR merged — the finding flips to pass and the merge is
-        audited (prototype markMerged; FR-005a, FR-016).
+        "Check with provider" (spec 009): read the Hangar PR (open, closed without merging,
+        merged) and record merge evidence, then — after a merge or a settings write — verify
+        with a fresh evaluation, recorded separately. Only a fresh passing read verifies; a
+        merge, a write or a click never does. A provider outage is recorded and changes
+        nothing else. A demo connection simulates the merge, labelled simulated.
       parameters:
         - { name: connection_id, in: path, required: true, schema: { type: string } }
         - { name: repo_id, in: path, required: true, schema: { type: string } }
         - { name: check_id, in: path, required: true, schema: { type: string } }
       responses:
         "200":
-          description: Finding flipped to pass
+          description: The remediation record and the check's current determination
           content:
             application/json:
-              schema:
-                type: object
-                properties:
-                  state: { type: string, enum: [fixed] }
-                  pr_url: { type: string, nullable: true }
-                  idempotent_hit: { type: boolean }
+              schema: { $ref: "#/components/schemas/ReconcileResult" }
         "409":
-          description: >
-            No open Hangar PR exists for this check, so there is nothing to mark merged
-            (prevents fabricating a 'PR merged' pass + audit entry, FR-016).
+          description: There is no Hangar remediation to reconcile for this check
+          content:
+            application/json:
+              schema: { type: object, properties: { detail: { type: string } } }
+
+  /repos/{connection_id}/{repo_id}/checks/{check_id}/merge:
+    post:
+      tags: [remediation]
+      deprecated: true
+      summary: >
+        Legacy "Mark merged" — an alias of `reconcile` (spec 009). It never records a merge or
+        a pass from the click: on a live connection it reads the PR from the provider.
+      parameters:
+        - { name: connection_id, in: path, required: true, schema: { type: string } }
+        - { name: repo_id, in: path, required: true, schema: { type: string } }
+        - { name: check_id, in: path, required: true, schema: { type: string } }
+      responses:
+        "200":
+          description: Same as reconcile
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ReconcileResult" }
+        "409":
+          description: There is no Hangar remediation to reconcile for this check
           content:
             application/json:
               schema: { type: object, properties: { detail: { type: string } } }
@@ -600,7 +681,7 @@ paths:
                       properties:
                         connection_id: { type: string }
                         repo_id: { type: string }
-                        status: { type: string, enum: [pr_open, fixed, deep_link, not_found, error] }
+                        status: { type: string, enum: [pr_open, fixed, applied, deep_link, reported, not_found, error], description: "`fixed` only on a demo connection (simulated); `applied` is a live settings write awaiting verification, never a pass" }
                         pr_url: { type: string, nullable: true }
                         deep_link_url: { type: string, nullable: true }
                         idempotent_hit: { type: boolean }
@@ -896,8 +977,9 @@ components:
       type: string
       enum: [verified_pass, remediated, pending, working, fail, unknown, suppressed]
       description: >-
-        what a finding's status rests on. `remediated` is a fix Hangar recorded that no
-        provider read has confirmed yet — counted in the numerator, never a verified pass.
+        what a finding's status rests on. `remediated` is a SIMULATED fix on a demo connection
+        that no provider read has confirmed — counted in the numerator, never a verified pass.
+        A live connection never yields `remediated` (spec 009).
     UnmeasuredReason:
       type: string
       enum: [no_enabled_checks, all_suppressed, nothing_determined, awaiting_evaluation, no_repos, no_measured_repos]
@@ -1136,8 +1218,103 @@ components:
         check_label: { type: string }
         connection_label: { type: string }
         actor: { type: string }
-        result: { type: string }
+        result: { type: string, description: display text }
         pr_url: { type: string, nullable: true }
+        check_id: { type: string, nullable: true, description: "the check this entry is about (spec 009); null on older entries" }
+        outcome: { allOf: [{ $ref: "#/components/schemas/AuditOutcome" }], nullable: true, description: "structured outcome (spec 009); null on older entries" }
+    RemediationState:
+      type: string
+      enum: [working, pr_open, fixed, deep_link, merged, pr_closed, applied, verified]
+      description: >-
+        a remediation's lifecycle (spec 009). `fixed` is a simulated fix on a demo connection
+        only. `merged` and `applied` are provider evidence awaiting verification; `verified`
+        means a fresh provider read passed the check after it. Only `working`, `pr_open` and a
+        demo `fixed` affect a finding's determination; every other state leaves it to the snapshot.
+    AuditOutcome:
+      type: string
+      enum: [pr_opened, pr_reused, settings_applied, partial, failed, pr_open, pr_merged, pr_closed, verified, not_verified, verification_unavailable, provider_unavailable, deep_link, reported, simulated]
+    RemediationError:
+      type: object
+      properties:
+        code: { type: string, enum: [plan_changed, content_unsafe, correction_failed, provider_unavailable] }
+        message: { type: string }
+        plan: { allOf: [{ $ref: "#/components/schemas/CorrectionPlan" }], nullable: true, description: the new plan, with plan_changed }
+        audit: { allOf: [{ $ref: "#/components/schemas/AuditEntry" }], nullable: true, description: the audited failure, with correction_failed / content_unsafe }
+    CorrectionPlan:
+      type: object
+      description: The exact change a correction makes, read from the provider (spec 009 FR-006).
+      required: [check_id, kind, simulated, settings, side_effects, plan_digest]
+      properties:
+        check_id: { type: string }
+        kind: { $ref: "#/components/schemas/RemediationKind" }
+        simulated: { type: boolean, description: true on a demo connection (nothing real is read or written) }
+        path: { type: string, nullable: true, description: the file the PR writes }
+        base_branch: { type: string, nullable: true }
+        base_revision: { type: string, nullable: true, description: the base commit the content was computed against }
+        branch: { type: string, nullable: true, description: the review branch the PR comes from }
+        title: { type: string, nullable: true }
+        body: { type: string, nullable: true }
+        existing: { type: boolean, description: true when the file exists and is edited in place (never replaced) }
+        content: { type: string, nullable: true, description: the full proposed file content }
+        diff: { type: string, nullable: true, description: unified diff against the base revision }
+        settings:
+          type: array
+          items:
+            type: object
+            properties:
+              name: { type: string }
+              label: { type: string }
+              current: { type: boolean, nullable: true, description: as read now; null when it could not be read }
+              proposed: { type: boolean }
+        side_effects: { type: array, items: { type: string } }
+        deep_link_url: { type: string, nullable: true }
+        existing_pr_number: { type: integer, nullable: true }
+        existing_pr_url: { type: string, nullable: true }
+        branch_exists: { type: boolean }
+        plan_digest: { type: string, description: binds consent to this exact change }
+    RemediationRecord:
+      type: object
+      description: >-
+        One check's remediation (spec 009 FR-015): merge evidence, settings read-back and
+        verification are reported separately and never turn into a pass by themselves.
+      properties:
+        state: { allOf: [{ $ref: "#/components/schemas/RemediationState" }], nullable: true }
+        kind: { type: string }
+        simulated: { type: boolean }
+        pr_url: { type: string, nullable: true }
+        pr_number: { type: integer, nullable: true }
+        branch: { type: string, nullable: true }
+        merge:
+          type: object
+          nullable: true
+          properties:
+            state: { type: string, enum: [open, closed, merged], nullable: true }
+            merged_at: { type: string, format: date-time, nullable: true }
+            merge_commit_sha: { type: string, nullable: true }
+            checked_at: { type: string, format: date-time, nullable: true }
+        applied_at: { type: string, format: date-time, nullable: true }
+        readback: { type: object, nullable: true, additionalProperties: { type: boolean, nullable: true } }
+        verification:
+          type: object
+          nullable: true
+          properties:
+            status: { type: string, enum: [verified_pass, still_failing, unknown, suppressed, unavailable] }
+            verified_at: { type: string, format: date-time, nullable: true }
+            revision: { type: string, nullable: true, description: the observed revision the verifying read evaluated }
+        reconcile_error: { type: string, nullable: true, description: why the last check with the provider could not be completed }
+        drifted: { type: boolean, description: verified earlier, failing in the current snapshot }
+        can_reconcile: { type: boolean }
+    ReconcileResult:
+      type: object
+      properties:
+        state: { allOf: [{ $ref: "#/components/schemas/RemediationState" }], nullable: true }
+        pr_url: { type: string, nullable: true }
+        idempotent_hit: { type: boolean }
+        remediation: { $ref: "#/components/schemas/RemediationRecord" }
+        determination: { $ref: "#/components/schemas/Determination" }
+        unknown_reason: { allOf: [{ $ref: "#/components/schemas/UnknownReason" }], nullable: true }
+        audit: { allOf: [{ $ref: "#/components/schemas/AuditEntry" }], nullable: true }
+        audits: { type: array, items: { $ref: "#/components/schemas/AuditEntry" } }
     RepoDetail:
       type: object
       properties:
@@ -1190,7 +1367,8 @@ components:
                     open_pr_url: { type: string, nullable: true }
                     open_pr_number: { type: integer, nullable: true }
                     primary_action: { type: string, nullable: true, description: "display label only, e.g. Open fix PR | Enable | Open in GitHub" }
-                    secondary_action: { type: string, nullable: true, example: "Mark merged" }
+                    secondary_action: { type: string, nullable: true, example: "Check with provider" }
+                    remediation: { allOf: [{ $ref: "#/components/schemas/RemediationRecord" }], nullable: true, description: "the check's remediation record, if any (spec 009)" }
     # ---- spec 008 agent surface: generated from hangar.agent_contract (kept in sync by
     # ---- backend/tests/unit/test_agent_contract_sync.py; do not hand-edit)
     AgentError:

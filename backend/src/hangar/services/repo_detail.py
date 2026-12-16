@@ -16,6 +16,8 @@ from hangar.domain.models import (
     FindingStatus,
     Policy,
     ProviderConnection,
+    RemediationKind,
+    RemediationState,
     RemediationTier,
     Repo,
     Tone,
@@ -31,6 +33,7 @@ from hangar.domain.policy import (
     enabled_checks,
     evidence_for,
 )
+from hangar.persistence.models import RemediationRow
 from hangar.providers.base import provider_name
 from hangar.services.freshness import repo_freshness
 from hangar.services.sync import is_stale
@@ -114,6 +117,76 @@ def _alerts(repo: Repo) -> list[dict]:
     return out
 
 
+def _iso(dt: datetime | None) -> str | None:
+    if dt is None:
+        return None
+    return (dt if dt.tzinfo is not None else dt.replace(tzinfo=UTC)).isoformat()
+
+
+# States that a "Check with provider" can act on (spec 009). Demo: only an open simulated PR.
+_RECONCILABLE_LIVE = frozenset(
+    {
+        RemediationState.pr_open,
+        RemediationState.merged,
+        RemediationState.pr_closed,
+        RemediationState.applied,
+        RemediationState.verified,
+    }
+)
+
+
+def remediation_record(
+    row: RemediationRow, *, is_demo: bool, current: Determination | None
+) -> dict:
+    """The structured remediation record for one check (spec 009 FR-015).
+
+    Merge evidence and verification are reported separately and verbatim from the row;
+    ``drifted`` is derived here: a fix verified earlier whose check fails in the current
+    snapshot. Nothing here ever turns into a pass — the finding's determination does that.
+    """
+    try:
+        state = RemediationState(row.state)
+    except ValueError:
+        state = None
+    merge = None
+    if row.pr_state is not None or row.pr_checked_at is not None:
+        merge = {
+            "state": row.pr_state,
+            "merged_at": _iso(row.merged_at),
+            "merge_commit_sha": row.merge_commit_sha,
+            "checked_at": _iso(row.pr_checked_at),
+        }
+    verification = None
+    if row.verification is not None:
+        verification = {
+            "status": row.verification,
+            "verified_at": _iso(row.verified_at),
+            "revision": row.verified_revision,
+        }
+    simulated = bool(row.simulated) or is_demo
+    if is_demo:
+        can_reconcile = state is RemediationState.pr_open
+    else:
+        can_reconcile = state in _RECONCILABLE_LIVE and (
+            row.kind != RemediationKind.config_pr.value or row.pr_number is not None
+        )
+    return {
+        "state": state.value if state else None,
+        "kind": row.kind,
+        "simulated": simulated,
+        "pr_url": row.pr_url,
+        "pr_number": row.pr_number,
+        "branch": row.branch,
+        "merge": merge,
+        "applied_at": _iso(row.applied_at),
+        "readback": row.readback,
+        "verification": verification,
+        "reconcile_error": row.reconcile_error,
+        "drifted": state is RemediationState.verified and current is Determination.fail,
+        "can_reconcile": can_reconcile,
+    }
+
+
 def build_repo_detail(
     repo: Repo,
     connection: ProviderConnection,
@@ -121,6 +194,7 @@ def build_repo_detail(
     remediations: RemediationMap,
     rem_pr_urls: dict[tuple[str, str, str], str | None],
     rem_pr_numbers: dict[tuple[str, str, str], int | None],
+    records: dict[str, RemediationRow] | None = None,
 ) -> dict:
     checks = enabled_checks(policy)
     read_only = not connection.writes
@@ -134,30 +208,45 @@ def build_repo_detail(
             dets.append((det, reason))
             status = status_for(det)
             tier = c.tier_for(connection.granted_capabilities)
-            primary, secondary = _actions(status, tier, connection.provider_type)
+            row = (records or {}).get(c.id)
+            record = (
+                remediation_record(row, is_demo=connection.is_demo, current=det)
+                if row is not None
+                else None
+            )
+            primary, secondary = _actions(
+                status,
+                tier,
+                connection.provider_type,
+                simulated=connection.is_demo,
+                can_reconcile=bool(record and record["can_reconcile"]),
+            )
             key = (repo.connection_id, repo.id, c.id)
             pending = status is FindingStatus.pending
-            group_checks.append({
-                "id": c.id,
-                "label": c.label,
-                "status": status.value,
-                # What the status rests on (verified pass vs a recorded-but-unverified fix,
-                # and why an unknown is unknown) — structured, never parsed from evidence.
-                "determination": det.value,
-                "unknown_reason": reason.value if reason else None,
-                # Structured remediation kind the client sends back — the UI must not
-                # reverse-engineer it from the action label (Constitution VII).
-                "kind": kind_for_tier(tier).value,
-                "tier_label": tier_label(tier),
-                "evidence": evidence_for(repo, c.id, det, reason),
-                "suppressed_reason": repo.suppressions.get(c.id)
-                if status is FindingStatus.suppressed
-                else None,
-                "open_pr_url": rem_pr_urls.get(key) if pending else None,
-                "open_pr_number": rem_pr_numbers.get(key) if pending else None,
-                "primary_action": primary,
-                "secondary_action": secondary,
-            })
+            group_checks.append(
+                {
+                    "id": c.id,
+                    "label": c.label,
+                    "status": status.value,
+                    # What the status rests on (verified pass vs a recorded-but-unverified fix,
+                    # and why an unknown is unknown) — structured, never parsed from evidence.
+                    "determination": det.value,
+                    "unknown_reason": reason.value if reason else None,
+                    # Structured remediation kind the client sends back — the UI must not
+                    # reverse-engineer it from the action label (Constitution VII).
+                    "kind": kind_for_tier(tier).value,
+                    "tier_label": tier_label(tier),
+                    "evidence": evidence_for(repo, c.id, det, reason),
+                    "suppressed_reason": repo.suppressions.get(c.id)
+                    if status is FindingStatus.suppressed
+                    else None,
+                    "open_pr_url": rem_pr_urls.get(key) if pending else None,
+                    "open_pr_number": rem_pr_numbers.get(key) if pending else None,
+                    "primary_action": primary,
+                    "secondary_action": secondary,
+                    "remediation": record,
+                }
+            )
         if group_checks:
             groups.append({"group": g, "checks": group_checks})
 
@@ -192,22 +281,34 @@ def build_repo_detail(
     }
 
 
+RECONCILE_LABEL = "Check with provider"
+SIMULATED_MERGE_LABEL = "Mark merged (simulated)"
+
+
 def _actions(
-    status: FindingStatus, tier: RemediationTier, provider_type: str
+    status: FindingStatus,
+    tier: RemediationTier,
+    provider_type: str,
+    *,
+    simulated: bool = False,
+    can_reconcile: bool = False,
 ) -> tuple[str | None, str | None]:
-    """Resolve primary/secondary action labels (prototype ``buildCtl``)."""
+    """Resolve primary/secondary action labels (display only; the UI reads ``kind`` and
+    ``remediation.can_reconcile``). A live open PR is reconciled with the provider; only a
+    demo connection offers the simulated merge (spec 009)."""
     # A suppressed check opts out of scoring — it offers no remediation to run.
     if status in (FindingStatus.passing, FindingStatus.working, FindingStatus.suppressed):
         return None, None
     if status is FindingStatus.pending:
-        return None, "Mark merged"
+        return None, SIMULATED_MERGE_LABEL if simulated else RECONCILE_LABEL
+    secondary = RECONCILE_LABEL if can_reconcile and not simulated else None
     # fail / unknown
     if tier is RemediationTier.report:
-        return None, None
+        return None, secondary
     if tier is RemediationTier.link:
-        return f"Open in {provider_name(provider_type)} ↗", None
+        return f"Open in {provider_name(provider_type)} ↗", secondary
     if tier is RemediationTier.patch:
-        return "Enable", None
+        return "Enable", secondary
     if tier is RemediationTier.pr:
-        return "Open fix PR", None
-    return None, None  # defensive default for any future tier not handled above
+        return "Open fix PR", secondary
+    return None, secondary  # defensive default for any future tier not handled above

@@ -72,10 +72,60 @@ def kind_for_tier(tier: RemediationTier) -> RemediationKind:
 
 
 class RemediationState(StrEnum):
+    """Where one correction stands (spec 009 lifecycle).
+
+    Only ``working`` and ``pr_open`` are in-flight overlays; ``fixed`` is the demo
+    simulator's recorded fix and is honoured as ``remediated`` ONLY on a demo connection.
+    ``merged``, ``pr_closed``, ``applied`` and ``verified`` record provider evidence and never
+    overlay a finding: on a live connection a pass comes only from a fresh provider read.
+    """
+
     working = "working"
     pr_open = "pr_open"
     fixed = "fixed"
     deep_link = "deep_link"
+    merged = "merged"  # provider reports the PR merged; verification is separate
+    pr_closed = "pr_closed"  # provider reports the PR closed without merging
+    applied = "applied"  # a settings write was accepted and read back; not yet verified
+    verified = "verified"  # merge/apply evidence AND a fresh evaluation that passes
+
+
+class PrState(StrEnum):
+    """A pull request's state as the provider reported it (merge evidence, spec 009)."""
+
+    open = "open"
+    merged = "merged"
+    closed = "closed"  # closed without merging
+
+
+class VerificationStatus(StrEnum):
+    """Result of the fresh evaluation that follows merge/apply evidence (spec 009)."""
+
+    verified_pass = "verified_pass"
+    still_failing = "still_failing"
+    unknown = "unknown"
+    suppressed = "suppressed"
+    unavailable = "unavailable"  # the fresh read could not be made (provider down, no snapshot)
+
+
+class AuditOutcome(StrEnum):
+    """Structured outcome of one audited remediation event (spec 009 FR-011)."""
+
+    pr_opened = "pr_opened"
+    pr_reused = "pr_reused"
+    settings_applied = "settings_applied"
+    partial = "partial"
+    failed = "failed"
+    pr_open = "pr_open"
+    pr_merged = "pr_merged"
+    pr_closed = "pr_closed"
+    verified = "verified"
+    not_verified = "not_verified"
+    verification_unavailable = "verification_unavailable"
+    provider_unavailable = "provider_unavailable"
+    deep_link = "deep_link"
+    reported = "reported"
+    simulated = "simulated"
 
 
 class FindingStatus(StrEnum):
@@ -450,3 +500,7 @@ class AuditLogEntry(BaseModel):
     check_label: str
     result: str
     pr_url: str | None = None
+    # Spec 009: which check the entry is about and its structured outcome (None on rows
+    # written before these existed).
+    check_id: str | None = None
+    outcome: AuditOutcome | None = None

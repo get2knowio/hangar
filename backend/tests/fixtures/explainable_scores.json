@@ -1,5 +1,5 @@
 {
- "_about": "Spec 004 shared fixture. Inputs are provider snapshots as adapters would store them; `expected` is calculated BY HAND (see specs/004-explainable-scores/research.md), never by the code under test. Default policy: all 32 catalog checks enabled. Score = round(numerator / denominator * 100); coverage = round((denominator - unknown) / denominator * 100); fleet = round(mean of measured repos' scores).",
+ "_about": "Spec 004 shared fixture. Inputs are provider snapshots as adapters would store them; `expected` is calculated BY HAND (see specs/004-explainable-scores/research.md), never by the code under test. Default policy: all 32 catalog checks enabled. Score = round(numerator / denominator * 100); coverage = round((denominator - unknown) / denominator * 100); fleet = round(mean of measured repos' scores). Spec 009: the gh-acme/api cooldown remediation is a LIVE merged PR not yet re-verified, so it counts as its snapshot (fail), never remediated; gh-acme/api = 25/30 = 83, fleet (83+81+59)/3 = 74.33 -> 74, clear (>= 85) = 0.",
  "connections": [
   {
    "id": "gh-acme",
@@ -413,9 +413,10 @@
    "repo_id": "api",
    "check_id": "cooldown",
    "kind": "config_pr",
-   "state": "fixed",
+   "state": "merged",
    "pr_number": 11,
-   "pr_url": "https://github.com/acme/api/pull/11"
+   "pr_url": "https://github.com/acme/api/pull/11",
+   "pr_state": "merged"
   }
  ],
  "expected": {
@@ -425,13 +426,13 @@
     "suppressed": 2,
     "denominator": 30,
     "verified_pass": 25,
-    "remediated": 1,
+    "remediated": 0,
     "pending": 1,
     "working": 0,
-    "fail": 2,
+    "fail": 3,
     "unknown": 1,
-    "numerator": 26,
-    "score_pct": 87,
+    "numerator": 25,
+    "score_pct": 83,
     "coverage_pct": 97,
     "measured": true,
     "unmeasured_reason": null,
@@ -521,21 +522,21 @@
   "fleet": {
    "repo_count": 5,
    "measured_repo_count": 3,
-   "compliance_pct": 76,
+   "compliance_pct": 74,
    "compliance_unmeasured_reason": null,
-   "clear_count": 1
+   "clear_count": 0
   },
   "check_fail_counts": {
    "license": 1,
    "sbom": 2,
    "two_fa": 1,
    "branch_protection": 1,
-   "cooldown": 0,
+   "cooldown": 1,
    "pinned_deps": 0
   },
   "catalog_pass_counts": {
    "license": 1,
-   "cooldown": 3,
+   "cooldown": 2,
    "pinned_deps": 2,
    "two_fa": 0,
    "readme": 2
@@ -547,7 +548,7 @@
      null
     ],
     "cooldown": [
-     "remediated",
+     "fail",
      null
     ],
     "two_fa": [

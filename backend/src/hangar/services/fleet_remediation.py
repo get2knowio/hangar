@@ -30,7 +30,7 @@ log = structlog.get_logger(__name__)
 class TargetResult:
     connection_id: str
     repo_id: str
-    status: str  # pr_open | fixed | deep_link | not_found | error
+    status: str  # pr_open | applied | fixed (demo) | reported | deep_link | not_found | error
     pr_url: str | None = None
     deep_link_url: str | None = None
     idempotent_hit: bool = False
@@ -104,7 +104,9 @@ async def remediate_check_across(
             )
             results.append(
                 TargetResult(
-                    connection_id, repo_id, outcome.state.value,
+                    # A report records no state (spec 009): it is reported, never "fixed".
+                    connection_id, repo_id,
+                    outcome.state.value if outcome.state is not None else "reported",
                     pr_url=outcome.pr_url, idempotent_hit=outcome.idempotent_hit,
                 )
             )

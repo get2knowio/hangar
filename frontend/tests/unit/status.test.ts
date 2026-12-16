@@ -64,7 +64,7 @@ describe("explainable-score helpers (spec 004)", () => {
     expect(unmeasuredLabel("no_repos")).toBe("no repos");
     expect(determinationLabel("verified_pass")).toBe("Verified pass");
     expect(determinationLabel("pending")).toBe("Fix PR open");
-    expect(determinationLabel("remediated")).toBe("Fixed, awaiting re-read");
+    expect(determinationLabel("remediated")).toBe("Simulated fix (demo)");
     expect(determinationLabel("unknown", "missing_permission")).toBe("Missing permission");
     expect(determinationLabel("unknown", "not_evaluated")).toBe("Not evaluated");
   });

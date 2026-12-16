@@ -1,28 +1,32 @@
 import { expect, test } from "@playwright/test";
 
-/* T049 — Remediation: Open fix PR → working → PR open → Mark merged → pass; toast +
-   audit entry. Runs against the seeded `hangar` repo (LICENSE is a failing PR-tier check
-   on a writable connection). */
+/* T049 / spec 009 — Remediation on the seeded demo connection: Open fix PR → preview (diff +
+   side effects) → consent → PR open → "Mark merged (simulated)" → simulated fix; toast +
+   audit entry. Runs against the seeded `hangar` repo (LICENSE is a failing PR-tier check on
+   a writable demo connection). A live connection offers "Check with provider" instead. */
 
 test.describe("Remediation spectrum", () => {
-  test("open fix PR, then mark merged flips the finding to pass", async ({ page }) => {
+  test("preview, open fix PR, then the simulated merge", async ({ page }) => {
     await page.goto("/repos/gh-main/hangar");
     await expect(page.getByText("Policy checks & remediation")).toBeVisible();
 
-    // LICENSE present row offers "Open fix PR"
+    // LICENSE present row offers "Open fix PR", which previews the change before writing.
     const licenseRow = page.locator("div", { hasText: "LICENSE present" }).last();
     const openPr = page.getByText("Open fix PR").first();
     await expect(openPr).toBeVisible();
     await openPr.click();
+    await expect(page.getByTestId("preview-diff")).toContainText("MIT License");
+    await expect(page.getByText(/Simulated — demo connection/)).toBeVisible();
+    await page.getByText("Open this PR").click();
 
-    // PR open state appears, with Mark merged
+    // PR open state appears, with the simulated merge (demo only)
     await expect(page.getByText(/PR #\d+ open/).first()).toBeVisible({ timeout: 5000 });
-    const markMerged = page.getByText("Mark merged").first();
+    const markMerged = page.getByText("Mark merged (simulated)").first();
     await expect(markMerged).toBeVisible();
     await markMerged.click();
 
-    // toast confirms the merge
-    await expect(page.getByText(/Merged ·/).first()).toBeVisible();
+    // toast confirms the simulated merge
+    await expect(page.getByText(/Merged \(simulated\) ·/).first()).toBeVisible();
     await expect(licenseRow).toBeVisible();
   });
 

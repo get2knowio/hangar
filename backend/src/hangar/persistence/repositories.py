@@ -4,19 +4,20 @@ from __future__ import annotations
 
 from datetime import UTC, datetime
 
-from sqlalchemy import delete, func, select, update
+from sqlalchemy import Select, delete, func, select, update
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from hangar.domain.models import (
     AuditLogEntry,
+    AuditOutcome,
     Policy,
     PolicyEntry,
     ProviderConnection,
     RemediationState,
     Repo,
 )
-from hangar.domain.policy import RemediationMap, default_policy
+from hangar.domain.policy import FilteredRemediationMap, RemediationMap, default_policy
 from hangar.persistence.models import (
     AuditRow,
     ConnectionRow,
@@ -243,6 +244,33 @@ def _rem_key(row: RemediationRow) -> tuple[str, str, str]:
     return (row.connection_id, row.repo_id, row.check_id)
 
 
+# States that may overlay a finding at all (spec 009 D1). ``fixed`` is the demo simulator's
+# recorded fix: it overlays ONLY a demo connection's finding. Every other state records
+# provider evidence and leaves the snapshot's own determination in charge.
+_IN_FLIGHT = frozenset({RemediationState.working, RemediationState.pr_open})
+
+
+def overlay_state(state: str, *, is_demo: bool) -> RemediationState | None:
+    """The overlay a stored remediation state contributes, or None (snapshot decides).
+
+    Defence in depth for Constitution VIII: even if a ``fixed`` row exists on a live connection
+    (a legacy row the migration missed, or a future bug), it never becomes a pass here.
+    """
+    try:
+        rem = RemediationState(state)
+    except ValueError:
+        return None
+    if rem in _IN_FLIGHT:
+        return rem
+    if rem is RemediationState.fixed and is_demo:
+        return rem
+    return None
+
+
+def _demo_ids_stmt() -> Select[tuple[str]]:
+    return select(ConnectionRow.id).where(ConnectionRow.is_demo.is_(True))
+
+
 async def remediation_map(
     session: AsyncSession, connection_id: str | None = None
 ) -> RemediationMap:
@@ -253,7 +281,31 @@ async def remediation_map(
     if connection_id and connection_id != "all":
         stmt = stmt.where(RemediationRow.connection_id == connection_id)
     rows = (await session.execute(stmt)).scalars().all()
-    return {_rem_key(r): RemediationState(r.state) for r in rows}
+    demo = set((await session.execute(_demo_ids_stmt())).scalars().all())
+    out = FilteredRemediationMap()
+    for r in rows:
+        rem = overlay_state(r.state, is_demo=r.connection_id in demo)
+        if rem is not None:
+            out[_rem_key(r)] = rem
+    return out
+
+
+async def remediation_rows_for_repo(
+    session: AsyncSession, connection_id: str, repo_id: str
+) -> list[RemediationRow]:
+    """Every remediation record for ONE repo (the drill-in path) — a scoped query."""
+    return list(
+        (
+            await session.execute(
+                select(RemediationRow).where(
+                    RemediationRow.connection_id == connection_id,
+                    RemediationRow.repo_id == repo_id,
+                )
+            )
+        )
+        .scalars()
+        .all()
+    )
 
 
 async def remediation_map_and_pr_urls_for_repo(
@@ -265,15 +317,14 @@ async def remediation_map_and_pr_urls_for_repo(
 ]:
     """State map + PR-url + PR-number overlays for ONE repo (the drill-in path) — a scoped
     query rather than scanning the whole RemediationRow table to render a single repo."""
-    rows = (
-        await session.execute(
-            select(RemediationRow).where(
-                RemediationRow.connection_id == connection_id,
-                RemediationRow.repo_id == repo_id,
-            )
-        )
-    ).scalars().all()
-    state = {_rem_key(r): RemediationState(r.state) for r in rows}
+    rows = await remediation_rows_for_repo(session, connection_id, repo_id)
+    conn = await session.get(ConnectionRow, connection_id)
+    is_demo = bool(conn is not None and conn.is_demo)
+    state = FilteredRemediationMap()
+    for r in rows:
+        rem = overlay_state(r.state, is_demo=is_demo)
+        if rem is not None:
+            state[_rem_key(r)] = rem
     pr_urls = {_rem_key(r): r.pr_url for r in rows}
     pr_numbers = {_rem_key(r): r.pr_number for r in rows}
     return state, pr_urls, pr_numbers
@@ -288,6 +339,25 @@ async def get_remediation(
     )
 
 
+# Evidence fields a caller may set alongside the state (spec 009).
+_EVIDENCE_FIELDS = frozenset(
+    {
+        "simulated",
+        "branch",
+        "pr_state",
+        "merged_at",
+        "merge_commit_sha",
+        "pr_checked_at",
+        "applied_at",
+        "readback",
+        "verification",
+        "verified_at",
+        "verified_revision",
+        "reconcile_error",
+    }
+)
+
+
 async def upsert_remediation(
     session: AsyncSession,
     *,
@@ -299,20 +369,37 @@ async def upsert_remediation(
     pr_url: str | None = None,
     pr_number: int | None = None,
     idempotency_key: str | None = None,
+    reset_evidence: bool = False,
+    **evidence: object,
 ) -> RemediationRow:
+    """Create or update one remediation record.
+
+    ``reset_evidence`` clears every spec-009 evidence field first — a NEW correction (a new PR
+    or settings write) must not inherit the previous one's merge evidence or verification.
+    """
+    unknown = set(evidence) - _EVIDENCE_FIELDS
+    if unknown:
+        raise TypeError(f"unknown remediation fields: {sorted(unknown)}")
     row = await session.get(
         RemediationRow,
         {"connection_id": connection_id, "repo_id": repo_id, "check_id": check_id},
     )
+    now = datetime.now(UTC)
     if row is None:
         row = RemediationRow(connection_id=connection_id, repo_id=repo_id, check_id=check_id)
-        row.created_at = datetime.now(UTC)  # set once, on creation
+        row.created_at = now  # set once, on creation
         session.add(row)
+    if reset_evidence:
+        for name in _EVIDENCE_FIELDS:
+            setattr(row, name, None)
     row.kind = kind
     row.state = state
     row.pr_url = pr_url
     row.pr_number = pr_number
     row.idempotency_key = idempotency_key
+    for name, value in evidence.items():
+        setattr(row, name, value)
+    row.updated_at = now
     await session.commit()
     return row
 
@@ -327,6 +414,8 @@ async def append_audit(session: AsyncSession, entry: AuditLogEntry) -> AuditLogE
         check_label=entry.check_label,
         result=entry.result,
         pr_url=entry.pr_url,
+        check_id=entry.check_id,
+        outcome=entry.outcome.value if entry.outcome else None,
     )
     session.add(row)
     await session.commit()
@@ -339,10 +428,7 @@ async def get_audit(session: AsyncSession, audit_id: int) -> AuditLogEntry | Non
     r = await session.get(AuditRow, audit_id)
     if r is None:
         return None
-    return AuditLogEntry(
-        id=r.id, timestamp=r.timestamp, connection_label=r.connection_label, actor=r.actor,
-        repo_id=r.repo_id, check_label=r.check_label, result=r.result, pr_url=r.pr_url,
-    )
+    return _audit_entry(r)
 
 
 async def list_audit(session: AsyncSession, limit: int = 50) -> list[AuditLogEntry]:
@@ -351,19 +437,26 @@ async def list_audit(session: AsyncSession, limit: int = 50) -> list[AuditLogEnt
         .scalars()
         .all()
     )
-    return [
-        AuditLogEntry(
-            id=r.id,
-            timestamp=r.timestamp,
-            connection_label=r.connection_label,
-            actor=r.actor,
-            repo_id=r.repo_id,
-            check_label=r.check_label,
-            result=r.result,
-            pr_url=r.pr_url,
-        )
-        for r in rows
-    ]
+    return [_audit_entry(r) for r in rows]
+
+
+def _audit_entry(r: AuditRow) -> AuditLogEntry:
+    try:
+        outcome = AuditOutcome(r.outcome) if r.outcome else None
+    except ValueError:
+        outcome = None
+    return AuditLogEntry(
+        id=r.id,
+        timestamp=r.timestamp,
+        connection_label=r.connection_label,
+        actor=r.actor,
+        repo_id=r.repo_id,
+        check_label=r.check_label,
+        result=r.result,
+        pr_url=r.pr_url,
+        check_id=r.check_id,
+        outcome=outcome,
+    )
 
 
 async def next_pr_number(session: AsyncSession) -> int:

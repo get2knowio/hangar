@@ -100,3 +100,25 @@ def test_exceptions_are_real_and_not_in_the_contract() -> None:
     served, _ = _served()
     assert EXCEPTIONS <= served
     assert not EXCEPTIONS & _contract_ops()
+
+
+class _StrictLoader(yaml.SafeLoader):
+    """A YAML loader that refuses a duplicated mapping key (PyYAML keeps the last silently)."""
+
+
+def _no_duplicates(loader: _StrictLoader, node: yaml.MappingNode, deep: bool = False) -> Any:
+    seen: set[Any] = set()
+    for key_node, _ in node.value:
+        key = loader.construct_object(key_node, deep=deep)
+        assert key not in seen, f"duplicated key {key!r} at line {key_node.start_mark.line + 1}"
+        seen.add(key)
+    return loader.construct_mapping(node, deep=deep)
+
+
+_StrictLoader.add_constructor(yaml.resolver.BaseResolver.DEFAULT_MAPPING_TAG, _no_duplicates)
+
+
+def test_the_contract_has_no_duplicated_keys() -> None:
+    """Regression (spec 009): a schema defined twice parsed here (last one wins) but broke
+    ``npm run gen:api``, whose YAML parser rejects duplicate keys."""
+    yaml.load(CONTRACT.read_text(), Loader=_StrictLoader)  # noqa: S506 - SafeLoader subclass

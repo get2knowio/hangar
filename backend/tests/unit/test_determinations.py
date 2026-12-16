@@ -21,6 +21,7 @@ from hangar.domain.models import (
     UnmeasuredReason,
 )
 from hangar.domain.policy import (
+    FilteredRemediationMap,
     default_policy,
     determination,
     effective_status,
@@ -147,12 +148,29 @@ def test_overlay_is_pending_working_or_remediated_never_verified() -> None:
     assert determination(repo, "license", {key: RemediationState.working})[0] is (
         Determination.working
     )
-    det = determination(repo, "license", {key: RemediationState.fixed})[0]
+    det = determination(repo, "license", FilteredRemediationMap({key: RemediationState.fixed}))[0]
     assert det is Determination.remediated  # counted, but distinct from a verified pass
-    assert effective_status(repo, "license", {key: RemediationState.fixed}) is (
+    assert effective_status(repo, "license", FilteredRemediationMap({key: RemediationState.fixed})) is (
         FindingStatus.passing
     )
-    assert "awaiting" in evidence_for(repo, "license", det)
+    assert "Simulated" in evidence_for(repo, "license", det)
+
+
+def test_provider_evidence_states_never_overlay_a_pass() -> None:
+    """Spec 009: merge evidence, a settings read-back, a closed PR and even a recorded
+    verification add NO overlay — the snapshot alone decides the determination."""
+    repo = _repo(fails=["license"])
+    key = ("c1", "r1", "license")
+    for state in (
+        RemediationState.merged,
+        RemediationState.applied,
+        RemediationState.pr_closed,
+        RemediationState.verified,
+        RemediationState.deep_link,
+    ):
+        det = determination(repo, "license", {key: state})[0]
+        assert det is Determination.fail, state
+        assert effective_status(repo, "license", {key: state}) is FindingStatus.fail
 
 
 # ------------------------------------------------------------------ breakdown + not measured
@@ -167,10 +185,10 @@ def test_breakdown_hand_calculated() -> None:
         unknown_reasons={u: UnknownReason.missing_permission for u in unknowns},
         suppressions={"sbom": "", "signed_releases": "internal"},
     )
-    rem = {
+    rem = FilteredRemediationMap({
         ("c1", "r1", "license"): RemediationState.fixed,
         ("c1", "r1", "readme"): RemediationState.pr_open,
-    }
+    })
     b = score_breakdown(repo, default_policy(), rem)
     assert (b.enabled, b.suppressed, b.denominator) == (32, 2, 30)
     assert (b.verified_pass, b.remediated, b.pending, b.fail, b.unknown) == (20, 1, 1, 4, 4)
