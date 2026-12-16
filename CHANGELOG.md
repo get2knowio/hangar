@@ -12,6 +12,20 @@ is the human-readable summary going forward.
 
 _Changes landing on `main` that have not yet been released._
 
+### Added — agent fix workflow (spec 010)
+
+- **`hangar-fix`** (installed with `hangar[mcp]`): an operator-invoked fix workflow for coding
+  agents in three modes — assessment only, prepare a local patch, or open one PR. It uses the
+  read-only MCP tools unchanged, needs no Hangar write tool, and keeps its files outside the
+  target repository. Rules are enforced, not just written down: mode, isolated worktree, edits
+  only to declared files, no silencing/test dilution/invented contacts, validation with the
+  project's own declared commands, no PR after failed validation, no duplicate or empty PR,
+  never a push to the default branch, verification only after the merge at the merged revision.
+- Portable instructions for **Claude Code** and **Codex** (`hangar-fix instructions --client …
+  --install`), example invocations and a PR template. See `docs/agent-workflow.md`.
+- A hermetic end-to-end suite (`backend/tests/e2e_agent_workflow/`). The real-agent,
+  real-provider run is owner verification (#231).
+
 ### Changed — default sync cycle size
 
 - `HANGAR_SYNC_REPOS_PER_CYCLE` now defaults to **100** (was 500). A connection of up to 100

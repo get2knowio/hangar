@@ -130,6 +130,6 @@ auto-commit hooks are configured in `.specify/extensions.yml`. The block below i
 <!-- SPECKIT START -->
 For additional context about technologies to be used, project structure,
 shell commands, and other important information, read the current plan
-at specs/008-agent-mcp-readonly/plan.md
+at specs/010-agent-fix-workflow/plan.md
 (the product design baseline remains specs/001-fleet-control-plane/plan.md)
 <!-- SPECKIT END -->
