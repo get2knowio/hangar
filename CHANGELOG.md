@@ -39,6 +39,32 @@ _Changes landing on `main` that have not yet been released._
   - The App install no longer copies GitHub's repository selection into Hangar's selection;
     the installation's grant is read live.
 
+### Docs — operator guide, support boundaries and reporting (spec 015)
+
+- **README rewritten** for a first-time reader: who Hangar is for and not for, the version
+  status (0.3.11 is the newest release and predates everything in this section; `latest`, `0`
+  and `0.3` do not point at it), demo-data screenshots of the current build, pinned installs
+  (version + digest), Gitea and every other path described as **experimental** to match the
+  release ledger, the unchanged-poll cost stated as measured (it is not zero), where to report
+  a bug versus a vulnerability, and the license (GNU AGPLv3) with the source link.
+- **Operator guide** (`docs/operator-guide.md`), separate from development setup: support
+  matrix, install, authentication, permissions, data stored and sent, network diagram, webhook
+  reachability, polling limits, scoring examples, remediation tiers, backup, upgrade,
+  uninstall, troubleshooting and a fresh-host walkthrough for a second person. The
+  configuration reference moved from CONTRIBUTING.md to `docs/configuration.md`; CONTRIBUTING.md
+  now covers development only.
+- **Known limitations** for this release: `docs/known-limitations.md`.
+- **Security reporting**: SECURITY.md states that GitHub private vulnerability reporting is not
+  enabled on the repository (observed 2026-12-16) and adds a content-free *Security contact
+  request* form as the interim route. The supported-version policy names version tags, and
+  the seven-day acknowledgment is a target whose owner is still to be named (#237). The bug
+  form asks for version and digest, access mode, provider and deployment, and tells reporters
+  what to redact. The dead "discussions" link is gone.
+- **Repository controls review** for #62: `docs/release/repository-controls.md`.
+- **Link checking**: `scripts/check_links.py` checks every relative link and anchor in the
+  published Markdown on every pull request, offline. The *Docs links* workflow fetches absolute
+  links anonymously.
+
 ### Changed — bulk remediation runs from a reviewed, frozen plan (spec 011)
 
 - **Plan → review → confirm.** A bulk fix for one check first lists every repository in the

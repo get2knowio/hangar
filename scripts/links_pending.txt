@@ -1,0 +1,2 @@
+# Links to documents that sibling specs (batch 6) create. Accepted only while absent.
+docs/quickstart.md  # spec 014 (014-first-run-journey)
