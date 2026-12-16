@@ -80,6 +80,12 @@ class ConnectionRow(Base):
         DateTime(timezone=True), nullable=True
     )
     last_attempt: Mapped[dict | None] = mapped_column(JSON, nullable=True)
+    # When the provider was first seen refusing the stored credential (#210): set by a sync or
+    # a repo listing that the provider answered with a credential rejection, cleared when the
+    # provider accepts the credential again or the operator replaces/reconnects it.
+    credential_rejected_at: Mapped[datetime | None] = mapped_column(
+        DateTime(timezone=True), nullable=True
+    )
     created_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
 
     def to_domain(self) -> ProviderConnection:

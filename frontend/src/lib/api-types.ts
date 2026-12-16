@@ -2517,10 +2517,15 @@ export interface components {
             /** @description seeded demo fixture served by the offline simulator; never holds a live credential (spec 003) */
             demo?: boolean;
             /**
-             * @description secret-free credential state; missing/unreadable connections fail closed
+             * @description secret-free credential state; missing/unreadable connections fail closed; rejected = the provider refused a credential that still decrypts (401, or a refused GitHub App installation-token mint), until it accepts it again or the credential is replaced/reconnected (#210)
              * @enum {string}
              */
-            credential_status?: "demo" | "ok" | "missing" | "unreadable";
+            credential_status?: "demo" | "ok" | "missing" | "unreadable" | "rejected";
+            /**
+             * Format: date-time
+             * @description when the provider was first seen rejecting the credential; null unless credential_status is rejected (#210)
+             */
+            credential_rejected_at?: string | null;
             scope?: string;
             auth_mode?: string;
             /** @description provider browser host this connection targets (github.com, or a GHES/GHEC enterprise host) */
@@ -2595,7 +2600,7 @@ export interface components {
         };
         AccessWarning: {
             /** @enum {string} */
-            code: "evaluation-mode" | "legacy-selector" | "public-bind" | "ignored-setting" | "broad-proxy-cidr" | "oidc-tls-disabled" | "insecure-cookie" | "derived-redirect" | "derived-key" | "no-encryption-key" | "unreadable-credentials" | "provider-isolation";
+            code: "evaluation-mode" | "legacy-selector" | "public-bind" | "ignored-setting" | "broad-proxy-cidr" | "oidc-tls-disabled" | "insecure-cookie" | "derived-redirect" | "derived-key" | "no-encryption-key" | "unreadable-credentials" | "rejected-credentials" | "provider-isolation" | "agent-access" | "agent-fix-pr";
             message: string;
         };
         FirstRun: {
@@ -2689,6 +2694,8 @@ export interface components {
                 ok: number;
                 missing: number;
                 unreadable: number;
+                /** @description connections whose credential the provider rejected (#210) */
+                rejected: number;
                 demo: number;
             };
             /** @description configured settings the active mode does not enforce */

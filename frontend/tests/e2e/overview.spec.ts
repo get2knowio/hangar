@@ -24,7 +24,9 @@ test.describe("Fleet overview", () => {
   test("drills into a repo from a table row", async ({ page }) => {
     await page.goto("/");
     await page.getByText("hangar", { exact: true }).first().click();
-    await expect(page).toHaveURL(/\/repos\/hangar/);
+    // Repo routes are connection-scoped (/repos/<connection>/<repo>) so same-named repos on
+    // two connections never collide.
+    await expect(page).toHaveURL(/\/repos\/[^/]+\/hangar$/);
     await expect(page.getByText("Policy checks & remediation")).toBeVisible();
   });
 
@@ -32,7 +34,10 @@ test.describe("Fleet overview", () => {
     await page.goto("/");
     const allCount = await page.locator("text=repos · ").first().textContent();
     await page.getByText("All connections").first().click();
-    await page.getByText("gh:get2know-labs").click();
+    // The label shows in the open menu and in repo-table connection badges: pick the menu entry.
+    await page.getByText("gh:get2know-labs", { exact: true }).first().click();
+    // The switcher now names the chosen connection instead of "All connections".
+    await expect(page.getByText("All connections")).toHaveCount(0);
     await expect(page.getByText(/repos · /).first()).toBeVisible();
     expect(allCount).toContain("repos");
   });
