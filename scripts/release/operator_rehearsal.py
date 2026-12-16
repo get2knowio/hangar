@@ -31,7 +31,6 @@ import os
 import secrets
 import subprocess
 import sys
-import tempfile
 import time
 import urllib.error
 import urllib.parse
@@ -45,9 +44,7 @@ GITEA_VERSION = "1.24.6"
 ORG = "rehearsal-fleet"
 REPOS = ("api", "web", "docs")
 SELECTED = ("api", "web")
-OPERATOR = (
-    "rehearsal-operator"  # Hangar's forward-auth identity AND the Gitea token's owner
-)
+OPERATOR = "rehearsal-operator"  # Hangar's forward-auth identity AND the Gitea token's owner
 REVIEWER = "rehearsal-reviewer"  # the Gitea administrator that provisions and merges
 CHECK = "license"
 REPO = "api"
@@ -111,9 +108,7 @@ def score_reconciles(detail: Mapping[str, Any]) -> list[str]:
     except (KeyError, TypeError, ValueError) as exc:
         return [f"score is missing a count: {exc}"]
     if denominator != enabled - suppressed:
-        problems.append(
-            f"denominator {denominator} != enabled {enabled} - suppressed {suppressed}"
-        )
+        problems.append(f"denominator {denominator} != enabled {enabled} - suppressed {suppressed}")
     if numerator != verified + remediated:
         problems.append(
             f"numerator {numerator} != verified_pass {verified} + remediated {remediated}"
@@ -125,9 +120,7 @@ def score_reconciles(detail: Mapping[str, Any]) -> list[str]:
         )
     by_reason = score.get("unknown_by_reason") or {}
     if sum(int(v) for v in by_reason.values()) != unknown:
-        problems.append(
-            f"unknown_by_reason {by_reason} does not sum to unknown {unknown}"
-        )
+        problems.append(f"unknown_by_reason {by_reason} does not sum to unknown {unknown}")
     counted = {"verified_pass": 0, "fail": 0, "unknown": 0}
     try:
         items = checks_of(detail)
@@ -143,13 +136,8 @@ def score_reconciles(detail: Mapping[str, Any]) -> list[str]:
         want = verified if field == "verified_pass" else int(score[field])
         if n != want:
             problems.append(f"{n} checks show {field}, the score says {want}")
-    if (
-        len(items) - sum(1 for i in items.values() if i.get("suppressed_reason"))
-        != denominator
-    ):
-        problems.append(
-            f"{len(items)} checks listed for a denominator of {denominator}"
-        )
+    if len(items) - sum(1 for i in items.values() if i.get("suppressed_reason")) != denominator:
+        problems.append(f"{len(items)} checks listed for a denominator of {denominator}")
     return problems
 
 
@@ -163,13 +151,9 @@ def pr_matches_preview(
             f"head {pr.get('head', {}).get('ref')!r} != preview {preview.get('branch')!r}"
         )
     if pr.get("base", {}).get("ref") != preview.get("base_branch"):
-        problems.append(
-            f"base {pr.get('base', {}).get('ref')!r} != {preview.get('base_branch')!r}"
-        )
+        problems.append(f"base {pr.get('base', {}).get('ref')!r} != {preview.get('base_branch')!r}")
     if content != preview.get("content"):
-        problems.append(
-            f"{preview.get('path')} on the PR branch differs from the preview"
-        )
+        problems.append(f"{preview.get('path')} on the PR branch differs from the preview")
     if pr.get("state") != "open":
         problems.append(f"PR state {pr.get('state')!r}, expected open")
     return problems
@@ -187,33 +171,23 @@ def review_audit(
 ) -> list[str]:
     """The audit holds exactly one entry per action taken on (repo, check), newest first,
     each attributed to the operator and naming the PR."""
-    mine = [
-        e for e in entries if e.get("repo_id") == repo and e.get("check_id") == check_id
-    ]
+    mine = [e for e in entries if e.get("repo_id") == repo and e.get("check_id") == check_id]
     outcomes = tuple(str(e.get("outcome")) for e in mine)
     problems = []
     if outcomes != EXPECTED_AUDIT:
         problems.append(f"audit outcomes {outcomes}, expected {EXPECTED_AUDIT}")
     for e in mine:
         if e.get("actor") != actor:
-            problems.append(
-                f"{e.get('outcome')} attributed to {e.get('actor')!r}, not {actor!r}"
-            )
+            problems.append(f"{e.get('outcome')} attributed to {e.get('actor')!r}, not {actor!r}")
         if e.get("pr_url") != pr_url:
-            problems.append(
-                f"{e.get('outcome')} names {e.get('pr_url')!r}, not {pr_url!r}"
-            )
+            problems.append(f"{e.get('outcome')} names {e.get('pr_url')!r}, not {pr_url!r}")
     return problems
 
 
 def leaked(files: Iterable[Path], values: Iterable[str]) -> list[str]:
     """Files that contain any of the generated secrets."""
     needles = [v.encode() for v in values if v]
-    return [
-        str(f)
-        for f in files
-        if f.is_file() and any(n in f.read_bytes() for n in needles)
-    ]
+    return [str(f) for f in files if f.is_file() and any(n in f.read_bytes() for n in needles)]
 
 
 # --------------------------------------------------------------------------------------
@@ -266,9 +240,7 @@ def poll(what: str, probe: Callable[[], Any], timeout: float = POLL_TIMEOUT) -> 
             if last:
                 return last
         time.sleep(0.5)
-    raise StepFailed(
-        f"timed out after {timeout:.0f}s waiting for {what} (last: {last!r})"[:600]
-    )
+    raise StepFailed(f"timed out after {timeout:.0f}s waiting for {what} (last: {last!r})"[:600])
 
 
 # --------------------------------------------------------------------------------------
@@ -282,9 +254,7 @@ class Stack(Protocol):
     gitea_for_hangar: str  # as Hangar reaches Gitea (the connection's base URL)
     gitea_version: str
 
-    def start(
-        self, hangar_env: Mapping[str, str], gitea_admin: tuple[str, str]
-    ) -> None: ...
+    def start(self, hangar_env: Mapping[str, str], gitea_admin: tuple[str, str]) -> None: ...
     def stop_provider(self) -> None: ...
     def start_provider(self) -> None: ...
     def save_logs(self, report: Path) -> None: ...
@@ -307,12 +277,21 @@ class DockerStack:
         self.gitea_version = ""
         self.port = port
         self.gitea_port = gitea_port
-        self.tmp = Path(tempfile.mkdtemp(prefix="hangar-gng-"))
         self.created: list[tuple[str, str]] = []
 
-    def docker(self, *args: str, check_rc: bool = True, timeout: int = 600) -> str:
+    def docker(
+        self,
+        *args: str,
+        check_rc: bool = True,
+        timeout: int = 600,
+        env: Mapping[str, str] | None = None,
+    ) -> str:
         proc = subprocess.run(
-            ["docker", *args], capture_output=True, text=True, timeout=timeout
+            ["docker", *args],
+            capture_output=True,
+            text=True,
+            timeout=timeout,
+            env={**os.environ, **env} if env else None,
         )
         if check_rc and proc.returncode != 0:
             raise StepFailed(
@@ -321,15 +300,11 @@ class DockerStack:
         return proc.stdout.strip()
 
     def _ensure(self, image: str, platform: str | None) -> None:
-        inspect = subprocess.run(
-            ["docker", "image", "inspect", image], capture_output=True
-        )
+        inspect = subprocess.run(["docker", "image", "inspect", image], capture_output=True)
         if inspect.returncode != 0:
             self.docker("pull", *(["--platform", platform] if platform else []), image)
 
-    def start(
-        self, hangar_env: Mapping[str, str], gitea_admin: tuple[str, str]
-    ) -> None:
+    def start(self, hangar_env: Mapping[str, str], gitea_admin: tuple[str, str]) -> None:
         self._ensure(GITEA_IMAGE, self.platform)
         self._ensure(self.image, self.platform)
         self.docker("network", "create", self.network)
@@ -351,26 +326,23 @@ class DockerStack:
             "--username", user, "--password", password, "--email", f"{user}@example.invalid",
             "--must-change-password=false",
         )  # fmt: skip
-        env_file = self.tmp / "hangar.env"
-        env_file.write_text("".join(f"{k}={v}\n" for k, v in hangar_env.items()))
-        env_file.chmod(0o600)
+        # ``-e NAME`` with no value makes the docker client copy NAME from its own
+        # environment, so the rehearsal's secrets reach the container without ever
+        # being written to disk or appearing on a command line.
+        names = [arg for name in hangar_env for arg in ("-e", name)]
         self.docker(
             "run", "-d", "--name", self.hangar, "--network", self.network,
             "--platform", self.platform, "-p", f"127.0.0.1:{self.port}:8000",
-            "--env-file", str(env_file), self.image,
+            *names, self.image,
+            env=hangar_env,
         )  # fmt: skip
         self.created.append(("container", self.hangar))
-        env_file.unlink()
         self.wait_hangar()
 
     def wait_gitea(self) -> None:
         def ready() -> str | None:
             status, body = http("GET", f"{self.gitea_url}/api/v1/version", timeout=5)
-            return (
-                str(body.get("version"))
-                if status == 200 and isinstance(body, dict)
-                else None
-            )
+            return str(body.get("version")) if status == 200 and isinstance(body, dict) else None
 
         self.gitea_version = poll("Gitea to answer", ready, HEALTH_TIMEOUT)
 
@@ -379,13 +351,9 @@ class DockerStack:
             running = self.docker(
                 "inspect", "-f", "{{.State.Running}}", self.hangar, check_rc=False
             )
-            check(
-                running == "true", f"Hangar exited:\n{self.logs(self.hangar)[-1500:]}"
-            )
+            check(running == "true", f"Hangar exited:\n{self.logs(self.hangar)[-1500:]}")
             status, body = http("GET", f"{self.hangar_url}/health", timeout=5)
-            return (
-                status == 200 and isinstance(body, dict) and body.get("status") == "ok"
-            )
+            return status == 200 and isinstance(body, dict) and body.get("status") == "ok"
 
         poll("Hangar to become healthy", healthy, HEALTH_TIMEOUT)
 
@@ -413,9 +381,6 @@ class DockerStack:
                 self.docker("rm", "-f", "-v", name, check_rc=False)
             else:
                 self.docker("network", "rm", name, check_rc=False)
-        for f in self.tmp.iterdir():
-            f.unlink()
-        self.tmp.rmdir()
 
 
 # --------------------------------------------------------------------------------------
@@ -468,9 +433,7 @@ class Rehearsal:
             "HANGAR_STALE_AFTER_SECONDS": str(STALE_AFTER),
         }
 
-    def operator_headers(
-        self, user: str = OPERATOR, secret: str | None = None
-    ) -> dict[str, str]:
+    def operator_headers(self, user: str = OPERATOR, secret: str | None = None) -> dict[str, str]:
         return {
             "Remote-User": user,
             "X-Hangar-Proxy-Secret": secret or self.proxy_secret,
@@ -492,18 +455,14 @@ class Rehearsal:
         )
         return data
 
-    def gitea(
-        self, method: str, path: str, body: Any = None, token: str | None = None
-    ) -> Any:
+    def gitea(self, method: str, path: str, body: Any = None, token: str | None = None) -> Any:
         status, data = http(
             method,
             f"{self.stack.gitea_url}/api/v1{path}",
             body,
             {"Authorization": f"token {token or self.reviewer_token}"},
         )
-        check(
-            200 <= status < 300, f"Gitea {method} {path} -> {status}: {str(data)[:300]}"
-        )
+        check(200 <= status < 300, f"Gitea {method} {path} -> {status}: {str(data)[:300]}")
         return data
 
     def basic(self, user: str, password: str) -> dict[str, str]:
@@ -567,9 +526,7 @@ class Rehearsal:
             f"Gitea {self.stack.gitea_version}, expected {GITEA_VERSION}",
         )
         scopes = ["write:admin", "write:organization", "write:repository", "write:user"]
-        self.reviewer_token = self._token(
-            REVIEWER, self.reviewer_password, "gng-reviewer", scopes
-        )
+        self.reviewer_token = self._token(REVIEWER, self.reviewer_password, "gng-reviewer", scopes)
         self.gitea("POST", "/orgs", {"username": ORG})
         for name in REPOS:
             self.gitea(
@@ -696,9 +653,7 @@ class Rehearsal:
             connection=self.connection,
             available=available,
             selected=sorted(SELECTED),
-            attempt={
-                k: attempt.get(k) for k in ("outcome", "listed", "observed", "requests")
-            },
+            attempt={k: attempt.get(k) for k in ("outcome", "listed", "observed", "requests")},
             unselected_snapshot=False,
         )
 
@@ -709,9 +664,7 @@ class Rehearsal:
         item = checks_of(detail)[CHECK]
         check(item["status"] == "fail" and item.get("evidence"), f"{CHECK}: {item}")
         d.update(
-            score={
-                k: detail["score"][k] for k in ("score_pct", "numerator", "denominator")
-            },
+            score={k: detail["score"][k] for k in ("score_pct", "numerator", "denominator")},
             check={CHECK: {"status": item["status"], "evidence": item["evidence"]}},
         )
 
@@ -807,9 +760,7 @@ class Rehearsal:
             f"{base}/remediate",
             {"kind": "config_pr", "plan_digest": p["plan_digest"]},
         )
-        check(
-            again.get("idempotent_hit") is True, f"repeat was not idempotent: {again}"
-        )
+        check(again.get("idempotent_hit") is True, f"repeat was not idempotent: {again}")
         pulls = self.gitea("GET", f"/repos/{ORG}/{REPO}/pulls?state=all")
         check(len(pulls) == 1, f"{len(pulls)} PRs on the server after a repeat")
         d.update(
@@ -850,9 +801,7 @@ class Rehearsal:
         base = f"/repos/{self.connection}/{REPO}/checks/{CHECK}"
         score_before = self.repo_detail()["score"]["numerator"]
         early = self.ok("POST", f"{base}/reconcile")
-        check(
-            early.get("state") == "pr_open", f"before the merge: {early.get('state')}"
-        )
+        check(early.get("state") == "pr_open", f"before the merge: {early.get('state')}")
         check(
             early.get("determination") == "fail",
             f"before the merge: {early.get('determination')}",
@@ -965,10 +914,7 @@ class Rehearsal:
             "",
             "| Step | Result | Seconds |",
             "|---|---|---|",
-            *[
-                f"| {s['name']} | {s['result']} | {s['elapsed_seconds']} |"
-                for s in self.steps
-            ],
+            *[f"| {s['name']} | {s['result']} | {s['elapsed_seconds']} |" for s in self.steps],
         ]
         for s in self.steps:
             if s.get("error"):
@@ -988,9 +934,7 @@ def _fernet_key() -> str:
 def main(argv: Sequence[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=(__doc__ or "").splitlines()[0])
     parser.add_argument("--image", required=True)
-    parser.add_argument(
-        "--platform", required=True, choices=("linux/amd64", "linux/arm64")
-    )
+    parser.add_argument("--platform", required=True, choices=("linux/amd64", "linux/arm64"))
     parser.add_argument("--report-dir", type=Path, default=Path("operator-report"))
     parser.add_argument("--port", type=int, default=18095)
     parser.add_argument("--gitea-port", type=int, default=13000)

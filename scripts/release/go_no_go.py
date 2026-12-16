@@ -83,8 +83,7 @@ REHEARSAL: tuple[tuple[str, tuple[tuple[str, str], ...]], ...] = (
     (
         "clean install",
         tuple(
-            ("journey", s)
-            for s in ("fetch", "demo-up", "ui:demo", "env", "up", "health", "verify")
+            ("journey", s) for s in ("fetch", "demo-up", "ui:demo", "env", "up", "health", "verify")
         ),
     ),
     (
@@ -153,15 +152,11 @@ def utc() -> str:
 
 def blob_id(data: bytes) -> str:
     """The git blob id of ``data`` (what ``git hash-object`` prints)."""
-    return hashlib.sha1(
-        b"blob %d\0" % len(data) + data, usedforsecurity=False
-    ).hexdigest()
+    return hashlib.sha1(b"blob %d\0" % len(data) + data, usedforsecurity=False).hexdigest()
 
 
 def _git(args: Sequence[str], cwd: Path) -> str:
-    proc = subprocess.run(
-        ["git", *args], cwd=cwd, capture_output=True, text=True, check=False
-    )
+    proc = subprocess.run(["git", *args], cwd=cwd, capture_output=True, text=True, check=False)
     if proc.returncode != 0:
         raise InputError(f"git {' '.join(args)} failed: {proc.stderr.strip()}")
     return proc.stdout.strip()
@@ -224,9 +219,7 @@ def freeze(
 
 
 def claim_status(ledger: Mapping[str, Any]) -> dict[str, dict[str, Any]]:
-    return {
-        c["id"]: c for c in ledger.get("claim", []) if isinstance(c, dict) and "id" in c
-    }
+    return {c["id"]: c for c in ledger.get("claim", []) if isinstance(c, dict) and "id" in c}
 
 
 @dataclass(frozen=True)
@@ -361,9 +354,7 @@ def discover_legs(reports: Path) -> list[Leg]:
     return legs
 
 
-def _component_steps(
-    component: str, report: Mapping[str, Any]
-) -> list[tuple[str, str, Any, Any]]:
+def _component_steps(component: str, report: Mapping[str, Any]) -> list[tuple[str, str, Any, Any]]:
     """(step, outcome, seconds, error) from each component's own report shape."""
     out = []
     if component == "journey":
@@ -411,9 +402,7 @@ def _binding_problems(leg: Leg, component: str, report: Mapping[str, Any]) -> li
         )
     platform = report.get("platform")
     if platform and platform != leg.platform:
-        problems.append(
-            f"{leg.platform} {component}: report is for platform {platform}"
-        )
+        problems.append(f"{leg.platform} {component}: report is for platform {platform}")
     return problems
 
 
@@ -452,15 +441,11 @@ def build_record(
         for component in COMPONENT_FILES:
             report = leg.reports.get(component)
             if report is None:
-                reasons_no_go.append(
-                    f"{leg.platform}: the {component} report is missing"
-                )
+                reasons_no_go.append(f"{leg.platform}: the {component} report is missing")
                 continue
             reasons_no_go.extend(_binding_problems(leg, component, report))
             if report.get("result") != "pass":
-                reasons_no_go.append(
-                    f"{leg.platform}: the {component} rehearsal did not pass"
-                )
+                reasons_no_go.append(f"{leg.platform}: the {component} rehearsal did not pass")
             for name, outcome, seconds, error in _component_steps(component, report):
                 steps.append(
                     Step(
@@ -501,11 +486,7 @@ def build_record(
             outcome = (
                 "pass"
                 if all(o in ("pass", "observed") for o in outcomes)
-                else (
-                    "missing"
-                    if "missing" in outcomes and "fail" not in outcomes
-                    else "fail"
-                )
+                else ("missing" if "missing" in outcomes and "fail" not in outcomes else "fail")
             )
             rehearsal.append(
                 {
@@ -525,9 +506,7 @@ def build_record(
     else:
         findings = release_ledger.check(ledger)
         if findings:
-            reasons_no_go.append(
-                f"the ledger fails its own check ({len(findings)} findings)"
-            )
+            reasons_no_go.append(f"the ledger fails its own check ({len(findings)} findings)")
         risks = unresolved_risks(ledger)
         if risks:
             reasons_hold.append(f"{len(risks)} gating claim(s) are not verified")
@@ -563,9 +542,7 @@ def build_record(
         "unsupported_promises": unsupported,
         "owner_held": list(OWNER_HELD),
         "optional_paths": {
-            "platforms": [
-                {"platform": p, "rehearsed": p in seen} for p in claimed_platforms
-            ],
+            "platforms": [{"platform": p, "rehearsed": p in seen} for p in claimed_platforms],
             "matrix": matrix,
         },
         "generated_at": utc(),
@@ -589,9 +566,7 @@ def render_record(record: Mapping[str, Any]) -> str:
     ]
     for platform, f in record["frozen"].items():
         objs = f.get("objects", {})
-        digest = (
-            f.get("digest") or f"local build (image ID `{str(f.get('image_id'))[:19]}`)"
-        )
+        digest = f.get("digest") or f"local build (image ID `{str(f.get('image_id'))[:19]}`)"
         lines.append(
             f"| {platform} | `{f.get('image')}` | {digest} | `{str(f.get('revision'))[:12]}` | "
             f"`{str(objs.get('docs/release/announcement-draft.md'))[:12]}` | "
@@ -676,9 +651,7 @@ def check_decision(doc: Mapping[str, Any]) -> tuple[list[Problem], dict[str, boo
     effective approval state (an approval counts only when the record has no problem)."""
     p: list[Problem] = []
 
-    def need(
-        table: Mapping[str, Any], key: str, kind: type | tuple[type, ...], where: str
-    ) -> Any:
+    def need(table: Mapping[str, Any], key: str, kind: type | tuple[type, ...], where: str) -> Any:
         value = table.get(key) if isinstance(table, Mapping) else None
         if not isinstance(value, kind) or isinstance(value, bool) and kind is not bool:
             p.append(
@@ -705,9 +678,7 @@ def check_decision(doc: Mapping[str, Any]) -> tuple[list[Problem], dict[str, boo
     post = need(doc, "post_promotion", dict, "record") or {}
     unsupported = doc.get("unsupported_promises")
     if not isinstance(unsupported, int) or isinstance(unsupported, bool):
-        p.append(
-            Problem("D001", "record.unsupported_promises is missing or not an int")
-        )
+        p.append(Problem("D001", "record.unsupported_promises is missing or not an int"))
         unsupported = -1
     approvals = need(doc, "approvals", dict, "record") or {}
     promote = need(approvals, "promote", dict, "approvals") or {}
@@ -767,11 +738,7 @@ def check_decision(doc: Mapping[str, Any]) -> tuple[list[Problem], dict[str, boo
     for i, cov in enumerate(coverage):
         if isinstance(cov, dict):
             if cov.get("area") not in AREAS:
-                p.append(
-                    Problem(
-                        "D002", f"coverage[{i}].area {cov.get('area')!r} not in {AREAS}"
-                    )
-                )
+                p.append(Problem("D002", f"coverage[{i}].area {cov.get('area')!r} not in {AREAS}"))
             if cov.get("window") not in WINDOWS:
                 p.append(
                     Problem(
@@ -822,21 +789,11 @@ def check_decision(doc: Mapping[str, Any]) -> tuple[list[Problem], dict[str, boo
 
     if promote_on:
         if promote.get("digest") != digest or not digest:
-            p.append(
-                Problem(
-                    "D006", "the promote approval's digest is not the candidate digest"
-                )
-            )
+            p.append(Problem("D006", "the promote approval's digest is not the candidate digest"))
         if value in ("no-go", "pending"):
-            p.append(
-                Problem(
-                    "D007", f"promote approved while the recommendation is {value!r}"
-                )
-            )
+            p.append(Problem("D007", f"promote approved while the recommendation is {value!r}"))
         if drill.get("result") != "pass":
-            p.append(
-                Problem("D008", "promote approved without a passing rollback drill")
-            )
+            p.append(Problem("D008", "promote approved without a passing rollback drill"))
     if announce_on:
         if not promote_on or announce.get("digest") != promote.get("digest"):
             p.append(
@@ -845,9 +802,7 @@ def check_decision(doc: Mapping[str, Any]) -> tuple[list[Problem], dict[str, boo
                     "announce approved without a promote approval for the same digest",
                 )
             )
-        if post.get("result") != "verified" or post.get("digest") != announce.get(
-            "digest"
-        ):
+        if post.get("result") != "verified" or post.get("digest") != announce.get("digest"):
             p.append(
                 Problem(
                     "D010",
@@ -857,9 +812,7 @@ def check_decision(doc: Mapping[str, Any]) -> tuple[list[Problem], dict[str, boo
         assigned = {
             (c.get("area"), c.get("window"))
             for c in coverage
-            if isinstance(c, dict)
-            and isinstance(c.get("assignee"), str)
-            and c["assignee"].strip()
+            if isinstance(c, dict) and isinstance(c.get("assignee"), str) and c["assignee"].strip()
         }
         missing = [f"{a}/{w}" for a in AREAS for w in WINDOWS if (a, w) not in assigned]
         if missing:
@@ -878,33 +831,18 @@ def check_decision(doc: Mapping[str, Any]) -> tuple[list[Problem], dict[str, boo
             )
         empty = [k for k, v in links.items() if not (isinstance(v, str) and v.strip())]
         if empty:
-            p.append(
-                Problem(
-                    "D017", f"announce approved while public links are empty: {empty}"
-                )
-            )
+            p.append(Problem("D017", f"announce approved while public links are empty: {empty}"))
     if promote_on or announce_on:
         if any(isinstance(t, dict) and t.get("blocking") is True for t in testers):
-            p.append(
-                Problem("D013", "approved while a tester reported a blocking problem")
-            )
-        if any(
-            isinstance(r, dict) and not str(r.get("accepted_by", "")).strip()
-            for r in risks
-        ):
-            p.append(
-                Problem(
-                    "D014", "approved while an unresolved risk has not been accepted"
-                )
-            )
+            p.append(Problem("D013", "approved while a tester reported a blocking problem"))
+        if any(isinstance(r, dict) and not str(r.get("accepted_by", "")).strip() for r in risks):
+            p.append(Problem("D014", "approved while an unresolved risk has not been accepted"))
         if not testers:
             p.append(Problem("D016", "approved with no tester feedback recorded"))
 
     for text in release_ledger._walk_strings(dict(doc)):
         if any(pat.search(text) for pat in release_ledger.SECRET_PATTERNS):
-            p.append(
-                Problem("D015", "a string value looks like a secret or private key")
-            )
+            p.append(Problem("D015", "a string value looks like a secret or private key"))
             break
 
     state = {"promote": promote_on and not p, "announce": announce_on and not p}
@@ -984,9 +922,7 @@ def verify_public(
             continue
         add(f"{path} is published at v{version}", True, blob_id(body))
         if path in COMPOSE_FILES:
-            add(
-                f"{path} pins {pinned}", pinned in body.decode("utf-8", "replace"), None
-            )
+            add(f"{path} pins {pinned}", pinned in body.decode("utf-8", "replace"), None)
         if frozen is not None:
             want = objects.get(path)
             add(
@@ -1031,9 +967,7 @@ def _cmd_record(args: argparse.Namespace) -> int:
     legs = discover_legs(Path(args.reports))
     ledger = _load_ledger(Path(args.ledger))
     surfaces = [Path(s) for s in (args.surface or [str(ANNOUNCEMENT)])]
-    record = build_record(
-        legs, ledger, claimed_platforms(Path(args.platforms_file)), surfaces
-    )
+    record = build_record(legs, ledger, claimed_platforms(Path(args.platforms_file)), surfaces)
     out = Path(args.out)
     out.mkdir(parents=True, exist_ok=True)
     (out / "go-no-go-record.json").write_text(json.dumps(record, indent=2) + "\n")
@@ -1104,9 +1038,7 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--out")
     p.set_defaults(func=_cmd_freeze)
 
-    p = sub.add_parser(
-        "record", help="aggregate component reports into a go/no-go record"
-    )
+    p = sub.add_parser("record", help="aggregate component reports into a go/no-go record")
     p.add_argument("--reports", required=True)
     p.add_argument("--ledger", default=str(LEDGER))
     p.add_argument("--platforms-file", default=str(PLATFORMS))
@@ -1114,9 +1046,7 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--out", default="go-no-go-record")
     p.set_defaults(func=_cmd_record)
 
-    p = sub.add_parser(
-        "promises", help="list claim-marked promises the ledger does not verify"
-    )
+    p = sub.add_parser("promises", help="list claim-marked promises the ledger does not verify")
     p.add_argument("surfaces", nargs="+")
     p.add_argument("--ledger", default=str(LEDGER))
     p.add_argument("--json", action="store_true")

@@ -242,3 +242,34 @@ def test_merge_not_ready_only_waits_out_the_mergeability_race(
     status: int, body: Any, pending: bool
 ) -> None:
     assert orh.merge_not_ready(status, body) is pending
+
+
+# Regression (code scanning: clear-text storage): the Hangar container used to get its
+# environment from an --env-file written to disk. Secrets must now reach it only through
+# the docker client's own environment — never argv, never a file.
+def test_docker_stack_passes_secrets_by_name_only(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.chdir(tmp_path)
+    stack = orh.DockerStack("hangar:rehearsal", "linux/amd64", 18095, 13000)
+    calls: list[tuple[tuple[str, ...], dict[str, str] | None]] = []
+
+    def fake_docker(*args: str, check_rc: bool = True, timeout: int = 600, env: Any = None) -> str:
+        calls.append((args, dict(env) if env else None))
+        return ""
+
+    monkeypatch.setattr(stack, "docker", fake_docker)
+    monkeypatch.setattr(stack, "_ensure", lambda image, platform: None)
+    monkeypatch.setattr(stack, "wait_gitea", lambda: None)
+    monkeypatch.setattr(stack, "wait_hangar", lambda: None)
+    secret = "proxy-secret-value-123"
+    stack.start({"HANGAR_TRUSTED_PROXY_SECRET": secret, "HANGAR_SEED": "false"}, ("u", "pw"))
+
+    hangar_run = [c for c in calls if c[0][:1] == ("run",) and "hangar:rehearsal" in c[0]]
+    assert len(hangar_run) == 1
+    args, env = hangar_run[0]
+    assert "--env-file" not in args
+    assert not any(secret in a for a in args)
+    assert "HANGAR_TRUSTED_PROXY_SECRET" in args
+    assert env is not None and env["HANGAR_TRUSTED_PROXY_SECRET"] == secret
+    assert list(tmp_path.iterdir()) == []
