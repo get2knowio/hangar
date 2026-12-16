@@ -11,7 +11,17 @@ from __future__ import annotations
 
 from datetime import datetime
 
-from sqlalchemy import JSON, Boolean, DateTime, ForeignKey, Integer, LargeBinary, String, Text
+from sqlalchemy import (
+    JSON,
+    Boolean,
+    DateTime,
+    ForeignKey,
+    Index,
+    Integer,
+    LargeBinary,
+    String,
+    Text,
+)
 from sqlalchemy import false as sa_false
 from sqlalchemy.orm import Mapped, mapped_column
 
@@ -232,3 +242,62 @@ class GitHubAppRegistration(Base):
     webhook_secret_ciphertext: Mapped[bytes | None] = mapped_column(LargeBinary, nullable=True)
     client_secret_ciphertext: Mapped[bytes | None] = mapped_column(LargeBinary, nullable=True)
     created_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+
+
+class AgentTokenRow(Base):
+    """An operator-issued MCP agent token (spec 008).
+
+    Only the SHA-256 digest of the plaintext is stored; the plaintext is shown once at issue.
+    A token is honoured only under ``issued_access_mode`` and while ``issued_by`` (with the
+    recorded OIDC ``sub``/groups) still passes the current allowlist, so a mode change or an
+    allowlist removal invalidates it (spec 003 boundary).
+    """
+
+    __tablename__ = "agent_tokens"
+
+    id: Mapped[str] = mapped_column(String(32), primary_key=True)
+    name: Mapped[str] = mapped_column(String(64))
+    token_hash: Mapped[str] = mapped_column(String(64))
+    scopes: Mapped[list] = mapped_column(JSON, default=list)
+    connection_ids: Mapped[list] = mapped_column(JSON, default=list)
+    # [{connection_id, repo_id}] — None means every repo of the listed connections.
+    repos: Mapped[list | None] = mapped_column(JSON, nullable=True)
+    issued_by: Mapped[str] = mapped_column(String(128))
+    issuer_sub: Mapped[str | None] = mapped_column(String(256), nullable=True)
+    issuer_groups: Mapped[list | None] = mapped_column(JSON, nullable=True)
+    issued_access_mode: Mapped[str] = mapped_column(String(16))
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    revoked_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    revoked_by: Mapped[str | None] = mapped_column(String(128), nullable=True)
+    last_used_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+
+
+class AgentVerificationRow(Base):
+    """One bounded single-repo re-evaluation requested by an agent (spec 008).
+
+    Keyed by its own id and always scoped by ``(connection_id, repo_id)``. ``before`` is the
+    cached determination (with the remediation overlay, as the UI showed it); ``after`` is read
+    from the fresh snapshot WITHOUT the overlay, so only a fresh provider read can verify.
+    """
+
+    __tablename__ = "agent_verifications"
+    __table_args__ = (Index("ix_agent_verifications_repo", "connection_id", "repo_id"),)
+
+    id: Mapped[str] = mapped_column(String(32), primary_key=True)
+    token_id: Mapped[str] = mapped_column(String(32))
+    connection_id: Mapped[str] = mapped_column(String(64))
+    repo_id: Mapped[str] = mapped_column(String(128))
+    check_ids: Mapped[list] = mapped_column(JSON, default=list)
+    expected_revision: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    status: Mapped[str] = mapped_column(String(16))
+    outcome: Mapped[str | None] = mapped_column(String(16), nullable=True)
+    error_code: Mapped[str | None] = mapped_column(String(48), nullable=True)
+    before: Mapped[dict] = mapped_column(JSON, default=dict)
+    after: Mapped[dict | None] = mapped_column(JSON, nullable=True)
+    fresh_snapshot: Mapped[bool] = mapped_column(
+        Boolean, nullable=False, default=False, server_default=sa_false()
+    )
+    evaluated_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    requested_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    completed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)

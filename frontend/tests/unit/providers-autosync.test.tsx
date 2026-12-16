@@ -25,6 +25,10 @@ vi.mock("../../src/lib/api", () => ({
   useConnectionRepos: () => ({ data: null, isLoading: false, isError: false }),
   useSetConnectionRepos: () => ({ mutate: vi.fn(), isPending: false }),
   useRemoveConnection: () => ({ mutate: vi.fn(), isPending: false }),
+  // Agent access panel (spec 008), rendered on this screen.
+  useAgentTokens: () => ({ data: undefined, isError: false }),
+  useIssueAgentToken: () => ({ mutate: vi.fn(), isPending: false, isError: false }),
+  useRevokeAgentToken: () => ({ mutate: vi.fn(), isPending: false, isError: false }),
 }));
 vi.mock("../../src/app/state", () => ({ useToast: () => ({ show: vi.fn() }) }));
 

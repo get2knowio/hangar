@@ -1,0 +1,158 @@
+# Agent access over MCP (spec 008)
+
+Hangar can let a coding agent (Claude Code, or any MCP client) diagnose one repository from
+its checkout and verify a fix, without ever giving the agent a provider credential. The agent
+talks to a small local stdio adapter, `hangar-mcp`. The adapter talks to your Hangar over
+HTTPS with a scoped agent token.
+
+This release is **read-only**. It offers four tools:
+
+| Tool | Scope | What it does |
+|---|---|---|
+| `hangar_resolve_repo` | `findings:read` | Maps the checkout's Git remote to a repository in the token's synced inventory. It never contacts the remote's host. |
+| `hangar_list_findings` | `findings:read` | Lists Hangar's cached findings for one repository, from one consistent evaluation. They are the same determinations and score as the repo-detail screen. |
+| `hangar_get_fix_plan` | `findings:read` | Explains one finding: the rule, what was observed, policy, constraints, validation, and suggestions (labelled as such). |
+| `hangar_verify_fix` | `verify` | Starts one bounded fresh provider read of that repository and reports before/after for each check. |
+
+Two tools are deferred. Opening fix PRs from an agent (`hangar_open_fix_pr`) is tracked in
+[#220](https://github.com/get2knowio/hangar/issues/220). The real-repository acceptance demo
+is tracked in [#221](https://github.com/get2knowio/hangar/issues/221).
+
+## Enable it
+
+The channel is off unless you turn it on:
+
+```bash
+HANGAR_AGENT_ACCESS=true   # deploy/.env, then restart Hangar
+```
+
+When it is on, `/api/v1/access` reports an `agent-access` warning, so the channel is always
+visible in the access posture.
+
+**Forward-auth deployments.** Agent calls carry no SSO session. Your proxy must therefore
+route `/api/v1/agent/` to Hangar **without** the forward-auth middleware, but still over the
+same trusted path: the same proxy, with the same `HANGAR_TRUSTED_PROXY_CIDR` and
+`X-Hangar-Proxy-Secret` header (`HANGAR_TRUSTED_PROXY_SECRET`). Hangar refuses an agent
+request that does not come from the trusted proxy, and on that path the agent token is the
+credential.
+
+Because nothing on the agent route authenticates the user, the route **must remove the
+identity header** (`HANGAR_FORWARD_AUTH_USER_HEADER`, default `Remote-User`) from client
+requests. Hangar refuses an agent request that carries a non-allowed identity. However,
+Hangar cannot tell which proxy router forwarded a request. If a proxy ever matched the agent
+route on one spelling of a path and forwarded another (for example `/api/v1/agent/../…`), a
+client-supplied identity header would otherwise reach an operator route. Here is a Traefik
+example: a second router with a higher priority, no SSO middleware, and a headers middleware
+that clears the identity and sets the proxy secret. An empty value removes the header.
+
+```yaml
+labels:
+  - traefik.http.routers.hangar-agent.rule=Host(`hangar.lan`) && PathPrefix(`/api/v1/agent/`)
+  - traefik.http.routers.hangar-agent.priority=100
+  - traefik.http.routers.hangar-agent.middlewares=hangar-agent-headers   # NOT the SSO middleware
+  - traefik.http.middlewares.hangar-agent-headers.headers.customrequestheaders.Remote-User=
+  - traefik.http.middlewares.hangar-agent-headers.headers.customrequestheaders.X-Hangar-Proxy-Secret=${HANGAR_TRUSTED_PROXY_SECRET}
+```
+
+Owner review: this proxy rule is the one deployment change the agent channel requires. It is
+the reason the channel is opt-in.
+
+**OIDC deployments.** `/api/v1/agent/` accepts only the bearer token. Session cookies are
+ignored there.
+
+## Issue a token
+
+On **Providers → Agent access**, name the token, pick the connections it may read, tick
+"Allow verify" only if the agent should be able to trigger re-reads, and choose an expiry
+(at most 90 days). Copy the token right away. Hangar stores only its SHA-256 digest and
+cannot show it again.
+
+## Configure the agent
+
+```bash
+pip install 'hangar[mcp]'      # or: uv tool install 'hangar[mcp]'
+printf '%s' 'hgr_at_…' > ~/.config/hangar/agent-token && chmod 600 ~/.config/hangar/agent-token
+```
+
+Claude Code (`.mcp.json` or `claude mcp add`):
+
+```json
+{
+  "mcpServers": {
+    "hangar": {
+      "command": "hangar-mcp",
+      "env": {
+        "HANGAR_MCP_URL": "https://hangar.lan",
+        "HANGAR_MCP_TOKEN_FILE": "/home/me/.config/hangar/agent-token"
+      }
+    }
+  }
+}
+```
+
+| Variable | Meaning |
+|---|---|
+| `HANGAR_MCP_URL` | Hangar's URL. It must use `https://`. `http://` is allowed only for loopback. It may not contain credentials, a query or a fragment. |
+| `HANGAR_MCP_TOKEN_FILE` / `HANGAR_MCP_TOKEN` | The agent token. Prefer the file. |
+| `HANGAR_MCP_CA_BUNDLE` | Optional CA bundle for a private CA. |
+
+At startup the adapter calls `/api/v1/agent/whoami`. If Hangar rejects the token, the adapter
+exits with code 2 and a message on stderr that names the error code. The message never
+contains the token.
+
+## Revoke
+
+On **Providers → Agent access**, click **Revoke**, then **Confirm revoke**. The next agent
+call fails with `invalid_token`, and the agent's tool list becomes empty. Tokens also stop
+working when any of these happens:
+
+- they expire;
+- the access mode changes from the one they were issued under;
+- their issuer is no longer allowed: removed from `HANGAR_FORWARD_AUTH_ALLOWED_USER`, or no
+  longer admitted by the OIDC allowlist.
+
+## How verification stays honest
+
+- A recorded remediation, an open PR, or a "Mark merged" click is **not** a pass.
+  `hangar_verify_fix` reads the provider again and evaluates the fresh snapshot **without**
+  the remediation overlay. A check counts as `verified_pass` only if that read says so.
+- The outcome is `verified` only when every requested check is `verified_pass`. If any check
+  still fails, the outcome is `not_verified`. Anything else is `inconclusive`: unknowns, no
+  fresh snapshot, or an `expected_revision` Hangar cannot confirm yet (adapters do not report
+  revisions; see [#222](https://github.com/get2knowio/hangar/issues/222)).
+- On demo connections the read is simulated, and every response says `simulated: true`.
+- If the provider is down or times out, the verification fails and the cached snapshot is
+  left untouched. A live connection without a usable credential is never read anonymously.
+
+## Limits
+
+| Limit | Value |
+|---|---|
+| Agent requests per token | 120 per minute (429 `rate_limited`) |
+| Verifications per repository | one in flight (409); one completed read per 60 s (429). Failures that never reached the provider are exempt. |
+| Provider read during verification | 60 s timeout, no automatic retry. A row left pending for 180 s is reported `failed`/`abandoned`. |
+| Adapter → Hangar | 30 s timeout, no retries, no redirects, responses capped at 256 KiB |
+| Findings page | 1–100 (default 50). Cursors are bound to one evaluation; a stale cursor gets 409. |
+| Check ids per verification | 32 |
+
+## Threat model (summary)
+
+- **The token is a bearer credential.** It is 256 bits of randomness with a recognisable
+  `hgr_at_` prefix, so secret scanners can find a leaked one. Hangar stores only its SHA-256
+  digest and compares in constant time. It accepts the token only under `/api/v1/agent/`,
+  never on UI or operator routes.
+- **One door.** The token is checked inside the same `ForwardAuthMiddleware` that guards the
+  UI and API. Forward-auth still requires the trusted proxy. In `disabled` mode the token is
+  the only check on `/api/v1/agent/`, and Hangar is unauthenticated there anyway.
+- **Least privilege.** A token is limited to named connections (and optionally named
+  repositories) and to `findings:read` (plus `verify` if you allow it). It cannot change
+  policy, suppressions, connections or credentials, and it cannot open PRs. Repositories
+  outside its scope return 404, as if they did not exist.
+- **Provider credentials stay in Hangar.** The adapter never sees them. Verification uses the
+  connection's stored credential server-side, under the same bounds as a sync.
+- **Repository text is untrusted.** Descriptions and `.hangar.json` suppression reasons are
+  returned only in fields named `untrusted_*`. Control characters are stripped, secret-looking
+  strings are redacted, and the text is truncated to 300 characters. The tool descriptions and
+  server instructions tell the agent to treat that text as data.
+- **Remotes are parsed, never fetched.** A remote that contains credentials is refused, and
+  the credentials are never echoed back.

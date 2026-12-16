@@ -4,6 +4,7 @@
 import { useEffect, useState } from "react";
 import { useSearchParams } from "react-router-dom";
 
+import { AgentAccess } from "../components/AgentAccess";
 import { AuditLog } from "../components/AuditLog";
 import { AddConnectionModal, RemoveConnectionModal, RepoPickerModal } from "../components/ConnectionModals";
 import { ErrorState } from "../components/ErrorState";
@@ -216,6 +217,8 @@ export function Providers() {
           </div>
         ))}
       </div>
+
+      <AgentAccess connections={data.connections ?? []} />
 
       <div style={{ fontSize: 11, fontWeight: 700, textTransform: "uppercase", letterSpacing: "0.06em", color: "var(--muted)", marginBottom: 10 }}>
         Audit log — every correction

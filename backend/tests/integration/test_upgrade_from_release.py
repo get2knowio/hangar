@@ -78,7 +78,10 @@ def test_upgrade_preserves_every_seeded_item(
         backups = sorted((db.parent / "backups").glob("hangar-pre-migration-pre-alembic-*.db"))
         assert len(backups) == 1
         assert revision(backups[0]) is None and table_counts(backups[0]) == expected
-        assert app_counts(db) == expected
+        # Every legacy table keeps its rows; tables added since the release start empty.
+        upgraded = app_counts(db)
+        assert {t: upgraded[t] for t in expected} == expected
+        assert {t: n for t, n in upgraded.items() if t not in expected and n} == {}
 
         # Connections: credential-less seeded rows are demo, the credentialed one is live,
         # and its stored credential decrypts with the key it was written under.

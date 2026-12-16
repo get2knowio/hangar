@@ -119,6 +119,16 @@ class Settings(BaseSettings):
         default=False, description="register the GitHub App as public (installable on orgs)"
     )
 
+    # --- agent access (spec 008) ---
+    # Opt-in MCP agent channel. Off by default: while false every /api/v1/agent/ request is
+    # refused and no agent token can be issued. Turning it on opens only that one prefix, and
+    # only to operator-issued, scoped, expiring, revocable tokens that still pass this
+    # instance's access mode (forward-auth keeps its trusted-proxy requirement). It weakens no
+    # existing gate. See docs/agent-mcp.md.
+    agent_access: bool = Field(
+        default=False, description="enable the opt-in MCP agent channel (/api/v1/agent/)"
+    )
+
     # --- webhooks (FR-033) ---
     webhook_secret: str | None = Field(
         default=None, description="HMAC secret for inbound provider webhooks; required to accept them"

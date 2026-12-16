@@ -9,10 +9,10 @@ Ledger updated 2026-12-15 · schema 1
 | Status | Claims |
 |---|---|
 | verified | 0 |
-| unverified | 46 |
+| unverified | 49 |
 | failed | 1 |
 | contradicted | 8 |
-| total | 55 |
+| total | 58 |
 
 ### Current candidate
 
@@ -51,7 +51,7 @@ Ledger updated 2026-12-15 · schema 1
 |---|---|---|---|---|
 | `REL-TAGS` | Moving image tags resolve to the latest release | @pofallon | Spec 005 replaces the workflow: one trigger (tag push), promotion serialized across the repository, and a convergent highest-wins alias rule recomputed from the registry on every promotion (mocked tests cover the #202 burst in any order). The live tags are still stale. The claim stays failed until `compare` shows latest, 0 and 0.3 matching the newest release, after the owner runs `promotion.py realign --apply` or cuts the next release (#216). | spec 08, #202, #216 |
 
-### Unverified (46)
+### Unverified (49)
 
 | Claim | Title | Owner | Missing proof | Follow-up |
 |---|---|---|---|---|
@@ -101,6 +101,9 @@ Ledger updated 2026-12-15 · schema 1
 | `OPS-STARTUP-FAILSAFE` | Startup fails safe on an unavailable database, a failed migration or the wrong key | @pofallon | The packaged rehearsal (image.yml, interrupted-migration-*, database-unavailable-*, wrong-key, newer-revision-refused) observed passing on a merged revision. | #223 |
 | `OPS-ROLLBACK` | Rollback restores the pre-upgrade backup and runs the previous image | @pofallon | The packaged rehearsal (image.yml, rollback) observed passing on a merged revision. | #223 |
 | `OPS-DRILL-ISOLATION` | A restored drill instance cannot contact production providers | @pofallon | The packaged rehearsal (image.yml, restore-clean-instance isolation checks) observed passing on a merged revision; the owner drill on a replacement host (#223). | #223 |
+| `AGENT-MCP-READONLY` | A coding agent can diagnose one repo over MCP and sees what the UI sees | @pofallon | The real-repository acceptance demo against a live provider account (#221); only demo/fixture data has been exercised, so the transcript is simulated. | #221, #220 |
+| `AGENT-TOKEN-BOUNDARY` | Agent tokens pass the same fail-closed access boundary and can be revoked | @pofallon | A packaged run behind a real forward-auth proxy routing /api/v1/agent/ past SSO, and in OIDC mode, with the owner's review of the token design (#221). | #221 |
+| `AGENT-VERIFY-HONEST` | Agent verification reports a pass only from a fresh provider read | @pofallon | A verification against a real provider after a real merge (#221); adapters do not report the evaluated revision yet (#222). | #221, #222 |
 
 ## Verified (0)
 
@@ -1306,3 +1309,42 @@ _None._
     ~~~text
     python3 scripts/ops/rehearse.py --image hangar:rehearsal --previous <v0.3.11 digest> --platform <platform> (scenarios: restore-clean-instance); run https://github.com/get2knowio/hangar/actions/runs/49676627571, PR head 806ddb3ebb32a896ebfb2b48e27e7f25c5a701f0
     ~~~
+
+### AGENT-MCP-READONLY — A coding agent can diagnose one repo over MCP and sees what the UI sees
+
+- Status: **unverified** · Owner: @pofallon · Role: product
+- Source: spec 008 FR-001..FR-012, SC-001, SC-003
+- Claim: The hangar-mcp stdio adapter offers four read-only-scope tools (resolve, list findings, fix plan, verify) whose findings, unknown reasons, kinds and score equal the repo-detail screen for the same evaluation; no write tool is offered.
+- Journey: A developer asks their coding agent to fix the Hangar findings for the repo it has checked out.
+- Implementation: `backend/src/hangar/mcp/`, `backend/src/hangar/api/agent.py`, `backend/src/hangar/services/agent_findings.py`, `docs/agent-mcp.md`
+- Existing tests:
+  - `backend/tests/integration/test_mcp_stdio.py` [mocked]: test_an_agent_diagnoses_and_verifies_one_repo_over_stdio
+  - `backend/tests/integration/test_agent_findings.py` [mocked]: test_agent_findings_agree_with_the_ui_for_the_same_evaluation
+  - `backend/tests/unit/test_mcp_schemas.py` [mocked]
+- Missing proof: The real-repository acceptance demo against a live provider account (#221); only demo/fixture data has been exercised, so the transcript is simulated.
+- Follow-up: #221, #220
+
+### AGENT-TOKEN-BOUNDARY — Agent tokens pass the same fail-closed access boundary and can be revoked
+
+- Status: **unverified** · Owner: @pofallon · Role: security
+- Source: spec 008 FR-013..FR-018, SC-002
+- Claim: The agent channel is off unless HANGAR_AGENT_ACCESS=true; agent tokens are scoped to connections and scopes, stored only as SHA-256 digests, accepted only under /api/v1/agent/ inside the spec-003 middleware (forward-auth still requires the trusted proxy), bound to the issuing access mode and issuer, and stop working on revocation or expiry.
+- Journey: An operator issues a token to an agent, then revokes it; an attacker with a leaked token or a direct connection tries to use it.
+- Implementation: `backend/src/hangar/auth/agent_tokens.py`, `backend/src/hangar/auth/forward_auth.py`, `backend/src/hangar/api/agent_tokens.py`, `frontend/src/components/AgentAccess.tsx`
+- Existing tests:
+  - `backend/tests/integration/test_agent_tokens.py` [mocked]
+  - `frontend/tests/unit/agent-access.test.tsx` [mocked]
+- Missing proof: A packaged run behind a real forward-auth proxy routing /api/v1/agent/ past SSO, and in OIDC mode, with the owner's review of the token design (#221).
+- Follow-up: #221
+
+### AGENT-VERIFY-HONEST — Agent verification reports a pass only from a fresh provider read
+
+- Status: **unverified** · Owner: @pofallon · Role: product
+- Source: spec 008 FR-008..FR-011, SC-004
+- Claim: hangar_verify_fix reports verified only when a bounded fresh read, evaluated without the remediation overlay, shows every requested check as verified_pass; a recorded remediation or mark-merged is not_verified when the read still fails, provider failures leave the cached snapshot untouched, and an unconfirmable expected revision is inconclusive.
+- Journey: An agent claims its fix worked; the operator needs to know whether Hangar actually saw it.
+- Implementation: `backend/src/hangar/services/verification.py`
+- Existing tests:
+  - `backend/tests/integration/test_agent_verify.py` [mocked]: test_mark_merged_without_a_passing_read_is_not_verified, test_a_fresh_passing_read_is_verified_and_the_ui_agrees
+- Missing proof: A verification against a real provider after a real merge (#221); adapters do not report the evaluated revision yet (#222).
+- Follow-up: #221, #222

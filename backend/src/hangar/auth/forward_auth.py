@@ -30,6 +30,15 @@ from starlette.requests import Request
 from starlette.responses import JSONResponse, Response
 from starlette.types import ASGIApp
 
+from hangar.agent_contract import AgentErrorCode
+from hangar.auth.agent_tokens import (
+    AGENT_PREFIX,
+    INVALID_TOKEN_ACTION,
+    agent_error_response,
+    authenticate,
+    bearer_token,
+    limiter,
+)
 from hangar.auth.oidc import session_valid
 from hangar.config import AccessMode, Settings
 
@@ -82,6 +91,11 @@ class ForwardAuthMiddleware(BaseHTTPMiddleware):
         ):
             return await call_next(request)
 
+        if path.startswith(AGENT_PREFIX):
+            # The opt-in MCP agent channel (spec 008). Same boundary, one narrow branch: an
+            # agent token is required on every request here and is honoured nowhere else.
+            return await self._dispatch_agent(request, call_next)
+
         mode = self.settings.access_mode
 
         if mode is AccessMode.disabled:
@@ -125,6 +139,79 @@ class ForwardAuthMiddleware(BaseHTTPMiddleware):
 
         request.state.actor = identity
         request.state.access_mode = AccessMode.forward_auth.value
+        return await call_next(request)
+
+    async def _dispatch_agent(
+        self, request: Request, call_next: RequestResponseEndpoint
+    ) -> Response:
+        """Admit an agent request only with a valid token, under the active mode's rules.
+
+        - The channel is opt-in (``HANGAR_AGENT_ACCESS``); off ⇒ refused.
+        - forward-auth: the peer must be the trusted proxy, exactly as for any UI request; an
+          identity header, when the proxy sends one, must be the allowed operator.
+        - oidc / disabled: no session or header is consulted on this prefix — the token is the
+          credential, and it is bound to the mode and issuer it was created under.
+        An operator session or identity header without a token is never enough here.
+        """
+        settings = self.settings
+        path = request.url.path
+        if not settings.agent_access:
+            return agent_error_response(
+                403,
+                AgentErrorCode.agent_access_disabled,
+                "The agent channel is disabled on this Hangar instance.",
+                "Ask the operator to set HANGAR_AGENT_ACCESS=true and restart Hangar.",
+            )
+        mode = settings.access_mode
+        if mode is AccessMode.forward_auth:
+            if not _peer_trusted(request, settings):
+                log.warning(
+                    "agent.untrusted_peer",
+                    path=path,
+                    peer=request.client.host if request.client else None,
+                )
+                return agent_error_response(
+                    403,
+                    AgentErrorCode.untrusted_peer,
+                    "This request did not come through Hangar's trusted proxy.",
+                    "Point HANGAR_MCP_URL at the proxy URL the operator uses, not at Hangar "
+                    "directly.",
+                )
+            identity = request.headers.get(settings.forward_auth_user_header)
+            if identity and identity.strip() not in settings.forward_auth_allowed_users_list:
+                log.warning("agent.identity_mismatch", path=path)
+                return agent_error_response(
+                    403,
+                    AgentErrorCode.identity_mismatch,
+                    "The proxy identified a user who may not use Hangar.",
+                    "Use the operator's proxy route for the agent channel.",
+                )
+
+        from hangar.persistence.db import get_sessionmaker
+
+        token = bearer_token(request.headers.get("Authorization"))
+        async with get_sessionmaker()() as session:
+            principal, reason = await authenticate(session, token, settings)
+        if principal is None:
+            log.warning("agent.token_rejected", path=path, reason=reason)
+            return agent_error_response(
+                401,
+                AgentErrorCode.invalid_token,
+                "The agent token is missing, invalid, expired or revoked.",
+                INVALID_TOKEN_ACTION,
+            )
+        wait = limiter.check(principal.token_id)
+        if wait is not None:
+            return agent_error_response(
+                429,
+                AgentErrorCode.rate_limited,
+                "This agent token exceeded its request budget.",
+                f"Wait {wait} seconds before calling Hangar again.",
+                retry_after_seconds=wait,
+            )
+        request.state.agent = principal
+        request.state.actor = f"agent:{principal.token_id}"
+        request.state.access_mode = mode.value if mode else None
         return await call_next(request)
 
 

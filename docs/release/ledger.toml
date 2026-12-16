@@ -2004,6 +2004,75 @@ path = "backend/tests/integration/test_provider_isolation.py"
 names = []
 class = "mocked"
 
+[[claim]]
+id = "AGENT-MCP-READONLY"
+title = "A coding agent can diagnose one repo over MCP and sees what the UI sees"
+claim = "The hangar-mcp stdio adapter offers four read-only-scope tools (resolve, list findings, fix plan, verify) whose findings, unknown reasons, kinds and score equal the repo-detail screen for the same evaluation; no write tool is offered."
+source = "spec 008 FR-001..FR-012, SC-001, SC-003"
+journey = "A developer asks their coding agent to fix the Hangar findings for the repo it has checked out."
+owner = "@pofallon"
+role = "product"
+implementation = ["backend/src/hangar/mcp/", "backend/src/hangar/api/agent.py", "backend/src/hangar/services/agent_findings.py", "docs/agent-mcp.md"]
+missing_proof = "The real-repository acceptance demo against a live provider account (#221); only demo/fixture data has been exercised, so the transcript is simulated."
+status = "unverified"
+follow_up = ["#221", "#220"]
+
+[[claim.tests]]
+path = "backend/tests/integration/test_mcp_stdio.py"
+names = ["test_an_agent_diagnoses_and_verifies_one_repo_over_stdio"]
+class = "mocked"
+
+[[claim.tests]]
+path = "backend/tests/integration/test_agent_findings.py"
+names = ["test_agent_findings_agree_with_the_ui_for_the_same_evaluation"]
+class = "mocked"
+
+[[claim.tests]]
+path = "backend/tests/unit/test_mcp_schemas.py"
+names = []
+class = "mocked"
+
+[[claim]]
+id = "AGENT-TOKEN-BOUNDARY"
+title = "Agent tokens pass the same fail-closed access boundary and can be revoked"
+claim = "The agent channel is off unless HANGAR_AGENT_ACCESS=true; agent tokens are scoped to connections and scopes, stored only as SHA-256 digests, accepted only under /api/v1/agent/ inside the spec-003 middleware (forward-auth still requires the trusted proxy), bound to the issuing access mode and issuer, and stop working on revocation or expiry."
+source = "spec 008 FR-013..FR-018, SC-002"
+journey = "An operator issues a token to an agent, then revokes it; an attacker with a leaked token or a direct connection tries to use it."
+owner = "@pofallon"
+role = "security"
+implementation = ["backend/src/hangar/auth/agent_tokens.py", "backend/src/hangar/auth/forward_auth.py", "backend/src/hangar/api/agent_tokens.py", "frontend/src/components/AgentAccess.tsx"]
+missing_proof = "A packaged run behind a real forward-auth proxy routing /api/v1/agent/ past SSO, and in OIDC mode, with the owner's review of the token design (#221)."
+status = "unverified"
+follow_up = ["#221"]
+
+[[claim.tests]]
+path = "backend/tests/integration/test_agent_tokens.py"
+names = []
+class = "mocked"
+
+[[claim.tests]]
+path = "frontend/tests/unit/agent-access.test.tsx"
+names = []
+class = "mocked"
+
+[[claim]]
+id = "AGENT-VERIFY-HONEST"
+title = "Agent verification reports a pass only from a fresh provider read"
+claim = "hangar_verify_fix reports verified only when a bounded fresh read, evaluated without the remediation overlay, shows every requested check as verified_pass; a recorded remediation or mark-merged is not_verified when the read still fails, provider failures leave the cached snapshot untouched, and an unconfirmable expected revision is inconclusive."
+source = "spec 008 FR-008..FR-011, SC-004"
+journey = "An agent claims its fix worked; the operator needs to know whether Hangar actually saw it."
+owner = "@pofallon"
+role = "product"
+implementation = ["backend/src/hangar/services/verification.py"]
+missing_proof = "A verification against a real provider after a real merge (#221); adapters do not report the evaluated revision yet (#222)."
+status = "unverified"
+follow_up = ["#221", "#222"]
+
+[[claim.tests]]
+path = "backend/tests/integration/test_agent_verify.py"
+names = ["test_mark_merged_without_a_passing_read_is_not_verified", "test_a_fresh_passing_read_is_verified_and_the_ui_agrees"]
+class = "mocked"
+
 [[matrix]]
 path = "github-app"
 provider_version = "untested"
