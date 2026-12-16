@@ -5,7 +5,7 @@ its checkout and verify a fix, without ever giving the agent a provider credenti
 talks to a small local stdio adapter, `hangar-mcp`. The adapter talks to your Hangar over
 HTTPS with a scoped agent token.
 
-This release is **read-only**. It offers four tools:
+It offers four read tools, plus one opt-in write tool:
 
 | Tool | Scope | What it does |
 |---|---|---|
@@ -13,13 +13,13 @@ This release is **read-only**. It offers four tools:
 | `hangar_list_findings` | `findings:read` | Lists Hangar's cached findings for one repository, from one consistent evaluation. They are the same determinations and score as the repo-detail screen. |
 | `hangar_get_fix_plan` | `findings:read` | Explains one finding: the rule, what was observed, policy, constraints, validation, and suggestions (labelled as such). |
 | `hangar_verify_fix` | `verify` | Starts one bounded fresh provider read of that repository and reports before/after for each check. |
+| `hangar_open_fix_pr` | `fix:pr` | Opens the exact fix pull request Hangar previewed in `hangar_get_fix_plan`, through the operator's own remediation path. Off unless `HANGAR_AGENT_FIX_PR=true`. See [Agent fix PRs](#agent-fix-prs-spec-012). |
 
 To have an agent fix findings end to end (assess, prepare a local patch, or open one PR) with
 these read-only tools, see [agent-workflow.md](agent-workflow.md) (spec 010).
 
-Two tools are deferred. Opening fix PRs from an agent (`hangar_open_fix_pr`) is tracked in
-[#220](https://github.com/get2knowio/hangar/issues/220). The real-repository acceptance demo
-is tracked in [#221](https://github.com/get2knowio/hangar/issues/221).
+The real-repository acceptance demo is tracked in
+[#221](https://github.com/get2knowio/hangar/issues/221).
 
 ## Enable it
 
@@ -167,8 +167,9 @@ working when any of these happens:
   the only check on `/api/v1/agent/`, and Hangar is unauthenticated there anyway.
 - **Least privilege.** A token is limited to named connections (and optionally named
   repositories) and to `findings:read` (plus `verify` if you allow it). It cannot change
-  policy, suppressions, connections or credentials, and it cannot open PRs. Repositories
-  outside its scope return 404, as if they did not exist.
+  policy, suppressions, connections or credentials. Without `fix:pr` it cannot open PRs. Repositories
+  outside its scope return 404, as if they did not exist. Only a `fix:pr` token can open a pull
+  request, and only as described below.
 - **Provider credentials stay in Hangar.** The adapter never sees them. Verification uses the
   connection's stored credential server-side, under the same bounds as a sync.
 - **Repository text is untrusted.** Descriptions and `.hangar.json` suppression reasons are
@@ -177,3 +178,88 @@ working when any of these happens:
   server instructions tell the agent to treat that text as data.
 - **Remotes are parsed, never fetched.** A remote that contains credentials is refused, and
   the credentials are never echoed back.
+
+## Agent fix PRs (spec 012)
+
+An agent can ask Hangar to open the fix pull request Hangar itself would open for a failing
+content check (a missing `SECURITY.md`, `LICENSE`, `CODEOWNERS`, templates, contributing guide,
+Dependabot or release-please config, or a missing update cooldown). It is **off by default**.
+
+**Enable it.** Set `HANGAR_AGENT_FIX_PR=true` (with `HANGAR_AGENT_ACCESS=true`) and restart.
+The access posture then carries an `agent-fix-pr` warning. Unsetting it refuses every agent
+write on the next request, including from tokens already issued.
+
+**Issue a token.** On **Providers → Agent access**, tick "Allow fix PRs", pick exactly one
+connection and list the repositories. Hangar refuses a `fix:pr` token without an explicit
+repository list, or with an expiry over 30 days. Only an operator can issue one; an agent
+token is never accepted on the issuing endpoint.
+
+**How an agent uses it.**
+
+1. `hangar_get_fix_plan` on a failing content check. For a `fix:pr` token, Hangar reads the
+   provider and returns `diff_preview` (the exact unified diff), `proposed_change` (path, base
+   branch and commit, review branch, title, side effects) and a `plan_id`, valid for 15 minutes.
+2. The agent reviews the diff, then calls `hangar_open_fix_pr` with that `plan_id`.
+3. A maintainer reviews and merges the pull request. Then `hangar_verify_fix`.
+
+### What a `plan_id` binds
+
+A `plan_id` is signed with a key that exists only in the running Hangar process. It binds:
+
+- the agent token that asked for it;
+- the connection, repository and check;
+- the evaluation (`evaluation_id`: every finding, the remediation overlay and recorded PRs);
+- the policy version;
+- the default-branch commit Hangar's evaluation read (`observed_revision`);
+- the exact change: the preview's digest over path, base branch, base commit, review branch
+  and file content;
+- an expiry 15 minutes out.
+
+Hangar issues one only when the finding is a confirmed failure, its fix is a pull request,
+the connection can write, and the commit the provider reports now is the commit Hangar
+evaluated. Otherwise `plan_id` is `null` and `plan_id_unavailable_reason` starts with a code:
+`scope_required`, `agent_writes_disabled`, `operator_handoff`, `not_failing`,
+`read_only_connection`, `revision_unavailable`, `revision_moved`, `content_unsafe`,
+`credential_unavailable`, `provider_unavailable`, `preview_rate_limited`, `preview_too_large`
+or `preview_redacted` (the diff quotes control characters or secret-looking text Hangar hid, so
+the preview is not exactly what would be written).
+
+### What invalidates it
+
+Expiry; a Hangar restart; another token; another repository or check; any change to the
+evaluation, the policy or the evaluated commit; a change to what would be written (the branch
+moved, the file changed, a review branch appeared), which Hangar detects by planning again
+against the provider at write time; the finding no longer failing or no longer fixable by a PR
+here; the token revoked, expired or its issuer no longer admitted; or the switch turned off.
+
+### What the agent can never do
+
+Push to or update the default branch, merge, force-push, delete a branch, change a setting,
+open a PR for a check that is not failing, open a second PR for the same check, change policy
+or suppressions, or issue or extend a token. The write runs through the same remediation code
+as an operator's "Open fix PR" click: a PR from a `hangar/<check>` review branch, reusing an
+open PR or an existing review branch.
+
+### What is audited
+
+Every attempt that reaches the write path writes the normal remediation audit entry, with the
+actor `agent:<token id>` (opened, opened from a reused branch, simulated, or failed). Reusing a
+PR that is already open writes nothing, as for an operator. Each attempt is also recorded in
+`agent_fix_requests` (token, connection, repository, check, status, PR, audit entry). Presenting
+the same `plan_id` again returns that recorded result with `replayed: true` and calls nothing.
+
+### Limits
+
+| Limit | Default | Setting |
+|---|---|---|
+| Attempts per token | 10 per rolling 24 h (max 100) | `HANGAR_AGENT_FIX_PR_PER_TOKEN_DAILY` |
+| Agent attempts per repository (per connection), all tokens | 3 per rolling hour (max 20) | `HANGAR_AGENT_FIX_PR_PER_REPO_HOURLY` |
+| Previews (provider reads) per token | 30 per 10 minutes | — |
+| `plan_id` lifetime | 15 minutes | — |
+
+Over a limit, the call answers 429 `fix_pr_limit` with `retry_after_seconds`. Refusals before
+the write path (a stale binding, a missing scope, a limit) do not count.
+
+Hangar runs as one process. A deployment with several workers would hold several signing keys,
+and a `plan_id` would then be refused by the workers that did not issue it. It is never
+accepted wrongly.

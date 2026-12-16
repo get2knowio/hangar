@@ -12,6 +12,22 @@ is the human-readable summary going forward.
 
 _Changes landing on `main` that have not yet been released._
 
+### Added — agents can open the fix PR Hangar previewed (spec 012)
+
+- **`hangar_open_fix_pr`** (MCP) and `POST /api/v1/agent/repos/{connection_id}/{repo_id}/checks/{check_id}/fix-pr`.
+  For a `fix:pr` token, `hangar_get_fix_plan` now returns the exact `diff_preview`, a
+  `proposed_change` and a 15-minute `plan_id` bound to the token, repository, check,
+  evaluation, policy version, evaluated commit and change. Opening re-checks all of it and
+  writes through the operator's single-repository remediation path: a PR from a review branch,
+  never the default branch. Audited with the actor `agent:<token id>`.
+- **Off by default.** `HANGAR_AGENT_FIX_PR` defaults to `false` until a real-provider run
+  (#238) is recorded. `fix:pr` tokens need an explicit repository list and expire within 30
+  days. Limits: `HANGAR_AGENT_FIX_PR_PER_TOKEN_DAILY` (10) and
+  `HANGAR_AGENT_FIX_PR_PER_REPO_HOURLY` (3).
+- **Migration `f2a9c4e7b1d3`** adds the `agent_fix_requests` table (starts empty).
+- Invalid MCP arguments to a known tool now report `invalid_arguments` (previously every
+  non-read tool name was `unknown_tool`).
+
 ### Changed — bulk remediation runs from a reviewed, frozen plan (spec 011)
 
 - **Plan → review → confirm.** A bulk fix for one check first lists every repository in the

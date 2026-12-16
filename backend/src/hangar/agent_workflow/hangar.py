@@ -2,8 +2,9 @@
 
 Every call goes through the stdio adapter's own dispatcher (``hangar.mcp.server.call``) with the
 adapter's own client and configuration, so arguments and responses are validated exactly as in an
-agent's MCP session and only the tools the adapter defines can be reached. There is no write tool
-(the agent PR tool is deferred to #220); this module could not call one if it tried.
+agent's MCP session and only the read tools listed below can be reached. The workflow opens its
+PR with the agent's own provider access and never asks Hangar to write; ``tool`` refuses any
+name outside ``READ_TOOLS``, including the adapter's optional write tool (spec 012).
 """
 
 from __future__ import annotations

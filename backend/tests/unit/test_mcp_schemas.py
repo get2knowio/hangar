@@ -25,15 +25,18 @@ from hangar.mcp.tools import TOOLS, TOOLS_BY_NAME
 TOKEN = "hgr_at_0123456789ab_" + "A" * 43
 
 
-def test_exactly_the_four_read_only_scope_tools_are_offered() -> None:
+def test_exactly_the_four_read_tools_and_the_one_fix_pr_tool_are_offered() -> None:
     assert [t.name for t in TOOLS] == [
         "hangar_resolve_repo",
         "hangar_list_findings",
         "hangar_get_fix_plan",
         "hangar_verify_fix",
+        "hangar_open_fix_pr",
     ]
-    assert "hangar_open_fix_pr" not in TOOLS_BY_NAME  # deferred: no write tool exists
     assert set(TOOL_SCOPES) == set(TOOLS_BY_NAME)
+    # Spec 012: the only write tool needs its own opt-in scope, never a read scope.
+    writes = [t.name for t in TOOLS if t.scope is AgentScope.fix_pr]
+    assert writes == ["hangar_open_fix_pr"]
 
 
 @pytest.mark.parametrize("spec", TOOLS, ids=lambda t: t.name)
@@ -50,12 +53,18 @@ def test_tool_definitions_are_valid_json_schema_and_small(spec) -> None:
         # It asks Hangar to read the provider: not read-only, but never destructive.
         assert (ann.readOnlyHint, ann.openWorldHint) == (False, True)
         assert spec.scope is AgentScope.verify
+    elif spec.name == "hangar_open_fix_pr":
+        # Spec 012 / #220: it opens a review PR — a write, never destructive, idempotent.
+        assert (ann.readOnlyHint, ann.destructiveHint) == (False, False)
+        assert (ann.idempotentHint, ann.openWorldHint) == (True, True)
+        assert spec.scope is AgentScope.fix_pr
     else:
         assert (ann.readOnlyHint, ann.openWorldHint) == (True, False)
         assert spec.scope is AgentScope.findings_read
     assert "untrusted" in spec.description or spec.name in {
         "hangar_resolve_repo",
         "hangar_verify_fix",
+        "hangar_open_fix_pr",
     }
 
 
@@ -213,6 +222,14 @@ def test_arguments_are_validated_before_any_call() -> None:
     )
     assert out["data"]["code"] == "invalid_arguments"
     out = _call("hangar_open_fix_pr", {}, handler)
+    assert out["data"]["code"] == "invalid_arguments"
+    out = _call(
+        "hangar_open_fix_pr",
+        {"connection_id": "c", "repo_id": "r", "check_id": "../../access", "plan_id": "fp1.x.y"},
+        handler,
+    )
+    assert out["data"]["code"] == "invalid_arguments"
+    out = _call("hangar_delete_repo", {}, handler)
     assert out["data"]["code"] == "unknown_tool"
 
 

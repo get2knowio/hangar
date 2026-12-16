@@ -154,6 +154,9 @@ would write, computed from the provider at the evaluated revision, plus a `plan_
 - The provider created the PR but the response was lost: the retry re-plans, finds the open PR
   on the review branch and reuses it (spec 009) — no duplicate.
 - A `diff_preview` over 64 KiB is truncated and no `plan_id` is issued (`preview_too_large`).
+- A `diff_preview` that sanitizing changed (a secret-looking string redacted, a control
+  character replaced) is not the change that would be written, so no `plan_id` is issued
+  (`preview_redacted`; added in review).
 - Repository text inside the diff (an existing config file) is data, not instructions: control
   characters are stripped and secret-looking strings redacted in the preview.
 
@@ -175,7 +178,7 @@ would write, computed from the provider at the evaluated revision, plus a `plan_
   cause (`scope_required`, `agent_writes_disabled`, `operator_handoff`, `not_failing`,
   `read_only_connection`, `revision_unavailable`, `revision_moved`, `content_unsafe`,
   `credential_unavailable`, `provider_unavailable`, `preview_rate_limited`,
-  `preview_too_large`). No placeholder or guessed preview is ever returned.
+  `preview_too_large`, `preview_redacted`). No placeholder or guessed preview is ever returned.
 - **FR-005**: `hangar_open_fix_pr(connection_id, repo_id, check_id, plan_id)` MUST verify the MAC,
   token, target, expiry, current evaluation, policy version and observed revision, and that the
   finding is still an eligible content fix, before anything else; then call

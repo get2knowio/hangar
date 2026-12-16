@@ -236,7 +236,8 @@ def test_listing_reads_every_page_of_one_evaluation_and_restarts_when_it_changes
 
 # ======================================================================= tool surface
 def test_the_helper_can_reach_only_the_merged_read_tools() -> None:
-    assert READ_TOOLS == set(TOOLS_BY_NAME)  # the adapter defines no write tool
+    # The adapter's only write tool (spec 012) stays outside the workflow helper's reach.
+    assert READ_TOOLS == set(TOOLS_BY_NAME) - {"hangar_open_fix_pr"}
     tools = Tools.__new__(Tools)
     tools.calls = []
     with pytest.raises(HangarError, match="unknown_tool"):

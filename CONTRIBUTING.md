@@ -257,6 +257,9 @@ UI). Full list with comments lives in [`deploy/.env.example`](deploy/.env.exampl
 | `HANGAR_GITHUB_MAX_CONCURRENCY` | no | `8` | Max concurrent provider sub-requests per repo interrogation (lower it if you hit GitHub's secondary rate limit). |
 | `HANGAR_WEBHOOK_SECRET` | no | — | HMAC secret for inbound provider webhooks; webhooks are refused (fail-closed) when unset. |
 | `HANGAR_AGENT_ACCESS` | no | `false` | Opt-in MCP agent channel (spec 008). When `true`, `/api/v1/agent/` accepts operator-issued, scoped, expiring agent tokens; refused otherwise. Opens no other path and weakens no gate. See `docs/agent-mcp.md`. |
+| `HANGAR_AGENT_FIX_PR` | no | `false` | Agent fix PRs (spec 012). When `true` (with `HANGAR_AGENT_ACCESS`), an operator may issue a `fix:pr` agent token (explicit repository list, at most 30 days) whose agent can open a fix PR bound to the exact previewed change (`hangar_open_fix_pr`). Never a push, merge or settings write. Checked on every request. See `docs/agent-mcp.md`. |
+| `HANGAR_AGENT_FIX_PR_PER_TOKEN_DAILY` | no | `10` | Agent fix-PR attempts per token per rolling 24 h (1-100). |
+| `HANGAR_AGENT_FIX_PR_PER_REPO_HOURLY` | no | `3` | Agent fix-PR attempts per repository (per connection) per rolling hour, across all tokens (1-20). |
 | `HANGAR_SEED_DEMO_DATA` | no | `false` | Load sample fixtures on first boot (offline demo). Production runs against real connections. |
 | `HANGAR_ISOLATE_PROVIDERS` | no | `false` | Restore drill: live connections never contact their providers (sync, remediation, repo listing, GitHub App flow and connection removal are refused) and the poller does not start. Only restricts; an unreadable value refuses to start. See [docs/operations/recovery-drill.md](docs/operations/recovery-drill.md). |
 | `HANGAR_STATIC_DIR` | no³ | — (image: `/app/static`) | Directory of the built SPA served at `/`. Set by the container image; don't override in a container. |

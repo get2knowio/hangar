@@ -382,3 +382,35 @@ class AgentVerificationRow(Base):
     evaluated_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     requested_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
     completed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+
+
+class AgentFixRequestRow(Base):
+    """One agent fix-PR attempt that reached the write path (spec 012).
+
+    Durable and connection-scoped: the per-token and per-repository limits are counted from
+    these rows (the audit log keys by connection *label*, which is not unique), and a repeated
+    ``plan_id`` is answered from here without a second write. No foreign keys: history
+    outlives a connection's removal, as the audit log does.
+    """
+
+    __tablename__ = "agent_fix_requests"
+    __table_args__ = (
+        Index("ix_agent_fix_requests_token", "token_id", "requested_at"),
+        Index("ix_agent_fix_requests_repo", "connection_id", "repo_id", "requested_at"),
+        Index("ix_agent_fix_requests_plan", "plan_hash"),
+    )
+
+    id: Mapped[str] = mapped_column(String(32), primary_key=True)
+    token_id: Mapped[str] = mapped_column(String(32))
+    connection_id: Mapped[str] = mapped_column(String(64))
+    repo_id: Mapped[str] = mapped_column(String(128))
+    check_id: Mapped[str] = mapped_column(String(64))
+    plan_hash: Mapped[str] = mapped_column(String(64))
+    status: Mapped[str] = mapped_column(String(24))
+    requested_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    completed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    pr_url: Mapped[str | None] = mapped_column(String(512), nullable=True)
+    pr_number: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    branch: Mapped[str | None] = mapped_column(String(255), nullable=True)
+    audit_id: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    detail: Mapped[str | None] = mapped_column(String(256), nullable=True)

@@ -21,6 +21,8 @@ from hangar.agent_contract import (
     ConnectionScope,
     FindingsPage,
     FixPlan,
+    FixPrResult,
+    OpenFixPrBody,
     RepoRef,
     ResolveBody,
     ResolveResult,
@@ -29,8 +31,9 @@ from hangar.agent_contract import (
 )
 from hangar.api.deps import session_dep
 from hangar.auth.agent_tokens import AgentPrincipal, agent_http_error
+from hangar.config import get_settings
 from hangar.persistence import repositories as repo_store
-from hangar.services import agent_findings, verification
+from hangar.services import agent_findings, agent_fix_pr, verification
 
 router = APIRouter(prefix="/agent", tags=["agent"])
 
@@ -67,6 +70,20 @@ def require_verify(principal: AgentPrincipal = Depends(principal_dep)) -> AgentP
     return principal
 
 
+def require_fix_pr(principal: AgentPrincipal = Depends(principal_dep)) -> AgentPrincipal:
+    """The write scope, honoured only while HANGAR_AGENT_FIX_PR is on (checked every call)."""
+    _require(principal, AgentScope.fix_pr)
+    if not get_settings().agent_fix_pr:
+        raise agent_fix_pr.disabled_error()
+    return principal
+
+
+def _tool_allowed(principal: AgentPrincipal, scope: AgentScope) -> bool:
+    if scope is AgentScope.fix_pr and not get_settings().agent_fix_pr:
+        return False
+    return principal.has(scope)
+
+
 @router.get("/whoami", response_model=AgentWhoami)
 async def whoami(
     principal: AgentPrincipal = Depends(principal_dep),
@@ -95,7 +112,7 @@ async def whoami(
             else None
         ),
         expires_at=principal.expires_at,
-        tools=[t for t, scope in TOOL_SCOPES.items() if principal.has(scope)],
+        tools=[t for t, scope in TOOL_SCOPES.items() if _tool_allowed(principal, scope)],
     )
 
 
@@ -175,3 +192,21 @@ async def get_verification(
 ) -> Verification:
     row = await verification.get_verification(session, principal, verification_id)
     return await verification.to_contract(session, row)
+
+
+@router.post(
+    "/repos/{connection_id}/{repo_id}/checks/{check_id}/fix-pr", response_model=FixPrResult
+)
+async def open_fix_pr(
+    connection_id: str,
+    repo_id: str,
+    check_id: str,
+    body: OpenFixPrBody,
+    principal: AgentPrincipal = Depends(require_fix_pr),
+    session: AsyncSession = Depends(session_dep),
+) -> FixPrResult:
+    """Open the pull request a plan_id approved, through the operator's remediation path
+    (spec 012). Never a push, merge or settings change."""
+    return await agent_fix_pr.open_fix_pr(
+        session, principal, connection_id, repo_id, check_id, body.plan_id
+    )

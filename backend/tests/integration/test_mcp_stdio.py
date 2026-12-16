@@ -202,8 +202,12 @@ def test_an_agent_diagnoses_and_verifies_one_repo_over_stdio(hangar, tmp_path) -
             assert res.isError and _structured(res)["code"] == "rate_limited"
             rec.add("hangar_verify_fix (cooldown)", args, _structured(res))
 
-            # Bad arguments never reach Hangar; there is no write tool.
+            # Bad arguments never reach Hangar. The write tool (spec 012) is not listed for
+            # this token (no fix:pr scope), and an unknown tool is refused locally.
+            assert "hangar_open_fix_pr" not in [t.name for t in (await client.list_tools()).tools]
             res = await client.call_tool("hangar_open_fix_pr", {})
+            assert res.isError and _structured(res)["code"] == "invalid_arguments"
+            res = await client.call_tool("hangar_delete_repo", {})
             assert res.isError and _structured(res)["code"] == "unknown_tool"
 
             # The operator revokes the token mid-session: the next call fails closed and the

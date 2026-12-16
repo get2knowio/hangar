@@ -88,16 +88,6 @@ def observed_revision(repo: Repo, connection: ProviderConnection) -> tuple[str |
     return None, REVISION_NOT_OBSERVED
 
 
-PLAN_ID_UNAVAILABLE = (
-    "no_reproducible_proposal: no provider adapter exposes a diff preview bound to a base "
-    "SHA, and the Hangar pull-request tool is not available in this read-only release"
-)
-DIFF_PREVIEW_UNAVAILABLE = (
-    "not_supported: the provider adapter builds its change only at write time and offers no "
-    "preview; make the change in your own checkout instead"
-)
-
-
 # =====================================================================  untrusted text
 _CONTROL = re.compile(r"[\x00-\x08\x0b-\x1f\x7f-\x9f]")
 _SECRET_PATTERNS = [
@@ -715,6 +705,11 @@ async def fix_plan(
         )
 
     plan_revision, plan_revision_reason = observed_revision(repo, connection)
+    # Spec 012: a fix:pr token gets the exact previewed change and an approval binding;
+    # anyone else gets null with the reason (no provider read happens for them).
+    from hangar.services.agent_fix_pr import bind_plan
+
+    binding = await bind_plan(session, principal, ctx, check_id, det, effective_kind, ev)
     return FixPlan(
         evaluation_id=ev,
         connection_id=connection_id,
@@ -754,8 +749,10 @@ async def fix_plan(
         prerequisites=prerequisites,
         suggested_steps=suggested,
         validation_steps=validation,
-        plan_id=None,
-        plan_id_unavailable_reason=PLAN_ID_UNAVAILABLE,
-        diff_preview=None,
-        diff_preview_unavailable_reason=DIFF_PREVIEW_UNAVAILABLE,
+        plan_id=binding.plan_id,
+        plan_id_unavailable_reason=None if binding.plan_id else binding.plan_reason,
+        plan_expires_at=binding.expires_at,
+        diff_preview=binding.diff_preview,
+        diff_preview_unavailable_reason=None if binding.diff_preview else binding.diff_reason,
+        proposed_change=binding.proposed_change,
     )
