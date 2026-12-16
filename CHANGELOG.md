@@ -12,6 +12,8 @@ is the human-readable summary going forward.
 
 _Changes landing on `main` that have not yet been released._
 
+## [0.4.0] - 2026-12-16
+
 ### Added — agents can open the fix PR Hangar previewed (spec 012)
 
 - **`hangar_open_fix_pr`** (MCP) and `POST /api/v1/agent/repos/{connection_id}/{repo_id}/checks/{check_id}/fix-pr`.
@@ -262,6 +264,7 @@ every problem at startup and exits; fix the listed variables and restart.
 
 ## Released
 
+- **0.4.0** – 2026-12-16 – access boundary, agent access over MCP at `/mcp`, verified remediation, least-privilege first connection, first-run journey, operator docs (specs 003–016)
 - **0.3.11** – 2026-07-07
 - **0.3.10** – 2026-07-07 – auto-refresh a connection after connect / repo-select
 - **0.3.9** – 2026-07-07 – reconcile missing DB columns on startup
@@ -270,4 +273,5 @@ every problem at startup and exits; fix the listed variables and restart.
 - **0.2.0** – 2026-07-07
 - **0.1.0** – 2026-06-28 – initial release
 
-[Unreleased]: https://github.com/get2knowio/hangar/compare/v0.3.11...HEAD
+[Unreleased]: https://github.com/get2knowio/hangar/compare/v0.4.0...HEAD
+[0.4.0]: https://github.com/get2knowio/hangar/compare/v0.3.11...v0.4.0
