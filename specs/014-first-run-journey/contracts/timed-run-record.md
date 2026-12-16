@@ -2,7 +2,9 @@
 
 Owner evidence (SC-006). Not automatable: it measures a person, and the second part needs a real
 provider account. Record results in `docs/release/ledger.toml` claims `FIRST-RUN-TEN-MINUTES`
-and `FIRST-RUN-REAL-ONBOARDING` (class `manual`), with the image digest.
+and `FIRST-RUN-REAL-ONBOARDING` as evidence items with the image digest: part A as class
+`packaged` (the published image, run by a person), part B as class `real-provider`; the
+`environment` field names the tester and host, `observed` holds the times and the notes.
 
 ## A. First-time tester, demo (≤ 10 minutes)
 
@@ -12,8 +14,9 @@ Preconditions: a tester who has never used Hangar; a host with Docker Engine + C
 1. Give the tester only the published guide URL at the release tag
    (`https://github.com/get2knowio/hangar/blob/v<VERSION>/docs/quickstart.md`). No other help.
 2. Start a stopwatch when they open the guide. They work from an empty directory.
-3. Stop when the demo overview shows the fixture fleet AND they have opened the failing check
-   the first-run guide points to and seen its simulated action.
+3. Stop when the demo overview shows the fixture fleet AND they have opened what the first-run
+   guide's "Review a failing check" step points to AND seen an action labelled simulated (for
+   example the fix preview on a demo repository).
 4. Record every question asked, every deviation from the guide, and every point of hesitation
    longer than 30 s, verbatim.
 

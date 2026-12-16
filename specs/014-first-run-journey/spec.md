@@ -97,7 +97,7 @@ spec touches it only for generic accessibility attributes); spec 015 owns the RE
 - Q: Which accessibility bar?
   → A: WCAG 2.2 AA for the exercised behaviours: every interactive element is reachable and
   operable by keyboard (Tab/Shift-Tab, Enter/Space) with a visible focus indicator; a skip link
-  reaches the main region; focus moves to the new screen's heading on navigation; no status is
+  reaches the main region; focus moves to the new screen's main region (named after the screen, which also sets the document title) on navigation; no status is
   conveyed by color alone (each carries text or a glyph with an accessible name); loading states
   are announced (`role="status"`), errors are announced (`role="alert"`) and offer retry; at a
   360 px viewport the page has no horizontal scroll (wide tables scroll inside their own region).
@@ -314,5 +314,6 @@ and uploads a report with timings; it fails on any step.
 - The published guide is read at the release tag matching the image; until the next release,
   the files under `deploy/quickstart/` exist only on `main` (the release itself is owner-held,
   #216).
-- `/health` reports `degraded` when a connection is stale; the guide's health check asserts the
-  endpoint answers and names both states.
+- The root `/health` is liveness only (`{"status":"ok"}`, what the container health check asks);
+  `/api/v1/health` reports `degraded` when a connection is stale. The guide's health step uses the
+  first and names the second.

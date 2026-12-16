@@ -1,7 +1,8 @@
 /* Repo drill-down (/repos/:connectionId/:id) — header, activity strip, grouped policy checks with the
    remediation control + remediation-pending overlay (Story 3; FR-005a, FR-011–FR-018). */
 
-import { Link, useNavigate, useParams } from "react-router-dom";
+import { useEffect } from "react";
+import { Link, useLocation, useNavigate, useParams } from "react-router-dom";
 import { ErrorState } from "../components/ErrorState";
 import { RemediationControl, RemediationStatus } from "../components/RemediationControl";
 import { TierBadge } from "../components/widgets";
@@ -31,12 +32,25 @@ export function RepoDetail() {
   const { connectionId, id } = useParams();
   const navigate = useNavigate();
   const { data, isLoading, isError, error, refetch } = useRepoDetail(connectionId, id);
+  const { hash, key: locationKey } = useLocation();
+
+  // Deep link to one check (`#check-<id>`, used by the first-run guide): once the checks have
+  // rendered, bring that row into view and move focus to it, so a reload or a shared link lands
+  // on the finding — by keyboard too.
+  useEffect(() => {
+    if (!data || !hash.startsWith("#check-")) return;
+    const el = document.getElementById(decodeURIComponent(hash.slice(1)));
+    if (el) {
+      el.scrollIntoView?.({ block: "center" });
+      el.focus({ preventScroll: true });
+    }
+  }, [data, hash]);
 
   if (isError) {
     return <ErrorState title="Couldn't load this repository" error={error} onRetry={refetch} />;
   }
   if (isLoading || !data) {
-    return <div style={{ padding: "24px 28px", color: "var(--muted)" }}>Loading repo…</div>;
+    return <div role="status" style={{ padding: "24px 28px", color: "var(--muted)" }}>Loading repo…</div>;
   }
 
   const ci = ciViz(data.ci ?? "none");
@@ -44,9 +58,11 @@ export function RepoDetail() {
   const alerts = data.alerts ?? [];
 
   return (
-    <div style={{ padding: "24px 28px", maxWidth: 1000 }}>
+    <div className="hg-screen" style={{ padding: "24px 28px", maxWidth: 1000 }}>
       <button
-        onClick={() => navigate(-1)}
+        type="button"
+        // A deep link opened fresh has no in-app history: go to the overview, never off-site.
+        onClick={() => (locationKey === "default" ? navigate("/") : navigate(-1))}
         style={{ display: "inline-flex", alignItems: "center", gap: 6, fontSize: 12, color: "var(--muted)", cursor: "pointer", marginBottom: 14, background: "transparent", border: "none", padding: 0, fontFamily: "inherit" }}
       >
         ← Back
@@ -154,7 +170,7 @@ export function RepoDetail() {
               CI · default branch
             </div>
             <div style={{ display: "flex", alignItems: "center", gap: 9 }}>
-              <span style={{ fontSize: 14, color: ci.color }}>{ci.glyph}</span>
+              <span aria-hidden="true" style={{ fontSize: 14, color: ci.color }}>{ci.glyph}</span>
               <span style={{ fontSize: 14, fontWeight: 600, color: ci.color }}>
                 {data.ci === "pass" ? "Passing" : data.ci === "fail" ? "Failing" : "No CI configured"}
               </span>
@@ -190,8 +206,16 @@ export function RepoDetail() {
             {(grp.checks ?? []).map((c) => {
               const v = viz((c.status as FindingStatus) ?? "fail");
               return (
-                <div key={c.id} style={{ display: "flex", alignItems: "center", gap: 13, padding: "12px 16px", borderBottom: "1px solid var(--border-2)" }}>
-                  <span style={{ fontSize: 14, width: 16, textAlign: "center", color: v.color, flex: "none" }}>{v.glyph}</span>
+                <div
+                  key={c.id}
+                  id={`check-${c.id}`}
+                  tabIndex={-1}
+                  data-testid={`check-row-${c.id}`}
+                  className="hg-check-row"
+                  style={{ display: "flex", alignItems: "center", flexWrap: "wrap", gap: 13, padding: "12px 16px", borderBottom: "1px solid var(--border-2)" }}
+                >
+                  <span aria-hidden="true" style={{ fontSize: 14, width: 16, textAlign: "center", color: v.color, flex: "none" }}>{v.glyph}</span>
+                  <span className="sr-only">{v.label}:</span>
                   <div style={{ flex: 1, minWidth: 0 }}>
                     <div style={{ display: "flex", alignItems: "center", gap: 9 }}>
                       <span style={{ fontWeight: 600, fontSize: 13 }}>{c.label}</span>

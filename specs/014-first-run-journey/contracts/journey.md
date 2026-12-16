@@ -8,17 +8,18 @@ A runnable block is a fenced `sh` block immediately preceded by a marker line:
 <!-- journey:<step> -->
 ```
 
-Required steps, in this order (a hermetic test enforces presence and order):
+Required steps, in document order (a hermetic test enforces presence and order; the runner's
+execution order is below):
 
 | Step | What the block does |
 |---|---|
 | `fetch` | sets `HANGAR_VERSION`, downloads `compose.yaml` and `demo.compose.yaml` from the tag |
 | `demo-up` | `docker compose -f demo.compose.yaml up -d --wait` |
+| `leave-demo` | `docker compose -f demo.compose.yaml down -v` |
 | `env` | writes `.env` (access mode + generated key) |
 | `up` | `docker compose up -d --wait` |
 | `health` | `curl -fsS http://127.0.0.1:8000/health` |
 | `restart` | `docker compose restart` + wait |
-| `leave-demo` | `docker compose -f demo.compose.yaml down -v` |
 
 Blocks without a marker are illustrative (e.g. protected-mode `.env` lines) and never run.
 
@@ -36,7 +37,8 @@ run_journey.py --image REF [--report-dir DIR] [--keep] [--skip-ui]
    - **S2** `HANGAR_IMAGE=<REF>` exported to every block (the Compose files honour it).
 3. Order: `fetch` → `demo-up` → Playwright project `demo` → `env` → `up` → `health` →
    Playwright project `live` → `restart` → Playwright project `restart` → `leave-demo` →
-   verification (demo volume absent, `hangar_data` present, live `/health` answers) → cleanup
+   verification (demo volume absent, `hangar_data` present, live `/api/v1/health` answers with the guide's access mode and the
+   connection added in the `live` phase) → cleanup
    (`docker compose down -v` for both projects; not part of the guide's instructions).
 4. Fails (non-zero) on any block exit, any Playwright failure, the verification, or an
    empty-dir→demo-useful time ≥ 600 s.

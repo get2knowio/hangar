@@ -45,13 +45,16 @@ no secret in the body. Schema `FirstRun` in `specs/001-fleet-control-plane/contr
   - `first_sync`: `done` iff a live connection has a recorded success (`last_sync_at`);
     `attention` iff none succeeded and the latest attempt of some live connection failed (its
     connection id and recorded outcome in `detail`/`action`); `waiting` iff live connections
-    exist with no recorded attempt yet; `todo` iff no live connection.
+    exist with no recorded attempt yet — adding a connection does not sync it, so `waiting` offers
+    `retry_sync` labelled "Sync now" for the first such connection by label and names the poll
+    interval; `todo` iff no live connection.
   - `review_finding`: `done` when a target exists, or when synced with nothing failing
     (`detail` = "No failing checks", `target` null); `todo` before a first sync. In a
     demo-only instance it is computed over the fixtures (`target.simulated = true`).
 - `steps[].action`: `null` or `{kind, label, href?, connection_id?}`; `kind` is `docs` (guide
   anchor), `route` (SPA path), `retry_sync` (POST `/api/v1/providers/{connection_id}/sync`) or
-  `review` (the target's `href`).
+  `review` (the target's `href`, labelled by what it opens: "Open in the provider", "Review the
+  fix" or "Read the guidance").
 - `target.action`: see research Decision 4; `href` for `deep_link` comes from the adapter.
 - `complete`: every step `done`.
 

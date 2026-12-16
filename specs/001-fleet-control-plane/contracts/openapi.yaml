@@ -80,6 +80,19 @@ paths:
       responses:
         "200": { description: OK, content: { application/json: { schema: { $ref: "#/components/schemas/AccessPosture" } } } }
 
+  /first-run:
+    get:
+      tags: [system]
+      summary: First-run guidance (spec 014). Gated. Derived from stored state; never calls a provider.
+      description: >
+        Where a new operator stands: protected access, an encryption key, a (read-only)
+        connection, a first sync, and the most severe failing check with the safest next action
+        for it (a provider deep link, the fix preview, or the check's guidance — never a write).
+        Also reports whether the instance holds demo fixtures and whether they sit beside live
+        connections.
+      responses:
+        "200": { description: OK, content: { application/json: { schema: { $ref: "#/components/schemas/FirstRun" } } } }
+
   /auth/info:
     get:
       tags: [auth]
@@ -1266,6 +1279,71 @@ components:
                  oidc-tls-disabled, insecure-cookie, derived-redirect, derived-key,
                  no-encryption-key, unreadable-credentials, provider-isolation]
         message: { type: string }
+    FirstRun:
+      type: object
+      required: [demo, steps, target, complete]
+      properties:
+        demo: { $ref: "#/components/schemas/FirstRunDemo" }
+        steps:
+          type: array
+          description: always the five steps, in this order
+          items: { $ref: "#/components/schemas/FirstRunStep" }
+        target:
+          nullable: true
+          allOf: [{ $ref: "#/components/schemas/FirstRunTarget" }]
+        complete: { type: boolean, description: every step is done }
+    FirstRunDemo:
+      type: object
+      required: [fixture_connections, live_connections, seeding_enabled, mixed]
+      properties:
+        fixture_connections: { type: integer, description: seeded demo connections (simulated) }
+        live_connections: { type: integer }
+        seeding_enabled: { type: boolean, description: HANGAR_SEED_DEMO_DATA }
+        mixed: { type: boolean, description: demo fixtures sit beside live connections }
+    FirstRunStep:
+      type: object
+      required: [id, state, detail, action]
+      properties:
+        id: { type: string, enum: [protect_access, encryption_key, connect, first_sync, review_finding] }
+        state: { type: string, enum: [done, todo, waiting, attention] }
+        detail: { type: string }
+        action:
+          nullable: true
+          allOf: [{ $ref: "#/components/schemas/FirstRunAction" }]
+    FirstRunAction:
+      type: object
+      required: [kind, label, href, connection_id]
+      properties:
+        kind:
+          type: string
+          enum: [docs, route, retry_sync, review]
+          description: >
+            docs — href is a repo-relative guide path (docs/quickstart.md#anchor), resolved by the
+            SPA against the running version's tag; route — an SPA path; retry_sync — POST
+            /providers/{connection_id}/sync; review — the target's href.
+        label: { type: string }
+        href: { type: string, nullable: true }
+        connection_id: { type: string, nullable: true }
+    FirstRunTarget:
+      type: object
+      required: [connection_id, connection_label, repo_id, check_id, check_label, severity, action, href, simulated]
+      properties:
+        connection_id: { type: string }
+        connection_label: { type: string }
+        repo_id: { type: string }
+        check_id: { type: string }
+        check_label: { type: string }
+        severity: { type: string, enum: [low, medium, high] }
+        action:
+          type: string
+          enum: [deep_link, preview, guidance]
+          description: >
+            the safest action the check's tier allows on this connection; never a write.
+            deep_link — href is the provider URL built by the adapter; preview — href is the SPA
+            repo page at the check (the preview writes nothing until confirmed); guidance — the
+            catalog entry.
+        href: { type: string }
+        simulated: { type: boolean, description: the target is a demo fixture }
     AccessPosture:
       type: object
       required: [mode, evaluation, bind, identity, proxy_trust, encryption, credentials, ignored, warnings]

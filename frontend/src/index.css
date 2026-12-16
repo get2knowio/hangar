@@ -48,3 +48,127 @@ input[type="number"] {
 .mono {
   font-family: "JetBrains Mono", monospace;
 }
+
+/* ---- Accessibility (spec 014) ---------------------------------------------------------- */
+
+/* A visible focus indicator on every keyboard-focused control (WCAG 2.4.7 / 2.4.11). */
+:focus-visible {
+  outline: 2px solid var(--fg);
+  outline-offset: 2px;
+  border-radius: 3px;
+}
+/* Programmatically focused containers (the main region, a deep-linked check row) take focus
+   for the screen reader and the next Tab; the row shows it, the region does not need to. */
+#main:focus,
+#main:focus-visible {
+  outline: none;
+}
+.hg-check-row:focus {
+  outline: 2px solid var(--fg);
+  outline-offset: -2px;
+}
+
+/* Text for assistive technology only. */
+/* A wide table scrolls inside its own region. It is the containing block for its visually
+   hidden labels too: an absolutely positioned .sr-only with no positioned ancestor escapes the
+   region and widens the whole document. */
+.hg-scroll-x {
+  position: relative;
+}
+
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  border: 0;
+}
+
+/* Skip link: the first Tab stop, visible only while focused. */
+.hg-skip {
+  position: absolute;
+  left: 8px;
+  top: -40px;
+  z-index: 100;
+  padding: 8px 12px;
+  border-radius: 6px;
+  background: var(--fg);
+  color: var(--bg);
+  font-size: 13px;
+  font-weight: 600;
+  text-decoration: none;
+}
+.hg-skip:focus {
+  top: 8px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
+}
+
+/* ---- Narrow screens (≤ 720 px): no horizontal page scroll (WCAG 1.4.10) ------------------
+   Layout lives in inline styles, so these overrides need !important. Wide tables keep their
+   columns and scroll inside their own region (.hg-scroll-x); every other inline grid in the
+   main region collapses to one column. */
+@media (max-width: 720px) {
+  .hg-topbar {
+    flex-wrap: wrap;
+    gap: 8px;
+    padding: 8px 12px !important;
+  }
+  .hg-topbar-tools {
+    flex-wrap: wrap;
+  }
+  .hg-body {
+    flex-direction: column;
+    overflow: auto;
+  }
+  .hg-sidebar {
+    width: 100% !important;
+    flex-direction: row !important;
+    flex-wrap: wrap;
+    align-items: center;
+    padding: 6px 8px !important;
+    border-right: none !important;
+    border-bottom: 1px solid var(--border);
+  }
+  .hg-sidebar-label {
+    display: none;
+  }
+  .hg-nav {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 2px;
+  }
+  .hg-sidebar-footer {
+    margin-top: 0 !important;
+    border-top: none !important;
+    padding: 4px 10px !important;
+  }
+  .hg-main {
+    overflow: visible !important;
+    flex: none !important;
+  }
+  .hg-screen {
+    padding-left: 14px !important;
+    padding-right: 14px !important;
+  }
+  .hg-main [style*="grid-template-columns"]:not(.hg-scroll-x [style*="grid-template-columns"]) {
+    grid-template-columns: 1fr !important;
+  }
+  /* A row of controls that does not fit wraps instead of pushing its last buttons out of
+     reach (connection cards, screen headers). Tables keep their rows and scroll instead. */
+  .hg-main [style*="display: flex"]:not(.hg-scroll-x *) {
+    flex-wrap: wrap;
+  }
+}

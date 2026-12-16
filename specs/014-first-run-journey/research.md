@@ -89,4 +89,20 @@ Each finding is corrected in this spec and retested by the named proof.
 | F8 | No documented way to leave a demo; seeding is first-boot only, so turning the flag off keeps fixtures | Demo is its own project; `down -v` there only | Journey asserts live volume survives |
 | F9 | Sidebar, repo table, scorecard rows and sort headers are mouse-only | Links/buttons | Journey keyboard traversal + vitest |
 
+Found while building and running the journey (retested by the named test; the Playwright
+phases were also run locally against the built SPA served by the backend, with Chrome — not
+against the image, which needs Docker):
+
+| # | Found | Correction | Retest |
+|---|---|---|---|
+| F10 | CI pass and fail used the same glyph (`●`), told apart by color alone | `✓` / `✕` plus text | `status.test.ts` |
+| F11 | Scorecard rows were keyed by repo name only: same-named repos on two connections collided | Keyed by connection + repo | `a11y-shell.test.tsx` (fails without the fix) |
+| F12 | The sidebar showed a forward-auth footer while `/me` was still loading (a guessed mode) | Nothing is said until the mode is known | `a11y-shell.test.tsx` |
+| F13 | "Back" on a repo opened from a fresh deep link left the app | Falls back to the overview | Journey deep-link tests |
+| F14 | The guide said `/health` can report `degraded`; the root `/health` is liveness only | Guide names `/api/v1/health` for freshness | `test_journey_runner.py`, runner verification |
+| F15 | The guide said adding a connection starts its first sync; it waits for the scheduled poll (5 min) | "Sync now" on the waiting step; guide corrected | `test_first_run.py`, journey `live` |
+| F16 | At 360 px the visually hidden labels inside the scorecard escaped their scroll region and made the page 1568 px wide | Scroll regions are the labels' containing block | Journey `demo` narrow test (fails without the fix) |
+| F17 | At 360 px the Providers card's Refresh / Manage repos / Remove buttons were pushed out of the scrolling body, out of sight | Narrow screens wrap rows of controls (generic CSS rule; Providers.tsx unchanged) | Journey `demo` narrow test (fails without the fix) |
+| F18 | The review step's button said "Open the finding" when it opened the check's guidance in the catalog | Labelled by what it opens | `test_first_run.py` |
+
 Findings discovered while running the journey in CI are appended here with the retest run URL.

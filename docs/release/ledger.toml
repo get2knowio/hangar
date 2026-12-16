@@ -2269,6 +2269,132 @@ path = "backend/tests/integration/test_bulk_remediation.py"
 names = []
 class = "mocked"
 
+[[claim]]
+id = "FIRST-RUN-QUICKSTART"
+title = "Quickstart from an empty directory: two version-matched files, one .env, one command, and an isolated demo"
+claim = "docs/quickstart.md takes a maintainer with Docker Compose and no checkout from an empty directory to a running instance: it downloads deploy/quickstart/compose.yaml and demo.compose.yaml at the release tag (image tag pinned to the same version), writes a .env with the access mode and a generated key (never overwriting an existing one), starts with `docker compose up -d --wait` and checks /health. The optional demo is a separate Compose project (hangar-demo: own container, volume and port 8001, no .env, seeding on) and `docker compose -f demo.compose.yaml down -v` leaves it without touching the real instance's volume."
+source = "spec 014 FR-001..FR-005, FR-013..FR-016, SC-001, SC-002"
+journey = "A maintainer who has never run Hangar follows the guide from an empty directory, looks at the demo, leaves it, and starts the real instance."
+owner = "@pofallon"
+role = "launch"
+implementation = ["docs/quickstart.md", "deploy/quickstart/compose.yaml", "deploy/quickstart/demo.compose.yaml", "scripts/quickstart/run_journey.py", ".github/workflows/first-run.yml"]
+missing_proof = "The guide's download URL at a published tag: the files first ship in the release after 0.3.11 (#216), so until then the packaged journey downloads them from the checkout (contract substitution S1) and nobody can follow the published guide end to end. A first-time person following it is #246."
+status = "unverified"
+follow_up = ["#216", "#246"]
+
+[[claim.tests]]
+path = "backend/tests/unit/test_quickstart_files.py"
+names = ["test_release_version_is_the_same_everywhere", "test_demo_is_a_separate_project_that_never_reads_env", "test_leaving_the_demo_names_only_the_demo_file"]
+class = "mocked"
+
+[[claim.tests]]
+path = "backend/tests/unit/test_journey_runner.py"
+names = ["test_fetch_and_env_blocks_run_in_an_empty_directory", "test_s1_rewrites_only_the_tag_url"]
+class = "mocked"
+
+[[claim.tests]]
+path = "frontend/tests/journey/restart.spec.ts"
+names = []
+class = "packaged"
+
+[[claim]]
+id = "FIRST-RUN-GUIDANCE"
+title = "The first-run guide shows five honest steps and the safest next action on one failing check"
+claim = "GET /api/v1/first-run derives five steps (protect access, encryption key, read-only connection, first sync, review a failing check) from stored state only, behind the access boundary, with no provider call. A failed or partial first sync needs attention with Retry sync; a connection that has not synced offers Sync now. The review target is the most severe failing check on a synced live connection with a usable credential, keyed by (connection, repository, check), and its action is never a write: a provider deep link built by the adapter, the fix preview, or the check's guidance. A demo-only instance targets a fixture labelled simulated; every screen of a demo carries a banner, and a mix of fixtures and live connections is named."
+source = "spec 014 FR-006..FR-010, FR-012, SC-003"
+journey = "A maintainer on a new instance is led to protected access, a read-only connection, a first sync, a failing check and what to do about it."
+owner = "@pofallon"
+role = "product"
+implementation = ["backend/src/hangar/services/first_run.py", "backend/src/hangar/api/system.py", "frontend/src/components/FirstRunGuide.tsx", "frontend/src/components/DemoBanner.tsx"]
+missing_proof = "A real provider: the steps have been driven by recorded state, faked provider responses and, in the packaged journey, an unreachable enterprise host; no real first sync, real failing check or real deep link has been followed through the guide (#246 part B)."
+status = "unverified"
+follow_up = ["#246"]
+
+[[claim.tests]]
+path = "backend/tests/integration/test_first_run.py"
+names = []
+class = "mocked"
+
+[[claim.tests]]
+path = "frontend/tests/unit/first-run.test.tsx"
+names = []
+class = "mocked"
+
+[[claim.tests]]
+path = "frontend/tests/journey/demo.spec.ts"
+names = ["the guide reaches a simulated finding in one click", "a fix on a fixture is labelled simulated and writes nothing until confirmed"]
+class = "packaged"
+
+[[claim.tests]]
+path = "frontend/tests/journey/live.spec.ts"
+names = ["a provider error shows in the guide, and Retry sync queues another attempt"]
+class = "packaged"
+
+[[claim]]
+id = "FIRST-RUN-ACCESSIBILITY"
+title = "Keyboard, focus, narrow screens, non-color cues, loading, zero results and errors with retry"
+claim = "Every screen has a skip link, real links and buttons for navigation, sorting and drill-down, a visible focus ring, focus moved to the new screen with a screen-named document title, statuses spelled out in text or a named glyph rather than color, loading announced as a status and failed loads announced as an alert with Try again, a zero-results message on the scorecard, and no sideways scrolling at 360 px (wide tables scroll inside their own focusable region)."
+source = "spec 014 FR-011, SC-004"
+journey = "A maintainer uses Hangar with the keyboard only, or on a narrow window, and still reaches every action and reads every status."
+owner = "@pofallon"
+role = "product"
+implementation = ["frontend/src/app/App.tsx", "frontend/src/app/Sidebar.tsx", "frontend/src/components/RepoTable.tsx", "frontend/src/components/ScorecardMatrix.tsx", "frontend/src/index.css"]
+missing_proof = "No assistive-technology run (VoiceOver, NVDA) and no audit tool pass have been recorded; the automated checks cover roles, accessible names, focus, layout width and announced states in one browser engine (Chromium)."
+status = "unverified"
+follow_up = ["#246"]
+
+[[claim.tests]]
+path = "frontend/tests/unit/a11y-shell.test.tsx"
+names = []
+class = "mocked"
+
+[[claim.tests]]
+path = "frontend/tests/unit/status.test.ts"
+names = ["never tells pass from fail by color alone (spec 014)"]
+class = "mocked"
+
+[[claim.tests]]
+path = "frontend/tests/journey/live.spec.ts"
+names = ["the keyboard reaches everything, with a visible focus ring", "narrow screens never scroll sideways", "loading and a failed load are announced, and Try again recovers", "zero results say so"]
+class = "packaged"
+
+[[claim.tests]]
+path = "frontend/tests/journey/demo.spec.ts"
+names = ["populated screens fit a narrow viewport; wide tables scroll in their own region", "the fleet table is operable by keyboard"]
+class = "packaged"
+
+[[claim]]
+id = "FIRST-RUN-TEN-MINUTES"
+title = "A first-time tester reaches a useful demo within ten minutes"
+claim = "Someone who has never used Hangar, given only the published guide, gets from an empty directory to the demo and opens the finding the first-run guide points to within ten minutes."
+source = "spec 014 SC-006"
+journey = "A first-time tester follows docs/quickstart.md at the release tag with a stopwatch running."
+owner = "@pofallon"
+role = "launch"
+implementation = ["docs/quickstart.md", "deploy/quickstart/demo.compose.yaml"]
+missing_proof = "The timed run by a person (#246 part A, procedure in specs/014-first-run-journey/contracts/timed-run-record.md). The packaged journey enforces a 600 s budget for the same path, but it measures a script on a CI runner with the image already built, not a person reading the guide."
+status = "unverified"
+follow_up = ["#246", "#216"]
+
+[[claim.tests]]
+path = "scripts/quickstart/run_journey.py"
+names = []
+class = "packaged"
+
+[[claim]]
+id = "FIRST-RUN-REAL-ONBOARDING"
+title = "Real onboarding is timed, with external delays kept separate"
+claim = "The time from an empty directory to a failing check on a real provider account is recorded per segment, separating Hangar's own steps from external delays (image pull, provider token or App creation, provider API)."
+source = "spec 014 SC-006"
+journey = "A maintainer onboards a real provider account with the guide and records how long each segment took."
+owner = "@pofallon"
+role = "launch"
+implementation = ["docs/quickstart.md"]
+missing_proof = "The timed real onboarding (#246 part B). Nothing in the repository can stand in for it."
+status = "unverified"
+follow_up = ["#246"]
+tests = []
+
 [[matrix]]
 path = "github-app"
 provider_version = "untested"

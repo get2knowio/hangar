@@ -20,7 +20,7 @@ from hangar.config import Settings
 
 _ROOT = Path(__file__).resolve().parents[3]
 _DEPLOY = _ROOT / "deploy"
-_COMPOSE = ("docker-compose.yml", "docker-compose.example.yml")
+_COMPOSE = ("docker-compose.yml", "docker-compose.example.yml", "quickstart/compose.yaml")
 
 # Settings whose only effect is to narrow who may enter or which peer is trusted (#206).
 _RESTRICTIONS = (
@@ -40,6 +40,11 @@ _ALLOWED_DEFAULTS = {
         "HANGAR_SEED_DEMO_DATA": "false",
     },
     "docker-compose.yml": {"HANGAR_ALLOW_PUBLIC_BIND": "true"},
+    # The no-checkout quickstart (spec 014): the access mode always comes from .env.
+    "quickstart/compose.yaml": {
+        "HANGAR_ALLOW_PUBLIC_BIND": "true",
+        "HANGAR_SEED_DEMO_DATA": "false",
+    },
 }
 
 

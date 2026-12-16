@@ -23,14 +23,15 @@ export function ErrorState({
   onRetry?: () => void;
 }) {
   return (
-    <div style={{ padding: "48px 28px", maxWidth: 560 }}>
+    <div role="alert" style={{ padding: "48px 28px", maxWidth: 560 }}>
       <div style={{ display: "flex", alignItems: "center", gap: 9, marginBottom: 6 }}>
-        <span style={{ width: 9, height: 9, borderRadius: "50%", background: "var(--fail)", flex: "none" }} />
+        <span aria-hidden="true" style={{ width: 9, height: 9, borderRadius: "50%", background: "var(--fail)", flex: "none" }} />
         <h1 style={{ margin: 0, fontSize: 22, fontWeight: 700, letterSpacing: "-0.02em" }}>{title}</h1>
       </div>
       <p style={{ fontSize: 13, color: "var(--muted)", margin: "0 0 18px" }}>{explain(error)}</p>
       {onRetry && (
         <button
+          type="button"
           onClick={() => onRetry()}
           style={{
             display: "inline-flex",
