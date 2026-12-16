@@ -32,11 +32,11 @@ from starlette.types import ASGIApp
 
 from hangar.agent_contract import AgentErrorCode
 from hangar.auth.agent_tokens import (
-    AGENT_PREFIX,
     INVALID_TOKEN_ACTION,
     agent_error_response,
     authenticate,
     bearer_token,
+    is_agent_path,
     limiter,
 )
 from hangar.auth.oidc import session_valid
@@ -91,9 +91,10 @@ class ForwardAuthMiddleware(BaseHTTPMiddleware):
         ):
             return await call_next(request)
 
-        if path.startswith(AGENT_PREFIX):
-            # The opt-in MCP agent channel (spec 008). Same boundary, one narrow branch: an
-            # agent token is required on every request here and is honoured nowhere else.
+        if is_agent_path(path):
+            # The opt-in agent channel: /api/v1/agent/ (spec 008) and the MCP endpoint /mcp
+            # (spec 016). Same boundary, one narrow branch: an agent token is required on every
+            # request here and is honoured nowhere else.
             return await self._dispatch_agent(request, call_next)
 
         mode = self.settings.access_mode
@@ -174,8 +175,7 @@ class ForwardAuthMiddleware(BaseHTTPMiddleware):
                     403,
                     AgentErrorCode.untrusted_peer,
                     "This request did not come through Hangar's trusted proxy.",
-                    "Point HANGAR_MCP_URL at the proxy URL the operator uses, not at Hangar "
-                    "directly.",
+                    "Use the proxy URL the operator uses for Hangar, not Hangar's own address.",
                 )
             identity = request.headers.get(settings.forward_auth_user_header)
             if identity and identity.strip() not in settings.forward_auth_allowed_users_list:

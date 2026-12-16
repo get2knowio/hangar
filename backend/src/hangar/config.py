@@ -120,13 +120,15 @@ class Settings(BaseSettings):
     )
 
     # --- agent access (spec 008) ---
-    # Opt-in MCP agent channel. Off by default: while false every /api/v1/agent/ request is
-    # refused and no agent token can be issued. Turning it on opens only that one prefix, and
-    # only to operator-issued, scoped, expiring, revocable tokens that still pass this
-    # instance's access mode (forward-auth keeps its trusted-proxy requirement). It weakens no
-    # existing gate. See docs/agent-mcp.md.
+    # Opt-in MCP agent channel. Off by default: while false every /mcp and /api/v1/agent/
+    # request is refused and no agent token can be issued. Turning it on opens only the exact
+    # MCP endpoint /mcp (spec 016) and the /api/v1/agent/ prefix, and only to operator-issued,
+    # scoped, expiring, revocable tokens that still pass this instance's access mode
+    # (forward-auth keeps its trusted-proxy requirement). It weakens no existing gate. See
+    # docs/agent-mcp.md.
     agent_access: bool = Field(
-        default=False, description="enable the opt-in MCP agent channel (/api/v1/agent/)"
+        default=False,
+        description="enable the opt-in MCP agent channel (/mcp and /api/v1/agent/)",
     )
     # Spec 012: agent fix PRs (``hangar_open_fix_pr``). Off by default. When false no
     # ``fix:pr`` token can be issued, no plan id is issued, and every fix-PR call is refused —

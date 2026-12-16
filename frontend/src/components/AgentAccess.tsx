@@ -87,8 +87,8 @@ export function AgentAccess({ connections }: { connections: ConnectionCard[] }) 
         {!data.agent_access_enabled ? (
           <p style={{ margin: 0, color: "var(--fg-2)" }}>
             The agent channel is off. Set <code className="mono">HANGAR_AGENT_ACCESS=true</code> and
-            restart Hangar to let a coding agent read findings over MCP with a scoped token. See
-            docs/agent-mcp.md.
+            restart Hangar to let a coding agent read findings over MCP (at{" "}
+            <code className="mono">/mcp</code>) with a scoped token. See docs/agent-mcp.md.
           </p>
         ) : (
           <>
@@ -207,6 +207,12 @@ export function AgentAccess({ connections }: { connections: ConnectionCard[] }) 
                 <code className="mono" data-testid="issued-token" style={{ display: "block", wordBreak: "break-all", margin: "6px 0" }}>
                   {issued.token}
                 </code>
+                <p style={{ margin: "0 0 8px", color: "var(--fg-2)" }} data-testid="mcp-endpoint">
+                  Point the agent’s MCP client (streamable HTTP) at{" "}
+                  <code className="mono">{`${window.location.origin}/mcp`}</code> and send the token as
+                  the header <code className="mono">Authorization: Bearer …</code> — never in a URL.
+                  See docs/agent-mcp.md.
+                </p>
                 <button style={button} onClick={() => setIssued(null)}>
                   I’ve stored it
                 </button>

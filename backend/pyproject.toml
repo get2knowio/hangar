@@ -18,15 +18,14 @@ dependencies = [
     "httpx>=0.27",
     "authlib>=1.3",
     "itsdangerous>=2.2",
+    # The MCP server at /mcp (spec 016; MIT-licensed official SDK). Pinned to the 1.x line: 2.x
+    # pulls in httpx2, which authlib (the OIDC client) prefers when importable, changing the
+    # server's HTTP stack (spec 008 D7).
+    "mcp~=1.30.0",
 ]
 
 [project.optional-dependencies]
 postgres = ["asyncpg>=0.29"]
-# The agent-side MCP stdio adapter (spec 008). Installed where the coding agent runs, not in
-# the server image: `pip install 'hangar[mcp]'` then `hangar-mcp`. MIT-licensed official SDK.
-# Pinned to the 1.x line: 2.x pulls in httpx2, which authlib (the OIDC client) prefers when
-# importable, changing the server's HTTP stack wherever both are installed (spec 008 D7).
-mcp = ["mcp~=1.30.0"]
 dev = [
     "pytest>=8.3",
     "pytest-asyncio>=0.24",
@@ -36,7 +35,6 @@ dev = [
 ]
 
 [project.scripts]
-hangar-mcp = "hangar.mcp.__main__:main"
 hangar-fix = "hangar.agent_workflow.cli:main"
 
 [build-system]

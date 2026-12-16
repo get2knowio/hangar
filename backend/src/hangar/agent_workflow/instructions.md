@@ -11,8 +11,8 @@ operator chose a **mode**; respect it from start to finish:
 
 The mode and any options are: **$ARGUMENTS**. If no mode is given, use `assess`.
 
-Drive every step through `hangar-fix` (installed with `pip install 'hangar[mcp]'`, the same package
-as the `hangar-mcp` server). It enforces the rules below and refuses with `refused[<rule>]` when a
+Drive every step through `hangar-fix` (installed with `pip install hangar`; it calls the same Hangar
+`/mcp` endpoint as your MCP client). It enforces the rules below and refuses with `refused[<rule>]` when a
 step would break one. A refusal is the answer, not an obstacle: report it, never work around it
 (no raw `git push`, no editing outside the worktree, no retry with different flags to slip past a
 rule). Exit codes: 0 done, 1 failures found, 2 configuration, 3 needs a decision, 4 refused,

@@ -58,7 +58,7 @@ The commented example file is [`deploy/.env.example`](../deploy/.env.example).
 | `HANGAR_GITHUB_HTTP_TIMEOUT_SECONDS` | no | `30` | Per-request timeout for provider calls, so one hung request can't stall the poll cycle. |
 | `HANGAR_GITHUB_MAX_CONCURRENCY` | no | `8` | Max concurrent provider sub-requests per repo interrogation (lower it if you hit GitHub's secondary rate limit). |
 | `HANGAR_WEBHOOK_SECRET` | no | — | HMAC secret for inbound provider webhooks; webhooks are refused (fail-closed) when unset. |
-| `HANGAR_AGENT_ACCESS` | no | `false` | Opt-in MCP agent channel (spec 008). When `true`, `/api/v1/agent/` accepts operator-issued, scoped, expiring agent tokens; refused otherwise. Opens no other path and weakens no gate. See [agent-mcp.md](agent-mcp.md). |
+| `HANGAR_AGENT_ACCESS` | no | `false` | Opt-in MCP agent channel (spec 008). When `true`, the MCP endpoint `/mcp` and `/api/v1/agent/` accept operator-issued, scoped, expiring agent tokens (bearer header only); refused otherwise. Opens no other path and weakens no gate. See [agent-mcp.md](agent-mcp.md). |
 | `HANGAR_AGENT_FIX_PR` | no | `false` | Agent fix PRs (spec 012). When `true` (with `HANGAR_AGENT_ACCESS`), an operator may issue a `fix:pr` agent token (explicit repository list, at most 30 days) whose agent can open a fix PR bound to the exact previewed change (`hangar_open_fix_pr`). Never a push, merge or settings write. Checked on every request. See [agent-mcp.md](agent-mcp.md). |
 | `HANGAR_AGENT_FIX_PR_PER_TOKEN_DAILY` | no | `10` | Agent fix-PR attempts per token per rolling 24 h (1-100). |
 | `HANGAR_AGENT_FIX_PR_PER_REPO_HOURLY` | no | `3` | Agent fix-PR attempts per repository (per connection) per rolling hour, across all tokens (1-20). |

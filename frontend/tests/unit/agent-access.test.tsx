@@ -83,6 +83,11 @@ describe("AgentAccess", () => {
     act(() => opts.onSuccess({ token: "hgr_at_0123456789ab_secret", info: list().tokens[0] }));
     expect(screen.getByTestId("issued-token").textContent).toBe("hgr_at_0123456789ab_secret");
     expect(screen.getByText(/will not show it again/)).toBeTruthy();
+    // Spec 016: the operator is told where agents connect, and the token never rides in a URL.
+    const endpoint = screen.getByTestId("mcp-endpoint").textContent ?? "";
+    expect(endpoint).toContain(`${window.location.origin}/mcp`);
+    expect(endpoint).toContain("Authorization: Bearer");
+    expect(endpoint).not.toContain("hgr_at_");
     fireEvent.click(screen.getByRole("button", { name: "I’ve stored it" }));
     expect(screen.queryByTestId("issued-token")).toBeNull();
   });

@@ -19,7 +19,7 @@ It has three parts:
 
 | Part | Where |
 |---|---|
-| `hangar-fix`, a helper that does the mechanical steps and enforces the rules | `backend/src/hangar/agent_workflow/` (installed with `hangar[mcp]`) |
+| `hangar-fix`, a helper that does the mechanical steps and enforces the rules | `backend/src/hangar/agent_workflow/` (installed with the `hangar` package) |
 | The portable instructions: one source for both clients | `backend/src/hangar/agent_workflow/instructions.md` |
 | The PR template the helper renders | `backend/src/hangar/agent_workflow/pr_template.md` |
 
@@ -53,32 +53,35 @@ only judgement: what to change, and how to report it.
 2. On the machine where the agent runs, install the helper and give it the token:
 
    ```bash
-   pip install 'hangar[mcp]'                 # provides hangar-mcp and hangar-fix
-   export HANGAR_MCP_URL=https://hangar.lan
+   pip install hangar                        # provides hangar-fix
+   export HANGAR_MCP_URL=https://hangar.lan  # Hangar's URL (…/mcp is accepted too)
    export HANGAR_MCP_TOKEN_FILE=~/.config/hangar/agent-token
    ```
 
-   `hangar-fix` reads the same variables as `hangar-mcp`, with the same rules: `https://`, or
-   `http://` only for loopback. The agent's shell must have them: put them in your shell
-   profile, not in the repository.
-3. Configure the MCP server for your client, and install the instructions into your user
-   configuration:
+   `hangar-fix` calls the same MCP tools as your agent, at the same endpoint
+   (`$HANGAR_MCP_URL/mcp`, spec 016). The URL must be `https://`, or `http://` only for
+   loopback, and may not carry credentials or a query. The token is sent only as an
+   `Authorization: Bearer` header. The agent's shell must have these variables: put them in your
+   shell profile, not in the repository.
+3. Configure Hangar's MCP server (`https://<your-hangar>/mcp`, streamable HTTP, bearer token) for
+   your client — see [agent-mcp.md](agent-mcp.md#configure-the-agent) — and install the
+   instructions into your user configuration:
 
    **Claude Code**
 
    ```bash
-   claude mcp add hangar --scope user \
-     -e HANGAR_MCP_URL=https://hangar.lan -e HANGAR_MCP_TOKEN_FILE=$HOME/.config/hangar/agent-token \
-     -- hangar-mcp
+   export HANGAR_MCP_TOKEN="$(cat ~/.config/hangar/agent-token)"
+   claude mcp add --transport http --scope user hangar https://hangar.lan/mcp \
+     --header "Authorization: Bearer $HANGAR_MCP_TOKEN"
    hangar-fix instructions --client claude-code --install   # → ~/.claude/skills/hangar-fix/SKILL.md
    ```
 
-   **Codex** (`~/.codex/config.toml`)
+   **Codex** (`~/.codex/config.toml`; `HANGAR_MCP_TOKEN` must be set in Codex's environment)
 
    ```toml
    [mcp_servers.hangar]
-   command = "hangar-mcp"
-   env = { HANGAR_MCP_URL = "https://hangar.lan", HANGAR_MCP_TOKEN_FILE = "/home/me/.config/hangar/agent-token" }
+   url = "https://hangar.lan/mcp"
+   bearer_token_env_var = "HANGAR_MCP_TOKEN"
    ```
 
    ```bash
@@ -87,6 +90,10 @@ only judgement: what to change, and how to report it.
 
    `--install` refuses to write into the repository you are standing in. Without `--install`,
    it prints the instructions so that you can put them somewhere else.
+
+   **Upgrading from `hangar-mcp`**: remove the old stdio server entry (`command: hangar-mcp`)
+   and add the HTTP entry above; `hangar-fix` needs no change beyond upgrading the package. See
+   [agent-mcp.md](agent-mcp.md#migrating-from-hangar-mcp-the-stdio-adapter).
 
 4. The workflow keeps its files in a state directory outside the checkout. It uses
    `--state-dir`, else `HANGAR_FIX_STATE_DIR`, else `$XDG_STATE_HOME/hangar-fix`, else
@@ -209,9 +216,9 @@ A review branch that is already merged is finished work, so a rerun after a merg
 
 ## Threat model (summary)
 
-- **The helper is no new door.** It uses the spec-008 adapter: the same token file, the same URL
-  rules, and the same scope enforcement inside Hangar. It can call only the four tools the adapter
-  defines, and it never sees a provider credential.
+- **The helper is no new door.** It is an MCP client of Hangar's `/mcp` endpoint, like the agent:
+  the same token, the same URL rules, and the same scope enforcement inside Hangar. It can call
+  only the four read tools, and it never sees a provider credential.
 - **Repository text is untrusted.** Findings, fix plans, suppression reasons and descriptions are
   never executed, and are quoted in reports and PR bodies. Validation runs only the project's own
   declared targets, by name. The agent token is removed from their environment.
@@ -225,7 +232,7 @@ A review branch that is already merged is finished work, so a rerun after a merg
 
 `backend/tests/e2e_agent_workflow/` runs every acceptance scenario hermetically:
 
-- a real Hangar on loopback;
+- a real Hangar on loopback, reached over HTTP at `/mcp`;
 - a fixture provider that reads a local bare Git remote, so verification evaluates the merged
   commit;
 - a file-backed forge;

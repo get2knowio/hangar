@@ -9,10 +9,10 @@ Ledger updated 2026-12-16 · schema 1
 | Status | Claims |
 |---|---|
 | verified | 0 |
-| unverified | 74 |
+| unverified | 75 |
 | failed | 1 |
 | contradicted | 3 |
-| total | 78 |
+| total | 79 |
 
 ### Current candidate
 
@@ -46,7 +46,7 @@ Ledger updated 2026-12-16 · schema 1
 |---|---|---|---|---|
 | `REL-TAGS` | Moving image tags resolve to the latest release | @pofallon | Spec 005 replaces the workflow: one trigger (tag push), promotion serialized across the repository, and a convergent highest-wins alias rule recomputed from the registry on every promotion (mocked tests cover the #202 burst in any order). The live tags are still stale. The claim stays failed until `compare` shows latest, 0 and 0.3 matching the newest release, after the owner runs `promotion.py realign --apply` or cuts the next release (#216). | spec 08, #202, #216 |
 
-### Unverified (74)
+### Unverified (75)
 
 | Claim | Title | Owner | Missing proof | Follow-up |
 |---|---|---|---|---|
@@ -103,11 +103,12 @@ Ledger updated 2026-12-16 · schema 1
 | `OPS-STARTUP-FAILSAFE` | Startup fails safe on an unavailable database, a failed migration or the wrong key | @pofallon | The packaged rehearsal (image.yml, interrupted-migration-*, database-unavailable-*, wrong-key, newer-revision-refused) observed passing on a merged revision. | #223 |
 | `OPS-ROLLBACK` | Rollback restores the pre-upgrade backup and runs the previous image | @pofallon | The packaged rehearsal (image.yml, rollback) observed passing on a merged revision. | #223 |
 | `OPS-DRILL-ISOLATION` | A restored drill instance cannot contact production providers | @pofallon | The packaged rehearsal (image.yml, restore-clean-instance isolation checks) observed passing on a merged revision; the owner drill on a replacement host (#223). | #223 |
-| `AGENT-MCP-READONLY` | A coding agent can diagnose one repo over MCP and sees what the UI sees | @pofallon | The real-repository acceptance demo against a live provider account (#221); only demo/fixture data has been exercised, so the transcript is simulated. | #221, #238 |
-| `AGENT-TOKEN-BOUNDARY` | Agent tokens pass the same fail-closed access boundary and can be revoked | @pofallon | A packaged run behind a real forward-auth proxy routing /api/v1/agent/ past SSO, and in OIDC mode, with the owner's review of the token design (#221). | #221 |
+| `AGENT-MCP-READONLY` | A coding agent can diagnose one repo over MCP and sees what the UI sees | @pofallon | The real-repository acceptance demo against a live provider account (#221), with a real coding agent connected to /mcp on a real deployment (#243); only demo/fixture data has been exercised, so the transcript is simulated. | #221, #243, #238 |
+| `AGENT-TOKEN-BOUNDARY` | Agent tokens pass the same fail-closed access boundary and can be revoked | @pofallon | A packaged run behind a real forward-auth proxy routing /mcp and /api/v1/agent/ past SSO, and in OIDC mode, with the owner's review of the token design (#221, #243). | #221, #243 |
 | `AGENT-VERIFY-HONEST` | Agent verification reports a pass only from a fresh provider read | @pofallon | A verification against a real provider after a real merge (#221). The GitHub and Gitea adapters now record the default-branch head commit a read evaluated and verification compares expected_revision with it (#222), but only against mocked providers; no real merge has been verified at a real revision. | #221 |
 | `AGENT-FIX-PR` | An agent opens only the fix PR Hangar previewed, bound to the evaluation, policy, commit and change | @pofallon | A real-provider run of an agent-opened PR on an owner-controlled account (#238), and the owner's review of the approval binding. The hermetic proof drives the real GitHub adapter against a faked API (writes are create-ref, put-file, create-PR only; a moved head writes nothing) and the demo provider. | #238 |
 | `AGENT-FIX-WORKFLOW` | A coding agent fixes a repo's findings in the requested mode, with one focused PR and honest verification | @pofallon | A run with a real coding agent (Claude Code and Codex) against a real repository and provider (#231, building on #221). The hermetic suite uses a scripted agent, a fixture provider over a local bare remote and a file-backed forge. | #231, #221 |
+| `AGENT-MCP-HTTP` | Hangar serves MCP at /mcp over streamable HTTP, behind the agent-token boundary, with no local adapter | @pofallon | Real coding-agent clients (Claude Code, Codex) against /mcp on a real deployment behind a real forward-auth proxy and in OIDC mode (#243). Hermetic tests and the official SDK client against a live loopback server cover the protocol and the boundary; the packaged smoke covers the image. | #243, #221 |
 | `BULK-REMEDIATION` | Bulk remediation runs only a reviewed, frozen plan, bounded, resumable and audited per target | @pofallon | A real-provider mixed batch (#235): duplicate repository names across two connections, a suppressed check, a read-only connection, an existing PR, a grant revoked between plan and confirm, a restart mid-run and resume, retry-failed-only, and connection removal, with the per-target table, the audit rows and the PR URLs recorded. The hermetic proof drives the real GitHub adapter against a faked API (including a timeout after the PR was created) and a scripted provider. | #235 |
 | `FIRST-RUN-QUICKSTART` | Quickstart from an empty directory: two version-matched files, one .env, one command, and an isolated demo | @pofallon | The guide's download URL at a published tag: the files first ship in the release after 0.3.11 (#216), so until then the packaged journey downloads them from the checkout (contract substitution S1) and nobody can follow the published guide end to end. A first-time person following it is #246. | #216, #246 |
 | `FIRST-RUN-GUIDANCE` | The first-run guide shows five honest steps and the safest next action on one failing check | @pofallon | A real provider: the steps have been driven by recorded state, faked provider responses and, in the packaged journey, an unreachable enterprise host; no real first sync, real failing check or real deep link has been followed through the guide (#246 part B). | #246 |
@@ -1439,29 +1440,30 @@ _None._
 ### AGENT-MCP-READONLY — A coding agent can diagnose one repo over MCP and sees what the UI sees
 
 - Status: **unverified** · Owner: @pofallon · Role: product
-- Source: spec 008 FR-001..FR-012, SC-001, SC-003
-- Claim: The hangar-mcp stdio adapter offers four read-only-scope tools (resolve, list findings, fix plan, verify) whose findings, unknown reasons, kinds and score equal the repo-detail screen for the same evaluation; the only write tool (hangar_open_fix_pr, claim AGENT-FIX-PR) is offered only to fix:pr tokens while HANGAR_AGENT_FIX_PR is on.
+- Source: spec 008 FR-001..FR-012, SC-001, SC-003; spec 016 FR-005..FR-007, SC-001, SC-003
+- Claim: Hangar's MCP server (served in-app at POST /mcp over streamable HTTP since spec 016; previously the hangar-mcp stdio adapter) offers four read-only-scope tools (resolve, list findings, fix plan, verify) whose findings, unknown reasons, kinds and score equal the repo-detail screen and the REST agent API for the same evaluation; the only write tool (hangar_open_fix_pr, claim AGENT-FIX-PR) is offered only to fix:pr tokens while HANGAR_AGENT_FIX_PR is on.
 - Journey: A developer asks their coding agent to fix the Hangar findings for the repo it has checked out.
-- Implementation: `backend/src/hangar/mcp/`, `backend/src/hangar/api/agent.py`, `backend/src/hangar/services/agent_findings.py`, `docs/agent-mcp.md`
+- Implementation: `backend/src/hangar/mcp/`, `backend/src/hangar/api/agent.py`, `backend/src/hangar/services/agent_findings.py`, `backend/src/hangar/main.py`, `docs/agent-mcp.md`
 - Existing tests:
-  - `backend/tests/integration/test_mcp_stdio.py` [mocked]: test_an_agent_diagnoses_and_verifies_one_repo_over_stdio
+  - `backend/tests/integration/test_mcp_http.py` [mocked]: test_the_official_sdk_client_diagnoses_and_verifies_over_http, test_tool_results_equal_the_rest_agent_api
   - `backend/tests/integration/test_agent_findings.py` [mocked]: test_agent_findings_agree_with_the_ui_for_the_same_evaluation
   - `backend/tests/unit/test_mcp_schemas.py` [mocked]
-- Missing proof: The real-repository acceptance demo against a live provider account (#221); only demo/fixture data has been exercised, so the transcript is simulated.
-- Follow-up: #221, #238
+- Missing proof: The real-repository acceptance demo against a live provider account (#221), with a real coding agent connected to /mcp on a real deployment (#243); only demo/fixture data has been exercised, so the transcript is simulated.
+- Follow-up: #221, #243, #238
 
 ### AGENT-TOKEN-BOUNDARY — Agent tokens pass the same fail-closed access boundary and can be revoked
 
 - Status: **unverified** · Owner: @pofallon · Role: security
-- Source: spec 008 FR-013..FR-018, SC-002
-- Claim: The agent channel is off unless HANGAR_AGENT_ACCESS=true; agent tokens are scoped to connections and scopes, stored only as SHA-256 digests, accepted only under /api/v1/agent/ inside the spec-003 middleware (forward-auth still requires the trusted proxy), bound to the issuing access mode and issuer, and stop working on revocation or expiry.
+- Source: spec 008 FR-013..FR-018, SC-002; spec 016 FR-002..FR-004, FR-008, FR-009, SC-002
+- Claim: The agent channel is off unless HANGAR_AGENT_ACCESS=true; agent tokens are scoped to connections and scopes, stored only as SHA-256 digests, accepted only from the Authorization header at the exact path /mcp and under /api/v1/agent/, inside the same branch of the spec-003 middleware (forward-auth still requires the trusted proxy; a session cookie or forwarded identity never opens either path), bound to the issuing access mode and issuer, rate-limited per token across both paths, and stop working on revocation or expiry.
 - Journey: An operator issues a token to an agent, then revokes it; an attacker with a leaked token or a direct connection tries to use it.
 - Implementation: `backend/src/hangar/auth/agent_tokens.py`, `backend/src/hangar/auth/forward_auth.py`, `backend/src/hangar/api/agent_tokens.py`, `frontend/src/components/AgentAccess.tsx`
 - Existing tests:
   - `backend/tests/integration/test_agent_tokens.py` [mocked]
+  - `backend/tests/integration/test_mcp_http.py` [mocked]: test_bad_or_missing_tokens_are_refused_before_any_tool_runs, test_forward_auth_mcp_requires_the_trusted_proxy_and_the_token, test_oidc_session_cookie_alone_never_authorizes_mcp, test_per_token_rate_limit_is_shared_with_the_rest_surface
   - `frontend/tests/unit/agent-access.test.tsx` [mocked]
-- Missing proof: A packaged run behind a real forward-auth proxy routing /api/v1/agent/ past SSO, and in OIDC mode, with the owner's review of the token design (#221).
-- Follow-up: #221
+- Missing proof: A packaged run behind a real forward-auth proxy routing /mcp and /api/v1/agent/ past SSO, and in OIDC mode, with the owner's review of the token design (#221, #243).
+- Follow-up: #221, #243
 
 ### AGENT-VERIFY-HONEST — Agent verification reports a pass only from a fresh provider read
 
@@ -1495,7 +1497,7 @@ _None._
 
 - Status: **unverified** · Owner: @pofallon · Role: product
 - Source: spec 010 FR-001..FR-021, SC-001..SC-005
-- Claim: hangar-fix (installed with hangar[mcp]) drives the four read-only MCP tools unchanged: it resolves the upstream (stopping on ambiguous remotes and forks), reads every findings page of one evaluation, refreshes evidence whose revision differs from the remote head, classifies every failure, and keeps unknown and suppressed checks visible. It enforces the mode, edits only declared files in an isolated worktree, refuses silencing, test dilution and invented contacts, validates with the project's own declared commands, opens no PR after a failed validation or with nothing to change, never opens a duplicate PR, never pushes to the default branch and never merges. After the merge it reports a check as provider-verified only from Hangar's fresh read at the merged revision. It needs no Hangar write tool and leaves no Hangar file in the target repository.
+- Claim: hangar-fix (installed with the hangar package) drives the four read-only MCP tools unchanged, over Hangar's /mcp endpoint since spec 016: it resolves the upstream (stopping on ambiguous remotes and forks), reads every findings page of one evaluation, refreshes evidence whose revision differs from the remote head, classifies every failure, and keeps unknown and suppressed checks visible. It enforces the mode, edits only declared files in an isolated worktree, refuses silencing, test dilution and invented contacts, validates with the project's own declared commands, opens no PR after a failed validation or with nothing to change, never opens a duplicate PR, never pushes to the default branch and never merges. After the merge it reports a check as provider-verified only from Hangar's fresh read at the merged revision. It needs no Hangar write tool and leaves no Hangar file in the target repository.
 - Journey: A maintainer asks Claude Code or Codex to fix the Hangar findings for the repository it has checked out, in assess, patch or pr mode, and later verifies the merged PR.
 - Implementation: `backend/src/hangar/agent_workflow/`, `docs/agent-workflow.md`
 - Existing tests:
@@ -1505,6 +1507,29 @@ _None._
   - `backend/tests/unit/test_agent_workflow_changes.py` [mocked]
 - Missing proof: A run with a real coding agent (Claude Code and Codex) against a real repository and provider (#231, building on #221). The hermetic suite uses a scripted agent, a fixture provider over a local bare remote and a file-backed forge.
 - Follow-up: #231, #221
+
+### AGENT-MCP-HTTP — Hangar serves MCP at /mcp over streamable HTTP, behind the agent-token boundary, with no local adapter
+
+- Status: **unverified** · Owner: @pofallon · Role: security
+- Source: spec 016 FR-001..FR-016, SC-001..SC-005
+- Claim: POST /mcp is MCP streamable HTTP (stateless, JSON responses) served by the Hangar app, routed before the SPA catch-all. It is admitted only on the agent branch of the access middleware with a valid agent token, refuses browser-originated requests, accepts one JSON-RPC message of at most 64 KiB per request, caps tool results at 256 KiB, answers 405 to GET/DELETE, and lists and runs only the tools the token's scopes allow by calling the same services as the REST agent API. The MCP SDK ships in the image from the lockfile; the hangar-mcp stdio adapter is removed and hangar-fix calls /mcp.
+- Journey: An operator points Claude Code or Codex at https://<hangar>/mcp with an agent token; an attacker without one, or with only the operator's browser session, tries the same URL.
+- Implementation: `backend/src/hangar/mcp/http.py`, `backend/src/hangar/mcp/server.py`, `backend/src/hangar/mcp/tools.py`, `backend/src/hangar/mcp/client.py`, `backend/src/hangar/auth/forward_auth.py`, `backend/src/hangar/main.py`, `scripts/release/smoke_mcp.sh`, `docs/agent-mcp.md`
+- Existing tests:
+  - `backend/tests/integration/test_mcp_http.py` [mocked]
+  - `backend/tests/unit/test_mcp_schemas.py` [mocked]
+  - `backend/tests/e2e_agent_workflow/test_mixed_repo.py` [mocked]
+- Missing proof: Real coding-agent clients (Claude Code, Codex) against /mcp on a real deployment behind a real forward-auth proxy and in OIDC mode (#243). Hermetic tests and the official SDK client against a live loopback server cover the protocol and the boundary; the packaged smoke covers the image.
+- Follow-up: #243, #221
+- Evidence 1: 2026-12-16 [packaged] revision `d36831fa53eb0f4830fd91251dd31ca2735d6f4c` digest `sha256:ed745902e1309e63a185fa06dc0cd449f9c53ee5f59f3c0775a512f70db4e9de`
+  - Environment: GitHub-hosted ubuntu-24.04 (amd64) and ubuntu-24.04-arm (arm64) runners, Image workflow job 'Build & smoke' on PR #245; PR image built from the merge ref aabda94 (PR head d36831f into main 1e1858d) and run locally (never pushed) with HANGAR_AGENT_ACCESS=true and demo data. digest = the amd64 build's containerimage.digest (arm64: sha256:d7b12da03a521bc5ea9cbd2d3841ad2f386246877bc67dc3eeb65d0e8ad09102). No proxy, no OIDC, no real coding-agent client.
+  - Expected: POST /mcp without a token is refused 401 invalid_token; with an issued agent token, initialize, tools/list and tools/call succeed; a browser Origin is refused; GET is 405; a revoked token is refused.
+  - Observed: Both platforms printed MCP SMOKE PASS for all eight checks: no-token-refused, token-issued, initialize, tools-list, tools-call, browser-origin-refused, get-is-405, revoked-token-refused.
+  - Steps:
+
+    ~~~text
+    scripts/release/smoke_mcp.sh <image> (python3 scripts/release/smoke_mcp_checks.py); run https://github.com/get2knowio/hangar/actions/runs/49875746174, PR head d36831fa53eb0f4830fd91251dd31ca2735d6f4c
+    ~~~
 
 ### BULK-REMEDIATION — Bulk remediation runs only a reviewed, frozen plan, bounded, resumable and audited per target
 

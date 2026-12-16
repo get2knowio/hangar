@@ -373,6 +373,20 @@ _VERDICT: dict[Determination, CheckVerdict] = {
 }
 
 
+# Verifications started over MCP (spec 016) have no FastAPI BackgroundTasks to ride on: the tool
+# result IS the HTTP response. Each read runs as its own task, strongly referenced here until it
+# finishes (an unreferenced asyncio task can be garbage-collected mid-flight).
+_background: set[asyncio.Task[None]] = set()
+
+
+def start_background(verification_id: str) -> asyncio.Task[None]:
+    """Run :func:`run_verification` after the caller returns, exactly as the REST 202 path does."""
+    task = asyncio.get_running_loop().create_task(run_verification(verification_id))
+    _background.add(task)
+    task.add_done_callback(_background.discard)
+    return task
+
+
 def _record_after(row: AgentVerificationRow, fresh: Repo, *, simulated: bool = False) -> None:
     """Fill ``after`` from the fresh snapshot WITHOUT the remediation overlay.
 

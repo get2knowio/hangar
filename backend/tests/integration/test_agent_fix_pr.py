@@ -405,3 +405,33 @@ def test_fix_pr_tokens_are_operator_issued_narrow_and_short_lived(monkeypatch) -
         assert info["repos"] == repos
         codes = [w["code"] for w in c.get("/api/v1/access").json()["warnings"]]
         assert "agent-fix-pr" in codes
+
+
+# ============================================================================ over /mcp
+def test_the_mcp_tool_opens_the_same_bound_pr_as_the_rest_route(app) -> None:
+    """Spec 012 over spec 016's in-app /mcp: the tool is listed only for a fix:pr token while
+    the switch is on, calls the same service as the REST route, and replays a used plan_id."""
+    from tests.integration.test_mcp_http import call, err, ok, tools_list
+
+    token, info = _fix_token(app)
+    assert "hangar_open_fix_pr" in tools_list(app, token)
+    read_token, _ = issue(app, [CID], scopes=["findings:read"])
+    assert "hangar_open_fix_pr" not in tools_list(app, read_token)
+
+    plan_id = _plan(app, token)["plan_id"]
+    args = {"connection_id": CID, "repo_id": RID, "check_id": "security_md", "plan_id": plan_id}
+    first = ok(call(app, token, "hangar_open_fix_pr", args))
+    assert first["status"] == "simulated" and first["replayed"] is False and first["pr_url"]
+    audits = run(_audits("security_md"))
+    assert [(a.actor, a.outcome) for a in audits] == [(f"agent:{info['id']}", "simulated")]
+
+    before = run(_counts())
+    again = ok(call(app, token, "hangar_open_fix_pr", args))
+    assert again["replayed"] is True and again["request_id"] == first["request_id"]
+    assert run(_counts()) == before
+
+    # The switch is read on every call: off, the tool disappears and a call writes nothing.
+    get_settings().agent_fix_pr = False
+    assert "hangar_open_fix_pr" not in tools_list(app, token)
+    assert err(call(app, token, "hangar_open_fix_pr", args))["code"] == "agent_writes_disabled"
+    assert run(_counts()) == before

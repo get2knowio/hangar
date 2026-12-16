@@ -13,8 +13,9 @@ weaker door into Hangar. So a token is:
 - **bound to the access posture it was issued under**: honoured only in the same access mode,
   and only while its issuer still passes the CURRENT allowlist — so enabling protection,
   switching modes or removing the operator kills every token they issued;
-- accepted **only** on the exact prefix ``/api/v1/agent/`` and only after the same middleware
-  applies forward-auth's trusted-peer check (see ``auth/forward_auth.py``).
+- accepted **only** on the exact prefix ``/api/v1/agent/`` and the exact MCP endpoint ``/mcp``
+  (spec 016), and only after the same middleware applies forward-auth's trusted-peer check (see
+  ``auth/forward_auth.py``).
 
 This module holds no FastAPI routes; the middleware calls :func:`authenticate`.
 """
@@ -45,6 +46,9 @@ from hangar.agent_contract import (
 from hangar.config import AccessMode, Settings
 
 AGENT_PREFIX = "/api/v1/agent/"
+# The in-app MCP endpoint (spec 016). An exact path, never a prefix: ``/mcp/`` and ``/mcp/x`` are
+# ordinary operator routes and get the ordinary boundary.
+MCP_PATH = "/mcp"
 TOKEN_PREFIX = "hgr_"
 # hgr_<at_ + 12 hex>_<43 url-safe base64 chars> — parsed strictly; anything else is invalid.
 _TOKEN_RE = re.compile(r"^hgr_(at_[0-9a-f]{12})_([A-Za-z0-9_-]{43})$")
@@ -52,6 +56,11 @@ _TOKEN_RE = re.compile(r"^hgr_(at_[0-9a-f]{12})_([A-Za-z0-9_-]{43})$")
 RATE_LIMIT_REQUESTS = 120
 RATE_LIMIT_WINDOW_SECONDS = 60
 _LAST_USED_GRANULARITY = timedelta(seconds=60)
+
+
+def is_agent_path(path: str) -> bool:
+    """Whether ``path`` belongs to the agent channel, where a token is required and accepted."""
+    return path == MCP_PATH or path.startswith(AGENT_PREFIX)
 
 
 def _digest(token: str) -> str:
