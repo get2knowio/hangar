@@ -5,7 +5,7 @@
 A drill restores a **production** backup, so the drill instance holds real, decryptable
 provider credentials. `HANGAR_ISOLATE_PROVIDERS=true` keeps it from acting on them:
 
-- Every provider operation for a **live** (non-demo) connection is refused with **409**, with a message naming the setting. This covers sync, a single remediation, bulk remediation (per-target failure), merges, repo listing and selection checks. All of them go through the one provider factory, which refuses.
+- Every provider operation for a **live** (non-demo) connection is refused with **409**, with a message naming the setting. This covers sync, a single remediation, bulk remediation (each live target is excluded from the plan as `credential_unavailable`), merges, repo listing and selection checks. All of them go through the one provider factory, which refuses.
 - The GitHub App flow (`/api/v1/providers/github/app/*`) and connection removal (`DELETE /api/v1/providers/{id}`, which would revoke a token at the provider) are refused with 409.
 - The background sync scheduler does not start (`startup.provider_isolation` warning in the log).
 - The access panel shows a `provider-isolation` warning.

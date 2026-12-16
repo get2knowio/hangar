@@ -128,6 +128,73 @@ class AuditOutcome(StrEnum):
     simulated = "simulated"
 
 
+class BulkRunStatus(StrEnum):
+    """Where one bulk remediation run stands (spec 011)."""
+
+    planned = "planned"  # previewed and frozen; awaiting the operator's confirmation
+    running = "running"
+    cancelling = "cancelling"  # cancel requested; the in-flight target is finishing
+    completed = "completed"  # every included target is terminal (some may have failed)
+    cancelled = "cancelled"
+    interrupted = "interrupted"  # the executing process went away; resume is explicit
+
+
+class BulkTargetState(StrEnum):
+    """One target of a bulk run (spec 011). ``excluded`` is decided at plan time."""
+
+    excluded = "excluded"
+    pending = "pending"
+    running = "running"
+    succeeded = "succeeded"
+    skipped = "skipped"  # revalidation stopped it; nothing was written
+    failed = "failed"  # retryable
+    cancelled = "cancelled"
+
+
+class ExclusionReason(StrEnum):
+    """Why a repo in a bulk plan's scope is not a target (spec 011 D3)."""
+
+    suppressed = "suppressed"
+    not_failing = "not_failing"
+    in_flight = "in_flight"
+    read_only = "read_only"
+    pr_already_open = "pr_already_open"
+    credential_unavailable = "credential_unavailable"
+    preview_failed = "preview_failed"
+    quota_reserve = "quota_reserve"
+    not_found = "not_found"
+    over_limit = "over_limit"
+
+
+class BulkOutcome(StrEnum):
+    """What happened to one bulk target at execution (spec 011 D5)."""
+
+    pr_opened = "pr_opened"
+    pr_reused = "pr_reused"
+    pr_already_open = "pr_already_open"
+    in_flight = "in_flight"
+    settings_applied = "settings_applied"
+    simulated = "simulated"
+    partial = "partial"
+    plan_changed = "plan_changed"
+    content_unsafe = "content_unsafe"
+    read_only = "read_only"
+    permission_revoked = "permission_revoked"
+    permission_denied = "permission_denied"
+    finding_resolved = "finding_resolved"
+    suppressed = "suppressed"
+    connection_removed = "connection_removed"
+    repo_removed = "repo_removed"
+    credential_unavailable = "credential_unavailable"
+    rate_limited = "rate_limited"
+    quota_reserve = "quota_reserve"
+    timeout = "timeout"
+    provider_error = "provider_error"
+    interrupted = "interrupted"
+    cancelled = "cancelled"
+    error = "error"
+
+
 class FindingStatus(StrEnum):
     """Effective status incl. remediation overlay (FR-005, FR-005a; prototype ``effStatus``)."""
 

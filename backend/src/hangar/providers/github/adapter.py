@@ -631,15 +631,24 @@ class GitHubAdapter:
         merges: content changes are delivered exclusively as an opened pull request from a
         review branch (Constitution II, FR-014).
         """
+        from githubkit.exception import RequestFailed
+
         if request.kind is RemediationKind.deep_link:
             url = self.deep_link(connection, request.repo, request.check_id)
             return CorrectionResult(applied=True, deep_link_url=url, summary="Opened in GitHub")
         if request.kind is RemediationKind.report:
             return CorrectionResult(applied=True, summary="Reported")
-        if request.kind is RemediationKind.settings_patch:
-            return await self._apply_settings(connection, request)
-        if request.kind is RemediationKind.config_pr:
-            return await self._open_pr(connection, request)
+        try:
+            if request.kind is RemediationKind.settings_patch:
+                return await self._apply_settings(connection, request)
+            if request.kind is RemediationKind.config_pr:
+                return await self._open_pr(connection, request)
+        except RequestFailed as exc:
+            # A rate-limit refusal of a write is a quota condition, not a permission denial
+            # (spec 011 defers the target instead of reporting the grant as revoked).
+            if (limited := rate_limited_from(exc)) is not None:
+                raise limited from exc
+            raise
         raise ValueError(f"unknown remediation kind: {request.kind}")
 
     # ------------------------------------------------------- spec 009 reads

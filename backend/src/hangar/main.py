@@ -83,6 +83,13 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
                 "replace the credentials; nothing has been changed"
             ),
         )
+    # Spec 011: a bulk run left executing belongs to a process that is gone — mark it
+    # interrupted (the operator resumes it explicitly; nothing restarts on its own).
+    from hangar.services import fleet_remediation
+
+    interrupted = await fleet_remediation.recover_interrupted()
+    if interrupted:
+        log.warning("startup.bulk_runs_interrupted", count=interrupted)
     sync = SyncService()
     await sync.ensure_seed()
     app.state.sync = sync
@@ -106,6 +113,9 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
         yield
     finally:
         sync.shutdown()
+        # A redeploy behaves like a crash for an executing bulk run: cancel it and record it
+        # interrupted, so the next start offers an explicit resume.
+        await fleet_remediation.shutdown()
         log.info("hangar.stopped")
 
 

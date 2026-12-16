@@ -206,7 +206,7 @@ def test_bulk_remediation_reports_credential_failure_per_target(client: TestClie
 
     _run(_make())
     r = client.post(
-        "/api/v1/checks/license/remediate-batch",
+        "/api/v1/checks/license/bulk-plans",
         json={
             "targets": [
                 {"connection_id": "gh-labs", "repo_id": LABS_REPO},
@@ -215,10 +215,12 @@ def test_bulk_remediation_reports_credential_failure_per_target(client: TestClie
         },
     )
     assert r.status_code == 200, r.text
-    results = {t["connection_id"]: t for t in r.json()["results"]}
-    assert results["gh-labs"]["status"] == "error"
+    results = {t["connection_id"]: t for t in r.json()["targets"]}
+    # Spec 011: the credential failure is the target's exclusion reason; the other target
+    # is unaffected.
+    assert results["gh-labs"]["exclusion_reason"] == "credential_unavailable"
     assert "credential" in results["gh-labs"]["detail"]
-    assert results["gh-main"]["status"] == "pr_open"
+    assert results["gh-main"]["disposition"] == "included"
 
 
 @pytest.fixture(autouse=True)

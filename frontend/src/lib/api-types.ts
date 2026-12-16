@@ -1422,7 +1422,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/checks/{check_id}/remediate-batch": {
+    "/checks/{check_id}/bulk-plans": {
         parameters: {
             query?: never;
             header?: never;
@@ -1431,7 +1431,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Fleet-wide remediation — apply one check's correction across many repos in a single operator action (PR-first, idempotent, one audit entry per repo; read-only connections collapse to a deep-link). The kind is resolved server-side. */
+        /** Plan a bulk remediation (spec 011). Enumerates every repository in the connection scope (or the explicit subset), previews each included target with the spec 009 preview, and freezes the result as a `planned` run: each target's exact change and `plan_digest`, or its exclusion reason. Writes nothing to any provider and records no audit entry. Execution is a separate, explicit `confirm`. */
         post: {
             parameters: {
                 query?: never;
@@ -1444,40 +1444,21 @@ export interface paths {
             requestBody: {
                 content: {
                     "application/json": {
-                        targets: {
-                            connection_id: string;
-                            repo_id: string;
-                        }[];
+                        /** @description the scorecard's connection scope; null or empty means every connection */
+                        connection_ids?: string[] | null;
+                        /** @description an optional explicit subset (deduplicated); an unknown pair is listed as `not_found` */
+                        targets?: components["schemas"]["BulkTargetRef"][] | null;
                     };
                 };
             };
             responses: {
-                /** @description Per-target outcomes + a status roll-up */
+                /** @description The frozen plan, with every target */
                 200: {
                     headers: {
                         [name: string]: unknown;
                     };
                     content: {
-                        "application/json": {
-                            check_id?: string;
-                            /** @description count of targets per outcome status */
-                            summary?: {
-                                [key: string]: number;
-                            };
-                            results?: {
-                                connection_id?: string;
-                                repo_id?: string;
-                                /**
-                                 * @description `fixed` only on a demo connection (simulated); `applied` is a live settings write awaiting verification, never a pass
-                                 * @enum {string}
-                                 */
-                                status?: "pr_open" | "fixed" | "applied" | "deep_link" | "reported" | "not_found" | "error";
-                                pr_url?: string | null;
-                                deep_link_url?: string | null;
-                                idempotent_hit?: boolean;
-                                detail?: string | null;
-                            }[];
-                        };
+                        "application/json": components["schemas"]["BulkRun"];
                     };
                 };
                 /** @description Unknown check */
@@ -1486,6 +1467,359 @@ export interface paths {
                         [name: string]: unknown;
                     };
                     content?: never;
+                };
+                /** @description `bulk_run_active`: another bulk run is in progress */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            detail?: components["schemas"]["BulkError"];
+                        };
+                    };
+                };
+                /** @description `not_bulk_eligible` (a deep-link or report check) or `check_disabled` */
+                422: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            detail?: components["schemas"]["BulkError"];
+                        };
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/bulk-runs": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Bulk run history (spec 011), newest first, with counts computed from the durable per-target rows. Never calls a provider. Survives restarts and connection removal. */
+        get: {
+            parameters: {
+                query?: {
+                    limit?: number;
+                };
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Runs without their targets, and whether bulk writes are enabled */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            runs: components["schemas"]["BulkRun"][];
+                            /** @description HANGAR_BULK_WRITES; false means plans can be reviewed but not confirmed */
+                            bulk_writes_enabled: boolean;
+                        };
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/bulk-runs/{run_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** One bulk run with every target's plan, state, outcome and attribution (spec 011). */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    run_id: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description The run */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["BulkRun"];
+                    };
+                };
+                /** @description Unknown run */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            detail?: components["schemas"]["BulkError"];
+                        };
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/bulk-runs/{run_id}/confirm": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Confirm a planned run (spec 011): execute exactly the frozen selection, one target at a time per connection and a bounded number of connections in parallel. Each target is revalidated (connection, repository, grant, current finding, quota floor) and written through spec 009 with its frozen `plan_digest`; a changed plan is not written. */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    run_id: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Accepted; poll the run */
+                202: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["BulkRun"];
+                    };
+                };
+                /** @description Unknown run */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            detail?: components["schemas"]["BulkError"];
+                        };
+                    };
+                };
+                /** @description `invalid_state`, `plan_expired`, `nothing_to_do`, `bulk_run_active` or `bulk_writes_disabled` */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            detail?: components["schemas"]["BulkError"];
+                        };
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/bulk-runs/{run_id}/resume": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Resume an `interrupted` run (spec 011): continue its pending targets only. A target that was mid-write is revalidated and spec 009 reuse surfaces an already-opened PR instead of opening a second one. */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    run_id: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Accepted; poll the run */
+                202: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["BulkRun"];
+                    };
+                };
+                /** @description Unknown run */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            detail?: components["schemas"]["BulkError"];
+                        };
+                    };
+                };
+                /** @description `invalid_state`, `nothing_to_do`, `bulk_run_active` or `bulk_writes_disabled` */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            detail?: components["schemas"]["BulkError"];
+                        };
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/bulk-runs/{run_id}/retry": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Retry the failed targets of a finished run (spec 011) — failed only; succeeded, skipped, excluded and cancelled targets are never re-run. */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    run_id: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Accepted; poll the run */
+                202: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["BulkRun"];
+                    };
+                };
+                /** @description Unknown run */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            detail?: components["schemas"]["BulkError"];
+                        };
+                    };
+                };
+                /** @description `invalid_state`, `nothing_to_do`, `bulk_run_active` or `bulk_writes_disabled` */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            detail?: components["schemas"]["BulkError"];
+                        };
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/bulk-runs/{run_id}/cancel": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Cancel a run (spec 011). A planned or interrupted run is cancelled at once (its pending targets become `cancelled`). A running run stops starting targets: pending targets become `cancelled`, a target already being written finishes and keeps its real outcome. */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    run_id: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description The run after the cancel */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["BulkRun"];
+                    };
+                };
+                /** @description Unknown run */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            detail?: components["schemas"]["BulkError"];
+                        };
+                    };
+                };
+                /** @description `invalid_state`: the run has already finished */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            detail?: components["schemas"]["BulkError"];
+                        };
+                    };
                 };
             };
         };
@@ -2281,6 +2615,95 @@ export interface components {
             branch_exists?: boolean;
             /** @description binds consent to this exact change */
             plan_digest: string;
+        };
+        BulkTargetRef: {
+            connection_id: string;
+            repo_id: string;
+        };
+        /**
+         * @description `interrupted` means the process stopped (crash, redeploy, shutdown) while the run was executing; it never resumes on its own.
+         * @enum {string}
+         */
+        BulkRunStatus: "planned" | "running" | "cancelling" | "completed" | "cancelled" | "interrupted";
+        /** @enum {string} */
+        BulkTargetState: "excluded" | "pending" | "running" | "succeeded" | "skipped" | "failed" | "cancelled";
+        /** @enum {string} */
+        BulkExclusionReason: "suppressed" | "not_failing" | "in_flight" | "read_only" | "pr_already_open" | "credential_unavailable" | "preview_failed" | "quota_reserve" | "not_found" | "over_limit";
+        /**
+         * @description a target's last result. `settings_applied` and `pr_opened` are writes awaiting verification, never a pass. `timeout` means the provider did not answer: the change may have been accepted, and a retry surfaces it rather than writing twice.
+         * @enum {string}
+         */
+        BulkOutcome: "pr_opened" | "pr_reused" | "pr_already_open" | "in_flight" | "settings_applied" | "simulated" | "partial" | "plan_changed" | "content_unsafe" | "read_only" | "permission_revoked" | "permission_denied" | "finding_resolved" | "suppressed" | "connection_removed" | "repo_removed" | "credential_unavailable" | "rate_limited" | "quota_reserve" | "timeout" | "provider_error" | "interrupted" | "cancelled" | "error";
+        BulkError: {
+            /** @enum {string} */
+            code: "not_found" | "not_bulk_eligible" | "check_disabled" | "bulk_run_active" | "invalid_state" | "plan_expired" | "nothing_to_do" | "bulk_writes_disabled";
+            message: string;
+        };
+        BulkTarget: {
+            seq: number;
+            connection_id: string;
+            /** @description recorded at plan time; kept after the connection is removed */
+            connection_label: string;
+            repo_id: string;
+            /** @enum {string} */
+            disposition: "included" | "excluded";
+            exclusion_reason?: components["schemas"]["BulkExclusionReason"] | null;
+            state: components["schemas"]["BulkTargetState"];
+            outcome?: components["schemas"]["BulkOutcome"] | null;
+            /** @description the frozen change the operator confirmed */
+            plan?: components["schemas"]["CorrectionPlan"] | null;
+            plan_digest?: string | null;
+            pr_url?: string | null;
+            deep_link_url?: string | null;
+            /** @description the audit entry of the last attempt */
+            audit_id?: number | null;
+            attempts: number;
+            /** @description who started the last attempt */
+            actor?: string | null;
+            /** @description redacted and bounded */
+            detail?: string | null;
+            /** Format: date-time */
+            started_at?: string | null;
+            /** Format: date-time */
+            finished_at?: string | null;
+        };
+        BulkRun: {
+            id: string;
+            check_id: string;
+            check_label: string;
+            kind: components["schemas"]["RemediationKind"];
+            status: components["schemas"]["BulkRunStatus"];
+            connection_ids?: string[] | null;
+            planned_by?: string;
+            confirmed_by?: string | null;
+            /** Format: date-time */
+            created_at?: string | null;
+            /** Format: date-time */
+            confirmed_at?: string | null;
+            /** Format: date-time */
+            finished_at?: string | null;
+            /**
+             * Format: date-time
+             * @description a planned run cannot be confirmed after this
+             */
+            expires_at?: string | null;
+            /** @description count of targets per BulkTargetState (every state present), from the durable rows */
+            summary: {
+                [key: string]: number;
+            };
+            /** @description count of targets per BulkOutcome */
+            outcomes: {
+                [key: string]: number;
+            };
+            total: number;
+            included: number;
+            bulk_writes_enabled: boolean;
+            can_confirm: boolean;
+            can_cancel: boolean;
+            can_resume: boolean;
+            can_retry: boolean;
+            /** @description present on a single-run read */
+            targets?: components["schemas"]["BulkTarget"][];
         };
         /** @description One check's remediation (spec 009 FR-015): merge evidence, settings read-back and verification are reported separately and never turn into a pass by themselves. */
         RemediationRecord: {
