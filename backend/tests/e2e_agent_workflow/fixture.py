@@ -41,8 +41,8 @@ from hangar.providers import registry
 from hangar.providers.base import DiscoveredRepo, Discovery
 from hangar.services import connections as conn_service
 from hangar.services import verification
+from tests.integration.agent_support import LiveHangar as _LiveHangar
 from tests.integration.agent_support import agent_app, issue, run
-from tests.integration.test_mcp_stdio import _LiveHangar
 
 HOST = "git.fixture.test"
 BASE_URL = f"https://{HOST}"

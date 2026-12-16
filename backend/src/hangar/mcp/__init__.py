@@ -1,6 +1,10 @@
-"""``hangar-mcp`` — the local stdio MCP adapter for coding agents (spec 008).
+"""Hangar's MCP server for coding agents, served in-app at ``POST /mcp`` (specs 008, 016).
 
-It runs on the agent's machine, speaks MCP over stdio, and calls Hangar's agent surface
-(``/api/v1/agent/…``) with an operator-issued agent token. It holds no provider credential
-and exposes only the read-only tools the token's scopes allow. See ``docs/agent-mcp.md``.
+- ``tools``  — the ``TOOLS`` registry: the single source of tool definitions and handlers.
+- ``server`` — the MCP server: scope-filtered ``tools/list``, scope-checked ``tools/call``.
+- ``http``   — the ``/mcp`` endpoint: the SDK's stateless streamable-HTTP transport, bounded.
+- ``client`` — the agent-side MCP-over-HTTP client ``hangar-fix`` uses (no server code).
+
+Authentication is not here: ``ForwardAuthMiddleware`` admits ``/mcp`` only with a valid agent token,
+exactly as it admits ``/api/v1/agent/``. See ``docs/agent-mcp.md``.
 """

@@ -1,4 +1,4 @@
-"""The MCP tool surface and the adapter's local guards (spec 008 FR-015..FR-021)."""
+"""The MCP tool surface (spec 008) and ``hangar-fix``'s bounded ``/mcp`` client (spec 016)."""
 
 from __future__ import annotations
 
@@ -10,15 +10,15 @@ import jsonschema
 import pytest
 
 from hangar.agent_contract import TOOL_SCOPES, AgentScope
+from hangar.auth.agent_tokens import AgentPrincipal
 from hangar.mcp import server as mcp_server
 from hangar.mcp.client import (
     MAX_RESPONSE_BYTES,
-    AdapterConfig,
+    ClientConfig,
     ConfigError,
-    HangarAgentClient,
+    HangarMcpClient,
     ToolError,
     load_config,
-    segment,
 )
 from hangar.mcp.tools import TOOLS, TOOLS_BY_NAME
 
@@ -65,22 +65,6 @@ def test_instructions_state_the_honesty_rules() -> None:
         assert phrase in text
 
 
-# ------------------------------------------------------------------ path segments
-@pytest.mark.parametrize(
-    "bad",
-    ["..", ".", "a/b", "../../access/agent-tokens", "a b", "", "x" * 129, "a%2fb", "a?b", "a#b"],
-)
-def test_identifiers_cannot_escape_the_agent_prefix(bad) -> None:
-    with pytest.raises(ToolError) as exc:
-        segment(bad, "repo_id")
-    assert exc.value.error["code"] == "invalid_arguments"
-
-
-def test_valid_identifiers_pass_through() -> None:
-    assert segment("get2know-web", "repo_id") == "get2know-web"
-    assert segment("my.repo_1", "repo_id") == "my.repo_1"
-
-
 # ------------------------------------------------------------------------- config
 @pytest.mark.parametrize(
     ("env", "fragment"),
@@ -117,56 +101,102 @@ def test_loopback_http_and_token_file_are_accepted(tmp_path) -> None:
     f.write_text(TOKEN + "\n")
     cfg = load_config({"HANGAR_MCP_URL": "http://127.0.0.1:8108/", "HANGAR_MCP_TOKEN_FILE": str(f)})
     assert (cfg.url, cfg.token) == ("http://127.0.0.1:8108", TOKEN)
+    assert cfg.endpoint == "http://127.0.0.1:8108/mcp"
     assert TOKEN not in repr(cfg)
 
 
+@pytest.mark.parametrize(
+    "url",
+    [
+        "https://hangar.lan",
+        "https://hangar.lan/",
+        "https://hangar.lan/mcp",
+        "https://hangar.lan/mcp/",
+    ],
+)
+def test_the_hangar_url_or_the_mcp_endpoint_url_is_accepted(url) -> None:
+    cfg = load_config({"HANGAR_MCP_URL": url, "HANGAR_MCP_TOKEN": TOKEN})
+    assert cfg.endpoint == "https://hangar.lan/mcp"
+
+
+def test_a_query_string_is_refused_so_a_token_cannot_ride_in_the_url() -> None:
+    with pytest.raises(ConfigError):
+        load_config(
+            {"HANGAR_MCP_URL": f"https://hangar.lan/mcp?token={TOKEN}", "HANGAR_MCP_TOKEN": TOKEN}
+        )
+
+
 # ------------------------------------------------------------------ bounded calls
-def _client(handler) -> HangarAgentClient:
-    return HangarAgentClient(
-        AdapterConfig(url="https://hangar.test", token=TOKEN),
+def _client(handler) -> HangarMcpClient:
+    return HangarMcpClient(
+        ClientConfig(url="https://hangar.test", token=TOKEN),
         transport=httpx.MockTransport(handler),
     )
 
 
-def _call(name: str, args: dict, handler) -> dict:
-    async def go() -> dict:
-        client = _client(handler)
-        try:
-            result = await mcp_server.call(client, name, args)
-        finally:
-            await client.aclose()
-        return {
-            "is_error": result.isError,
-            "data": result.structuredContent,
-            "text": result.content[0].text,
-        }
-
-    return asyncio.run(go())
-
-
-def test_the_token_is_sent_only_as_a_bearer_header_and_redirects_are_not_followed() -> None:
+def _mcp_server(tool_result: dict | None = None):
+    """A MockTransport handler that speaks just enough stateless MCP."""
     seen: list[httpx.Request] = []
 
     def handler(request: httpx.Request) -> httpx.Response:
         seen.append(request)
-        return httpx.Response(302, headers={"Location": "https://evil.example/steal"})
+        msg = json.loads(request.content)
+        if "id" not in msg:
+            return httpx.Response(202)
+        result: dict = {}
+        if msg["method"] == "initialize":
+            result = {"protocolVersion": "2025-06-18", "capabilities": {}, "serverInfo": {}}
+        elif msg["method"] == "tools/list":
+            result = {"tools": [{"name": "hangar_resolve_repo", "inputSchema": {}}]}
+        elif msg["method"] == "tools/call":
+            result = tool_result or {"isError": False, "structuredContent": {"ok": True}}
+        return httpx.Response(200, json={"jsonrpc": "2.0", "id": msg["id"], "result": result})
 
-    out = _call("hangar_resolve_repo", {"remote_url": "git@github.com:a/b.git"}, handler)
-    assert len(seen) == 1
-    assert seen[0].headers["Authorization"] == f"Bearer {TOKEN}"
-    assert seen[0].url.path == "/api/v1/agent/resolve"
-    assert TOKEN not in seen[0].url.query.decode()
-    assert out["is_error"] and out["data"]["code"] == "unexpected_response"
+    return handler, seen
+
+
+def _run(coro_fn, handler):
+    async def go():
+        client = _client(handler)
+        try:
+            return await coro_fn(client)
+        finally:
+            await client.aclose()
+
+    return asyncio.run(go())
+
+
+def test_the_client_initializes_once_then_calls_over_one_endpoint() -> None:
+    handler, seen = _mcp_server()
+    out = _run(lambda c: c.call_tool("hangar_resolve_repo", {"remote_url": "x"}), handler)
+    assert out == (False, {"ok": True})
+    methods = [json.loads(r.content).get("method") for r in seen]
+    assert methods == ["initialize", "notifications/initialized", "tools/call"]
+    for r in seen:
+        assert r.url == httpx.URL("https://hangar.test/mcp")
+        assert r.headers["Authorization"] == f"Bearer {TOKEN}"
+        assert TOKEN not in str(r.url) and TOKEN not in r.content.decode()
+    assert seen[-1].headers["MCP-Protocol-Version"] == "2025-06-18"
+    assert "Origin" not in seen[-1].headers
+
+
+def test_redirects_are_not_followed() -> None:
+    seen: list[httpx.Request] = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        seen.append(request)
+        return httpx.Response(307, headers={"Location": "https://evil.example/steal"})
+
+    with pytest.raises(ToolError) as exc:
+        _run(lambda c: c.list_tools(), handler)
+    assert len(seen) == 1 and exc.value.error["code"] == "unexpected_response"
 
 
 def test_oversized_responses_are_refused() -> None:
     big = b'{"x":"' + b"a" * (MAX_RESPONSE_BYTES + 10) + b'"}'
-    out = _call(
-        "hangar_resolve_repo",
-        {"remote_url": "git@github.com:a/b.git"},
-        lambda r: httpx.Response(200, content=big),
-    )
-    assert out["data"]["code"] == "response_too_large"
+    with pytest.raises(ToolError) as exc:
+        _run(lambda c: c.initialize(), lambda r: httpx.Response(200, content=big))
+    assert exc.value.error["code"] == "response_too_large"
 
 
 def test_unreachable_hangar_is_reported_not_retried() -> None:
@@ -176,76 +206,108 @@ def test_unreachable_hangar_is_reported_not_retried() -> None:
         calls.append(1)
         raise httpx.ConnectError("refused")
 
-    out = _call("hangar_resolve_repo", {"remote_url": "git@github.com:a/b.git"}, handler)
-    assert out["data"]["code"] == "hangar_unreachable" and len(calls) == 1
+    with pytest.raises(ToolError) as exc:
+        _run(lambda c: c.list_tools(), handler)
+    assert exc.value.error["code"] == "hangar_unreachable" and len(calls) == 1
 
 
-def test_hangar_errors_pass_through_and_contract_drift_is_caught() -> None:
+@pytest.mark.parametrize(
+    ("status", "code"),
+    [
+        (401, "invalid_token"),
+        (403, "agent_access_disabled"),
+        (403, "untrusted_peer"),
+        (429, "rate_limited"),
+    ],
+)
+def test_http_refusals_keep_hangars_structured_code(status, code) -> None:
+    err = {"code": code, "message": "m", "action": "a"}
+    with pytest.raises(ToolError) as exc:
+        _run(lambda c: c.list_tools(), lambda r: httpx.Response(status, json={"detail": err}))
+    assert exc.value.error == err and exc.value.status == status
+
+
+def test_tool_errors_pass_through_and_contract_drift_is_caught() -> None:
     err = {"code": "missing_scope", "message": "m", "action": "a"}
-    out = _call(
-        "hangar_verify_fix",
-        {"connection_id": "c", "repo_id": "r", "check_ids": ["x"]},
-        lambda r: httpx.Response(403, json={"detail": err}),
-    )
-    assert out["is_error"] and out["data"] == err and out["text"].startswith("missing_scope")
-    out = _call(
-        "hangar_resolve_repo",
-        {"remote_url": "git@github.com:a/b.git"},
-        lambda r: httpx.Response(200, json={"unexpected": True}),
-    )
-    assert out["data"]["code"] == "unexpected_response"
+    handler, _ = _mcp_server({"isError": True, "structuredContent": err})
+    assert _run(lambda c: c.call_tool("hangar_verify_fix", {}), handler) == (True, err)
+    handler, _ = _mcp_server({"content": []})
+    with pytest.raises(ToolError) as exc:
+        _run(lambda c: c.call_tool("hangar_verify_fix", {}), handler)
+    assert exc.value.error["code"] == "unexpected_response"
 
-
-def test_arguments_are_validated_before_any_call() -> None:
-    def handler(request: httpx.Request) -> httpx.Response:  # pragma: no cover - must not run
-        raise AssertionError("no request expected")
-
-    out = _call(
-        "hangar_list_findings", {"connection_id": "c", "repo_id": "r", "limit": 1000}, handler
-    )
-    assert out["data"]["code"] == "invalid_arguments"
-    out = _call("hangar_list_findings", {"connection_id": "c", "repo_id": "r", "extra": 1}, handler)
-    assert out["data"]["code"] == "invalid_arguments"
-    out = _call(
-        "hangar_get_fix_plan",
-        {"connection_id": "c", "repo_id": "../access", "check_id": "x", "evaluation_id": "ev_1"},
-        handler,
-    )
-    assert out["data"]["code"] == "invalid_arguments"
-    out = _call("hangar_open_fix_pr", {}, handler)
-    assert out["data"]["code"] == "unknown_tool"
-
-
-def test_tools_are_listed_by_the_tokens_scopes_and_hidden_when_rejected() -> None:
-    def who(tools):
-        return lambda r: httpx.Response(200, json={"tools": tools})
-
-    async def names(handler) -> list[str]:
-        client = _client(handler)
-        try:
-            return [t.name for t in await mcp_server.allowed_tools(client)]
-        finally:
-            await client.aclose()
-
-    read = ["hangar_resolve_repo", "hangar_list_findings", "hangar_get_fix_plan"]
-    assert asyncio.run(names(who(read))) == read
-    assert (
-        asyncio.run(
-            names(
-                lambda r: httpx.Response(
-                    401, json={"detail": {"code": "invalid_token", "message": "m", "action": "a"}}
-                )
-            )
+    def jsonrpc_error(request: httpx.Request) -> httpx.Response:
+        msg = json.loads(request.content)
+        return httpx.Response(
+            200,
+            json={"jsonrpc": "2.0", "id": msg.get("id"), "error": {"code": -1, "message": "no"}},
         )
-        == []
+
+    with pytest.raises(ToolError) as exc:
+        _run(lambda c: c.list_tools(), jsonrpc_error)
+    assert exc.value.error["code"] == "unexpected_response"
+    # Anything that is not Hangar (e.g. an SSO login page) is reported, not parsed.
+    with pytest.raises(ToolError) as exc:
+        _run(lambda c: c.list_tools(), lambda r: httpx.Response(200, text="<html>login</html>"))
+    assert exc.value.error["code"] == "unexpected_response"
+
+
+# ------------------------------------------------------------ server-side guards
+def _principal(*scopes: AgentScope) -> AgentPrincipal:
+    from datetime import UTC, datetime
+
+    return AgentPrincipal(
+        token_id="at_000000000000",
+        token_name="t",
+        scopes=frozenset(scopes),
+        connection_ids=("c",),
+        repos=None,
+        expires_at=datetime.now(UTC),
+        issued_by="op",
     )
 
 
-def test_the_mcp_extra_does_not_change_the_servers_http_stack() -> None:
+def test_tools_are_listed_by_the_tokens_scopes_and_hidden_without_one() -> None:
+    read = ["hangar_resolve_repo", "hangar_list_findings", "hangar_get_fix_plan"]
+    assert [t.name for t in mcp_server.allowed_tools(_principal(AgentScope.findings_read))] == read
+    assert [t.name for t in mcp_server.allowed_tools(_principal(AgentScope.verify))] == [
+        "hangar_verify_fix"
+    ]
+    assert mcp_server.allowed_tools(None) == []
+
+
+def test_dispatch_fails_closed_and_validates_before_any_service_runs(monkeypatch) -> None:
+    from hangar.persistence import db
+
+    def no_db():  # pragma: no cover - must not run
+        raise AssertionError("no service call expected")
+
+    monkeypatch.setattr(db, "get_sessionmaker", no_db)
+
+    def run(principal, name, args):
+        r = asyncio.run(mcp_server.call(principal, name, args))
+        assert r.isError
+        return r.structuredContent["code"]
+
+    p = _principal(AgentScope.findings_read)
+    assert run(None, "hangar_list_findings", {}) == "invalid_token"
+    assert run(p, "hangar_open_fix_pr", {}) == "unknown_tool"
+    assert run(
+        p, "hangar_list_findings", {"connection_id": "c", "repo_id": "r", "limit": 1000}
+    ) == ("invalid_arguments")
+    assert run(p, "hangar_list_findings", {"connection_id": "c", "repo_id": "r", "extra": 1}) == (
+        "invalid_arguments"
+    )
+    assert run(
+        p, "hangar_verify_fix", {"connection_id": "c", "repo_id": "r", "check_ids": ["x"]}
+    ) == ("missing_scope")
+
+
+def test_the_mcp_sdk_does_not_change_the_servers_http_stack() -> None:
     """Regression: mcp 2.x pulls in ``httpx2``, and authlib's OIDC client switches to it
-    whenever it is importable. Installing ``hangar[mcp]`` (as CI does with --all-extras) then
-    changed the server's OIDC transport and bypassed the suite's respx mocks. The extra is
-    pinned to the 1.x SDK, which uses ``httpx`` like the rest of Hangar.
+    whenever it is importable. Installing the MCP SDK then changed the server's OIDC transport
+    and bypassed the suite's respx mocks. Since spec 016 the SDK is a server dependency, so the
+    pin to the 1.x SDK (which uses ``httpx`` like the rest of Hangar) now guards the image too.
     """
     import importlib.util
 

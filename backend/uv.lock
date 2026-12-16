@@ -499,6 +499,7 @@ dependencies = [
     { name = "githubkit", extra = ["auth-app"] },
     { name = "httpx" },
     { name = "itsdangerous" },
+    { name = "mcp" },
     { name = "pydantic" },
     { name = "pydantic-settings" },
     { name = "sqlalchemy", extra = ["asyncio"] },
@@ -513,9 +514,6 @@ dev = [
     { name = "pytest-asyncio" },
     { name = "respx" },
     { name = "ruff" },
-]
-mcp = [
-    { name = "mcp" },
 ]
 postgres = [
     { name = "asyncpg" },
@@ -533,7 +531,7 @@ requires-dist = [
     { name = "githubkit", extras = ["auth-app"], specifier = ">=0.16.0" },
     { name = "httpx", specifier = ">=0.27" },
     { name = "itsdangerous", specifier = ">=2.2" },
-    { name = "mcp", marker = "extra == 'mcp'", specifier = "~=1.30.0" },
+    { name = "mcp", specifier = "~=1.30.0" },
     { name = "mypy", marker = "extra == 'dev'", specifier = ">=2.3.0" },
     { name = "pydantic", specifier = ">=2.8" },
     { name = "pydantic-settings", specifier = ">=2.15.0" },
@@ -545,7 +543,7 @@ requires-dist = [
     { name = "structlog", specifier = ">=24.4" },
     { name = "uvicorn", extras = ["standard"], specifier = ">=0.52.1" },
 ]
-provides-extras = ["postgres", "mcp", "dev"]
+provides-extras = ["postgres", "dev"]
 
 [[package]]
 name = "hishel"

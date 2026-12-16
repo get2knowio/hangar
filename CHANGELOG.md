@@ -12,6 +12,29 @@ is the human-readable summary going forward.
 
 _Changes landing on `main` that have not yet been released._
 
+### Changed — MCP is served by Hangar at `/mcp` over streamable HTTP (spec 016)
+
+- **No local adapter.** Hangar serves its four MCP tools itself at `POST /mcp` (MCP streamable
+  HTTP, stateless, JSON responses). Point Claude Code, Codex or any MCP client at
+  `https://<your-hangar>/mcp` with `Authorization: Bearer <agent token>`
+  ([docs/agent-mcp.md](docs/agent-mcp.md)).
+- **Same door, same lock.** `/mcp` passes through the same access-middleware branch as
+  `/api/v1/agent/`: `HANGAR_AGENT_ACCESS` must be on, forward-auth still requires the trusted
+  proxy, and the agent token is checked on every request (revocation, expiry, access mode,
+  issuer allowlist, 120 requests/min per token shared with `/api/v1/agent/`). A browser session,
+  a forwarded identity or a token in a URL never opens it; a request with an `Origin` header is
+  refused. Tools are listed and run only within the token's scopes and call the same services
+  as the REST agent API.
+- **Bounds.** 64 KiB request bodies, one JSON-RPC message per request, 256 KiB tool results;
+  `GET`/`DELETE` on `/mcp` answer 405.
+- **Proxy change (forward-auth):** route `/mcp` (exact path) past SSO alongside
+  `/api/v1/agent/`, still through the trusted proxy and with the identity header stripped.
+- **Breaking: `hangar-mcp` and the `[mcp]` extra are removed.** Replace the stdio server entry
+  with the HTTP one ([migration](docs/agent-mcp.md#migrating-from-hangar-mcp-the-stdio-adapter)).
+  The MCP SDK (`mcp~=1.30.0`) is now a server dependency, installed in the image from the
+  lockfile. `hangar-fix` ships in the `hangar` package and now calls `/mcp`, with the same
+  `HANGAR_MCP_URL` / `HANGAR_MCP_TOKEN[_FILE]` variables.
+
 ### Changed — bulk remediation runs from a reviewed, frozen plan (spec 011)
 
 - **Plan → review → confirm.** A bulk fix for one check first lists every repository in the

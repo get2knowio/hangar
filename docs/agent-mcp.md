@@ -1,9 +1,10 @@
-# Agent access over MCP (spec 008)
+# Agent access over MCP (specs 008, 016)
 
-Hangar can let a coding agent (Claude Code, or any MCP client) diagnose one repository from
-its checkout and verify a fix, without ever giving the agent a provider credential. The agent
-talks to a small local stdio adapter, `hangar-mcp`. The adapter talks to your Hangar over
-HTTPS with a scoped agent token.
+Hangar can let a coding agent (Claude Code, Codex, or any MCP client) diagnose one repository
+from its checkout and verify a fix, without ever giving the agent a provider credential. Hangar
+serves MCP itself, over streamable HTTP, at **`https://<your-hangar>/mcp`**. The agent connects
+there with a scoped agent token sent as `Authorization: Bearer hgr_at_…` on every request.
+There is nothing to install on the agent's machine for the tools themselves.
 
 This release is **read-only**. It offers four tools:
 
@@ -32,36 +33,54 @@ HANGAR_AGENT_ACCESS=true   # deploy/.env, then restart Hangar
 When it is on, `/api/v1/access` reports an `agent-access` warning, so the channel is always
 visible in the access posture.
 
-**Forward-auth deployments.** Agent calls carry no SSO session. Your proxy must therefore
-route `/api/v1/agent/` to Hangar **without** the forward-auth middleware, but still over the
-same trusted path: the same proxy, with the same `HANGAR_TRUSTED_PROXY_CIDR` and
-`X-Hangar-Proxy-Secret` header (`HANGAR_TRUSTED_PROXY_SECRET`). Hangar refuses an agent
-request that does not come from the trusted proxy, and on that path the agent token is the
-credential.
+The agent channel is exactly two places, and nothing else accepts an agent token:
 
-Because nothing on the agent route authenticates the user, the route **must remove the
+| Path | What | Credential |
+|---|---|---|
+| `/mcp` (exact path) | the MCP endpoint agents connect to | agent token (`Authorization: Bearer`) |
+| `/api/v1/agent/` (prefix) | the same data as typed REST (OpenAPI); used by tooling and tests | agent token (`Authorization: Bearer`) |
+
+Both pass through the same access middleware as the UI, in the same branch: the channel must be
+enabled, forward-auth's trusted proxy is still required, and the token is checked on every
+request (revocation, expiry, access mode, issuer allowlist, per-token rate limit). A browser
+session or cookie never opens either path, and a token is never read from a URL.
+
+**Forward-auth deployments.** Agents cannot do a browser login, so agent calls carry no SSO
+session. Your proxy must therefore route **`/mcp`** and **`/api/v1/agent/`** to Hangar
+**without** the forward-auth (SSO) middleware, but still over the same trusted path: the same
+proxy, with the same `HANGAR_TRUSTED_PROXY_CIDR` and `X-Hangar-Proxy-Secret` header
+(`HANGAR_TRUSTED_PROXY_SECRET`). Bypassing SSO does **not** make these paths open: Hangar refuses
+an agent request that does not come from the trusted proxy, and every request still needs the
+agent token.
+
+Because nothing on the agent routes authenticates the user, those routes **must remove the
 identity header** (`HANGAR_FORWARD_AUTH_USER_HEADER`, default `Remote-User`) from client
 requests. Hangar refuses an agent request that carries a non-allowed identity. However,
 Hangar cannot tell which proxy router forwarded a request. If a proxy ever matched the agent
 route on one spelling of a path and forwarded another (for example `/api/v1/agent/../…`), a
 client-supplied identity header would otherwise reach an operator route. Here is a Traefik
 example: a second router with a higher priority, no SSO middleware, and a headers middleware
-that clears the identity and sets the proxy secret. An empty value removes the header.
+that clears the identity and sets the proxy secret. An empty value removes the header. Match
+`/mcp` with `Path` (exact), not `PathPrefix`.
 
 ```yaml
 labels:
-  - traefik.http.routers.hangar-agent.rule=Host(`hangar.lan`) && PathPrefix(`/api/v1/agent/`)
+  - traefik.http.routers.hangar-agent.rule=Host(`hangar.lan`) && (Path(`/mcp`) || PathPrefix(`/api/v1/agent/`))
   - traefik.http.routers.hangar-agent.priority=100
   - traefik.http.routers.hangar-agent.middlewares=hangar-agent-headers   # NOT the SSO middleware
   - traefik.http.middlewares.hangar-agent-headers.headers.customrequestheaders.Remote-User=
   - traefik.http.middlewares.hangar-agent-headers.headers.customrequestheaders.X-Hangar-Proxy-Secret=${HANGAR_TRUSTED_PROXY_SECRET}
 ```
 
+For a proxy configured by path lists (for example a `bypassPaths`-style forward-auth exemption),
+list `/mcp` and `/api/v1/agent/` and nothing broader, and still strip the identity header on
+them.
+
 Owner review: this proxy rule is the one deployment change the agent channel requires. It is
 the reason the channel is opt-in.
 
-**OIDC deployments.** `/api/v1/agent/` accepts only the bearer token. Session cookies are
-ignored there.
+**OIDC deployments.** `/mcp` and `/api/v1/agent/` accept only the bearer token. Session cookies
+are ignored there.
 
 ## Issue a token
 
@@ -72,41 +91,82 @@ cannot show it again.
 
 ## Configure the agent
 
+The endpoint is `https://<your-hangar>/mcp` (the URL you use for Hangar, plus `/mcp`; behind
+forward-auth, the proxy URL). The transport is MCP **streamable HTTP**. The token goes in an
+`Authorization: Bearer` header — never in the URL, and never in a file inside a repository.
+Use `https://`; plain `http://` only to a loopback address.
+
+Keep the token in your environment or a private file, for example:
+
 ```bash
-pip install 'hangar[mcp]'      # or: uv tool install 'hangar[mcp]'
-printf '%s' 'hgr_at_…' > ~/.config/hangar/agent-token && chmod 600 ~/.config/hangar/agent-token
+export HANGAR_MCP_TOKEN='hgr_at_…'        # in your shell profile, not in a repository
 ```
 
-Claude Code (`.mcp.json` or `claude mcp add`):
+**Claude Code**
+
+```bash
+claude mcp add --transport http --scope user hangar https://hangar.lan/mcp \
+  --header "Authorization: Bearer $HANGAR_MCP_TOKEN"
+```
+
+This stores the header value in your user configuration (`~/.claude.json`). To keep the token
+out of every configuration file, use a `.mcp.json` entry that expands the variable when Claude
+Code starts:
 
 ```json
 {
   "mcpServers": {
     "hangar": {
-      "command": "hangar-mcp",
-      "env": {
-        "HANGAR_MCP_URL": "https://hangar.lan",
-        "HANGAR_MCP_TOKEN_FILE": "/home/me/.config/hangar/agent-token"
-      }
+      "type": "http",
+      "url": "https://hangar.lan/mcp",
+      "headers": { "Authorization": "Bearer ${HANGAR_MCP_TOKEN}" }
     }
   }
 }
 ```
 
-| Variable | Meaning |
-|---|---|
-| `HANGAR_MCP_URL` | Hangar's URL. It must use `https://`. `http://` is allowed only for loopback. It may not contain credentials, a query or a fragment. |
-| `HANGAR_MCP_TOKEN_FILE` / `HANGAR_MCP_TOKEN` | The agent token. Prefer the file. |
-| `HANGAR_MCP_CA_BUNDLE` | Optional CA bundle for a private CA. |
+**Codex** (`~/.codex/config.toml`)
 
-At startup the adapter calls `/api/v1/agent/whoami`. If Hangar rejects the token, the adapter
-exits with code 2 and a message on stderr that names the error code. The message never
-contains the token.
+```toml
+[mcp_servers.hangar]
+url = "https://hangar.lan/mcp"
+bearer_token_env_var = "HANGAR_MCP_TOKEN"
+```
+
+**Any other MCP client**: streamable HTTP, `POST https://<your-hangar>/mcp`, header
+`Authorization: Bearer <token>`. Hangar runs the transport **stateless** with JSON responses:
+every request is authenticated on its own, there is no `Mcp-Session-Id`, and `GET`/`DELETE` on
+`/mcp` answer 405. A request that carries an `Origin` header (a web page) is refused.
+
+Check the connection: the client should list Hangar's tools. If it reports an HTTP error
+instead, the response body names the reason — `invalid_token` (401), `agent_access_disabled`,
+`untrusted_peer` (403: not through the trusted proxy, or sent from a browser) or
+`rate_limited` (429).
+
+A private CA: point your client's TLS trust at it (for Node-based clients such as Claude Code,
+`NODE_EXTRA_CA_CERTS`).
+
+## Migrating from `hangar-mcp` (the stdio adapter)
+
+Hangar releases up to 0.3.11 shipped a local stdio adapter, `hangar-mcp`, installed with
+`pip install 'hangar[mcp]'`. It is gone: Hangar serves MCP itself.
+
+1. Upgrade Hangar. Agent access, tokens and scopes are unchanged; existing tokens keep working.
+2. Behind forward-auth, add `/mcp` (exact path) to the proxy route that already bypasses SSO
+   for `/api/v1/agent/` (see the Traefik example above).
+3. Replace the client entry: remove the `command: hangar-mcp` server (and its
+   `HANGAR_MCP_URL`/`HANGAR_MCP_TOKEN_FILE` env) and add the HTTP entry above. The URL is your
+   old `HANGAR_MCP_URL` plus `/mcp`.
+4. Optionally `pip uninstall hangar` on the agent machine if you used it only for `hangar-mcp`.
+   `hangar-fix` (the fix workflow, [agent-workflow.md](agent-workflow.md)) still ships in the
+   `hangar` package and now talks to `/mcp`, with the same `HANGAR_MCP_URL` and
+   `HANGAR_MCP_TOKEN`/`HANGAR_MCP_TOKEN_FILE` variables.
 
 ## Revoke
 
-On **Providers → Agent access**, click **Revoke**, then **Confirm revoke**. The next agent
-call fails with `invalid_token`, and the agent's tool list becomes empty. Tokens also stop
+On **Providers → Agent access**, click **Revoke**, then **Confirm revoke**. The agent's next
+request to `/mcp` is refused with HTTP 401 `invalid_token`; nothing is cached, so no session
+outlives the revocation. Tokens also stop
 working when any of these happens:
 
 - they expire;
@@ -149,10 +209,12 @@ working when any of these happens:
 
 | Limit | Value |
 |---|---|
-| Agent requests per token | 120 per minute (429 `rate_limited`) |
+| Agent requests per token | 120 per minute, `/mcp` and `/api/v1/agent/` together (429 `rate_limited`, `Retry-After`) |
 | Verifications per repository | one in flight (409); one completed read per 60 s (429). Failures that never reached the provider are exempt. |
 | Provider read during verification | 60 s timeout, no automatic retry. A row left pending for 180 s is reported `failed`/`abandoned`. |
-| Adapter → Hangar | 30 s timeout, no retries, no redirects, responses capped at 256 KiB |
+| `/mcp` request body | 64 KiB (413); one JSON-RPC message per request (a batch is refused) |
+| `/mcp` tool result | 256 KiB of structured content (`response_too_large`, never truncated) |
+| `hangar-fix` → Hangar | 30 s timeout, no retries, no redirects, responses capped at 256 KiB |
 | Findings page | 1–100 (default 50). Cursors are bound to one evaluation; a stale cursor gets 409. |
 | Check ids per verification | 32 |
 
@@ -160,16 +222,19 @@ working when any of these happens:
 
 - **The token is a bearer credential.** It is 256 bits of randomness with a recognisable
   `hgr_at_` prefix, so secret scanners can find a leaked one. Hangar stores only its SHA-256
-  digest and compares in constant time. It accepts the token only under `/api/v1/agent/`,
-  never on UI or operator routes.
+  digest and compares in constant time. It accepts the token only at `/mcp` and under
+  `/api/v1/agent/`, never on UI or operator routes, and only from the `Authorization` header.
 - **One door.** The token is checked inside the same `ForwardAuthMiddleware` that guards the
-  UI and API. Forward-auth still requires the trusted proxy. In `disabled` mode the token is
-  the only check on `/api/v1/agent/`, and Hangar is unauthenticated there anyway.
+  UI and API, before any MCP processing. Forward-auth still requires the trusted proxy. In
+  `disabled` mode the token is the only check on the agent paths, and Hangar is
+  unauthenticated there anyway. MCP tools call the same services as the REST agent endpoints
+  and re-check the token's scope on every call; a tool the token may not use is neither listed
+  nor run.
 - **Least privilege.** A token is limited to named connections (and optionally named
   repositories) and to `findings:read` (plus `verify` if you allow it). It cannot change
   policy, suppressions, connections or credentials, and it cannot open PRs. Repositories
   outside its scope return 404, as if they did not exist.
-- **Provider credentials stay in Hangar.** The adapter never sees them. Verification uses the
+- **Provider credentials stay in Hangar.** The agent never sees them. Verification uses the
   connection's stored credential server-side, under the same bounds as a sync.
 - **Repository text is untrusted.** Descriptions and `.hangar.json` suppression reasons are
   returned only in fields named `untrusted_*`. Control characters are stripped, secret-looking

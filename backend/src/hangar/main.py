@@ -19,15 +19,18 @@ from fastapi import FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 from starlette.middleware.sessions import SessionMiddleware
+from starlette.routing import Route
 
 from hangar import __version__
 from hangar.api import api_router
+from hangar.auth.agent_tokens import MCP_PATH
 from hangar.auth.forward_auth import ForwardAuthMiddleware
 from hangar.auth.oidc_routes import router as oidc_router
 from hangar.config import Settings, get_settings, validate_startup
 from hangar.isolation import SETTING as ISOLATION_SETTING
 from hangar.isolation import ProviderIsolationMiddleware
 from hangar.logging_redaction import redact_processor
+from hangar.mcp.http import McpEndpoint, create_session_manager
 from hangar.persistence.crypto import CredentialEncryptionError, CredentialMissingError
 from hangar.persistence.db import (
     DatabaseUnavailableError,
@@ -110,7 +113,9 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
         host=settings.host,
     )
     try:
-        yield
+        # The MCP endpoint's task group (spec 016) lives exactly as long as the app.
+        async with app.state.mcp_manager.run():
+            yield
     finally:
         sync.shutdown()
         # A redeploy behaves like a crash for an executing bulk run: cancel it and record it
@@ -211,6 +216,13 @@ def create_app() -> FastAPI:
     # The /auth/* OIDC routes MUST be registered before _mount_spa's greedy catch-all, or the
     # SPA fallback would swallow them and serve index.html instead of running the flow.
     app.include_router(oidc_router)
+
+    # The MCP endpoint (spec 016): the exact path /mcp, any method (the endpoint answers 405 to
+    # all but POST), registered BEFORE _mount_spa's greedy catch-all so it is never served
+    # index.html. ForwardAuthMiddleware admits it only on the agent branch, with a valid token.
+    manager = create_session_manager()
+    app.state.mcp_manager = manager
+    app.router.routes.append(Route(MCP_PATH, endpoint=McpEndpoint(manager)))
 
     @app.get("/health", tags=["system"])
     async def root_health() -> dict:
