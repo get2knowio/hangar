@@ -12,7 +12,7 @@ is the human-readable summary going forward.
 
 _Changes landing on `main` that have not yet been released._
 
-## [0.4.0] - 2026-12-16
+## 0.4.0 - 2026-12-16
 
 ### Added — agents can open the fix PR Hangar previewed (spec 012)
 
@@ -273,5 +273,4 @@ every problem at startup and exits; fix the listed variables and restart.
 - **0.2.0** – 2026-07-07
 - **0.1.0** – 2026-06-28 – initial release
 
-[Unreleased]: https://github.com/get2knowio/hangar/compare/v0.4.0...HEAD
-[0.4.0]: https://github.com/get2knowio/hangar/compare/v0.3.11...v0.4.0
+[Unreleased]: https://github.com/get2knowio/hangar/compare/v0.3.11...HEAD
