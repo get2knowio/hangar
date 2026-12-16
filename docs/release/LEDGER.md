@@ -9,10 +9,10 @@ Ledger updated 2026-12-15 · schema 1
 | Status | Claims |
 |---|---|
 | verified | 0 |
-| unverified | 49 |
+| unverified | 53 |
 | failed | 1 |
-| contradicted | 8 |
-| total | 58 |
+| contradicted | 5 |
+| total | 59 |
 
 ### Current candidate
 
@@ -32,18 +32,15 @@ Ledger updated 2026-12-15 · schema 1
 
 ## Needs attention
 
-### Contradicted (8)
+### Contradicted (5)
 
 | Claim | Title | Owner | Missing proof | Follow-up |
 |---|---|---|---|---|
 | `SC-006` | Stand up from the README alone | @pofallon | A second person, with no private instructions, follows the README to a working instance connected to their own provider. | spec 10, spec 11 |
-| `SC-008` | Corrections are PR-only, audited and idempotent | @pofallon | A real-provider run of each PR-tier check producing a valid file in a disposable repository, plus audit rows for failures. Gitea's contributing PR writes a path the check does not detect, and failed corrections are not audited. | spec 06, #203 |
 | `README-QUICKSTART` | Quickstart: one command, no source checkout | @pofallon | A packaged run of the documented command on a clean host that has no checkout, reaching a working instance on 127.0.0.1:8000. | spec 10, spec 11 |
 | `README-ETAG-QUOTA` | Conditional requests; an unchanged poll costs no quota | @pofallon | A real-provider run measuring rate-limit consumption across consecutive unchanged polls (#225). Since #226 the listing and every GitHub sub-resource read that returns a body are conditional, and an unchanged head commit re-reads no tree or file (mocked: 13 requests per unchanged typical repo, 11 of them 304s). An unchanged poll still costs quota: the vulnerability-alerts probe answers 204 with no ETag and the signed-commits read answers 404 when the branch is unprotected, so neither can be a 304 (2 per typical repo in the mocked measurement), ETags and remembered answers are memory-only (a restart pays a full read), and Gitea sends no conditional requests. Whether GitHub charges 304s is unverified. | #225, #226 |
 | `README-GITEA` | Gitea is first-class | @pofallon | One wording chosen and proven by a real-provider run against a Gitea server. Gitea has no conditional requests, a 50-repo discovery cap, a non-detected contributing path and no settings patch. | spec 03, spec 11 |
-| `README-PR-FIRST` | Remediation is PR-first and audited | @pofallon | A real-provider run on a disposable repository showing the PR, the branch name and the audit row, including a failed correction. Commits go to a new hangar/<check> branch, the PR content is placeholder markdown (see SC-008), and failures are not audited. | spec 06, #62, #203 |
 | `README-LICENSE` | The license is stated | @pofallon | README names the license (AGPL-3.0) and links LICENSE. | spec 11 |
-| `README-REMEDIATION-VERIFIED` | 'Mark merged' reflects the provider | @pofallon | A real-provider run: the PR is merged (or not) on the provider and Hangar reconciles on the next sync. Today the click alone decides. | spec 06, #62 |
 
 ### Failed (1)
 
@@ -51,7 +48,7 @@ Ledger updated 2026-12-15 · schema 1
 |---|---|---|---|---|
 | `REL-TAGS` | Moving image tags resolve to the latest release | @pofallon | Spec 005 replaces the workflow: one trigger (tag push), promotion serialized across the repository, and a convergent highest-wins alias rule recomputed from the registry on every promotion (mocked tests cover the #202 burst in any order). The live tags are still stale. The claim stays failed until `compare` shows latest, 0 and 0.3 matching the newest release, after the owner runs `promotion.py realign --apply` or cuts the next release (#216). | spec 08, #202, #216 |
 
-### Unverified (49)
+### Unverified (53)
 
 | Claim | Title | Owner | Missing proof | Follow-up |
 |---|---|---|---|---|
@@ -62,6 +59,7 @@ Ledger updated 2026-12-15 · schema 1
 | `SC-004` | A second connection is added by configuration only | @pofallon | Packaged run adding a second connection on a fresh instance. Connections are added in the app and stored in the database, while `.env.example` says there is no in-app config UI; slug-from-label ids may collide. | spec 03 |
 | `SC-005` | A new check is added as data | @pofallon | Re-observe at a candidate revision that includes the #204 fix: a catalog entry with no adapter detection now renders `unknown` / `not_evaluated` (never `pass`) and lowers the score, and docs/checks.md fails its check until the new entry has an observation per provider. Mocked evidence only; detection still needs adapter work for the check to be determined. | spec 05, #204, #215 |
 | `SC-007` | Fail-closed start; forged identity header denied | @pofallon | A packaged run of deploy/acceptance/run.sh against the built image (and, for oidc, the quickstart's packaged OIDC procedure against a real IdP), recorded with the image digest. Only hermetic TestClient evidence exists. The image now binds HANGAR_HOST through python -m hangar, and the gate names HANGAR_ACCESS_MODE. | #209 |
+| `SC-008` | Corrections are PR-only, audited and idempotent | @pofallon | A real-provider run of each PR-tier check producing a valid file in a disposable repository, with the audit rows (actor, outcome) for an opened, a reused and a failed correction (#233). Spec 009 fixed the content, the Gitea contributing path and failure auditing, but only against fakes. | #233 |
 | `SC-009` | Outage shows the last good snapshot | @pofallon | A packaged run with the provider blocked, showing last attempt, last success and coverage per connection (#225). Fixed in spec 006 and proven mocked: last_sync_at advances only on an ok attempt, every attempt is recorded with its outcome and reason, the Topbar shows the OLDEST success plus an 'N stale' chip, and the Providers card shows the three facts. ETags remain memory-only (#226). | #225 |
 | `SC-010` | No provider bursts on the read path | @pofallon | A call-count and quota measurement on a real provider across several poll cycles (#225). Mocked measurement only: last_attempt.requests equals the HTTP requests respx saw; 1 listing request per 100 repos plus 16 per typical repo on a first read (was 50) and 13 on an unchanged one, 2 of them quota-consuming (was 49); a repo whose head commit cannot be read still costs 65. Each cycle stops before the next repo once it has spent limit x HANGAR_SYNC_QUOTA_SHARE (0.8) x poll interval / 3600 quota-consuming requests (about 333 per 5-minute cycle on GitHub) or the provider reports 1,000 or fewer left, and defers the rest (#226). Whether 304s are free of quota, and the real per-repo cost, are unmeasured on GitHub. | #225, #226 |
 | `README-IMAGE-MULTIARCH` | Prebuilt multi-arch image on GHCR | @pofallon | A packaged run of a released digest on native amd64 and native arm64 hardware: the release workflow's smoke (linux/amd64) and smoke (linux/arm64) jobs, each with its smoke-result.json bound to the index digest (#216). Spec 005 pins base images by digest, single-sources the version (the API reported 0.1.0) and refuses to publish a platform that did not pass the native smoke, but none of it has run yet. | spec 08, #216 |
@@ -80,6 +78,9 @@ Ledger updated 2026-12-15 · schema 1
 | `README-ACCESS-MODES` | Forward-auth or OIDC access | @pofallon | A packaged run of deploy/acceptance/run.sh against the built image (and, for oidc, the quickstart's packaged OIDC procedure against a real IdP), recorded with the image digest. Only hermetic TestClient evidence exists. An empty allowlist is now refused at startup and denied at request time. | #209 |
 | `README-LEAST-PRIVILEGE` | Least-privilege scopes | @pofallon | A real-provider run showing the granted permissions of a read-only and a writable App match what the checks need. The manifest may lack administration:write and the read-only set may lack contents, actions and pull_requests read (from GitHub API knowledge, unverified). | spec 03 |
 | `README-ENCRYPTION-AT-REST` | Credentials are Fernet-encrypted at rest | @pofallon | A packaged run of deploy/acceptance/run.sh against the built image (and, for oidc, the quickstart's packaged OIDC procedure against a real IdP), recorded with the image digest. Only hermetic TestClient evidence exists. Non-Fernet keys of 32+ characters are still accepted through the SHA-256 fold (warned, kept for compatibility). | #209 |
+| `README-PR-FIRST` | Remediation is PR-first and audited | @pofallon | A real-provider run on a disposable repository showing the PR, the branch name, that the default branch and existing refs were not written, and the audit rows with a real operator as actor, including a failed correction (#233). | #62, #233 |
+| `README-REMEDIATION-VERIFIED` | A fix counts only when the provider confirms it | @pofallon | A real-provider run on a disposable repository: an open, a closed-unmerged, a merged-but-failing and a merged-and-passing PR, later drift and a provider outage, each reconciled and audited (#233). | #62, #233 |
+| `REMEDIATION-PREVIEW` | A fix is previewed before consent | @pofallon | A real-provider run on a disposable repository showing the preview diff equal to the opened PR's diff, and a 409 plan_changed when the default branch moves between preview and consent (#233). | #233 |
 | `README-COMPOSE-SETTINGS` | Documented settings reach the container | @pofallon | A packaged run of the example compose file with an allowlist set in deploy/.env, recorded with the image digest. The trace test proves the wiring statically only. | #209 |
 | `ACCESS-POSTURE` | Access posture is visible before connecting a provider | @pofallon | A packaged run of deploy/acceptance/run.sh against the built image (and, for oidc, the quickstart's packaged OIDC procedure against a real IdP), recorded with the image digest. Only hermetic TestClient evidence exists. | #209 |
 | `CREDENTIAL-ROTATION` | Stored secrets can be replaced, revoked and rotated | @pofallon | A packaged run of deploy/acceptance/run.sh against the built image (and, for oidc, the quickstart's packaged OIDC procedure against a real IdP), recorded with the image digest. Only hermetic TestClient evidence exists. | #209 |
@@ -423,19 +424,22 @@ _None._
 
 ### SC-008 — Corrections are PR-only, audited and idempotent
 
-- Status: **contradicted** · Owner: @pofallon · Role: product · beta-gating
+- Status: **unverified** · Owner: @pofallon · Role: product · beta-gating
 - Source: spec 001 SC-008
 - Traces: SC-008
 - Claim: 100% of content-changing corrections are pull requests, 100% of API corrections are audited, and re-running a correction changes nothing.
 - Journey: An operator remediates a failing check and reviews the resulting PR.
-- Implementation: `backend/src/hangar/domain/remediation.py`, `backend/src/hangar/providers/github/adapter.py:322-407`, `backend/src/hangar/providers/gitea/adapter.py`, `backend/src/hangar/services/audit.py`
+- Implementation: `backend/src/hangar/domain/remediation.py`, `backend/src/hangar/providers/remediation_content.py`, `backend/src/hangar/providers/github/adapter.py`, `backend/src/hangar/providers/gitea/adapter.py`, `backend/src/hangar/services/audit.py`
 - Existing tests:
   - `backend/tests/integration/test_remediation_pr_first.py` [mocked]
   - `backend/tests/integration/test_remediation_idempotency.py` [mocked]
   - `backend/tests/integration/test_bulk_remediation.py` [mocked]
   - `backend/tests/integration/test_gitea_remediation.py` [mocked]
-- Missing proof: A real-provider run of each PR-tier check producing a valid file in a disposable repository, plus audit rows for failures. Gitea's contributing PR writes a path the check does not detect, and failed corrections are not audited.
-- Follow-up: spec 06, #203
+  - `backend/tests/unit/test_remediation_content.py` [mocked]
+  - `backend/tests/integration/test_remediation_branch_reuse.py` [mocked]
+  - `backend/tests/integration/test_verified_remediation.py` [mocked]: test_idempotent_retry_surfaces_the_pr_and_writes_no_audit, test_a_failed_correction_is_audited_and_reported
+- Missing proof: A real-provider run of each PR-tier check producing a valid file in a disposable repository, with the audit rows (actor, outcome) for an opened, a reused and a failed correction (#233). Spec 009 fixed the content, the Gitea contributing path and failure auditing, but only against fakes.
+- Follow-up: #233
 - Evidence 1: 2026-12-15 [inspection] revision `5ebdb6492a7ac2906151cfc2458889e05f2990de`
   - Environment: Source checkout of main at the candidate revision (read-only inspection, no product run)
   - Expected: Each PR commits valid content for the target file.
@@ -444,6 +448,15 @@ _None._
 
     ~~~text
     Read backend/src/hangar/providers/github/adapter.py lines 391-396 and providers/gitea/adapter.py lines 161-166.
+    ~~~
+- Evidence 2: 2026-12-16 [mocked] revision `7fa01df50c8e37834187ced0b95b93efe0f27c27`
+  - Environment: Source checkout of branch 009-verified-remediation, Python 3.13 venv, pytest under TestClient with respx-backed GitHub/Gitea fakes and a scripted provider (no Docker daemon, no real provider)
+  - Expected: Each PR-tier file parses as its format and sits on a path its detector reads; retries reuse the PR or branch; failed corrections are audited.
+  - Observed: All pass: every proposed file parses (YAML, JSON, front matter, CODEOWNERS) on GitHub and Gitea paths the detectors read, the cooldown edit keeps every line, an existing file is refused not replaced; a re-click surfaces the open PR with no new audit row; a person's edit on a reused branch is kept; a failed correction returns 502 with a 'failed' audit row.
+  - Steps:
+
+    ~~~text
+    cd backend && pytest tests/unit/test_remediation_content.py tests/integration/test_remediation_branch_reuse.py tests/integration/test_remediation_pr_first.py tests/integration/test_gitea_remediation.py tests/integration/test_verified_remediation.py
     ~~~
 
 ### SC-009 — Outage shows the last good snapshot
@@ -893,18 +906,19 @@ _None._
 
 ### README-PR-FIRST — Remediation is PR-first and audited
 
-- Status: **contradicted** · Owner: @pofallon · Role: security · beta-gating
+- Status: **unverified** · Owner: @pofallon · Role: security · beta-gating
 - Source: README § Security posture
 - Claim: Content changes are always pull requests, Hangar never pushes or force-pushes, and every correction is operator-triggered and audited.
 - Journey: An operator remediates a failing check.
-- Implementation: `backend/src/hangar/domain/remediation.py`, `backend/src/hangar/providers/github/adapter.py:322-407`, `backend/src/hangar/services/audit.py`
+- Implementation: `backend/src/hangar/domain/remediation.py`, `backend/src/hangar/providers/github/adapter.py`, `backend/src/hangar/providers/gitea/adapter.py`, `backend/src/hangar/services/audit.py`
 - Existing tests:
   - `backend/tests/integration/test_remediation_pr_first.py` [mocked]: test_idle_hangar_makes_no_mutations
   - `backend/tests/integration/test_remediation_idempotency.py` [mocked]
   - `backend/tests/integration/test_bulk_remediation.py` [mocked]
   - `backend/tests/integration/test_gitea_remediation.py` [mocked]
-- Missing proof: A real-provider run on a disposable repository showing the PR, the branch name and the audit row, including a failed correction. Commits go to a new hangar/<check> branch, the PR content is placeholder markdown (see SC-008), and failures are not audited.
-- Follow-up: spec 06, #62, #203
+  - `backend/tests/integration/test_remediation_branch_reuse.py` [mocked]
+- Missing proof: A real-provider run on a disposable repository showing the PR, the branch name, that the default branch and existing refs were not written, and the audit rows with a real operator as actor, including a failed correction (#233).
+- Follow-up: #62, #233
 - Evidence 1: 2026-12-15 [inspection] revision `5ebdb6492a7ac2906151cfc2458889e05f2990de`
   - Environment: Source checkout of main at the candidate revision (read-only inspection, no product run)
   - Expected: Content changes are valid, reviewable pull requests.
@@ -913,6 +927,15 @@ _None._
 
     ~~~text
     Read providers/github/adapter.py:391-396 (see SC-008).
+    ~~~
+- Evidence 2: 2026-12-16 [mocked] revision `7fa01df50c8e37834187ced0b95b93efe0f27c27`
+  - Environment: Source checkout of branch 009-verified-remediation, Python 3.13 venv, pytest under TestClient with respx-backed GitHub/Gitea fakes and a scripted provider (no Docker daemon, no real provider)
+  - Expected: Content goes only to a review branch as a PR; no default-branch write, ref update, delete or force flag; every correction is audited.
+  - Observed: All pass against stateful respx fakes of GitHub and Gitea that record forbidden writes: none recorded across new, reused, spent (hangar/<check>-<sha7>) and squash-merged branches; a base that moved since the preview is refused on Gitea; the adapters expose no push verb.
+  - Steps:
+
+    ~~~text
+    cd backend && pytest tests/integration/test_remediation_branch_reuse.py tests/integration/test_remediation_pr_first.py tests/integration/test_gitea_remediation.py
     ~~~
 
 ### README-LICENSE — The license is stated
@@ -935,18 +958,21 @@ _None._
     Read README.md § License; head LICENSE.
     ~~~
 
-### README-REMEDIATION-VERIFIED — 'Mark merged' reflects the provider
+### README-REMEDIATION-VERIFIED — A fix counts only when the provider confirms it
 
-- Status: **contradicted** · Owner: @pofallon · Role: product · beta-gating
+- Status: **unverified** · Owner: @pofallon · Role: product · beta-gating
 - Source: spec 001 FR-016; README § How it works (honest state)
 - Claim: A remediation becomes fixed only when the provider confirms the change (honest state).
-- Journey: An operator clicks 'Mark merged' on an open Hangar PR.
-- Implementation: `backend/src/hangar/domain/remediation.py:174-205`, `backend/src/hangar/domain/policy.py:55-78`
+- Journey: An operator clicks 'Check with provider' (formerly 'Mark merged') on a Hangar PR or after a settings write.
+- Implementation: `backend/src/hangar/services/remediation_reconcile.py`, `backend/src/hangar/services/verification.py`, `backend/src/hangar/persistence/repositories.py`, `backend/src/hangar/domain/policy.py`
 - Existing tests:
   - `backend/tests/integration/test_review_fixes.py` [mocked]
   - `frontend/tests/e2e/remediation.spec.ts` [mocked]
-- Missing proof: A real-provider run: the PR is merged (or not) on the provider and Hangar reconciles on the next sync. Today the click alone decides.
-- Follow-up: spec 06, #62
+  - `backend/tests/integration/test_verified_remediation.py` [mocked]
+  - `backend/tests/integration/test_verified_remediation_migration.py` [mocked]
+  - `frontend/tests/unit/remediation-control.test.tsx` [mocked]
+- Missing proof: A real-provider run on a disposable repository: an open, a closed-unmerged, a merged-but-failing and a merged-and-passing PR, later drift and a provider outage, each reconciled and audited (#233).
+- Follow-up: #62, #233
 - Evidence 1: 2026-12-15 [inspection] revision `5ebdb6492a7ac2906151cfc2458889e05f2990de`
   - Environment: Source checkout of main at the candidate revision (read-only inspection, no product run)
   - Expected: Marking merged is confirmed by a provider read.
@@ -955,6 +981,38 @@ _None._
 
     ~~~text
     Read domain/remediation.py mark_merged (lines 177-205) and policy.effective_status (lines 66-69).
+    ~~~
+- Evidence 2: 2026-12-16 [mocked] revision `7fa01df50c8e37834187ced0b95b93efe0f27c27`
+  - Environment: Source checkout of branch 009-verified-remediation, Python 3.13 venv, pytest under TestClient with respx-backed GitHub/Gitea fakes and a scripted provider (no Docker daemon, no real provider)
+  - Expected: A click, merge evidence or a settings write is never a pass; only a fresh passing read verifies.
+  - Observed: All pass: open PR stays pending; closed-unmerged and merged-but-failing stay fail with the evidence recorded; merged-and-passing is verified only after a fresh read; drift shows on the record and returns to merged; provider down records the error and changes nothing; writing fixed/merged/applied/verified rows directly on a live connection leaves the finding failing; migration c9f0d2e4a6b8 converts live fixed rows to merged/applied.
+  - Steps:
+
+    ~~~text
+    cd backend && pytest tests/integration/test_verified_remediation.py tests/integration/test_verified_remediation_migration.py tests/unit/test_determinations.py
+    ~~~
+
+### REMEDIATION-PREVIEW — A fix is previewed before consent
+
+- Status: **unverified** · Owner: @pofallon · Role: product
+- Source: spec 009 FR-006
+- Claim: Before Hangar writes anything, the operator sees the exact diff or settings change, the review branch and every side effect (including Dependabot alerts being enabled for security updates), and consent applies only to that previewed change.
+- Journey: An operator clicks Open fix PR or Enable, reviews the preview, then confirms.
+- Implementation: `backend/src/hangar/api/repos.py`, `backend/src/hangar/domain/remediation.py`, `backend/src/hangar/providers/remediation_content.py`, `frontend/src/components/RemediationControl.tsx`
+- Existing tests:
+  - `backend/tests/integration/test_verified_remediation.py` [mocked]: test_the_preview_writes_nothing_and_its_digest_binds_consent, test_the_settings_preview_discloses_both_settings_and_alerts
+  - `backend/tests/integration/test_remediation_branch_reuse.py` [mocked]: test_the_pr_carries_exactly_the_previewed_content
+  - `frontend/tests/unit/remediation-control.test.tsx` [mocked]
+- Missing proof: A real-provider run on a disposable repository showing the preview diff equal to the opened PR's diff, and a 409 plan_changed when the default branch moves between preview and consent (#233).
+- Follow-up: #233
+- Evidence 1: 2026-12-16 [mocked] revision `7fa01df50c8e37834187ced0b95b93efe0f27c27`
+  - Environment: Source checkout of branch 009-verified-remediation, Python 3.13 venv and Node 22 vitest (no Docker daemon, no real provider)
+  - Expected: The preview writes nothing; a changed plan is refused with the new plan; the PR carries exactly the previewed content.
+  - Observed: All pass: the preview makes no write and no audit row; a remediate call with a stale plan_digest returns 409 plan_changed with the new plan and writes nothing; the committed file equals the previewed content on GitHub and Gitea fakes; the UI opens the preview before any write and sends the previewed digest on consent.
+  - Steps:
+
+    ~~~text
+    cd backend && pytest tests/integration/test_verified_remediation.py tests/integration/test_remediation_branch_reuse.py; cd frontend && npm test
     ~~~
 
 ### README-COMPOSE-SETTINGS — Documented settings reach the container
