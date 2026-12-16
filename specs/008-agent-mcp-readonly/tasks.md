@@ -21,7 +21,7 @@ name the suites.
 - [X] T002 Add the optional extra `mcp = ["mcp~=2.3.0"]` and the `hangar-mcp` console script to `backend/pyproject.toml`; `uv lock`; verify license (MIT) and maintenance.
 - [X] T003 Add `agent_access: bool` (`HANGAR_AGENT_ACCESS`, default false) to `backend/src/hangar/config.py`.
 - [X] T004 Add `AgentTokenRow` and `AgentVerificationRow` to `backend/src/hangar/persistence/models.py`.
-- [X] T005 Add migration `backend/src/hangar/migrations/versions/e8a6c0de4a11_add_agent_tokens.py` (down_revision `c05e7a1b9d42`) and update `HEAD` in `backend/tests/integration/test_container_migrations.py`.
+- [X] T005 Add migration `backend/src/hangar/migrations/versions/e8a6c0de4a11_add_agent_tokens.py` (down_revision `f6a7b8c9d0e1`, re-pointed after spec 006 merged) and update `HEAD` in `backend/tests/integration/test_container_migrations.py`.
 
 ## Phase 2: Foundational (blocks all stories)
 

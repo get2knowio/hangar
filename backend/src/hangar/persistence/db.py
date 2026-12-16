@@ -7,25 +7,35 @@ HANGAR_POSTGRES_* vars, else HANGAR_DATABASE_URL / the SQLite default).
 Startup calls :func:`apply_migrations`, which brings the database to head under Alembic
 management (packaged migrations at ``hangar/migrations``): a fresh DB is created and stamped,
 an already-managed DB is upgraded (so renames/drops/type-changes apply), and a legacy
-``create_all`` DB (the pre-Alembic in-the-wild case) is additively reconciled then stamped —
-guarded against non-additive drift so a rename can't silently orphan data. It fails closed on
-any error rather than serving a half-migrated schema, and serializes replicas via a Postgres
-advisory lock. :func:`ensure_schema` (create_all + additive column reconcile) remains as the
-reusable additive-heal building block.
+``create_all`` DB (the pre-Alembic in-the-wild case, e.g. v0.3.11) is additively reconciled
+then stamped — guarded against non-additive drift so a rename can't silently orphan data.
+Each path is one transaction (SQLite gets an explicit ``BEGIN`` so DDL is transactional), a
+SQLite file is copied to ``backups/`` before any pending migration, a revision this image
+does not know is refused, and an unreachable database is reported as such (spec 007). It
+fails closed on any error rather than serving a half-migrated schema, and serializes
+replicas via a Postgres advisory lock. :func:`ensure_schema` (create_all + additive column
+reconcile) remains as the reusable additive-heal building block.
 """
 
 from __future__ import annotations
 
 import asyncio
+import os
+import sqlite3
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
+from datetime import UTC, datetime
 from pathlib import Path
+from typing import Any
 
 import structlog
 from alembic import command
 from alembic.config import Config
-from sqlalchemy import inspect, text
-from sqlalchemy.engine import Connection
+from alembic.runtime.migration import MigrationContext
+from alembic.script import ScriptDirectory
+from sqlalchemy import event, inspect, make_url, text
+from sqlalchemy.engine import Connection, Engine
+from sqlalchemy.exc import DBAPIError
 from sqlalchemy.ext.asyncio import (
     AsyncEngine,
     AsyncSession,
@@ -33,6 +43,7 @@ from sqlalchemy.ext.asyncio import (
     create_async_engine,
 )
 from sqlalchemy.orm import DeclarativeBase
+from sqlalchemy.pool import NullPool
 from sqlalchemy.schema import CreateColumn
 
 from hangar.config import get_settings
@@ -42,6 +53,15 @@ log = structlog.get_logger(__name__)
 
 class SchemaMigrationError(RuntimeError):
     """The database cannot be safely migrated on startup — fail closed rather than serve."""
+
+
+class DatabaseUnavailableError(RuntimeError):
+    """The database cannot be reached at all (unopenable, locked elsewhere, refused).
+
+    Distinct from :class:`SchemaMigrationError` so the startup signal tells the operator
+    whether to fix the database's availability or the migration (spec 007 FR-010). The
+    message names the database with any password hidden.
+    """
 
 
 # Advisory-lock key (a bigint) so concurrent replicas serialize their migration run on
@@ -184,6 +204,61 @@ def _run_alembic(action: str) -> None:
         raise ValueError(f"unknown alembic action: {action}")
 
 
+def _script_directory() -> ScriptDirectory:
+    return ScriptDirectory.from_config(_alembic_config())
+
+
+def install_sqlite_transactional_ddl(sync_engine: Engine) -> None:
+    """Make every transaction on ``sync_engine`` a real SQLite transaction, DDL included.
+
+    Python's ``sqlite3`` driver (which aiosqlite wraps) only opens a transaction before
+    DML, so ``ALTER TABLE``/``CREATE TABLE`` commit on their own and a migration killed
+    halfway leaves a half-migrated schema (spec 007 research R2). Taking transaction control
+    away from the driver and emitting ``BEGIN`` ourselves is SQLAlchemy's documented remedy.
+    Used only for migration engines; request handling keeps the driver default.
+    """
+
+    @event.listens_for(sync_engine, "connect")
+    def _no_driver_transactions(dbapi_connection: Any, _record: Any) -> None:
+        dbapi_connection.isolation_level = None
+
+    @event.listens_for(sync_engine, "begin")
+    def _explicit_begin(conn: Connection) -> None:
+        conn.exec_driver_sql("BEGIN")
+
+
+def _migration_engine(url: str) -> AsyncEngine:
+    """A short-lived engine for the startup migration (NullPool, transactional DDL)."""
+    is_sqlite = url.startswith("sqlite")
+    connect_args = {"check_same_thread": False} if is_sqlite else {}
+    engine = create_async_engine(url, poolclass=NullPool, connect_args=connect_args)
+    if is_sqlite:
+        install_sqlite_transactional_ddl(engine.sync_engine)
+    return engine
+
+
+def _safe_url(url: str) -> str:
+    """The database URL with any password hidden (safe to log or show)."""
+    try:
+        return make_url(url).render_as_string(hide_password=True)
+    except Exception:  # noqa: BLE001 - an unparseable URL is still reported, just not echoed
+        return "<unparseable database URL>"
+
+
+def sqlite_file(url: str) -> Path | None:
+    """The file behind a SQLite URL, or None for another engine or an in-memory database."""
+    try:
+        parsed = make_url(url)
+    except Exception:  # noqa: BLE001
+        return None
+    if not parsed.drivername.startswith("sqlite"):
+        return None
+    database = parsed.database or ""
+    if not database or database == ":memory:" or database.startswith("file:"):
+        return None
+    return Path(database)
+
+
 def _classify_schema(sync_conn: Connection) -> str:
     """Classify the database as ``managed`` (Alembic-stamped), ``legacy`` (a ``create_all``
     database with app tables but no ``alembic_version``), or ``fresh`` (no app tables)."""
@@ -193,6 +268,14 @@ def _classify_schema(sync_conn: Connection) -> str:
     model_tables = {t.name for t in Base.metadata.sorted_tables}
     present = set(inspector.get_table_names())
     return "legacy" if model_tables & present else "fresh"
+
+
+def _inspect_state(sync_conn: Connection) -> tuple[str, str | None]:
+    """``(state, current revision)``; the revision is None unless the database is managed."""
+    state = _classify_schema(sync_conn)
+    if state != "managed":
+        return state, None
+    return state, MigrationContext.configure(sync_conn).get_current_revision()
 
 
 def _orphan_columns(sync_conn: Connection) -> list[tuple[str, str]]:
@@ -208,6 +291,72 @@ def _orphan_columns(sync_conn: Connection) -> list[tuple[str, str]]:
         db_cols = {c["name"] for c in inspector.get_columns(table.name)}
         orphans.extend((table.name, col) for col in sorted(db_cols - model_cols))
     return orphans
+
+
+def _stamp_head(sync_conn: Connection) -> None:
+    """Stamp head on THIS connection, inside its transaction (``command.stamp`` would open a
+    second connection and commit separately, so an interruption could leave a database
+    reconciled but unstamped, or stamped but unreconciled)."""
+    MigrationContext.configure(sync_conn).stamp(_script_directory(), "head")
+
+
+def _create_and_stamp(sync_conn: Connection) -> None:
+    """Fresh database: every table plus the head stamp, as one transaction."""
+    Base.metadata.create_all(sync_conn)
+    _stamp_head(sync_conn)
+
+
+def _reconcile_and_stamp(sync_conn: Connection) -> None:
+    """Legacy (pre-Alembic) database: additive reconcile, backfill, guard, stamp — atomically.
+
+    The ``is_demo`` backfill runs unconditionally: every credential-less connection in a
+    database that was never stamped was served by the simulator, so it is demo whether or
+    not an earlier, interrupted start already added the column (spec 007 FR-008). The
+    orphan guard raises inside the transaction, so a refused database is left untouched.
+    """
+    Base.metadata.create_all(sync_conn)  # any wholly-absent tables (additive)
+    _reconcile_columns(sync_conn)
+    _backfill_is_demo(sync_conn)
+    orphans = _orphan_columns(sync_conn)
+    if orphans:
+        cols = ", ".join(f"{t}.{c}" for t, c in orphans)
+        raise SchemaMigrationError(
+            "Refusing to auto-manage a database with columns the current models do not "
+            f"define ({cols}). This is a rename/drop that additive reconciliation cannot "
+            "heal without orphaning data — e.g. the pre-0.3.2 'repos.dependabot_prs' → "
+            "'bot_prs' rename. Migrate manually: back up the database, apply the "
+            "equivalent change, then run `alembic stamp head`."
+        )
+    _stamp_head(sync_conn)
+
+
+def _write_pre_migration_backup(db_file: Path, from_revision: str) -> Path:
+    """Copy the database with SQLite's online backup API before any schema change.
+
+    Written to a temporary name, integrity-checked, then renamed, so a crash never leaves a
+    partial file under the final name. Any failure raises: startup must not migrate a
+    database it could not first copy (spec 007 FR-007).
+    """
+    backups = db_file.parent / "backups"
+    backups.mkdir(parents=True, exist_ok=True)
+    stamp = datetime.now(UTC).strftime("%Y%m%dT%H%M%S%fZ")
+    dest = backups / f"hangar-pre-migration-{from_revision}-{stamp}.db"
+    partial = dest.with_name(dest.name + ".partial")
+    src = sqlite3.connect(f"{db_file.resolve().as_uri()}?mode=ro", uri=True)
+    try:
+        dst = sqlite3.connect(partial)
+        try:
+            src.backup(dst)
+            check = dst.execute("PRAGMA integrity_check").fetchone()
+        finally:
+            dst.close()
+    finally:
+        src.close()
+    if not check or check[0] != "ok":
+        partial.unlink(missing_ok=True)
+        raise SchemaMigrationError(f"pre-migration backup failed its integrity check: {check}")
+    os.replace(partial, dest)
+    return dest
 
 
 @asynccontextmanager
@@ -228,57 +377,114 @@ async def _migration_lock(engine: AsyncEngine) -> AsyncIterator[None]:
             await conn.execute(text("SELECT pg_advisory_unlock(:k)"), {"k": _MIGRATION_LOCK_KEY})
 
 
+# Failures reaching the database at all (as opposed to a failing migration step).
+_UNAVAILABLE: tuple[type[BaseException], ...] = (DBAPIError, OSError, TimeoutError)
+
+
+def _unavailable_reason(exc: BaseException) -> str:
+    orig = getattr(exc, "orig", None)
+    reason = str(orig if orig is not None else exc) or type(exc).__name__
+    return reason.splitlines()[0][:300]
+
+
 async def apply_migrations() -> None:
     """Bring the database to the current schema at startup, under Alembic management.
 
-    Fail-closed: any error propagates, so the app refuses to serve a half-migrated schema.
-    Branches on the database's state:
+    Fail-closed: the app refuses to serve rather than run on a half-migrated schema.
 
-    * **fresh** (no app tables) → :func:`create_all` + ``alembic stamp head``.
-    * **legacy** (a ``create_all`` database with no ``alembic_version``) → additive column
-      reconcile, then — guarded against non-additive drift (any DB column absent from the
-      models, e.g. ``repos.dependabot_prs`` on a v0.1.0–v0.3.1 install) — ``alembic stamp head``.
-      The guard fails closed instead of stamping, because stamping would falsely declare the
-      rename applied while the real data sits in the orphaned column.
-    * **managed** (already Alembic-stamped) → ``alembic upgrade head`` — now renames, drops,
-      and type changes apply correctly.
+    * The database cannot be reached (unopenable file, lock held elsewhere, refused or
+      unresolvable server) → :class:`DatabaseUnavailableError`, nothing attempted.
+    * **fresh** (no app tables) → create_all + stamp head, one transaction.
+    * **legacy** (a ``create_all`` database with no ``alembic_version``, e.g. v0.3.11) →
+      pre-migration backup, then additive reconcile + ``is_demo`` backfill + orphan guard +
+      stamp head, one transaction.
+    * **managed** below head → pre-migration backup, then ``alembic upgrade head`` (one
+      transaction, explicit ``BEGIN`` on SQLite via ``env.py``); at head → nothing.
+    * **managed** at a revision this image does not know (a newer image wrote it) →
+      :class:`SchemaMigrationError`; an image-only downgrade is never attempted.
 
-    Replaces the older unconditional :func:`ensure_schema`; concurrent replicas serialize via
-    a Postgres advisory lock.
+    Every failure after the database was reached is a :class:`SchemaMigrationError` and
+    leaves the database as it was. Concurrent Postgres replicas serialize via an advisory
+    lock. SQLite pre-migration backups go to ``<db dir>/backups/``.
     """
     from hangar.persistence import models  # noqa: F401 — register tables on Base.metadata
 
-    engine = get_engine()
-    async with _migration_lock(engine):
-        async with engine.connect() as conn:
-            state = await conn.run_sync(_classify_schema)
+    url = get_settings().effective_database_url
+    engine = _migration_engine(url)
+    try:
+        await _probe(engine, url)
+        async with _migration_lock(engine):
+            # Re-read under the lock (another replica may have migrated meanwhile). A database
+            # that became unreachable since the probe is still "unavailable", not a failure.
+            state, current = await _probe(engine, url)
+            await _migrate(engine, url, state, current)
+    finally:
+        await engine.dispose()
 
+
+async def _probe(engine: AsyncEngine, url: str) -> tuple[str, str | None]:
+    """Open the database and classify it; any failure to reach it is "unavailable"."""
+    try:
+        async with engine.connect() as conn:
+            return await conn.run_sync(_inspect_state)
+    except _UNAVAILABLE as exc:
+        raise DatabaseUnavailableError(
+            f"cannot open the database {_safe_url(url)}: {_unavailable_reason(exc)}"
+        ) from exc
+
+
+async def _migrate(engine: AsyncEngine, url: str, state: str, current: str | None) -> None:
+    script = _script_directory()
+    head = script.get_current_head()
+    db_file = sqlite_file(url)
+
+    if state == "managed":
+        if current == head:
+            log.info("schema.migrate.current", state=state, revision=current)
+            return
+        known = {rev.revision for rev in script.walk_revisions()}
+        if current is not None and current not in known:
+            raise SchemaMigrationError(
+                f"The database is at schema revision '{current}', which this image does not "
+                f"know (its newest is '{head}'): a newer Hangar wrote it. An image-only "
+                "downgrade is unsafe. Restore the backup taken before the upgrade and start "
+                "the image that wrote it, or run the newer image again "
+                "(docs/operations/upgrade-rollback.md)."
+            )
+
+    from_revision = current or "pre-alembic"
+    if state != "fresh" and db_file is not None:
+        try:
+            path = await asyncio.to_thread(_write_pre_migration_backup, db_file, from_revision)
+        except SchemaMigrationError:
+            raise
+        except Exception as exc:  # noqa: BLE001 - any failure to copy refuses the migration
+            raise SchemaMigrationError(
+                f"could not write the pre-migration backup next to {db_file} "
+                f"({type(exc).__name__}: {exc}); refusing to migrate without one"
+            ) from exc
+        log.info("schema.migrate.backup", path=str(path), from_revision=from_revision)
+
+    try:
         if state == "managed":
-            log.info("schema.migrate.upgrade", state=state)
+            log.info("schema.migrate.upgrade", state=state, from_revision=current, to_revision=head)
             await asyncio.to_thread(_run_alembic, "upgrade")
         elif state == "fresh":
-            log.info("schema.migrate.fresh", state=state)
-            await create_all()
-            await asyncio.to_thread(_run_alembic, "stamp")
-        else:  # legacy create_all database
-            log.info("schema.migrate.legacy_reconcile", state=state)
-            await create_all()  # any wholly-absent tables (additive)
-            engine2 = get_engine()
-            async with engine2.begin() as conn:
-                await conn.run_sync(_reconcile_columns)
-            async with engine2.connect() as conn:
-                orphans = await conn.run_sync(_orphan_columns)
-            if orphans:
-                cols = ", ".join(f"{t}.{c}" for t, c in orphans)
-                raise SchemaMigrationError(
-                    "Refusing to auto-manage a database with columns the current models do not "
-                    f"define ({cols}). This is a rename/drop that additive reconciliation cannot "
-                    "heal without orphaning data — e.g. the pre-0.3.2 'repos.dependabot_prs' → "
-                    "'bot_prs' rename. Migrate manually: back up the database, apply the "
-                    "equivalent change, then run `alembic stamp head`."
-                )
-            await asyncio.to_thread(_run_alembic, "stamp")
-    log.info("schema.migrate.complete", state=state)
+            log.info("schema.migrate.fresh", state=state, to_revision=head)
+            async with engine.begin() as conn:
+                await conn.run_sync(_create_and_stamp)
+        else:
+            log.info("schema.migrate.legacy_reconcile", state=state, to_revision=head)
+            async with engine.begin() as conn:
+                await conn.run_sync(_reconcile_and_stamp)
+    except SchemaMigrationError:
+        raise
+    except Exception as exc:  # noqa: BLE001 - every step failure fails closed, rolled back
+        raise SchemaMigrationError(
+            f"schema migration ({state} → {head}) failed and was rolled back: "
+            f"{type(exc).__name__}: {_unavailable_reason(exc)}"
+        ) from exc
+    log.info("schema.migrate.complete", state=state, to_revision=head)
 
 
 async def reset_engine() -> None:

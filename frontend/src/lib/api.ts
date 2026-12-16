@@ -8,6 +8,7 @@ import {
   useQueryClient,
 } from "@tanstack/react-query";
 import type { components, paths } from "./api-types";
+import { type RefreshResult, refreshSettled, summarizeRefresh } from "./freshness";
 
 const BASE = "/api/v1";
 
@@ -259,36 +260,41 @@ export function useSetConnectionRepos(connectionId: string) {
 }
 
 // Manual refresh: trigger an immediate re-interrogation (the backend runs it in the
-// background, the same path as the scheduled poll, and returns 202 at once). Instead of
-// guessing with a fixed timer — too short for a real provider, wastefully long for the demo
-// — we poll the connection's machine-readable `last_sync_at` and resolve the moment a newer
-// snapshot lands (Constitution VII: a structured field, never a parsed display string),
-// keeping the mutation `pending` (so the button shows "Refreshing…") until then or the cap.
+// background, the same path as the scheduled poll, and returns 202 at once). We poll each
+// connection's machine-readable `last_attempt_at` (spec 006: an attempt landing, WHATEVER its
+// outcome — polling `last_sync_at` would wait out the cap on every failed sync and then claim
+// success) and resolve once every live connection has a new attempt, or at the cap. The
+// mutation resolves with what actually happened so the caller reports it honestly
+// (Constitution VII: structured fields, never a parsed display string). Demo fixtures are
+// never synced from a provider, so they are not waited on.
 const REFRESH_POLL_INTERVAL_MS = 800;
 const REFRESH_POLL_TRIES = 18; // ~14s ceiling — then refresh anyway so the UI never hangs
 
 type ConnList = NonNullable<Providers["connections"]>;
 
-function syncedAtOf(conns: ConnList | undefined, connectionId: string): string | null {
-  return conns?.find((c) => c.id === connectionId)?.last_sync_at ?? null;
+function attemptsBefore(conns: ConnList | undefined): Map<string, string | null> {
+  return new Map((conns ?? []).filter((c) => !c.demo).map((c) => [c.id ?? "", c.last_attempt_at ?? null]));
 }
 
-// A sync "landed" when the timestamp exists and is newer than the one captured before the
-// trigger (ISO-8601 UTC sorts chronologically; any change means a fresh poll committed).
-function advanced(before: string | null, after: string | null | undefined): boolean {
-  return !!after && (!before || after > before);
-}
-
-async function pollProvidersUntil(done: (conns: ConnList) => boolean): Promise<void> {
+async function pollProvidersUntil(done: (conns: ConnList) => boolean): Promise<ConnList | null> {
+  let last: ConnList | null = null;
   for (let i = 0; i < REFRESH_POLL_TRIES; i++) {
     await new Promise((r) => setTimeout(r, REFRESH_POLL_INTERVAL_MS));
     try {
       const fresh = await get<Providers>("/providers");
-      if (done(fresh.connections ?? [])) return;
+      last = fresh.connections ?? [];
+      if (done(last)) return last;
     } catch {
-      return; // a failing poll: stop waiting and let invalidation surface the error state
+      return last; // a failing poll: stop waiting and let invalidation surface the error state
     }
   }
+  return last;
+}
+
+async function currentConnections(qc: ReturnType<typeof useQueryClient>): Promise<ConnList> {
+  const cached = qc.getQueryData<Providers>(["providers"])?.connections;
+  if (cached) return cached;
+  return (await get<Providers>("/providers")).connections ?? [];
 }
 
 function invalidateAfterSync(qc: ReturnType<typeof useQueryClient>) {
@@ -299,14 +305,26 @@ function invalidateAfterSync(qc: ReturnType<typeof useQueryClient>) {
   qc.invalidateQueries({ queryKey: ["audit"] });
 }
 
+async function refreshAndObserve(
+  qc: ReturnType<typeof useQueryClient>,
+  path: string,
+  only?: string,
+): Promise<RefreshResult> {
+  const before = attemptsBefore(await currentConnections(qc));
+  await send("POST", path);
+  const waitingOn = only === undefined ? before.size : before.has(only) ? 1 : 0;
+  const final =
+    waitingOn === 0
+      ? await currentConnections(qc)
+      : await pollProvidersUntil((conns) => refreshSettled(before, conns, only));
+  return summarizeRefresh(before, final ?? [], only);
+}
+
 export function useSyncConnection() {
   const qc = useQueryClient();
   return useMutation({
-    mutationFn: async (connectionId: string) => {
-      const before = syncedAtOf(qc.getQueryData<Providers>(["providers"])?.connections, connectionId);
-      await send("POST", `/providers/${connectionId}/sync`);
-      await pollProvidersUntil((conns) => advanced(before, syncedAtOf(conns, connectionId)));
-    },
+    mutationFn: (connectionId: string) =>
+      refreshAndObserve(qc, `/providers/${connectionId}/sync`, connectionId),
     onSuccess: () => invalidateAfterSync(qc),
   });
 }
@@ -314,17 +332,7 @@ export function useSyncConnection() {
 export function useSyncFleet() {
   const qc = useQueryClient();
   return useMutation({
-    mutationFn: async () => {
-      const cached = qc.getQueryData<Providers>(["providers"])?.connections ?? [];
-      const before = new Map(cached.map((c) => [c.id, c.last_sync_at ?? null]));
-      await send("POST", "/providers/sync");
-      // Resolve once every connection that existed before the trigger has a newer snapshot
-      // (or the cap is hit). A connection in backoff won't advance, so the cap bounds the
-      // wait either way.
-      await pollProvidersUntil((conns) =>
-        conns.every((c) => advanced(before.get(c.id) ?? null, c.last_sync_at)),
-      );
-    },
+    mutationFn: () => refreshAndObserve(qc, "/providers/sync"),
     onSuccess: () => invalidateAfterSync(qc),
   });
 }

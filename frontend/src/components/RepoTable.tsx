@@ -5,6 +5,7 @@
 import { useMemo, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import type { Overview } from "../lib/api";
+import { repoMarker } from "../lib/freshness";
 import { ciViz, scoreExplanation, toneColor } from "../lib/status";
 import { ConnectionBadge, HygieneBar } from "./widgets";
 
@@ -98,7 +99,7 @@ export function RepoTable({ repos }: { repos: Row[] }) {
         const rel = r.release_pending_days;
         return (
           <div
-            key={r.id}
+            key={`${r.connection_id}/${r.id}`}
             onClick={() => navigate(`/repos/${r.connection_id}/${r.id}`)}
             style={{
               display: "grid",
@@ -114,6 +115,17 @@ export function RepoTable({ repos }: { repos: Row[] }) {
               <div style={{ lineHeight: 1.7 }}>
                 <span style={{ fontWeight: 600, fontSize: 13, marginRight: 6 }}>{r.id}</span>
                 <ConnectionBadge label={r.connection_badge ?? ""} />
+                {(() => {
+                  const m = repoMarker(r.freshness);
+                  return m ? (
+                    <span
+                      title={m.title}
+                      style={{ marginLeft: 6, fontSize: 10, fontWeight: 700, color: m.color, border: "1px solid currentColor", borderRadius: 4, padding: "0 5px" }}
+                    >
+                      {m.label}
+                    </span>
+                  ) : null;
+                })()}
               </div>
               <div
                 style={{

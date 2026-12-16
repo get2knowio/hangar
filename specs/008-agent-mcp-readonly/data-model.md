@@ -36,7 +36,7 @@
 | `evaluated_at` | `DateTime(tz)`, nullable | Timestamp of the stored fresh snapshot. |
 | `requested_at`, `completed_at` | `DateTime(tz)` | |
 
-Migration: `e8a6c0de4a11_add_agent_tokens.py`, `down_revision = "c05e7a1b9d42"`, creates both
+Migration: `e8a6c0de4a11_add_agent_tokens.py`, `down_revision = "f6a7b8c9d0e1"` (re-pointed after spec 006 merged), creates both
 tables and an index on `agent_verifications(connection_id, repo_id)`; downgrade drops them.
 
 ## Derived (not stored)

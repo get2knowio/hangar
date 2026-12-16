@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from datetime import UTC, datetime
 
-from sqlalchemy import delete, func, select
+from sqlalchemy import delete, func, select, update
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -91,6 +91,100 @@ async def prune_repos_outside_allowlist(
     await session.commit()
     # rowcount lives on the CursorResult; Result's static type doesn't expose it.
     return getattr(result, "rowcount", 0) or 0
+
+
+async def prune_repos_not_listed(
+    session: AsyncSession, connection_id: str, listed: set[str]
+) -> list[str]:
+    """Remove this connection's cached repos absent from an AUTHORITATIVE listing (spec 006
+    FR-011). The caller guarantees the listing was complete — never call this on a partial
+    one (FR-012). Their connection-scoped remediation overlays go too, so a future repo that
+    reuses the name does not inherit a stale "PR open" state; audit entries are kept.
+    Returns the pruned names. Commits."""
+    names = [
+        n
+        for (n,) in (
+            await session.execute(select(RepoRow.id).where(RepoRow.connection_id == connection_id))
+        ).all()
+        if n not in listed
+    ]
+    if names:
+        await session.execute(
+            delete(RepoRow).where(RepoRow.connection_id == connection_id, RepoRow.id.in_(names))
+        )
+        await session.execute(
+            delete(RemediationRow).where(
+                RemediationRow.connection_id == connection_id, RemediationRow.repo_id.in_(names)
+            )
+        )
+        await session.commit()
+    return names
+
+
+async def rename_repos(
+    session: AsyncSession, connection_id: str, renames: dict[str, str]
+) -> None:
+    """Move renamed repos' snapshots and remediation overlays to their new names, within one
+    connection (spec 006 FR-011). ``renames`` maps old name → new name for every cached repo
+    whose provider id is now listed under another name.
+
+    All moves are applied together, so chains (a→b while b→c) and swaps (a↔b) keep every
+    snapshot: each row goes to a temporary name first, then to its final one. A row cached
+    under a target name that is NOT itself moving (a deleted repo whose name the rename
+    took) is replaced. Commits."""
+    if not renames:
+        return
+    moving = set(renames)
+    stale = [new for new in renames.values() if new not in moving]
+    if stale:
+        await session.execute(
+            delete(RepoRow).where(RepoRow.connection_id == connection_id, RepoRow.id.in_(stale))
+        )
+        await session.execute(
+            delete(RemediationRow).where(
+                RemediationRow.connection_id == connection_id, RemediationRow.repo_id.in_(stale)
+            )
+        )
+    # "/" never occurs in a repo name, so a temporary name cannot collide with a real one.
+    temp = {old: f"hangar-renaming/{i}" for i, old in enumerate(renames)}
+    for src, dst in [*((old, temp[old]) for old in renames),
+                     *((temp[old], new) for old, new in renames.items())]:
+        await session.execute(
+            update(RepoRow)
+            .where(RepoRow.connection_id == connection_id, RepoRow.id == src)
+            .values(id=dst)
+        )
+        await session.execute(
+            update(RemediationRow)
+            .where(RemediationRow.connection_id == connection_id, RemediationRow.repo_id == src)
+            .values(repo_id=dst)
+        )
+    await session.commit()
+
+
+async def repo_sync_state(
+    session: AsyncSession, connection_id: str
+) -> dict[str, tuple[datetime | None, str | None]]:
+    """``name → (last_attempt_at, provider_repo_id)`` for one connection's cached repos, in
+    one query (fair ordering and rename matching, spec 006)."""
+    rows = await session.execute(
+        select(RepoRow.id, RepoRow.last_attempt_at, RepoRow.provider_repo_id).where(
+            RepoRow.connection_id == connection_id
+        )
+    )
+    return {name: (at, pid) for name, at, pid in rows.all()}
+
+
+async def repo_freshness_rows(
+    session: AsyncSession, connection_id: str | None = None
+) -> list[tuple[str, datetime | None, str | None]]:
+    """``(connection_id, last_evaluated_at, sync_error)`` for cached repos (all, or one
+    connection's) — the inputs to coverage without loading whole snapshots, in one query."""
+    stmt = select(RepoRow.connection_id, RepoRow.last_evaluated_at, RepoRow.sync_error)
+    if connection_id is not None:
+        stmt = stmt.where(RepoRow.connection_id == connection_id)
+    rows = await session.execute(stmt)
+    return [(cid, at, err) for cid, at, err in rows.all()]
 
 
 async def repo_counts_by_connection(session: AsyncSession) -> dict[str, int]:

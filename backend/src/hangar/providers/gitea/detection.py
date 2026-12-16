@@ -17,6 +17,7 @@ from hangar.domain.models import (
     AlertCounts,
     Capability,
     CIStatus,
+    PrMark,
     ProviderConnection,
     PullRequestSummary,
     Repo,
@@ -24,7 +25,7 @@ from hangar.domain.models import (
 )
 from hangar.domain.repo_config import HangarRepoConfig
 from hangar.providers.base import CheckObservation
-from hangar.providers.bots import is_bot_login, pr_kind
+from hangar.providers.bots import is_bot_login, pr_kind, pr_marks_from
 from hangar.providers.gitea.client import _FORBIDDEN, _NOT_FOUND, GiteaClient
 
 # Platform-neutral detection primitives, single-sourced from the GitHub reference adapter
@@ -125,7 +126,7 @@ async def interrogate_repo(
         fails.append("default_branch")
 
     (dyn_fails, dyn_unknowns, dyn_evaluated, open_prs, bot_prs, ci, release_pending, pulls,
-     has_topics) = (
+     has_topics, pr_marks) = (
         await _dynamic_checks(client, owner, repo_ref, default_branch, granted)
     )
     # "Description & topics set" — both are required (matches the catalog evidence string).
@@ -157,6 +158,8 @@ async def interrogate_repo(
         suppressions=suppressions,
         license_spdx=None,  # Gitea exposes no reliable SPDX id
         pull_requests=[PullRequestSummary(**d) for d in pulls],
+        pr_marks=pr_marks,
+        provider_repo_id=str(repo_data["id"]) if repo_data.get("id") is not None else None,
     )
 
 
@@ -168,7 +171,7 @@ async def _dynamic_checks(
     granted: set[Capability],
 ) -> tuple[
     list[str], dict[str, UnknownReason], set[str], int, int, CIStatus, int | None, list[dict],
-    bool,
+    bool, dict[str, PrMark],
 ]:
     """Every check that is read fresh each poll. A 403 on any resource yields ``unknown``
     for the affected check(s) rather than aborting the snapshot (Constitution VI/VIII)."""
@@ -185,6 +188,7 @@ async def _dynamic_checks(
 
     open_prs = bot_prs = 0
     pull_details: list[dict] = []
+    pr_marks: dict[str, PrMark] = {}
     ci = CIStatus.none
     release_pending: int | None = None
     has_topics = False
@@ -293,8 +297,8 @@ async def _dynamic_checks(
             fails.append("release_health")
 
     async def _pulls_group() -> None:
-        nonlocal open_prs, bot_prs, pull_details
-        open_prs, bot_prs, pull_details = await _pull_data(client, owner, repo_ref)
+        nonlocal open_prs, bot_prs, pull_details, pr_marks
+        open_prs, bot_prs, pull_details, pr_marks = await _pull_data(client, owner, repo_ref)
 
     async def _ci_group() -> None:
         nonlocal ci
@@ -326,7 +330,8 @@ async def _dynamic_checks(
     else:
         _unknown(UnknownReason.missing_permission, "sbom", "signed_releases")
 
-    return fails, unknowns, evaluated, open_prs, bot_prs, ci, release_pending, pull_details, has_topics
+    return (fails, unknowns, evaluated, open_prs, bot_prs, ci, release_pending, pull_details,
+            has_topics, pr_marks)
 
 
 async def _read_text(client: GiteaClient, owner: str, repo: str, path: str) -> str | None:
@@ -418,8 +423,11 @@ _MAX_PAGES = 10
 _PULL_PAGE_SIZE = 50
 
 
-async def _pull_data(client: GiteaClient, owner: str, repo: str) -> tuple[int, int, list[dict]]:
-    """Open-PR count, dependency-bot count, and recent PR details (Gitea page/limit paging)."""
+async def _pull_data(
+    client: GiteaClient, owner: str, repo: str
+) -> tuple[int, int, list[dict], dict[str, PrMark]]:
+    """Open-PR count, dependency-bot count, recent PR details (Gitea page/limit paging) and a
+    mark per open PR for ordering webhook deliveries (spec 006)."""
     data: list[dict] = []
     for page in range(1, _MAX_PAGES + 1):
         chunk = await client.get(
@@ -444,7 +452,7 @@ async def _pull_data(client: GiteaClient, owner: str, repo: str) -> tuple[int, i
             "created_at": pr.get("created_at"),
             "draft": bool(pr.get("draft")),
         })
-    return len(data), bot, details
+    return len(data), bot, details, pr_marks_from(data)
 
 
 async def _ci_status(

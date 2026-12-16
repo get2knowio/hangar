@@ -16,8 +16,11 @@ reference capabilities, never platform branches.
 
 from __future__ import annotations
 
-from collections.abc import Mapping
-from dataclasses import dataclass
+import contextvars
+from collections.abc import Iterator, Mapping
+from contextlib import contextmanager
+from dataclasses import dataclass, field
+from datetime import datetime
 from typing import Protocol, runtime_checkable
 
 from hangar.domain.models import (
@@ -33,21 +36,119 @@ PROVIDER_NAMES = {"github": "GitHub", "gitea": "Gitea"}
 
 
 @dataclass(slots=True)
+class WebhookPullRequest:
+    """The PR a delivery is about, in the activity strip's neutral shape (spec 006)."""
+
+    number: int
+    title: str = ""
+    url: str | None = None
+    kind: str = "human"  # pr_kind(): "dependabot" | "renovate" | "human"
+    created_at: str | None = None
+    draft: bool = False
+
+
+@dataclass(slots=True)
 class WebhookEvent:
     """A provider webhook normalized to the only shape the webhook service applies.
 
     The provider seam owns all platform-specific header/signature/payload parsing; the
     core only ever sees this neutral event (Constitution I).
+
+    Deliveries can be duplicated, reordered or lost, so an event carries what is needed to
+    apply it idempotently and in order (spec 006 FR-020/FR-021): the PR number and its
+    resulting state rather than a +1/-1 delta, and ``event_at`` — the provider's own time for
+    the change (the PR's or run's ``updated_at``). ``event_at`` is None when the payload has
+    no orderable timestamp; such a delivery is never applied (the next poll reconciles).
     """
 
     repo_name: str
     ci_status: str | None = None  # "pass" | "fail" when a CI run concluded
-    pr_delta: int = 0             # +1 opened/reopened, -1 closed
-    pr_is_bot: bool = False       # the PR in pr_delta is from a dependency bot (Dependabot/Renovate)
+    pr_number: int | None = None  # the PR a pull_request delivery is about
+    pr_open: bool | None = None   # its state after this delivery (opened/reopened → True)
+    pr_is_bot: bool = False       # authored by a dependency bot (Dependabot/Renovate)
+    event_at: datetime | None = None
+    pr: WebhookPullRequest | None = None
 
 
 def provider_name(provider_type: str) -> str:
     return PROVIDER_NAMES.get(provider_type, provider_type.title())
+
+
+@dataclass(frozen=True, slots=True)
+class DiscoveredRepo:
+    """One repo in a connection's scope as discovery saw it (spec 006 FR-010/FR-011).
+
+    ``provider_id`` is the platform's stable repo id (survives a rename) as an opaque string,
+    or None when the listing has none; ``archived`` repos leave the active fleet.
+    """
+
+    name: str
+    provider_id: str | None = None
+    archived: bool = False
+    private: bool = False
+
+
+@dataclass(slots=True)
+class Discovery:
+    """The result of listing a connection's repos.
+
+    ``complete`` is True only when the listing is **authoritative**: every page was read
+    (or revalidated unchanged) and the discovery cap was not reached. Nothing may be pruned
+    from an incomplete listing (FR-012).
+    """
+
+    repos: list[DiscoveredRepo] = field(default_factory=list)
+    complete: bool = False
+
+
+class ProviderRateLimited(Exception):  # noqa: N818 - a condition, not a programming error
+    """The provider refused for quota/rate-limit reasons (spec 006 FR-009).
+
+    Raised by adapters instead of mapping the response to "forbidden", so an exhausted
+    quota is never recorded as a check determination. ``retry_after_seconds`` is the
+    provider's reset hint when it gave one.
+    """
+
+    def __init__(self, message: str, retry_after_seconds: float | None = None) -> None:
+        super().__init__(message)
+        self.retry_after_seconds = retry_after_seconds
+
+
+class RequestMeter:
+    """Counts provider HTTP requests issued while it is active (spec 006 FR-024).
+
+    Adapters call :func:`count_request` once per HTTP request they send. Not counted:
+    a client library's own automatic retries of that request and GitHub App
+    installation-token minting, which happen inside githubkit.
+    """
+
+    __slots__ = ("count",)
+
+    def __init__(self) -> None:
+        self.count = 0
+
+
+_METER: contextvars.ContextVar[RequestMeter | None] = contextvars.ContextVar(
+    "hangar_request_meter", default=None
+)
+
+
+def count_request(n: int = 1) -> None:
+    """Record ``n`` provider requests on the active meter (no-op when none is active)."""
+    meter = _METER.get()
+    if meter is not None:
+        meter.count += n
+
+
+@contextmanager
+def metered() -> Iterator[RequestMeter]:
+    """Activate a fresh :class:`RequestMeter` for the enclosed work."""
+    meter = RequestMeter()
+    token = _METER.set(meter)
+    try:
+        yield meter
+    finally:
+        _METER.reset(token)
 
 
 @dataclass(slots=True)
@@ -127,6 +228,14 @@ class RepoProvider(Protocol):
 
     async def list_repos(self, connection: ProviderConnection) -> list[str]:
         """List repository refs in the connection's scope (auto-discovery, FR-034)."""
+        ...
+
+    async def discover_repos(self, connection: ProviderConnection) -> Discovery:
+        """Discover the connection's repos with ids, archived flags and completeness.
+
+        The poller's discovery (spec 006). Raises when the scope cannot be listed at all,
+        and :class:`ProviderRateLimited` when quota is exhausted.
+        """
         ...
 
     async def list_repo_listings(

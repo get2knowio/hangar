@@ -32,6 +32,7 @@ from hangar.domain.policy import (
     evidence_for,
 )
 from hangar.providers.base import provider_name
+from hangar.services.freshness import repo_freshness
 from hangar.services.sync import is_stale
 
 _DEP_TITLES = ["actions/checkout to v4.2", "vite to 5.4.8", "fastapi to 0.115",
@@ -177,6 +178,8 @@ def build_repo_detail(
         "hygiene_pct": score.score_pct,
         "score": score.model_dump(mode="json"),
         "last_evaluated_at": repo.last_evaluated_at.isoformat() if repo.last_evaluated_at else None,
+        # Spec 006: last observation, last attempt and the error that attempt hit, if any.
+        "freshness": repo_freshness(repo),
         # Display only; logic reads ``score``.
         "pass_count": f"{score.numerator}/{score.denominator} scored"
         + (f" · {suppressed_count} suppressed" if suppressed_count else ""),

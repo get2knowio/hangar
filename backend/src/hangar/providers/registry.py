@@ -6,7 +6,9 @@ a new branch.
 
 from __future__ import annotations
 
+from hangar.config import get_settings
 from hangar.domain.models import ProviderConnection
+from hangar.isolation import isolated_error
 from hangar.persistence.crypto import CredentialMissingError
 from hangar.providers.base import RepoProvider
 from hangar.providers.demo import DemoProvider
@@ -33,10 +35,14 @@ def provider_for(connection: ProviderConnection) -> RepoProvider:
     which simulates corrections with no network I/O. A **live** connection uses the concrete
     adapter and must carry a credential: without one it fails closed with
     :class:`CredentialMissingError` — never a silent fall back to the simulator, which would
-    present a credential-less connection as a healthy, empty one (#205).
+    present a credential-less connection as a healthy, empty one (#205). With provider
+    isolation on (``HANGAR_ISOLATE_PROVIDERS``, spec 007) every live connection refuses.
     """
     if connection.is_demo:
         return DemoProvider(connection.provider_type)
+    if get_settings().isolate_providers:
+        # Restore drill (spec 007): a live connection never reaches its provider here.
+        raise isolated_error(connection.id)
     if not connection.has_credential:
         raise CredentialMissingError(
             f"Connection '{connection.id}' has no stored credential, so Hangar cannot read or "

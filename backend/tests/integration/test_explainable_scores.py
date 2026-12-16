@@ -75,11 +75,14 @@ def _snapshot(r: dict) -> Repo:
 
 
 async def _seed(fx: dict) -> None:
-    from hangar.persistence.db import create_all, get_sessionmaker
+    from hangar.persistence.db import apply_migrations, get_sessionmaker
     from hangar.persistence.models import ConnectionRow, RemediationRow
     from hangar.services.sync import SyncService
 
-    await create_all()
+    # Seed a CURRENT (migrated and stamped) database. An unstamped create_all database is a
+    # pre-Alembic legacy one to startup, which relabels credential-less connections as demo
+    # (spec 007) and would turn these live fixture connections into unsynced demo ones.
+    await apply_migrations()
     now = datetime.now(UTC)
     sm = get_sessionmaker()
     async with sm() as session:

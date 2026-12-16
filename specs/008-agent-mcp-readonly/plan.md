@@ -34,7 +34,7 @@ project; 1.30.0 released 2026-09-07; see research D7 for why not 2.x), installed
 in the server image.
 
 **Storage**: Two new tables (`agent_tokens`, `agent_verifications`) in one Alembic migration
-`e8a6c0de4a11` on `c05e7a1b9d42`. Legacy pre-Alembic databases get them from `create_all` (whole
+`e8a6c0de4a11` on `f6a7b8c9d0e1` (spec 006's; re-pointed at merge). Legacy pre-Alembic databases get them from `create_all` (whole
 new tables, so no column reconcile step is needed).
 
 **Testing**: pytest (serial) with TestClient, the in-process MCP `Client`, a real stdio
@@ -126,7 +126,7 @@ docs/agent-mcp.md
   inherits them automatically; a rename needs a one-line follow-up.
 - **Spec 003** owns `auth/`. This spec adds one branch to `forward_auth.py` and one warning to
   `posture.py`; both are listed as cross-spec touches.
-- **Migration**: `e8a6c0de4a11` revises `c05e7a1b9d42`; the parent re-points `down_revision`
+- **Migration**: `e8a6c0de4a11` revises `f6a7b8c9d0e1` (re-pointed after spec 006 merged); the parent re-points `down_revision`
   for whichever PR merges later.
 
 ## Complexity Tracking

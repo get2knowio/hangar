@@ -1,0 +1,95 @@
+name: Overview performance
+
+# Spec 006 SC-008: with ~500 cached repos across four connections on SQLite, a cold browser
+# reaches a usable overview in under five seconds, and rendering it makes no provider call.
+# Seeds a fresh SQLite database, serves the production SPA build from the backend on :8106
+# and times three cold Chromium contexts with Playwright. The timings and the runner's host
+# details are printed and uploaded with the report.
+
+on:
+  pull_request:
+  workflow_dispatch:
+
+concurrency:
+  group: overview-perf-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  overview:
+    name: Overview usable < 5 s (500 repos, SQLite)
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      HANGAR_ACCESS_MODE: disabled
+      HANGAR_HOST: 127.0.0.1
+      HANGAR_SEED_DEMO_DATA: "false"
+      HANGAR_DATABASE_URL: sqlite+aiosqlite:///${{ github.workspace }}/hangar-perf.db
+      HANGAR_STATIC_DIR: ${{ github.workspace }}/frontend/dist
+      HANGAR_PERF_BASE_URL: http://127.0.0.1:8106
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Set up Python 3.14
+        uses: actions/setup-python@5fda3b95a4ea91299a34e894583c3862153e4b97 # v7.0.0
+        with:
+          python-version: "3.14"
+          cache: pip
+          cache-dependency-path: backend/uv.lock
+
+      - name: Set up uv
+        uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          version: "0.11.32"
+
+      - name: Install backend from the lockfile (hash-verified)
+        working-directory: backend
+        run: |
+          uv export --locked --all-extras --no-emit-project --format requirements-txt \
+            --output-file "$RUNNER_TEMP/requirements.txt"
+          pip install --require-hashes --no-deps -r "$RUNNER_TEMP/requirements.txt"
+          pip install --no-deps -e .
+
+      - name: Set up Node 26
+        uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
+        with:
+          node-version: "26"
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+
+      - name: Build the SPA
+        working-directory: frontend
+        run: |
+          npm ci
+          npm run build
+          npx playwright install --with-deps chromium
+
+      - name: Generate a throwaway Fernet key
+        run: echo "HANGAR_SECRET_KEY=$(python -c 'from cryptography.fernet import Fernet; print(Fernet.generate_key().decode())')" >> "$GITHUB_ENV"
+
+      - name: Seed 500 repos across 4 connections
+        run: python scripts/perf/seed_overview_fleet.py --repos 500 --connections 4
+
+      - name: Serve on :8106
+        working-directory: backend
+        run: |
+          nohup uvicorn hangar.main:app --host 127.0.0.1 --port 8106 > "$RUNNER_TEMP/hangar.log" 2>&1 &
+          for _ in $(seq 1 30); do curl -sf http://127.0.0.1:8106/health && break; sleep 1; done
+          curl -sf http://127.0.0.1:8106/api/v1/fleet/overview | python -c 'import json,sys; d=json.load(sys.stdin); assert d["summary"]["repo_count"] == 500, d["summary"]'
+
+      - name: Time the overview (3 cold contexts)
+        working-directory: frontend
+        run: |
+          nproc; lscpu | grep -m1 "Model name" || true; free -g | head -2
+          npx playwright test -c playwright.perf.config.ts
+
+      - name: Upload the report and server log
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: overview-perf
+          path: |
+            frontend/playwright-report-perf
+            ${{ runner.temp }}/hangar.log

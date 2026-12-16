@@ -1,7 +1,7 @@
 """add agent tokens and agent verifications (spec 008)
 
 Revision ID: e8a6c0de4a11
-Revises: c05e7a1b9d42
+Revises: f6a7b8c9d0e1
 Create Date: 2026-12-15 18:00:00.000000
 
 """
@@ -15,7 +15,7 @@ from alembic import op
 
 # revision identifiers, used by Alembic.
 revision: str = "e8a6c0de4a11"
-down_revision: str | None = "c05e7a1b9d42"
+down_revision: str | None = "f6a7b8c9d0e1"
 branch_labels: str | Sequence[str] | None = None
 depends_on: str | Sequence[str] | None = None
 

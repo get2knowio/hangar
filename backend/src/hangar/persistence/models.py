@@ -32,12 +32,14 @@ from hangar.domain.models import (
     ProviderConnection,
     PullRequestSummary,
     Repo,
+    SyncErrorCode,
     UnknownReason,
 )
 from hangar.persistence.db import Base
 
 # An unrecognized stored reason is dropped (reads as "undeterminable") rather than raising.
 _UNKNOWN_REASON_VALUES = frozenset(r.value for r in UnknownReason)
+_SYNC_ERROR_VALUES = frozenset(e.value for e in SyncErrorCode)
 
 
 class ConnectionRow(Base):
@@ -71,7 +73,13 @@ class ConnectionRow(Base):
     # Optional repo allowlist (JSON list of repo names). NULL = watch all repos the
     # credential can see; a list scopes the connection to exactly those repos.
     repo_allowlist: Mapped[list[str] | None] = mapped_column(JSON, nullable=True)
+    # Last SUCCESSFUL observation (an attempt with outcome ok) — spec 006 FR-002.
     last_sync_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    # Latest attempt, whatever its outcome, and its SyncAttempt summary (spec 006 FR-001).
+    last_attempt_at: Mapped[datetime | None] = mapped_column(
+        DateTime(timezone=True), nullable=True
+    )
+    last_attempt: Mapped[dict | None] = mapped_column(JSON, nullable=True)
     created_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
 
     def to_domain(self) -> ProviderConnection:
@@ -88,6 +96,8 @@ class ConnectionRow(Base):
             installation_id=self.installation_id,
             repo_allowlist=list(self.repo_allowlist) if self.repo_allowlist is not None else None,
             last_sync_at=self.last_sync_at,
+            last_attempt_at=self.last_attempt_at,
+            last_attempt=dict(self.last_attempt) if self.last_attempt is not None else None,
             has_credential=self.credential_ciphertext is not None,
             is_demo=bool(self.is_demo),
         )
@@ -123,7 +133,17 @@ class RepoRow(Base):
     license_spdx: Mapped[str | None] = mapped_column(String(64), nullable=True)
     # Captured open PRs (title/number/url/kind/created_at/draft) for the activity strip.
     pull_requests: Mapped[list | None] = mapped_column(JSON, nullable=True)
+    # Last successful observation (fresh read or revalidated 304).
     last_evaluated_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    # Spec 006 freshness: last attempt, its error code (NULL after a success), the provider's
+    # stable repo id (rename matching) and the webhook ordering state (R7):
+    # {"watermark": iso, "ci_at": iso|null, "prs": {"<n>": {"open", "bot", "at"}}}.
+    last_attempt_at: Mapped[datetime | None] = mapped_column(
+        DateTime(timezone=True), nullable=True
+    )
+    sync_error: Mapped[str | None] = mapped_column(String(32), nullable=True)
+    provider_repo_id: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    event_state: Mapped[dict | None] = mapped_column(JSON, nullable=True)
 
     def to_domain(self) -> Repo:
         a = self.alerts or {}
@@ -154,6 +174,13 @@ class RepoRow(Base):
             license_spdx=self.license_spdx,
             pull_requests=[PullRequestSummary(**p) for p in (self.pull_requests or [])],
             last_evaluated_at=self.last_evaluated_at,
+            last_attempt_at=self.last_attempt_at,
+            sync_error=(
+                SyncErrorCode(self.sync_error)
+                if self.sync_error in _SYNC_ERROR_VALUES
+                else (SyncErrorCode.error if self.sync_error else None)
+            ),
+            provider_repo_id=self.provider_repo_id,
         )
 
 

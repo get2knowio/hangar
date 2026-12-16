@@ -162,15 +162,32 @@ implementation = [
   "backend/src/hangar/api/fleet.py",
   "backend/src/hangar/services/overview.py",
   "frontend/src/screens/Overview.tsx",
+  "scripts/perf/seed_overview_fleet.py",
+  "frontend/tests/perf/overview.perf.spec.ts",
+  ".github/workflows/overview-perf.yml",
 ]
-missing_proof = "Packaged run against ~500 repositories spread over several real connections, timing page load in a browser (the existing test inserts 500 rows into one connection and times only the JSON API). Discovery is unpaginated (GitHub per_page=100 at adapter.py:258-268, Gitea limit=50), so one connection never exceeds 100/50 repos."
+missing_proof = "A packaged run on the documented SQLite host with ~500 repos cached from several REAL connections (#225). Spec 006 adds a browser timing (frontend/tests/perf/overview.perf.spec.ts, run in CI by .github/workflows/overview-perf.yml) against the production SPA build served by a source checkout, with a seeded fixture fleet on demo-flagged connections; discovery is now paginated (GitHub 100/page, Gitea 50/page) up to HANGAR_DISCOVERY_MAX_REPOS."
 status = "unverified"
-follow_up = ["spec 04"]
+follow_up = ["#225"]
 
 [[claim.tests]]
 path = "backend/tests/integration/test_overview_perf.py"
 names = []
 class = "mocked"
+
+[[claim.tests]]
+path = "backend/tests/integration/test_reads_make_no_provider_calls.py"
+names = []
+class = "mocked"
+
+[[claim.evidence]]
+date = 2026-12-15
+class = "mocked"
+environment = "Local source checkout of branch 006-honest-fleet-freshness: production SPA build served by uvicorn on :8106, seeded SQLite database, system Chrome; no packaged image, no real provider"
+steps = "HANGAR_DATABASE_URL=sqlite+aiosqlite:///perf.db python scripts/perf/seed_overview_fleet.py --repos 500 --connections 4; uvicorn hangar.main:app --port 8106 with HANGAR_STATIC_DIR=frontend/dist; cd frontend && HANGAR_PERF_CHROME=/usr/bin/google-chrome npx playwright test -c playwright.perf.config.ts"
+expected = "Three cold browser contexts each reach a usable overview (tiles, '500 repos', first row) in under 5000 ms with no POST to the API."
+observed = "993 / 957 / 937 ms on Linux 6.18.44 (4 x Intel Xeon @ 2.10GHz, 16 GiB RAM), Chrome for Testing 158.0.8127.88, SQLite, 500 repos across 4 connections. The run fails as expected when told to expect 499 repos. Fixture data on demo-flagged connections, source checkout (not the packaged image)."
+revision = "669a8c87cb761510cd11d03fff4c0018839cacfd"
 
 [[claim]]
 id = "SC-002"
@@ -237,10 +254,28 @@ journey = "An operator creates a repo in a connected scope and sees it in Hangar
 owner = "@pofallon"
 role = "product"
 implementation = ["backend/src/hangar/services/sync.py:118-180"]
-missing_proof = "A real-provider run creating a repository and observing it after one sync cycle (sync is faked in tests; discovery has respx coverage only). Discovery is capped and allowlisted connections never add new repos."
+missing_proof = "A real-provider run creating, renaming, archiving and deleting repositories and observing each after one sync cycle (#225). Mocked proof now covers full pagination, rename by provider id, archived and deleted repos leaving the fleet only on a complete listing, and new repos observed first under the per-cycle budget. Allowlisted connections still never add new repos (by design)."
 status = "unverified"
-follow_up = ["spec 04"]
-tests = []
+follow_up = ["#225"]
+
+[[claim.tests]]
+path = "backend/tests/integration/test_discovery_reconcile.py"
+names = []
+class = "mocked"
+
+[[claim.tests]]
+path = "backend/tests/integration/test_sync_budget_and_overlap.py"
+names = ["test_new_repos_are_observed_before_previously_observed_ones", "test_every_repo_is_observed_within_ceil_n_over_budget_cycles"]
+class = "mocked"
+
+[[claim.evidence]]
+date = 2026-12-15
+class = "mocked"
+environment = "Worktree of branch 006-honest-fleet-freshness, hermetic pytest with respx-mocked GitHub/Gitea and scripted providers on a per-test SQLite database; no packaged image, no real provider"
+steps = "cd backend && pytest tests/integration/test_discovery_reconcile.py tests/integration/test_sync_budget_and_overlap.py"
+expected = "A repo listed by an authoritative discovery is observed within one cycle (or ceil(N/budget) cycles past the budget); nothing is pruned from a partial listing."
+observed = "All pass: GitHub 3-page (250) and Gitea 3-page (107) discovery; deleted and archived repos leave only on a complete listing; a rename keeps snapshot and remediation state; a failed page, the cap, a forbidden org listing and a missing owner prune nothing; a never-attempted repo goes first."
+revision = "669a8c87cb761510cd11d03fff4c0018839cacfd"
 
 [[claim]]
 id = "SC-004"
@@ -478,10 +513,13 @@ implementation = [
   "backend/src/hangar/services/sync.py",
   "backend/src/hangar/api/system.py",
   "frontend/src/app/Topbar.tsx",
+  "backend/src/hangar/services/freshness.py",
+  "frontend/src/lib/freshness.ts",
+  "frontend/src/screens/Providers.tsx",
 ]
-missing_proof = "A packaged run with the provider blocked, showing last-sync per connection. `last_sync_at` bumps even when every interrogation fails, the Topbar shows the newest sync across connections, and ETags are memory-only."
+missing_proof = "A packaged run with the provider blocked, showing last attempt, last success and coverage per connection (#225). Fixed in spec 006 and proven mocked: last_sync_at advances only on an ok attempt, every attempt is recorded with its outcome and reason, the Topbar shows the OLDEST success plus an 'N stale' chip, and the Providers card shows the three facts. ETags remain memory-only (#226)."
 status = "unverified"
-follow_up = ["spec 04"]
+follow_up = ["#225"]
 beta_gating = true
 
 [[claim.tests]]
@@ -499,6 +537,25 @@ path = "backend/tests/unit/test_honest_state.py"
 names = []
 class = "mocked"
 
+[[claim.tests]]
+path = "backend/tests/integration/test_sync_freshness.py"
+names = []
+class = "mocked"
+
+[[claim.tests]]
+path = "frontend/tests/unit/freshness.test.tsx"
+names = []
+class = "mocked"
+
+[[claim.evidence]]
+date = 2026-12-15
+class = "mocked"
+environment = "Worktree of branch 006-honest-fleet-freshness, hermetic pytest with respx-mocked GitHub/Gitea and scripted providers on a per-test SQLite database; no packaged image, no real provider"
+steps = "cd backend && pytest tests/integration/test_sync_freshness.py; cd frontend && npm test"
+expected = "Failures never advance last success, never drop the last good snapshot, and are visible per connection and per repo."
+observed = "All pass: discovery failure, unreadable credential, quota at discovery, one bad repo among healthy ones and an all-failing cycle keep the snapshots and record a failed or partial attempt without advancing last_sync_at (regression); coverage counts fresh/stale/failing; the SPA reports a refresh as successful only when every live attempt ended ok."
+revision = "669a8c87cb761510cd11d03fff4c0018839cacfd"
+
 [[claim]]
 id = "SC-010"
 title = "No provider bursts on the read path"
@@ -509,9 +566,9 @@ journey = "An operator opens the dashboard repeatedly."
 owner = "@pofallon"
 role = "operator"
 implementation = ["backend/src/hangar/providers/github/adapter.py:205-250"]
-missing_proof = "A call-count and quota measurement on a real provider across several poll cycles. Only /repos/{o}/{r} is conditional (about 18 other GETs per repo per cycle are not), the repo-picker GET is live, and no call-count test exists."
+missing_proof = "A call-count and quota measurement on a real provider across several poll cycles (#225). Mocked measurement now exists: last_attempt.requests equals the HTTP requests respx saw, 1 listing request per 100 repos plus 65 per interrogated repo; dashboard reads make no provider request. At 65 requests per repo, the default budget of 500 repos per cycle can exceed GitHub's 5,000 requests/hour; a rate limit now stops the cycle and backs off instead of being recorded as a permission unknown (#226)."
 status = "unverified"
-follow_up = ["spec 04"]
+follow_up = ["#225", "#226"]
 beta_gating = true
 
 [[claim.tests]]
@@ -523,6 +580,30 @@ class = "mocked"
 path = "backend/tests/integration/test_github_live.py"
 names = []
 class = "mocked"
+
+[[claim.tests]]
+path = "backend/tests/integration/test_request_measurement.py"
+names = []
+class = "mocked"
+
+[[claim.tests]]
+path = "backend/tests/integration/test_reads_make_no_provider_calls.py"
+names = []
+class = "mocked"
+
+[[claim.tests]]
+path = "backend/tests/integration/test_sync_budget_and_overlap.py"
+names = []
+class = "mocked"
+
+[[claim.evidence]]
+date = 2026-12-15
+class = "mocked"
+environment = "Worktree of branch 006-honest-fleet-freshness, hermetic pytest with respx-mocked GitHub/Gitea and scripted providers on a per-test SQLite database; no packaged image, no real provider"
+steps = "cd backend && pytest -s tests/integration/test_request_measurement.py tests/integration/test_reads_make_no_provider_calls.py tests/integration/test_sync_budget_and_overlap.py"
+expected = "Requests per cycle are measured, not estimated; reads cause none; quota exhaustion stops the cycle with bounded retries."
+observed = "Meter equals respx's request count for fleets of 1, 100 and 250 repos: listing pages 1/2/3, 65 requests per interrogated repo (full 250-repo cycle = 16,253). A second cycle revalidates every listing page with 304s. Nine dashboard read endpoints, three times each, made 0 provider requests. A rate-limited 403 raises after 1 request (no hour-long retry sleep) and is not recorded as forbidden."
+revision = "669a8c87cb761510cd11d03fff4c0018839cacfd"
 
 [[claim]]
 id = "README-IMAGE-MULTIARCH"
@@ -602,9 +683,9 @@ implementation = [
   "backend/src/hangar/services/sync.py",
   "backend/src/hangar/api/fleet.py",
 ]
-missing_proof = "A packaged run counting provider calls during page loads. The repo-picker GET is live."
+missing_proof = "A packaged run counting provider calls during page loads (#225). Mocked: overview, scorecard, catalog, policy, providers, audit, health and repo detail make 0 provider requests with live GitHub and Gitea connections. The repo picker GET stays live by design (an explicit listing the operator opens)."
 status = "unverified"
-follow_up = ["spec 04"]
+follow_up = ["#225"]
 
 [[claim.tests]]
 path = "backend/tests/unit/test_provider_resilience.py"
@@ -613,6 +694,11 @@ class = "mocked"
 
 [[claim.tests]]
 path = "backend/tests/integration/test_readpath_scope.py"
+names = []
+class = "mocked"
+
+[[claim.tests]]
+path = "backend/tests/integration/test_reads_make_no_provider_calls.py"
 names = []
 class = "mocked"
 
@@ -625,9 +711,9 @@ journey = "An operator leaves Hangar polling a large fleet."
 owner = "@pofallon"
 role = "operator"
 implementation = ["backend/src/hangar/providers/github/adapter.py:205-250"]
-missing_proof = "A real-provider run measuring rate-limit consumption across consecutive unchanged polls; Gitea has no conditional requests."
+missing_proof = "A real-provider run measuring rate-limit consumption across consecutive unchanged polls (#225). Spec 006 makes the repo listing conditional (a second cycle's listing pages are 304s) but per-repo sub-resource reads are still unconditional (about 64 per repo in the mocked measurement), ETags are memory-only and Gitea sends no conditional requests, so an unchanged poll still costs quota (#226)."
 status = "contradicted"
-follow_up = ["spec 04"]
+follow_up = ["#225", "#226"]
 
 [[claim.tests]]
 path = "backend/tests/integration/test_github_live.py"
@@ -642,6 +728,11 @@ steps = "Read the GitHub adapter's interrogation path (adapter.py:205-250) and c
 expected = "Every request in an unchanged poll is conditional."
 observed = "Only the /repos/{owner}/{repo} request is conditional. About 18 sub-resource GETs per repo per cycle are unconditional, so an unchanged poll does consume quota. ETags are held in memory only. Gitea sends no conditional requests."
 revision = "5ebdb6492a7ac2906151cfc2458889e05f2990de"
+
+[[claim.tests]]
+path = "backend/tests/integration/test_request_measurement.py"
+names = ["test_second_cycle_revalidates_the_listing"]
+class = "mocked"
 
 [[claim]]
 id = "README-CONNECTION-SCOPE"
@@ -1041,10 +1132,11 @@ role = "security"
 implementation = [
   "backend/src/hangar/main.py:122-158",
   "backend/src/hangar/providers/github/adapter.py",
+  "backend/src/hangar/services/webhooks.py",
 ]
-missing_proof = "A packaged run posting signed, unsigned and wrongly signed deliveries. The App manifest disables webhooks, so this path is not reachable from the built-in flow."
+missing_proof = "A packaged run posting signed, unsigned, wrongly signed and redelivered deliveries to a real provider webhook (#225). Mocked: a delivery signed for another connection or with a wrong secret is refused 401; duplicate and out-of-order deliveries are idempotent (counts never negative, bot counts correct); a missed delivery is reconciled by the next poll. The App manifest still disables webhooks."
 status = "unverified"
-follow_up = ["spec 04"]
+follow_up = ["#225"]
 
 [[claim.tests]]
 path = "backend/tests/integration/test_security_fixes.py"
@@ -1058,6 +1150,11 @@ class = "mocked"
 
 [[claim.tests]]
 path = "backend/tests/unit/test_gitea_webhook_signature.py"
+names = []
+class = "mocked"
+
+[[claim.tests]]
+path = "backend/tests/integration/test_webhook_ordering.py"
 names = []
 class = "mocked"
 
@@ -1754,6 +1851,156 @@ follow_up = ["spec 08", "#216"]
 
 [[claim.tests]]
 path = "backend/tests/unit/test_contract_consistency.py"
+names = []
+class = "mocked"
+
+[[claim]]
+id = "OPS-BACKUP-RESTORE"
+title = "A consistent backup restores into a clean instance with state and audit intact"
+claim = "scripts/ops/backup.sh takes an integrity-checked online backup of a running instance with a checksummed manifest and no key. scripts/ops/restore.sh verifies it and restores it into a clean volume. The restored instance keeps its connections, selections, cached findings, suppressions, pending PRs, policy and audit trail, and its credentials decrypt only with the original key."
+source = "spec 007 FR-003..FR-005, US1"
+journey = "An operator loses the host and restores the last backup into a fresh instance."
+owner = "@pofallon"
+role = "operator"
+implementation = ["scripts/ops/hangar_backup.py", "scripts/ops/backup.sh", "scripts/ops/restore.sh", "docs/operations/backup-restore.md"]
+missing_proof = "The packaged rehearsal (image.yml, restore-clean-instance) on a merged revision, and the owner drill on a real replacement host with real provider credentials (#223)."
+status = "unverified"
+follow_up = ["#223"]
+
+[[claim.evidence]]
+date = 2026-12-15
+class = "packaged"
+environment = "GitHub-hosted ubuntu-24.04 (amd64) and ubuntu-24.04-arm (arm64) runners, Image workflow job 'Upgrade & recovery rehearsal' on PR #224; PR image built from the merge ref 1f7feb2 and loaded locally (never pushed); previous image ghcr.io/get2knowio/hangar@sha256:fd57a43e07e796d204d5b181ac712f8260f8ebbe464522b5a62708dc512c9c77 (v0.3.11). digest = the amd64 PR image's local image ID (arm64: sha256:357c64ae33c833948e9cf70d777f2ee66cc4fb247294eefb40baa2a94bf13395)."
+steps = "python3 scripts/ops/rehearse.py --image hangar:rehearsal --previous <v0.3.11 digest> --platform <platform> (scenarios: backup-pre-upgrade, upgrade-2, restore-clean-instance); run https://github.com/get2knowio/hangar/actions/runs/49676627571, PR head 806ddb3ebb32a896ebfb2b48e27e7f25c5a701f0"
+expected = "A verified backup of a running instance restores into a new volume; the restored instance has the backup's counts and decryptable credentials."
+observed = "Both platforms passed: backup.sh took a verified backup of the running instance (0.3/0.2 s); restore.sh restored it into a new volume (0.7/0.4 s); the restored isolated forward-auth instance had the manifest's counts, credentials ok 1 / unreadable 0, connections, selection, suppressions, captured PRs, pending PR #143, policy and audit; recovery end to end took 6.8 s (amd64) and 4.3 s (arm64). The seeded connection points at an unroutable host, so real-provider credential use is not proven (#223)."
+revision = "806ddb3ebb32a896ebfb2b48e27e7f25c5a701f0"
+digest = "sha256:befa9dc19b8a7b18f9cf23d61c3ed8d62366640c9a2b7f8f6d2307c576f32223"
+
+[[claim.tests]]
+path = "backend/tests/unit/test_backup_tool.py"
+names = []
+class = "mocked"
+
+[[claim.tests]]
+path = "backend/tests/integration/test_upgrade_from_release.py"
+names = ["test_backup_restore_into_a_clean_instance_keeps_state_and_audit_continuity"]
+class = "mocked"
+
+[[claim]]
+id = "OPS-UPGRADE"
+title = "Upgrading from the last release preserves every piece of operator state"
+claim = "Starting this image on a v0.3.11 volume writes a pre-migration backup first. It then migrates in one transaction to the packaged head, keeping every seeded row, and the same backup upgraded twice yields identical content. A restart at head migrates nothing and takes no backup."
+source = "spec 007 FR-006..FR-008, US2"
+journey = "An operator pulls the new image and restarts Hangar on the existing volume."
+owner = "@pofallon"
+role = "operator"
+implementation = ["backend/src/hangar/persistence/db.py", "backend/src/hangar/migrations/env.py", "docs/operations/upgrade-rollback.md"]
+missing_proof = "The packaged rehearsal (image.yml, upgrade-1/upgrade-2/restart-noop) observed passing on a merged revision with the image digest recorded."
+status = "unverified"
+follow_up = ["#223"]
+
+[[claim.evidence]]
+date = 2026-12-15
+class = "packaged"
+environment = "GitHub-hosted ubuntu-24.04 (amd64) and ubuntu-24.04-arm (arm64) runners, Image workflow job 'Upgrade & recovery rehearsal' on PR #224; PR image built from the merge ref 1f7feb2 and loaded locally (never pushed); previous image ghcr.io/get2knowio/hangar@sha256:fd57a43e07e796d204d5b181ac712f8260f8ebbe464522b5a62708dc512c9c77 (v0.3.11). digest = the amd64 PR image's local image ID (arm64: sha256:357c64ae33c833948e9cf70d777f2ee66cc4fb247294eefb40baa2a94bf13395)."
+steps = "python3 scripts/ops/rehearse.py --image hangar:rehearsal --previous <v0.3.11 digest> --platform <platform> (scenarios: seed-previous, backup-pre-upgrade, upgrade-1, restart-noop, upgrade-2); run https://github.com/get2knowio/hangar/actions/runs/49676627571, PR head 806ddb3ebb32a896ebfb2b48e27e7f25c5a701f0"
+expected = "The PR image upgrades a seeded v0.3.11 volume to the packaged head with every seeded item intact; a second upgrade from the same backup is identical; a restart migrates nothing."
+observed = "Both platforms passed: the upgrade logged schema.migrate.backup, legacy_reconcile and complete, reached revision c05e7a1b9d42 with baseline counts and every API check, and was healthy in 1.7 s (amd64) and 1.1 s (arm64). A restart logged schema.migrate.current and wrote no new backup. The second upgrade from the same backup gave the same counts and content digest."
+revision = "806ddb3ebb32a896ebfb2b48e27e7f25c5a701f0"
+digest = "sha256:befa9dc19b8a7b18f9cf23d61c3ed8d62366640c9a2b7f8f6d2307c576f32223"
+
+[[claim.tests]]
+path = "backend/tests/integration/test_upgrade_from_release.py"
+names = []
+class = "mocked"
+
+[[claim]]
+id = "OPS-STARTUP-FAILSAFE"
+title = "Startup fails safe on an unavailable database, a failed migration or the wrong key"
+claim = "Hangar refuses to start, changing nothing, when the database cannot be opened or is locked (startup.database_unavailable) or when its revision is unknown. A failed migration rolls back completely, leaving the database at its starting revision (startup.migration_failed), so a retry after fixing the cause is safe. A wrong HANGAR_SECRET_KEY leaves stored ciphertext untouched, reports the unreadable credentials (startup.credentials_unreadable) and refuses live provider actions."
+source = "spec 007 FR-009..FR-010, US3"
+journey = "An operator's start fails and the logs say what happened and whether a retry is safe."
+owner = "@pofallon"
+role = "operator"
+implementation = ["backend/src/hangar/persistence/db.py", "backend/src/hangar/main.py", "docs/operations/failure-signals.md"]
+missing_proof = "The packaged rehearsal (image.yml, interrupted-migration-*, database-unavailable-*, wrong-key, newer-revision-refused) observed passing on a merged revision."
+status = "unverified"
+follow_up = ["#223"]
+
+[[claim.evidence]]
+date = 2026-12-15
+class = "packaged"
+environment = "GitHub-hosted ubuntu-24.04 (amd64) and ubuntu-24.04-arm (arm64) runners, Image workflow job 'Upgrade & recovery rehearsal' on PR #224; PR image built from the merge ref 1f7feb2 and loaded locally (never pushed); previous image ghcr.io/get2knowio/hangar@sha256:fd57a43e07e796d204d5b181ac712f8260f8ebbe464522b5a62708dc512c9c77 (v0.3.11). digest = the amd64 PR image's local image ID (arm64: sha256:357c64ae33c833948e9cf70d777f2ee66cc4fb247294eefb40baa2a94bf13395)."
+steps = "python3 scripts/ops/rehearse.py --image hangar:rehearsal --previous <v0.3.11 digest> --platform <platform> (scenarios: interrupted-migration-readonly, interrupted-migration-killed, database-unavailable-path, database-unavailable-locked, wrong-key, newer-revision-refused); run https://github.com/get2knowio/hangar/actions/runs/49676627571, PR head 806ddb3ebb32a896ebfb2b48e27e7f25c5a701f0"
+expected = "Each fault stops startup with its named signal (or, for a wrong key, starts and reports) and changes nothing; the retry converges."
+observed = "Both platforms passed. A read-only database exited non-zero with startup.migration_failed, left the database pre-Alembic with baseline counts, and the retry converged. Ten kills each left the database pre-Alembic or at head with baseline counts; none landed inside the migration transaction in this run, so mid-transaction rollback rests on the hermetic tests. A missing path and a held exclusive lock exited with startup.database_unavailable. The wrong key started with startup.credentials_unreadable, refused the live listing with 409 and left the content digest unchanged. An unknown revision exited with startup.migration_failed naming it."
+revision = "806ddb3ebb32a896ebfb2b48e27e7f25c5a701f0"
+digest = "sha256:befa9dc19b8a7b18f9cf23d61c3ed8d62366640c9a2b7f8f6d2307c576f32223"
+
+[[claim.tests]]
+path = "backend/tests/integration/test_startup_recovery.py"
+names = []
+class = "mocked"
+
+[[claim.tests]]
+path = "backend/tests/integration/test_container_migrations.py"
+names = []
+class = "mocked"
+
+[[claim]]
+id = "OPS-ROLLBACK"
+title = "Rollback restores the pre-upgrade backup and runs the previous image"
+claim = "Restoring the pre-upgrade backup (or the automatic pre-migration backup) and starting the previous image (v0.3.11) brings back the exact pre-upgrade state. An image-only downgrade on an upgraded volume is unsupported and documented as such."
+source = "spec 007 FR-001, FR-018, US4"
+journey = "An upgrade misbehaves and the operator goes back to the release they had."
+owner = "@pofallon"
+role = "operator"
+implementation = ["scripts/ops/restore.sh", "docs/operations/upgrade-rollback.md"]
+missing_proof = "The packaged rehearsal (image.yml, rollback) observed passing on a merged revision."
+status = "unverified"
+follow_up = ["#223"]
+
+[[claim.evidence]]
+date = 2026-12-15
+class = "packaged"
+environment = "GitHub-hosted ubuntu-24.04 (amd64) and ubuntu-24.04-arm (arm64) runners, Image workflow job 'Upgrade & recovery rehearsal' on PR #224; PR image built from the merge ref 1f7feb2 and loaded locally (never pushed); previous image ghcr.io/get2knowio/hangar@sha256:fd57a43e07e796d204d5b181ac712f8260f8ebbe464522b5a62708dc512c9c77 (v0.3.11). digest = the amd64 PR image's local image ID (arm64: sha256:357c64ae33c833948e9cf70d777f2ee66cc4fb247294eefb40baa2a94bf13395)."
+steps = "python3 scripts/ops/rehearse.py --image hangar:rehearsal --previous <v0.3.11 digest> --platform <platform> (scenarios: rollback, image-only-downgrade); run https://github.com/get2knowio/hangar/actions/runs/49676627571, PR head 806ddb3ebb32a896ebfb2b48e27e7f25c5a701f0"
+expected = "The pre-upgrade backup restored with the v0.3.11 image into a new volume starts v0.3.11 healthy with the pre-upgrade counts."
+observed = "Both platforms passed: v0.3.11 was healthy in 1.4 s (amd64) and 0.8 s (arm64) on the restored pre-upgrade backup, which had no Alembic stamp and baseline counts. Observation (non-gating): v0.3.11 also starts on an upgraded volume without refusing, which is why the runbook says an image-only downgrade is unsupported."
+revision = "806ddb3ebb32a896ebfb2b48e27e7f25c5a701f0"
+digest = "sha256:befa9dc19b8a7b18f9cf23d61c3ed8d62366640c9a2b7f8f6d2307c576f32223"
+
+[[claim.tests]]
+path = "backend/tests/integration/test_upgrade_from_release.py"
+names = ["test_rollback_restores_the_pre_upgrade_state"]
+class = "mocked"
+
+[[claim]]
+id = "OPS-DRILL-ISOLATION"
+title = "A restored drill instance cannot contact production providers"
+claim = "With HANGAR_ISOLATE_PROVIDERS=true every provider call for a live connection is refused with 409: sync, remediation, merges, repo listing, the GitHub App flow and connection removal. The scheduler does not start, and the access posture warns. The setting adds a refusal and weakens no access gate, and any value other than true/false refuses startup."
+source = "spec 007 FR-011..FR-014, US5"
+journey = "An operator rehearses recovery from a production backup without touching production repositories."
+owner = "@pofallon"
+role = "security"
+implementation = ["backend/src/hangar/isolation.py", "backend/src/hangar/providers/registry.py", "backend/src/hangar/main.py", "docs/operations/recovery-drill.md"]
+missing_proof = "The packaged rehearsal (image.yml, restore-clean-instance isolation checks) observed passing on a merged revision; the owner drill on a replacement host (#223)."
+status = "unverified"
+follow_up = ["#223"]
+
+[[claim.evidence]]
+date = 2026-12-15
+class = "packaged"
+environment = "GitHub-hosted ubuntu-24.04 (amd64) and ubuntu-24.04-arm (arm64) runners, Image workflow job 'Upgrade & recovery rehearsal' on PR #224; PR image built from the merge ref 1f7feb2 and loaded locally (never pushed); previous image ghcr.io/get2knowio/hangar@sha256:fd57a43e07e796d204d5b181ac712f8260f8ebbe464522b5a62708dc512c9c77 (v0.3.11). digest = the amd64 PR image's local image ID (arm64: sha256:357c64ae33c833948e9cf70d777f2ee66cc4fb247294eefb40baa2a94bf13395)."
+steps = "python3 scripts/ops/rehearse.py --image hangar:rehearsal --previous <v0.3.11 digest> --platform <platform> (scenarios: restore-clean-instance); run https://github.com/get2knowio/hangar/actions/runs/49676627571, PR head 806ddb3ebb32a896ebfb2b48e27e7f25c5a701f0"
+expected = "With HANGAR_ISOLATE_PROVIDERS=true behind forward-auth, anonymous and secret-less requests are refused, the isolation warning and log signal appear, live listing and connection removal return 409, and a demo remediation still audits."
+observed = "Both platforms passed: anonymous and identity-without-proxy-secret requests were refused (401/403); posture carried provider-isolation; startup.provider_isolation was logged; GET /providers/gh-rehearsal-org/repos and DELETE /providers/gh-rehearsal-org returned 409; a demo remediation added exactly one audit entry by 'operator' on top of the restored ones. Proof is from a fixture connection on one runner, not a real replacement host (#223)."
+revision = "806ddb3ebb32a896ebfb2b48e27e7f25c5a701f0"
+digest = "sha256:befa9dc19b8a7b18f9cf23d61c3ed8d62366640c9a2b7f8f6d2307c576f32223"
+
+[[claim.tests]]
+path = "backend/tests/integration/test_provider_isolation.py"
 names = []
 class = "mocked"
 

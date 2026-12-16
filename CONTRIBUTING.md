@@ -248,11 +248,14 @@ UI). Full list with comments lives in [`deploy/.env.example`](deploy/.env.exampl
 | `HANGAR_DATABASE_URL` | no | `sqlite+aiosqlite:///./hangar.db` | Full SQLAlchemy URL escape hatch (used only when no `HANGAR_POSTGRES_HOST`). |
 | `HANGAR_POLL_INTERVAL_SECONDS` | no | `300` | Per-connection poll ceiling (ETag/webhook-driven). |
 | `HANGAR_STALE_AFTER_SECONDS` | no | `900` | Age after which a cached snapshot is flagged "stale" in the UI. |
+| `HANGAR_SYNC_REPOS_PER_CYCLE` | no | `500` | Max repos interrogated per connection per poll cycle; larger connections rotate least recently attempted first. |
+| `HANGAR_DISCOVERY_MAX_REPOS` | no | `5000` | Repo-listing cap per connection; reaching it marks the listing partial (nothing is pruned). |
 | `HANGAR_GITHUB_HTTP_TIMEOUT_SECONDS` | no | `30` | Per-request timeout for provider calls, so one hung request can't stall the poll cycle. |
 | `HANGAR_GITHUB_MAX_CONCURRENCY` | no | `8` | Max concurrent provider sub-requests per repo interrogation (lower it if you hit GitHub's secondary rate limit). |
 | `HANGAR_WEBHOOK_SECRET` | no | — | HMAC secret for inbound provider webhooks; webhooks are refused (fail-closed) when unset. |
 | `HANGAR_AGENT_ACCESS` | no | `false` | Opt-in MCP agent channel (spec 008). When `true`, `/api/v1/agent/` accepts operator-issued, scoped, expiring agent tokens; refused otherwise. Opens no other path and weakens no gate. See `docs/agent-mcp.md`. |
 | `HANGAR_SEED_DEMO_DATA` | no | `false` | Load sample fixtures on first boot (offline demo). Production runs against real connections. |
+| `HANGAR_ISOLATE_PROVIDERS` | no | `false` | Restore drill: live connections never contact their providers (sync, remediation, repo listing, GitHub App flow and connection removal are refused) and the poller does not start. Only restricts; an unreadable value refuses to start. See [docs/operations/recovery-drill.md](docs/operations/recovery-drill.md). |
 | `HANGAR_STATIC_DIR` | no³ | — (image: `/app/static`) | Directory of the built SPA served at `/`. Set by the container image; don't override in a container. |
 | `HANGAR_DOMAIN` | compose | `example.com` | Base domain for the Traefik router rule; used by `docker-compose.yml` only. |
 | `HANGAR_IMAGE` | compose | `ghcr.io/get2knowio/hangar:latest` | Published image tag; used by `docker-compose.example.yml` only. |
@@ -518,6 +521,12 @@ needs Docker; see [`deploy/acceptance/README.md`](deploy/acceptance/README.md).
   `asyncpg` driver ships in the image, so no rebuild is needed; the same SQLAlchemy models and
   Alembic migrations target both engines. (For local Postgres testing outside Docker, install
   the driver with `pip install -e '.[dev,postgres]'`.)
+- **Backup, upgrade and recovery** are an operator runbook in
+  [`docs/operations/`](docs/operations/README.md): the persistent-state inventory, consistent
+  backups (`scripts/ops/backup.sh`), restore, upgrade from the last release, rollback, the
+  drill isolation switch and the startup failure signals. They are rehearsed on every PR by the
+  `Upgrade & recovery rehearsal` job (`scripts/ops/rehearse.py`). Postgres is not covered: it
+  is unrehearsed and not claimed.
 
 ---
 

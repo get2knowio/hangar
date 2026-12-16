@@ -47,7 +47,8 @@ def test_parse_webhook_normalizes_ci_and_pr_events() -> None:
 
     ci = _adapter.parse_webhook(
         {"X-GitHub-Event": "check_suite"},
-        json.dumps({"repository": {"name": "r"}, "check_suite": {"conclusion": "failure"}}).encode(),
+        json.dumps({"repository": {"name": "r", "default_branch": "main"},
+                    "check_suite": {"conclusion": "failure", "head_branch": "main"}}).encode(),
     )
     assert ci is not None and ci.repo_name == "r" and ci.ci_status == "fail"
 
@@ -55,10 +56,12 @@ def test_parse_webhook_normalizes_ci_and_pr_events() -> None:
         {"X-GitHub-Event": "pull_request"},
         json.dumps(
             {"repository": {"name": "r"}, "action": "opened",
-             "pull_request": {"user": {"login": "dependabot[bot]"}}}
+             "pull_request": {"number": 7, "updated_at": "2026-12-15T10:00:00Z", "user": {"login": "dependabot[bot]"}}}
         ).encode(),
     )
-    assert pr is not None and pr.pr_delta == 1 and pr.pr_is_bot is True
+    assert pr is not None and pr.pr_number == 7 and pr.pr_open is True and pr.pr_is_bot is True
+    # Ordered by the PR's own update time (spec 006 FR-020).
+    assert pr.event_at is not None and pr.event_at.isoformat() == "2026-12-15T10:00:00+00:00"
 
 
 def test_parse_webhook_recognizes_renovate_and_humans() -> None:
@@ -69,13 +72,34 @@ def test_parse_webhook_recognizes_renovate_and_humans() -> None:
             {"X-GitHub-Event": "pull_request"},
             json.dumps(
                 {"repository": {"name": "r"}, "action": action,
-                 "pull_request": {"user": {"login": login}}}
+                 "pull_request": {"number": 7, "updated_at": "2026-12-15T10:00:00Z", "user": {"login": login}}}
             ).encode(),
         )
 
     # Renovate PRs are dependency-bot PRs, just like Dependabot.
     ren = _pr("renovate[bot]")
-    assert ren is not None and ren.pr_delta == 1 and ren.pr_is_bot is True
-    # A human PR is not a bot PR; a closed bot PR decrements (-1).
+    assert ren is not None and ren.pr_open is True and ren.pr_is_bot is True
+    # A human PR is not a bot PR; a closed bot PR is reported closed (not a -1 delta).
     assert _pr("octocat").pr_is_bot is False
-    assert _pr("renovate[bot]", "closed").pr_delta == -1
+    closed = _pr("renovate[bot]", "closed")
+    assert closed is not None and closed.pr_open is False and closed.pr_number == 7
+
+
+def test_ci_event_off_the_default_branch_is_not_applied() -> None:
+    """Regression (spec 006 review): the snapshot's CI status is the default branch's, so a
+    failing run on a feature branch must not mark the repo's CI (and its
+    ci_workflow_green determination) failing. An undeterminable branch is left to the poll."""
+    import json
+
+    def _ci(run: dict, repo: dict | None = None):
+        return _adapter.parse_webhook(
+            {"X-GitHub-Event": "workflow_run"},
+            json.dumps({"repository": repo or {"name": "r", "default_branch": "main"},
+                        "workflow_run": run}).encode(),
+        )
+
+    assert _ci({"conclusion": "failure", "head_branch": "feature/x"}) is None
+    assert _ci({"conclusion": "failure"}) is None
+    assert _ci({"conclusion": "failure", "head_branch": "main"}, {"name": "r"}) is None
+    ok = _ci({"conclusion": "success", "head_branch": "main"})
+    assert ok is not None and ok.ci_status == "pass"

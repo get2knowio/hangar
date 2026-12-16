@@ -20,6 +20,7 @@ backend/hangar.db*
 node_modules/
 frontend/dist/
 frontend/playwright-report/
+frontend/playwright-report-perf/
 frontend/test-results/
 .eslintcache
 

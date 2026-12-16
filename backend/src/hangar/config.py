@@ -161,6 +161,16 @@ class Settings(BaseSettings):
     # --- sync / poller (Constitution VI) ---
     poll_interval_seconds: int = Field(default=300)
     stale_after_seconds: int = Field(default=900)
+    # Spec 006: beyond-500 policy. Discovery pages through a connection's listing up to
+    # `discovery_max_repos` (reaching it marks the listing partial, so nothing is pruned);
+    # each cycle interrogates at most `sync_repos_per_cycle` repos, least recently attempted
+    # first, so every listed repo is attempted within ceil(N / budget) cycles. Plain knobs.
+    sync_repos_per_cycle: int = Field(
+        default=500, ge=1, description="max repos interrogated per connection per poll cycle"
+    )
+    discovery_max_repos: int = Field(
+        default=5000, ge=1, description="max repos discovered per connection (listing cap)"
+    )
     # Provider-client resilience: a hung request must not stall the whole poll cycle, and a
     # single repo's interrogation fans out many sub-requests — bound the burst so it doesn't
     # trip GitHub's secondary (concurrency) rate limits. Both are plain knobs, not security
@@ -172,6 +182,14 @@ class Settings(BaseSettings):
     # Off by default — production runs against real provider connections only. Set true
     # (or use the test/offline harness) to load the prototype sample fixtures.
     seed_demo_data: bool = Field(default=False, description="load sample fixtures on first boot")
+
+    # --- restore drill (spec 007) ---
+    # true = this instance must never reach a provider: every live connection refuses at the
+    # provider seam, the provider-reaching routes outside it answer 409, and the background
+    # poller does not start. It only restricts; it relaxes no security gate. Empty = unset.
+    isolate_providers: bool = Field(
+        default=False, description="restore drill: refuse every provider call for live connections"
+    )
 
     # --- static SPA (production single-stack) ---
     static_dir: str | None = Field(default=None, description="built SPA dir to serve at /")
@@ -186,6 +204,23 @@ class Settings(BaseSettings):
         if v in {"forward-auth", "forward_auth"}:
             return "enabled"
         return v
+
+    @field_validator("isolate_providers", mode="before")
+    @classmethod
+    def _strict_isolation(cls, v: object) -> bool:
+        # Strict on purpose (spec 007 FR-013): a value we cannot read must refuse startup, never
+        # silently run a restore drill that may contact production providers.
+        if v is None or isinstance(v, bool):
+            return bool(v)
+        text = str(v).strip().lower()
+        if text in {"", "false", "0", "no", "off"}:
+            return False
+        if text in {"true", "1", "yes", "on"}:
+            return True
+        raise ValueError(
+            "HANGAR_ISOLATE_PROVIDERS must be true or false; refusing to start rather than "
+            "guess whether this instance may contact providers"
+        )
 
     @field_validator("access_mode_select")
     @classmethod

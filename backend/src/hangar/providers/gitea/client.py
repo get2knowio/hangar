@@ -15,6 +15,7 @@ from types import TracebackType
 import httpx
 
 from hangar.domain.models import ProviderConnection
+from hangar.providers.base import ProviderRateLimited, count_request
 
 
 class _Sentinel:
@@ -29,6 +30,24 @@ class _Sentinel:
 _NOT_FOUND = _Sentinel("NOT_FOUND")
 _FORBIDDEN = _Sentinel("FORBIDDEN")
 _NO_CONTENT = _Sentinel("NO_CONTENT")
+
+
+def _raise_if_rate_limited(resp: httpx.Response) -> None:
+    """Gitea's optional API rate limiter answers 429 (a proxy may add 403 with
+    ``X-RateLimit-Remaining: 0``). Either is quota exhaustion, never "unreadable", so it
+    raises instead of becoming a sentinel that would degrade checks to unknown (spec 006)."""
+    exhausted_403 = (
+        resp.status_code == 403 and resp.headers.get("X-RateLimit-Remaining") == "0"
+    )
+    if resp.status_code == 429 or exhausted_403:
+        retry_after: float | None = None
+        raw = resp.headers.get("Retry-After")
+        if raw is not None:
+            try:
+                retry_after = float(raw)
+            except ValueError:
+                retry_after = None
+        raise ProviderRateLimited(f"Gitea rate limit: {resp.status_code}", retry_after)
 
 
 def gitea_web_base(base_url: str | None) -> str:
@@ -78,7 +97,9 @@ class GiteaClient:
 
     async def get(self, path: str, params: dict | None = None) -> object:
         """GET ``{api_base}{path}``; return the JSON body or a status sentinel."""
+        count_request()
         resp = await self._client.get(f"{self._base}{path}", params=params)
+        _raise_if_rate_limited(resp)
         if resp.status_code == 404:
             return _NOT_FOUND
         if resp.status_code in (401, 403):
@@ -91,6 +112,8 @@ class GiteaClient:
     async def post(self, path: str, json: dict) -> dict:
         """POST ``{api_base}{path}``; return the created resource. Raises on any non-2xx so a
         failed write never looks like a success (no silent no-op, Constitution VIII)."""
+        count_request()
         resp = await self._client.post(f"{self._base}{path}", json=json)
+        _raise_if_rate_limited(resp)
         resp.raise_for_status()
         return resp.json()
