@@ -43,7 +43,7 @@ provider as its login. What it has **not** proven yet: any run against a real pr
 |---|---|
 | Newest published release | **0.3.11** (2026-07-07), `ghcr.io/get2knowio/hangar:0.3.11@sha256:fd57a43e07e796d204d5b181ac712f8260f8ebbe464522b5a62708dc512c9c77` |
 | These docs describe | the **next release** — the `main` branch, unreleased |
-| What 0.3.11 lacks | everything under `[Unreleased]` in the [CHANGELOG](CHANGELOG.md): the `HANGAR_ACCESS_MODE` selector and its startup checks, provider-verified remediation, safe bulk remediation, agent access over MCP and the agent fix workflow, backup/upgrade tooling. If you run 0.3.11, follow [its own README](https://github.com/get2knowio/hangar/blob/v0.3.11/README.md). |
+| What 0.3.11 lacks | everything listed under 0.4.0 in the [CHANGELOG](CHANGELOG.md): the `HANGAR_ACCESS_MODE` selector and its startup checks, provider-verified remediation, safe bulk remediation, agent access over MCP and the agent fix workflow, backup/upgrade tooling. If you run 0.3.11, follow [its own README](https://github.com/get2knowio/hangar/blob/v0.3.11/README.md). |
 | Image tags | `latest`, `0` and `0.3` **do not** point at 0.3.11 today; 0.3.11 and earlier are unsigned. Pin a version **and** digest. |
 | Next release | through the gated, signed release pipeline; pending an owner action ([#216](https://github.com/get2knowio/hangar/issues/216)) |
 | Beta scope and evidence | the maintainer's recorded scope decision and the per-claim evidence: [release ledger](docs/release/LEDGER.md) |
