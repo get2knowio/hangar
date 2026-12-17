@@ -60,6 +60,9 @@ jobs:
       - name: Lint release tooling (ruff)
         run: ruff check ../scripts
 
+      - name: Format (ruff)
+        run: ruff format --check . ../scripts
+
       - name: Type-check (mypy)
         run: mypy
 

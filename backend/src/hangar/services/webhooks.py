@@ -61,9 +61,14 @@ async def apply_event(session: AsyncSession, event: WebhookEvent, connection_id:
     state = dict(row.event_state or {})
     watermark = _parse(state.get("watermark"))
     if at is None or watermark is None:
-        log.info("webhook.not_orderable", repo=event.repo_name, connection=connection_id,
-                 has_event_time=at is not None, has_baseline=watermark is not None,
-                 note="left for the next poll to reconcile")
+        log.info(
+            "webhook.not_orderable",
+            repo=event.repo_name,
+            connection=connection_id,
+            has_event_time=at is not None,
+            has_baseline=watermark is not None,
+            note="left for the next poll to reconcile",
+        )
         return False
 
     changed = False
@@ -81,8 +86,10 @@ async def apply_event(session: AsyncSession, event: WebhookEvent, connection_id:
             known = prs.get(key) or {}
             known_at = _parse(known.get("at"))
             if known_at is None or at > known_at:
-                prs = {**prs, key: {"open": event.pr_open, "bot": event.pr_is_bot,
-                                    "at": at.isoformat()}}
+                prs = {
+                    **prs,
+                    key: {"open": event.pr_open, "bot": event.pr_is_bot, "at": at.isoformat()},
+                }
                 state["prs"] = prs
                 row.open_prs = sum(1 for m in prs.values() if m.get("open"))
                 row.bot_prs = sum(1 for m in prs.values() if m.get("open") and m.get("bot"))
@@ -94,8 +101,12 @@ async def apply_event(session: AsyncSession, event: WebhookEvent, connection_id:
         await session.commit()
         log.info("webhook.applied", repo=event.repo_name, connection=connection_id)
     else:
-        log.info("webhook.ignored", repo=event.repo_name, connection=connection_id,
-                 note="duplicate, stale or not applicable")
+        log.info(
+            "webhook.ignored",
+            repo=event.repo_name,
+            connection=connection_id,
+            note="duplicate, stale or not applicable",
+        )
     return changed
 
 
@@ -125,9 +136,15 @@ def _apply_pr_detail(row: RepoRow, event: WebhookEvent) -> None:
     """Keep the activity strip (most recent open PRs) in step with the counts."""
     details = [p for p in (row.pull_requests or []) if p.get("number") != event.pr_number]
     if event.pr_open and event.pr is not None:
-        details.append({
-            "title": event.pr.title, "number": event.pr.number, "url": event.pr.url,
-            "kind": event.pr.kind, "created_at": event.pr.created_at, "draft": event.pr.draft,
-        })
+        details.append(
+            {
+                "title": event.pr.title,
+                "number": event.pr.number,
+                "url": event.pr.url,
+                "kind": event.pr.kind,
+                "created_at": event.pr.created_at,
+                "draft": event.pr.draft,
+            }
+        )
         details.sort(key=lambda p: p.get("created_at") or "", reverse=True)
     row.pull_requests = details[:_PR_DETAIL_CAP]

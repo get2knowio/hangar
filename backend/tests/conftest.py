@@ -69,7 +69,9 @@ def _env(monkeypatch, tmp_path) -> Iterator[None]:
     monkeypatch.delenv("HANGAR_TRUSTED_PROXY_CIDR", raising=False)
     monkeypatch.delenv("HANGAR_TRUSTED_PROXY_SECRET", raising=False)
     monkeypatch.delenv("HANGAR_FORWARD_AUTH_ALLOWED_USER", raising=False)
-    monkeypatch.delenv("HANGAR_BULK_WRITES", raising=False)  # the beta default (off) unless a test opts in
+    monkeypatch.delenv(
+        "HANGAR_BULK_WRITES", raising=False
+    )  # the beta default (off) unless a test opts in
     # Spec 012: agent fix PRs are off by default; tests opt in explicitly.
     for name in (
         "HANGAR_AGENT_FIX_PR",

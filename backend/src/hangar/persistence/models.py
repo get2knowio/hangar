@@ -55,7 +55,9 @@ class ConnectionRow(Base):
     # Provider browser host for this connection (github.com by default; an enterprise host
     # for GHES/GHEC). Opaque to the core — the adapter derives API/UI URLs from it.
     base_url: Mapped[str] = mapped_column(
-        String(255), nullable=False, default="https://github.com",
+        String(255),
+        nullable=False,
+        default="https://github.com",
         server_default="https://github.com",
     )
     credential_ciphertext: Mapped[bytes | None] = mapped_column(LargeBinary, nullable=True)
@@ -76,9 +78,7 @@ class ConnectionRow(Base):
     # Last SUCCESSFUL observation (an attempt with outcome ok) — spec 006 FR-002.
     last_sync_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     # Latest attempt, whatever its outcome, and its SyncAttempt summary (spec 006 FR-001).
-    last_attempt_at: Mapped[datetime | None] = mapped_column(
-        DateTime(timezone=True), nullable=True
-    )
+    last_attempt_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     last_attempt: Mapped[dict | None] = mapped_column(JSON, nullable=True)
     # When the provider was first seen refusing the stored credential (#210): set by a sync or
     # a repo listing that the provider answered with a credential rejection, cleared when the
@@ -140,13 +140,13 @@ class RepoRow(Base):
     # Captured open PRs (title/number/url/kind/created_at/draft) for the activity strip.
     pull_requests: Mapped[list | None] = mapped_column(JSON, nullable=True)
     # Last successful observation (fresh read or revalidated 304).
-    last_evaluated_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    last_evaluated_at: Mapped[datetime | None] = mapped_column(
+        DateTime(timezone=True), nullable=True
+    )
     # Spec 006 freshness: last attempt, its error code (NULL after a success), the provider's
     # stable repo id (rename matching) and the webhook ordering state (R7):
     # {"watermark": iso, "ci_at": iso|null, "prs": {"<n>": {"open", "bot", "at"}}}.
-    last_attempt_at: Mapped[datetime | None] = mapped_column(
-        DateTime(timezone=True), nullable=True
-    )
+    last_attempt_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     sync_error: Mapped[str | None] = mapped_column(String(32), nullable=True)
     provider_repo_id: Mapped[str | None] = mapped_column(String(64), nullable=True)
     event_state: Mapped[dict | None] = mapped_column(JSON, nullable=True)

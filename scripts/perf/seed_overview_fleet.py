@@ -80,15 +80,10 @@ async def seed(repos: int, connections: int) -> None:
                         "low": 0,
                     },
                     release_pending_days=(i % 40) if i % 3 == 0 else None,
-                    fails=["license", "cooldown"]
-                    if i % 2
-                    else ["cooldown"]
-                    if i % 5
-                    else [],
+                    fails=["license", "cooldown"] if i % 2 else ["cooldown"] if i % 5 else [],
                     unknowns=["two_fa"] if i % 4 == 0 else [],
                     evaluated=None,
-                    last_evaluated_at=now
-                    - (timedelta(days=3) if stale else timedelta(minutes=5)),
+                    last_evaluated_at=now - (timedelta(days=3) if stale else timedelta(minutes=5)),
                     last_attempt_at=now - timedelta(minutes=5),
                     sync_error="error" if i % 50 == 7 else None,
                     pull_requests=[],

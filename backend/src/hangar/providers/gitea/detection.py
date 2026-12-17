@@ -56,13 +56,13 @@ from hangar.providers.tree import BoundedCache, TreeIndex, build_tree_index, obj
 # Signals GitHub exposes but OSS Gitea has no API for. Always reported as ``unknown`` —
 # Hangar cannot determine them on Gitea, so it must not guess (Constitution VIII).
 _GITHUB_ONLY_UNKNOWN = (
-    "dependabot_alerts",     # no Dependabot / vulnerability-alerts service
+    "dependabot_alerts",  # no Dependabot / vulnerability-alerts service
     "dependabot_security_updates",  # no Dependabot security-update service
-    "dependency_graph",      # no dependency-graph / dependency-review service
-    "secret_scanning",       # GitHub Advanced Security only
-    "code_scanning",         # CodeQL / code-scanning analyses only
+    "dependency_graph",  # no dependency-graph / dependency-review service
+    "secret_scanning",  # GitHub Advanced Security only
+    "code_scanning",  # CodeQL / code-scanning analyses only
     "workflow_permissions",  # no GITHUB_TOKEN least-privilege model
-    "two_fa",                # no org-wide 2FA-required enforcement flag
+    "two_fa",  # no org-wide 2FA-required enforcement flag
 )
 
 # Determinable on Gitea in principle, but not yet wired in this designed-for adapter: the
@@ -81,16 +81,32 @@ _FILE_CHECKS = {
     "readme": ["README.md", "README.rst", "README"],
     "license": ["LICENSE", "LICENSE.md", "LICENSE.txt", "COPYING"],
     "security_md": ["SECURITY.md", ".github/SECURITY.md"],
-    "contributing": ["CONTRIBUTING.md", ".gitea/CONTRIBUTING.md",
-                     ".github/CONTRIBUTING.md", "docs/CONTRIBUTING.md"],
+    "contributing": [
+        "CONTRIBUTING.md",
+        ".gitea/CONTRIBUTING.md",
+        ".github/CONTRIBUTING.md",
+        "docs/CONTRIBUTING.md",
+    ],
     "codeowners": ["CODEOWNERS", ".gitea/CODEOWNERS", ".github/CODEOWNERS", "docs/CODEOWNERS"],
     "changelog": ["CHANGELOG.md", "CHANGELOG"],
-    "lockfile": ["poetry.lock", "package-lock.json", "yarn.lock", "pnpm-lock.yaml",
-                 "bun.lock", "bun.lockb", "uv.lock", "Cargo.lock"],
+    "lockfile": [
+        "poetry.lock",
+        "package-lock.json",
+        "yarn.lock",
+        "pnpm-lock.yaml",
+        "bun.lock",
+        "bun.lockb",
+        "uv.lock",
+        "Cargo.lock",
+    ],
     "release_please": ["release-please-config.json", ".release-please-manifest.json"],
-    "templates": [".gitea/ISSUE_TEMPLATE/config.yml", ".gitea/ISSUE_TEMPLATE",
-                  ".gitea/PULL_REQUEST_TEMPLATE.md", ".github/ISSUE_TEMPLATE",
-                  ".github/PULL_REQUEST_TEMPLATE.md"],
+    "templates": [
+        ".gitea/ISSUE_TEMPLATE/config.yml",
+        ".gitea/ISSUE_TEMPLATE",
+        ".gitea/PULL_REQUEST_TEMPLATE.md",
+        ".github/ISSUE_TEMPLATE",
+        ".github/PULL_REQUEST_TEMPLATE.md",
+    ],
     "dependabot_updates": _DEPENDABOT_CONFIG_FILES + _RENOVATE_CONFIG_FILES,
 }
 
@@ -385,8 +401,16 @@ async def _dynamic_checks(
     files: _Files,
     body_topics: list | None = None,
 ) -> tuple[
-    list[str], dict[str, UnknownReason], set[str], int, int, CIStatus, int | None, list[dict],
-    bool, dict[str, PrMark],
+    list[str],
+    dict[str, UnknownReason],
+    set[str],
+    int,
+    int,
+    CIStatus,
+    int | None,
+    list[dict],
+    bool,
+    dict[str, PrMark],
 ]:
     """Every check that is read fresh each poll. A 403 on any resource yields ``unknown``
     for the affected check(s) rather than aborting the snapshot (Constitution VI/VIII)."""
@@ -458,9 +482,7 @@ async def _dynamic_checks(
         if not can_settings:
             _unknown(UnknownReason.missing_permission, "branch_protection")
             return
-        prot = await client.get(
-            f"/repos/{owner}/{repo_ref}/branch_protections/{default_branch}"
-        )
+        prot = await client.get(f"/repos/{owner}/{repo_ref}/branch_protections/{default_branch}")
         if prot is _FORBIDDEN:
             _unknown(UnknownReason.missing_permission, "branch_protection")
         elif prot is _NOT_FOUND:
@@ -477,11 +499,24 @@ async def _dynamic_checks(
 
     async def _workflows_group() -> None:
         nonlocal sbom_wf, signing_wf
-        evaluated.update(["dep_review", "conventional", "actions_pinned_sha",
-                          "dangerous_workflow", "ci_tests_on_pr"])
+        evaluated.update(
+            [
+                "dep_review",
+                "conventional",
+                "actions_pinned_sha",
+                "dangerous_workflow",
+                "ci_tests_on_pr",
+            ]
+        )
         if not can_files:
-            _unknown(UnknownReason.missing_permission, "dep_review", "conventional",
-                     "actions_pinned_sha", "dangerous_workflow", "ci_tests_on_pr")
+            _unknown(
+                UnknownReason.missing_permission,
+                "dep_review",
+                "conventional",
+                "actions_pinned_sha",
+                "dangerous_workflow",
+                "ci_tests_on_pr",
+            )
             return
         texts = await files.workflow_texts()
         refs = [r for t in texts for r in _extract_refs(t)]
@@ -545,8 +580,18 @@ async def _dynamic_checks(
     else:
         _unknown(UnknownReason.missing_permission, "sbom", "signed_releases")
 
-    return (fails, unknowns, evaluated, open_prs, bot_prs, ci, release_pending, pull_details,
-            has_topics, pr_marks)
+    return (
+        fails,
+        unknowns,
+        evaluated,
+        open_prs,
+        bot_prs,
+        ci,
+        release_pending,
+        pull_details,
+        has_topics,
+        pr_marks,
+    )
 
 
 async def _read_text(
@@ -664,20 +709,20 @@ async def _pull_data(
     details: list[dict] = []
     for pr in data[:_PR_DETAIL_CAP]:
         login = (pr.get("user") or {}).get("login")
-        details.append({
-            "title": pr.get("title") or "",
-            "number": pr.get("number"),
-            "url": pr.get("html_url"),
-            "kind": pr_kind(login),
-            "created_at": pr.get("created_at"),
-            "draft": bool(pr.get("draft")),
-        })
+        details.append(
+            {
+                "title": pr.get("title") or "",
+                "number": pr.get("number"),
+                "url": pr.get("html_url"),
+                "kind": pr_kind(login),
+                "created_at": pr.get("created_at"),
+                "draft": bool(pr.get("draft")),
+            }
+        )
     return len(data), bot, details, pr_marks_from(data)
 
 
-async def _ci_status(
-    client: GiteaClient, owner: str, repo: str, branch: str
-) -> CIStatus:
+async def _ci_status(client: GiteaClient, owner: str, repo: str, branch: str) -> CIStatus:
     """Default-branch CI from Gitea's combined commit status (``state`` field)."""
     data = await client.get(f"/repos/{owner}/{repo}/commits/{branch}/status")
     if not isinstance(data, dict):

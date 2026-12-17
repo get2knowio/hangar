@@ -54,11 +54,7 @@ async def list_connection_rows_for_base_url(
     removal was the App's last org, so its stored registration is forgotten too.
     """
     return list(
-        (
-            await session.execute(
-                select(ConnectionRow).where(ConnectionRow.base_url == base_url)
-            )
-        )
+        (await session.execute(select(ConnectionRow).where(ConnectionRow.base_url == base_url)))
         .scalars()
         .all()
     )
@@ -132,9 +128,7 @@ async def prune_repos_not_listed(
     return names
 
 
-async def rename_repos(
-    session: AsyncSession, connection_id: str, renames: dict[str, str]
-) -> None:
+async def rename_repos(session: AsyncSession, connection_id: str, renames: dict[str, str]) -> None:
     """Move renamed repos' snapshots and remediation overlays to their new names, within one
     connection (spec 006 FR-011). ``renames`` maps old name → new name for every cached repo
     whose provider id is now listed under another name.
@@ -158,8 +152,10 @@ async def rename_repos(
         )
     # "/" never occurs in a repo name, so a temporary name cannot collide with a real one.
     temp = {old: f"hangar-renaming/{i}" for i, old in enumerate(renames)}
-    for src, dst in [*((old, temp[old]) for old in renames),
-                     *((temp[old], new) for old, new in renames.items())]:
+    for src, dst in [
+        *((old, temp[old]) for old in renames),
+        *((temp[old], new) for old, new in renames.items()),
+    ]:
         await session.execute(
             update(RepoRow)
             .where(RepoRow.connection_id == connection_id, RepoRow.id == src)
@@ -206,9 +202,7 @@ async def repo_counts_by_connection(session: AsyncSession) -> dict[str, int]:
     return {cid: n for cid, n in rows.all()}
 
 
-async def get_repo(
-    session: AsyncSession, repo_id: str, connection_id: str
-) -> Repo | None:
+async def get_repo(session: AsyncSession, repo_id: str, connection_id: str) -> Repo | None:
     # Always resolved by the composite (id, connection_id) PK — never by id alone, which
     # would silently pick one of several same-named repos across connections (Constitution I).
     row = await session.get(RepoRow, (repo_id, connection_id))

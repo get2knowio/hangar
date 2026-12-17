@@ -588,9 +588,7 @@ class GitHubAdapter:
             self._listing_pages[(connection_id, path, page)] = (etag, body)
         return body
 
-    async def _discover_from(
-        self, gh: GitHub, connection_id: str, path: str, cap: int
-    ) -> object:
+    async def _discover_from(self, gh: GitHub, connection_id: str, path: str, cap: int) -> object:
         """Page through one listing endpoint. Returns ``(objects, complete)`` or the first
         page's ``_NOT_FOUND`` / ``_FORBIDDEN`` sentinel.
 
@@ -1255,8 +1253,7 @@ def _listing_fields(body: object) -> object:
     if not isinstance(body, list):
         return body
     return [
-        {k: item.get(k) for k in _LISTING_KEYS} if isinstance(item, dict) else item
-        for item in body
+        {k: item.get(k) for k in _LISTING_KEYS} if isinstance(item, dict) else item for item in body
     ]
 
 

@@ -23,12 +23,20 @@ API = f"{WEB}/api/v1"
 
 def _writable_conn() -> ProviderConnection:
     return ProviderConnection(
-        id="gitea", label="gitea:acme", provider_type="gitea", scope="org",
-        auth_mode="Scoped token", base_url=WEB, owner="acme",
+        id="gitea",
+        label="gitea:acme",
+        provider_type="gitea",
+        scope="org",
+        auth_mode="Scoped token",
+        base_url=WEB,
+        owner="acme",
         granted_capabilities={
-            Capability.open_pull_request, Capability.read_files, Capability.deep_link,
+            Capability.open_pull_request,
+            Capability.read_files,
+            Capability.deep_link,
         },
-        has_credential=True, token="pat-secret",
+        has_credential=True,
+        token="pat-secret",
     )
 
 
@@ -83,7 +91,8 @@ async def test_dependabot_updates_remediation_writes_renovate_config(respx_mock)
     gitea.install(respx_mock)
 
     result = await GiteaAdapter().correct(
-        _writable_conn(), _req("dependabot_updates", "Version updates configured"))
+        _writable_conn(), _req("dependabot_updates", "Version updates configured")
+    )
 
     assert result.applied
     written = gitea.text("hangar/dependabot_updates", "renovate.json")

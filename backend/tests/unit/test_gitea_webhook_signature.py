@@ -51,15 +51,29 @@ def test_rejects_github_style_sha256_prefixed_signature() -> None:
 def test_parse_webhook_normalizes_ci_and_pr_events() -> None:
     ci = _adapter.parse_webhook(
         {"X-Gitea-Event": "status"},
-        json.dumps({"repository": {"name": "r", "default_branch": "main"}, "state": "failure",
-                    "branches": [{"name": "main"}]}).encode(),
+        json.dumps(
+            {
+                "repository": {"name": "r", "default_branch": "main"},
+                "state": "failure",
+                "branches": [{"name": "main"}],
+            }
+        ).encode(),
     )
     assert ci is not None and ci.repo_name == "r" and ci.ci_status == "fail"
 
     pr = _adapter.parse_webhook(
         {"X-Gitea-Event": "pull_request"},
-        json.dumps({"repository": {"name": "r"}, "action": "opened",
-                    "pull_request": {"number": 7, "updated_at": "2026-12-15T10:00:00Z", "user": {"login": "renovate[bot]"}}}).encode(),
+        json.dumps(
+            {
+                "repository": {"name": "r"},
+                "action": "opened",
+                "pull_request": {
+                    "number": 7,
+                    "updated_at": "2026-12-15T10:00:00Z",
+                    "user": {"login": "renovate[bot]"},
+                },
+            }
+        ).encode(),
     )
     assert pr is not None and pr.pr_number == 7 and pr.pr_open is True and pr.pr_is_bot is True
     # Ordered by the PR's own update time (spec 006 FR-020).
@@ -70,8 +84,17 @@ def test_parse_webhook_recognizes_humans_and_close() -> None:
     def _pr(login: str, action: str = "opened"):
         return _adapter.parse_webhook(
             {"X-Gitea-Event": "pull_request"},
-            json.dumps({"repository": {"name": "r"}, "action": action,
-                        "pull_request": {"number": 7, "updated_at": "2026-12-15T10:00:00Z", "user": {"login": login}}}).encode(),
+            json.dumps(
+                {
+                    "repository": {"name": "r"},
+                    "action": action,
+                    "pull_request": {
+                        "number": 7,
+                        "updated_at": "2026-12-15T10:00:00Z",
+                        "user": {"login": login},
+                    },
+                }
+            ).encode(),
         )
 
     assert _pr("octocat").pr_is_bot is False
@@ -88,8 +111,13 @@ def test_status_event_off_the_default_branch_is_not_applied() -> None:
     def _status(branches: list[dict], repo: dict | None = None):
         return _adapter.parse_webhook(
             {"X-Gitea-Event": "status"},
-            json.dumps({"repository": repo or {"name": "r", "default_branch": "main"},
-                        "state": "failure", "branches": branches}).encode(),
+            json.dumps(
+                {
+                    "repository": repo or {"name": "r", "default_branch": "main"},
+                    "state": "failure",
+                    "branches": branches,
+                }
+            ).encode(),
         )
 
     assert _status([{"name": "feature/x"}]) is None
