@@ -126,9 +126,13 @@ describe("Providers card (spec 013)", () => {
 
   it("offers Reconnect for a rejected one-click App credential", () => {
     renderProviders("/providers", [
-      card({ last_attempt: { trigger: "scheduled", outcome: "failed", reason: "credential_rejected" } }),
+      card({ credential_status: "rejected", credential_rejected_at: "2026-12-16T10:00:00+00:00",
+             last_attempt: { trigger: "scheduled", outcome: "failed", reason: "credential_rejected" } }),
     ]);
     expect(screen.getByText("Credential rejected")).toBeInTheDocument();
+    expect(screen.getByTestId("credential-rejected").getAttribute("title")).toMatch(
+      /^The provider rejected this credential .*; first seen /,
+    );
     expect(screen.getByRole("link", { name: "Reconnect" })).toHaveAttribute(
       "href",
       "/api/v1/providers/github/app/new?base_url=https%3A%2F%2Fgithub.com&writable=false",
@@ -137,11 +141,22 @@ describe("Providers card (spec 013)", () => {
 
   it("offers Replace credential for a rejected token", () => {
     renderProviders("/providers", [
-      card({ connection_path: "github-pat", auth_mode: "PAT",
+      card({ connection_path: "github-pat", auth_mode: "PAT", credential_status: "rejected",
              last_attempt: { trigger: "scheduled", outcome: "failed", reason: "credential_rejected" } }),
     ]);
     fireEvent.click(screen.getByRole("button", { name: "Replace credential" }));
     expect(screen.getByLabelText("New credential")).toBeInTheDocument();
+  });
+
+  it("follows the connection's credential state, not the last attempt (#210)", () => {
+    // Replaced after a refusal: the last attempt still names the old credential's rejection,
+    // but the connection's state is ok again, so nothing claims the new one was rejected.
+    renderProviders("/providers", [
+      card({ connection_path: "github-pat", auth_mode: "PAT", credential_status: "ok",
+             last_attempt: { trigger: "scheduled", outcome: "failed", reason: "credential_rejected" } }),
+    ]);
+    expect(screen.queryByText("Credential rejected")).toBeNull();
+    expect(screen.queryByRole("button", { name: "Replace credential" })).toBeNull();
   });
 
   it("names an approval-pending return and does not sync anything", async () => {

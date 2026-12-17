@@ -9,10 +9,10 @@ Ledger updated 2026-12-16 · schema 1
 | Status | Claims |
 |---|---|
 | verified | 0 |
-| unverified | 75 |
+| unverified | 76 |
 | failed | 1 |
 | contradicted | 3 |
-| total | 79 |
+| total | 80 |
 
 ### Current candidate
 
@@ -46,7 +46,7 @@ Ledger updated 2026-12-16 · schema 1
 |---|---|---|---|---|
 | `REL-TAGS` | Moving image tags resolve to the latest release | @pofallon | Spec 005 replaces the workflow: one trigger (tag push), promotion serialized across the repository, and a convergent highest-wins alias rule recomputed from the registry on every promotion (mocked tests cover the #202 burst in any order). The live tags are still stale. The claim stays failed until `compare` shows latest, 0 and 0.3 matching the newest release, after the owner runs `promotion.py realign --apply` or cuts the next release (#216). | spec 08, #202, #216 |
 
-### Unverified (75)
+### Unverified (76)
 
 | Claim | Title | Owner | Missing proof | Follow-up |
 |---|---|---|---|---|
@@ -54,7 +54,7 @@ Ledger updated 2026-12-16 · schema 1
 | `SC-001` | Overview is usable in under 5 s at ~500 repositories | @pofallon | A packaged run on the documented SQLite host with ~500 repos cached from several REAL connections (#225). Spec 006 adds a browser timing (frontend/tests/perf/overview.perf.spec.ts, run in CI by .github/workflows/overview-perf.yml) against the production SPA build served by a source checkout, with a seeded fixture fleet on demo-flagged connections; discovery is now paginated (GitHub 100/page, Gitea 50/page) up to HANGAR_DISCOVERY_MAX_REPOS. | #225 |
 | `SC-002` | One hygiene figure; every failing check has a remediation path | @pofallon | Packaged run showing a path for every failing check on each provider path. The figure is now defined (docs/scoring.md: mean of measured repos; null with a reason when nothing is measured) and proven equal across Overview, Scorecard and Repo Detail against a hand-calculated fixture (mocked). Still open: the Report tier is a note rather than an action, so 'a path' needs a definition and a packaged run. | spec 05, #215 |
 | `SC-003` | A new repository is evaluated within one sync cycle | @pofallon | A real-provider run creating, renaming, archiving and deleting repositories and observing each after one sync cycle (#225). Mocked proof now covers full pagination, rename by provider id, archived and deleted repos leaving the fleet only on a complete listing, and new repos observed first under the per-cycle budget. Allowlisted connections still never add new repos (by design). | #225 |
-| `SC-004` | A second connection is added by configuration only | @pofallon | Packaged run adding a second connection on a fresh instance. Connections are added in the app and stored in the database, while `.env.example` says there is no in-app config UI; slug-from-label ids may collide. | spec 03 |
+| `SC-004` | A second connection is added by configuration only | @pofallon | Packaged run adding a second connection on a fresh instance. Connections are added in the app's Add-connection dialog and stored in the database; deploy/.env.example's 'no in-app config UI' refers to application settings, which stay in the environment. Connection ids no longer collide: a repeated label or the same owner on another host gets a -2/-3 suffix (spec 013 D6), covered hermetically below. | spec 03 |
 | `SC-005` | A new check is added as data | @pofallon | Re-observe at a candidate revision that includes the #204 fix: a catalog entry with no adapter detection now renders `unknown` / `not_evaluated` (never `pass`) and lowers the score, and docs/checks.md fails its check until the new entry has an observation per provider. Mocked evidence only; detection still needs adapter work for the check to be determined. | spec 05, #204, #215 |
 | `SC-007` | Fail-closed start; forged identity header denied | @pofallon | A packaged run of deploy/acceptance/run.sh against the built image (and, for oidc, the quickstart's packaged OIDC procedure against a real IdP), recorded with the image digest. Only hermetic TestClient evidence exists. The image now binds HANGAR_HOST through python -m hangar, and the gate names HANGAR_ACCESS_MODE. | #209 |
 | `SC-008` | Corrections are PR-only, audited and idempotent | @pofallon | A real-provider run of each PR-tier check producing a valid file in a disposable repository, with the audit rows (actor, outcome) for an opened, a reused and a failed correction (#233). Spec 009 fixed the content, the Gitea contributing path and failure auditing, but only against fakes. | #233 |
@@ -70,11 +70,11 @@ Ledger updated 2026-12-16 · schema 1
 | `README-HANGAR-JSON` | `.hangar.json` suppressions | @pofallon | A real-provider run committing the file and observing the next sync through the poller. Mocked coverage now drives apply, removal and re-evaluation through SyncService (Gitea adapter), and a repo with every check suppressed reports `not measured` / all_suppressed instead of 100. | spec 05, #215, #212 |
 | `README-GITHUB-CONNECT` | Connect with GitHub (own least-privilege App) | @pofallon | A real-provider run of the manifest flow on a disposable account, from the packaged image. All 13 existing tests use respx. The App manifest disables webhooks and defaults to writable. | spec 03 |
 | `README-GITHUB-BYO` | Bring your own GitHub App or PAT | @pofallon | Real-provider runs with a PAT and with an existing App credential. | spec 03 |
-| `README-GITHUB-ENTERPRISE` | GitHub Enterprise (GHES and GHEC-DR) is supported | @pofallon | A real-provider run on a GHES host and on a GHEC-DR tenant. Support rests on URL derivation and one mocked flow test; no GHEC-DR flow or detection test exists. | spec 03 |
+| `README-GITHUB-ENTERPRISE` | GitHub Enterprise (GHES and GHEC-DR) is supported | @pofallon | A real-provider run on a GHES host and on a GHEC-DR tenant. Support rests on URL derivation (both hosts), one mocked GHES App-flow test, and hermetic GHEC-DR path detection from spec 013 (a *.ghe.com host is classified github-ghec-dr by the backend and the add-connection form, and gets its own connection id); there is no App-flow test against a *.ghe.com host and no tenant has been run. | spec 03 |
 | `README-GITEA` | Gitea is first-class | @pofallon | A real-provider run against a named Gitea version (spec 03). The wording is now one, 'experimental', in the README introduction, § Providers, the operator guide support matrix and docs/known-limitations.md, matching the scope decision DEC-2026-12-15. Gitea sends no conditional requests and reports no rate limit; the repository listing is paginated (50 per page, bounded by HANGAR_DISCOVERY_MAX_REPOS), so the earlier 50-repository cap no longer applies. | spec 03 |
 | `README-FAILCLOSED-STARTUP` | Refuses to start without an access mode | @pofallon | A packaged run of deploy/acceptance/run.sh against the built image (and, for oidc, the quickstart's packaged OIDC procedure against a real IdP), recorded with the image digest. Only hermetic TestClient evidence exists. | #209 |
 | `README-WEBHOOK-HMAC` | Webhook receivers verify HMAC | @pofallon | A packaged run posting signed, unsigned, wrongly signed and redelivered deliveries to a real provider webhook (#225). Mocked: a delivery signed for another connection or with a wrong secret is refused 401; duplicate and out-of-order deliveries are idempotent (counts never negative, bot counts correct); a missed delivery is reconciled by the next poll. The App manifest still disables webhooks. | #225 |
-| `README-CREDENTIAL-FAILCLOSED` | Credential paths refuse to act anonymously | @pofallon | A packaged run of deploy/acceptance/run.sh against the built image (and, for oidc, the quickstart's packaged OIDC procedure against a real IdP), recorded with the image digest. Only hermetic TestClient evidence exists. Provider-side revocation of a still-decryptable credential is not yet surfaced as a connection state. | #209, #210 |
+| `README-CREDENTIAL-FAILCLOSED` | Credential paths refuse to act anonymously | @pofallon | A packaged run of deploy/acceptance/run.sh against the built image (and, for oidc, the quickstart's packaged OIDC procedure against a real IdP), recorded with the image digest. Only hermetic TestClient evidence exists. Provider-side revocation of a still-decryptable credential is now a connection state (credential_status rejected, #210; claim CONNECT-CREDENTIAL-STATE), tested only against respx. | #209 |
 | `README-ACCESS-MODES` | Forward-auth or OIDC access | @pofallon | A packaged run of deploy/acceptance/run.sh against the built image (and, for oidc, the quickstart's packaged OIDC procedure against a real IdP), recorded with the image digest. Only hermetic TestClient evidence exists. An empty allowlist is now refused at startup and denied at request time. | #209 |
 | `README-LEAST-PRIVILEGE` | Least-privilege scopes | @pofallon | A real-provider run showing the granted permissions of a read-only and a writable App match what the checks need. The manifest may lack administration:write and the read-only set may lack contents, actions and pull_requests read (from GitHub API knowledge, unverified). | spec 03 |
 | `README-ENCRYPTION-AT-REST` | Credentials are Fernet-encrypted at rest | @pofallon | A packaged run of deploy/acceptance/run.sh against the built image (and, for oidc, the quickstart's packaged OIDC procedure against a real IdP), recorded with the image digest. Only hermetic TestClient evidence exists. Non-Fernet keys of 32+ characters are still accepted through the SHA-256 fold (warned, kept for compatibility). | #209 |
@@ -125,6 +125,7 @@ Ledger updated 2026-12-16 · schema 1
 | `DOCS-OPERATOR-GUIDE` | A second person reaches real results from the operator docs alone | @pofallon | The fresh-host walkthrough (docs/operator-guide.md) performed by someone other than the authors, with no private instructions, recorded sanitized in #237. Steps that need Docker were not run by the spec 015 author (no daemon in its environment). | #237, spec 10 |
 | `DOCS-LINKS` | Published links and anchors resolve for an unauthenticated reader | @pofallon | A passing anonymous run of the Docs links workflow on main after merge (the PR #241 run passed on its head), and re-observation at the next candidate revision (#216). From the spec 015 sandbox 38 of 55 absolute links could not be fetched (egress limits), which is not evidence either way. | #216 |
 | `REPO-CONTROLS-62` | Hangar's own repository controls are reviewed with evidence | @pofallon | Owner actions in #237: enable secret scanning and push protection, add topics, read and set the default GITHUB_TOKEN permission, read and require organization 2FA, decide release-please versus a recorded suppression. Rows marked 'not visible' stay unverified until the owner records them. | #237, #62 |
+| `CONNECT-CREDENTIAL-STATE` | A credential the provider rejected is a connection state until it is replaced | @pofallon | A real run per path (#239) in which a real token is revoked (and an App uninstalled), the card and GET /api/v1/access show rejected, and replacing or reconnecting clears it. Only respx and a scripted provider stand in for the providers here. | #239 |
 
 ## Verified (0)
 
@@ -161,7 +162,7 @@ _None._
 
 | Provider version | Permission | Access mode | Database | Arch | Classification | Claims | What users lose |
 |---|---|---|---|---|---|---|---|
-| untested | read-only | forward-auth | sqlite | amd64 | deferred | README-GITHUB-ENTERPRISE | Not offered in the beta: there is no flow or detection test for data-residency hosts. |
+| untested | read-only | forward-auth | sqlite | amd64 | deferred | README-GITHUB-ENTERPRISE | Not verified: a *.ghe.com host is detected and labeled github-ghec-dr ('not verified against a live account') and its API host derivation is unit-tested, but there is no App-flow test against a data-residency host and no tenant has been run. |
 
 ### gitea
 
@@ -356,9 +357,10 @@ _None._
 - Implementation: `backend/src/hangar/api/providers.py`, `backend/src/hangar/services/connections.py`, `frontend/src/components/ConnectionModals.tsx`
 - Existing tests:
   - `backend/tests/integration/test_multi_connection.py` [mocked]
+  - `backend/tests/integration/test_first_connection.py` [mocked]: test_same_owner_on_two_hosts_gets_two_connections, test_deselection_drops_overlay_keeps_audit_and_other_connection
   - `backend/tests/integration/test_credential_reuse.py` [mocked]
   - `backend/tests/integration/test_github_app_flow.py` [mocked]
-- Missing proof: Packaged run adding a second connection on a fresh instance. Connections are added in the app and stored in the database, while `.env.example` says there is no in-app config UI; slug-from-label ids may collide.
+- Missing proof: Packaged run adding a second connection on a fresh instance. Connections are added in the app's Add-connection dialog and stored in the database; deploy/.env.example's 'no in-app config UI' refers to application settings, which stay in the environment. Connection ids no longer collide: a repeated label or the same owner on another host gets a -2/-3 suffix (spec 013 D6), covered hermetically below.
 - Follow-up: spec 03
 
 ### SC-005 — A new check is added as data
@@ -786,8 +788,10 @@ _None._
 - Implementation: `backend/src/hangar/providers/github/adapter.py`, `backend/src/hangar/providers/github/app_flow.py`
 - Existing tests:
   - `backend/tests/unit/test_github_host_derivation.py` [mocked]
+  - `backend/tests/integration/test_first_connection.py` [mocked]: test_same_owner_on_two_hosts_gets_two_connections
+  - `backend/tests/unit/test_connection_permissions.py` [mocked]
   - `backend/tests/integration/test_github_app_flow.py` [mocked]: test_ghes_flow_uses_enterprise_urls
-- Missing proof: A real-provider run on a GHES host and on a GHEC-DR tenant. Support rests on URL derivation and one mocked flow test; no GHEC-DR flow or detection test exists.
+- Missing proof: A real-provider run on a GHES host and on a GHEC-DR tenant. Support rests on URL derivation (both hosts), one mocked GHES App-flow test, and hermetic GHEC-DR path detection from spec 013 (a *.ghe.com host is classified github-ghec-dr by the backend and the add-connection form, and gets its own connection id); there is no App-flow test against a *.ghe.com host and no tenant has been run.
 - Follow-up: spec 03
 
 ### README-GITEA — Gitea is first-class
@@ -877,8 +881,8 @@ _None._
   - `backend/tests/integration/test_demo_live_separation.py` [mocked]
   - `backend/tests/integration/test_credential_lifecycle.py` [mocked]
   - `backend/tests/integration/test_credential_encryption.py` [mocked]
-- Missing proof: A packaged run of deploy/acceptance/run.sh against the built image (and, for oidc, the quickstart's packaged OIDC procedure against a real IdP), recorded with the image digest. Only hermetic TestClient evidence exists. Provider-side revocation of a still-decryptable credential is not yet surfaced as a connection state.
-- Follow-up: #209, #210
+- Missing proof: A packaged run of deploy/acceptance/run.sh against the built image (and, for oidc, the quickstart's packaged OIDC procedure against a real IdP), recorded with the image digest. Only hermetic TestClient evidence exists. Provider-side revocation of a still-decryptable credential is now a connection state (credential_status rejected, #210; claim CONNECT-CREDENTIAL-STATE), tested only against respx.
+- Follow-up: #209
 - Evidence 1: 2026-12-15 [inspection] revision `5ebdb6492a7ac2906151cfc2458889e05f2990de`
   - Environment: Source checkout of main at the candidate revision (read-only inspection, no product run)
   - Expected: A connection with no credential is rejected.
@@ -1850,3 +1854,18 @@ _None._
     ~~~text
     GET /repos/get2knowio/hangar, /private-vulnerability-reporting and /dependency-graph/sbom (anonymous); /branches/main/protection, /community/profile, /commits/<sha>/check-runs and /contents/release-please-config.json (token).
     ~~~
+
+### CONNECT-CREDENTIAL-STATE — A credential the provider rejected is a connection state until it is replaced
+
+- Status: **unverified** · Owner: @pofallon · Role: security
+- Source: #210 (deferred from spec 003 research.md)
+- Traces: SC-004
+- Claim: When GitHub or Gitea refuses a connection's credential that still decrypts (401, or a refused GitHub App installation-token mint) during a sync, mid-cycle, or a repository listing, the connection's credential_status becomes rejected with the time it was first observed. The card shows it and GET /api/v1/access counts it with a rejected-credentials warning, without the credential or the provider's error body. Replacing or reconnecting the credential clears it at once, and a later call the provider accepts clears it too; a refusal of a credential that was replaced while the call was in flight is not recorded against the new one. A rate limit or outage changes nothing.
+- Journey: An operator's token is revoked at the provider; the next sync marks the connection Credential rejected on the card and in the access posture; replacing the credential clears it before the next sync.
+- Implementation: `backend/src/hangar/services/connections.py`, `backend/src/hangar/services/sync.py`, `backend/src/hangar/api/providers.py`, `backend/src/hangar/auth/posture.py`, `backend/src/hangar/persistence/models.py`, `backend/src/hangar/migrations/versions/d4c1e8a7f3b6_add_connection_credential_rejected_at.py`, `frontend/src/lib/connections.ts`, `frontend/src/screens/Providers.tsx`
+- Existing tests:
+  - `backend/tests/integration/test_credential_rejection.py` [mocked]
+  - `backend/tests/unit/test_contract_consistency.py` [mocked]: test_every_access_warning_code_is_in_the_contract, test_credential_states_match_the_contract
+  - `frontend/tests/unit/first-connection.test.tsx` [mocked]
+- Missing proof: A real run per path (#239) in which a real token is revoked (and an App uninstalled), the card and GET /api/v1/access show rejected, and replacing or reconnecting clears it. Only respx and a scripted provider stand in for the providers here.
+- Follow-up: #239

@@ -122,3 +122,36 @@ def test_the_contract_has_no_duplicated_keys() -> None:
     """Regression (spec 009): a schema defined twice parsed here (last one wins) but broke
     ``npm run gen:api``, whose YAML parser rejects duplicate keys."""
     yaml.load(CONTRACT.read_text(), Loader=_StrictLoader)  # noqa: S506 - SafeLoader subclass
+
+
+def _schema(name: str) -> dict[str, Any]:
+    return dict(yaml.safe_load(CONTRACT.read_text())["components"]["schemas"][name])
+
+
+def test_every_access_warning_code_is_in_the_contract() -> None:
+    """Regression (#210 sweep): ``agent-access`` and ``agent-fix-pr`` were emitted by the
+    posture but missing from the ``AccessWarning`` enum the frontend types are generated from.
+    Codes are read from the source so a new warning cannot be added without the contract."""
+    import re
+
+    import hangar.auth.posture as posture
+
+    source = Path(posture.__file__).read_text()
+    emitted = set(re.findall(r'\badd\(\s*"([a-z0-9-]+)"', source))
+    assert "unreadable-credentials" in emitted  # the scan itself works
+    enum = set(_schema("AccessWarning")["properties"]["code"]["enum"])
+    assert emitted <= enum, f"warning codes missing from the contract: {sorted(emitted - enum)}"
+
+
+def test_credential_states_match_the_contract() -> None:
+    """The card's ``credential_status`` and the posture's ``credentials`` counts name the same
+    states as the code (#210 added ``rejected``)."""
+    from typing import get_args
+
+    from hangar.services.connections import CredentialStatus
+
+    states = set(get_args(CredentialStatus))
+    card = _schema("ConnectionCard")["properties"]["credential_status"]["enum"]
+    assert set(card) == states
+    counts = _schema("AccessPosture")["properties"]["credentials"]
+    assert set(counts["required"]) == states == set(counts["properties"])

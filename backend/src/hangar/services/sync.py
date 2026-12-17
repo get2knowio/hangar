@@ -187,6 +187,9 @@ class SyncService:
                 return 0
             from hangar.services.connections import attach_credential
 
+            # The ciphertext this attempt decrypts: what the provider says about the credential
+            # is recorded only while it is still the stored one (#210).
+            credential_used = row.credential_ciphertext
             try:
                 attach_credential(connection, row)
                 provider = provider_for(connection)
@@ -228,7 +231,13 @@ class SyncService:
                     backoff_until=until.isoformat(),
                     note="serving last good snapshots; reconnect or replace the credential",
                 )
-                await self._record_attempt(connection_id, attempt, meter)
+                await self._record_attempt(
+                    connection_id,
+                    attempt,
+                    meter,
+                    credential_rejected=True,
+                    credential_used=credential_used,
+                )
                 return 0
             except Exception as exc:  # noqa: BLE001 - resilience boundary (whole connection)
                 until = self._record_failure(connection_id)
@@ -300,6 +309,7 @@ class SyncService:
             order = sorted(listed_names, key=_order)
             batch = order[: get_settings().sync_repos_per_cycle]
             rate_limited: ProviderRateLimited | None = None
+            rejected: ProviderCredentialRejected | None = None
             observed = failed = 0
             budget_stop: str | None = None
             quota_reset: datetime | None = None
@@ -343,6 +353,15 @@ class SyncService:
                     )
                     rate_limited = exc
                     break
+                except ProviderCredentialRejected as exc:
+                    # The credential was refused mid-cycle (revoked or uninstalled since the
+                    # listing): every further request would be refused too, so stop here and
+                    # name it rather than failing each remaining repo as a generic error.
+                    await session.rollback()
+                    failed += 1
+                    await self._mark_repo(session, connection_id, ref, SyncErrorCode.error, started)
+                    rejected = exc
+                    break
                 except Exception as exc:  # noqa: BLE001 - resilience boundary (one repo)
                     log.warning(
                         "sync.repo_failed",
@@ -379,6 +398,18 @@ class SyncService:
                 backoff_until=until.isoformat(),
                 deferred=attempt["deferred"],
             )
+        elif rejected is not None:
+            until = self._record_failure(connection_id)
+            attempt["reason"] = SyncReason.credential_rejected.value
+            log.warning(
+                "sync.credential_rejected",
+                connection=connection_id,
+                stage="repos",
+                error=str(rejected),
+                backoff_until=until.isoformat(),
+                deferred=attempt["deferred"],
+                note="serving last good snapshots; reconnect or replace the credential",
+            )
         else:
             # Discovery succeeded (repos were listable) — clear any prior backoff.
             self._record_success(connection_id)
@@ -406,13 +437,31 @@ class SyncService:
             attempt["outcome"] = SyncOutcome.failed.value
         else:
             attempt["outcome"] = SyncOutcome.partial.value
-        await self._record_attempt(connection_id, attempt, meter)
+        # The provider listed repos with this credential, so it accepted it — unless it refused
+        # it later in the cycle (#210).
+        await self._record_attempt(
+            connection_id,
+            attempt,
+            meter,
+            credential_rejected=rejected is not None,
+            credential_used=credential_used,
+        )
         return observed
 
     async def _record_attempt(
-        self, connection_id: str, attempt: dict, meter: RequestMeter
+        self,
+        connection_id: str,
+        attempt: dict,
+        meter: RequestMeter,
+        *,
+        credential_rejected: bool | None = None,
+        credential_used: bytes | None = None,
     ) -> None:
-        """Persist the attempt summary; advance ``last_sync_at`` only on ``ok`` (FR-002)."""
+        """Persist the attempt summary; advance ``last_sync_at`` only on ``ok`` (FR-002).
+
+        ``credential_rejected`` is the provider's verdict on the credential this attempt used
+        (``None`` = the attempt learned nothing about it, e.g. a rate limit or an outage),
+        recorded on the connection in the same commit (#210)."""
         attempt["requests"] = meter.count
         attempt["revalidated"] = meter.not_modified
         now = datetime.now(UTC)
@@ -425,6 +474,15 @@ class SyncService:
                 row.last_attempt = dict(attempt)
                 if attempt["outcome"] == SyncOutcome.ok.value:
                     row.last_sync_at = now
+                if credential_rejected is not None:
+                    from hangar.services.connections import record_credential_verdict
+
+                    await record_credential_verdict(
+                        session,
+                        connection_id,
+                        rejected=credential_rejected,
+                        credential_used=credential_used,
+                    )
                 await session.commit()
         except Exception as exc:  # noqa: BLE001
             log.warning("sync.record_attempt_failed", connection=connection_id, error=str(exc))
