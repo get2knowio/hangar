@@ -173,14 +173,21 @@ unlisted paths are probed, never reported absent.
 Gitea requests are not conditional, so the saving on an unchanged repository is content
 addressing: the tree is remembered by the head commit SHA and each regular file's text by its
 blob SHA (connection-scoped, bounded, memory-only, like GitHub's). The topics come from the
-repository body when it carries a `topics` list (recent Gitea versions do; the version is not pinned here); otherwise `…/topics` is read as
-before. A repository with no head (an empty repository's branch 404s) gets the same single
+repository body when it carries a `topics` list (Gitea 1.24.6 does, measured below; the earliest
+version that does is not established here); otherwise `…/topics` is read as before. A repository with no head (an empty repository's branch 404s) gets the same single
 root-directory read as on GitHub.
 
 | Gitea repository (mocked, `test_sync_request_budget.py`; the "Now" figures are 1 higher when the body carries no `topics`) | Before | Now: first read | Now: unchanged |
 |---|---|---|---|
 | Typical (README, one workflow; topics in the body) | 9, every cycle | 8: repo, branch, tree, protection, latest release, pulls, CI status, the workflow | 6: repo, branch, protection, latest release, pulls, CI status |
 | Empty (branch 404, root 404) | 68, every cycle | 7: repo, branch, root, protection, latest release, pulls, CI status | 7 |
+
+The same counts were measured against a real Gitea 1.24.6 server by the `gitea-live` CI job
+([`scripts/qualify/gitea_request_cost.py`](../scripts/qualify/gitea_request_cost.py), which
+fails if an unchanged repository re-reads its tree or files, reaches different
+determinations, or if an empty repository is probed path by path): a typical repository cost
+8 requests, then 6 unchanged; an empty one 7, its root directory answering 404. That job
+runs on every pull request against a fresh container, not an operator's instance.
 
 ## The evaluated revision (#222)
 

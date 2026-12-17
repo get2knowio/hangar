@@ -3078,7 +3078,7 @@ implementation = [
   "backend/src/hangar/providers/gitea/adapter.py",
   "docs/sync-cost.md",
 ]
-missing_proof = "A real-provider measurement (#225): the per-repository cost and its per-endpoint split against a real GitHub organization and a real Gitea instance across several unchanged cycles, whether GitHub charges its 304 answers, and whether real branch-protection bodies always state required_signatures. Only respx-mocked providers stand behind these figures. ETags and remembered trees and texts are still memory-only, so a restart pays the first-read cost."
+missing_proof = "A real-provider measurement (#225): the per-repository cost and its per-endpoint split against a real GitHub organization and a real Gitea instance across several unchanged cycles, whether GitHub charges its 304 answers, and whether real branch-protection bodies always state required_signatures. Only respx-mocked providers stand behind the GitHub figures. The Gitea figures were also measured by the gitea-live CI job against a fresh gitea/gitea:1.24.6 container (scripts/qualify/gitea_request_cost.py; run https://github.com/get2knowio/hangar/actions/runs/49971175647 at 49b46e43feb7737650bc1834e816f8a3fa8a7025: typical 8 then 6 unchanged, empty 7, topics carried in the repository body), matching the mocked counts; like the other gitea-live runs that is not an operator's instance and carries no image digest, so it is not recorded as evidence here. ETags and remembered trees and texts are still memory-only, so a restart pays the first-read cost."
 status = "unverified"
 follow_up = ["#225", "#226"]
 
