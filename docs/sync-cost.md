@@ -173,7 +173,7 @@ unlisted paths are probed, never reported absent.
 Gitea requests are not conditional, so the saving on an unchanged repository is content
 addressing: the tree is remembered by the head commit SHA and each regular file's text by its
 blob SHA (connection-scoped, bounded, memory-only, like GitHub's). The topics come from the
-repository body when it carries a `topics` list (Gitea 1.21+); otherwise `…/topics` is read as
+repository body when it carries a `topics` list (recent Gitea versions do; the version is not pinned here); otherwise `…/topics` is read as
 before. A repository with no head (an empty repository's branch 404s) gets the same single
 root-directory read as on GitHub.
 

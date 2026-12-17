@@ -369,7 +369,7 @@ async def interrogate_repo(
 
 
 def _body_topics(repo_data: dict) -> list | None:
-    """The topics the repository body carries (Gitea 1.21+ includes ``topics``), or None
+    """The topics the repository body carries (recent Gitea versions include ``topics``), or None
     when it carries no list — then the topics endpoint is read, as before (#226)."""
     topics = repo_data.get("topics")
     return topics if isinstance(topics, list) else None
