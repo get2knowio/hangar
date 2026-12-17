@@ -12,6 +12,20 @@ is the human-readable summary going forward.
 
 _Changes landing on `main` that have not yet been released._
 
+### Added — a `dependency_graph` check (#110)
+
+- New Supply-chain check **Dependency graph enabled** (catalog 32 → 33). On GitHub it reads
+  the dependency-review compare endpoint for the default-branch head, with the `contents: read`
+  grant the file checks already use. It passes when the graph answers and fails on a public,
+  non-fork repository whose graph is off. A repository can no longer show *Dependency review
+  workflow present* passing while dependency review cannot run.
+- A private or forked repository's refusal is `unknown`: GitHub gives the same answer there
+  when Advanced Security is off. The fix is a deep link to the repository's security
+  settings. Gitea reports the check `unknown` (unavailable). The disabled-graph response has
+  not yet been observed on a real account (#255).
+- Adding a check changes every repository's score denominator by one. Snapshots taken before
+  upgrading show the new check as `unknown` (not evaluated) until their next sync.
+
 ### Fixed — a credential the provider rejected is a connection state (#210)
 
 - A connection whose token or App key still decrypts but which GitHub or Gitea refuses (401,
