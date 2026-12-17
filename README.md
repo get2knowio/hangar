@@ -123,8 +123,9 @@ one-shot into a standing control plane** — continuous visibility, a declarativ
 - **Reads never hit the provider live.** A background poller interrogates each repo and stores a
   normalized snapshot; page loads read the cache and evaluate the catalog. The poller spends at
   most a configurable share of the provider's hourly quota and keeps the rest in reserve. Most
-  GitHub reads are conditional (ETag), but an unchanged poll is **not** free: about two
-  quota-consuming requests per unchanged repository in the mocked measurement, and Gitea sends
+  GitHub reads are conditional (ETag), but an unchanged poll is **not** free: one
+  quota-consuming request per unchanged repository in the mocked measurement, plus one per read
+  that answers 404 (an unprotected branch, no release), and Gitea sends
   no conditional requests. Real-provider measurement is pending
   ([#225](https://github.com/get2knowio/hangar/issues/225)); the arithmetic is in
   [docs/sync-cost.md](docs/sync-cost.md).

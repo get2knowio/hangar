@@ -73,6 +73,14 @@ def _routes(mock: respx.MockRouter, *, protection: httpx.Response) -> None:
     mock.get(f"{API}/repos/acme/hangar/commits/main/status").mock(
         return_value=httpx.Response(200, json={"state": "success"}))
     _present_file_routes(mock)
+    # No head branch is mocked here, so file questions take the per-path fallback. Its
+    # root-directory read (#226) lists the present files, as a repository with files does:
+    # an empty or absent root would settle every path as absent without reading it.
+    mock.get(f"{API}/repos/acme/hangar/contents").mock(
+        return_value=httpx.Response(200, json=[
+            {"name": "LICENSE", "path": "LICENSE", "type": "file"},
+            {"name": "README.md", "path": "README.md", "type": "file"},
+        ]))
     # Everything else (other contents, workflows dirs, releases/latest) → 404 absent.
     mock.route().mock(return_value=httpx.Response(404, json={"message": "Not Found"}))
 

@@ -9,10 +9,10 @@ Ledger updated 2026-12-16 · schema 1
 | Status | Claims |
 |---|---|
 | verified | 0 |
-| unverified | 76 |
+| unverified | 77 |
 | failed | 1 |
 | contradicted | 3 |
-| total | 80 |
+| total | 81 |
 
 ### Current candidate
 
@@ -46,7 +46,7 @@ Ledger updated 2026-12-16 · schema 1
 |---|---|---|---|---|
 | `REL-TAGS` | Moving image tags resolve to the latest release | @pofallon | Spec 005 replaces the workflow: one trigger (tag push), promotion serialized across the repository, and a convergent highest-wins alias rule recomputed from the registry on every promotion (mocked tests cover the #202 burst in any order). The live tags are still stale. The claim stays failed until `compare` shows latest, 0 and 0.3 matching the newest release, after the owner runs `promotion.py realign --apply` or cuts the next release (#216). | spec 08, #202, #216 |
 
-### Unverified (76)
+### Unverified (77)
 
 | Claim | Title | Owner | Missing proof | Follow-up |
 |---|---|---|---|---|
@@ -59,10 +59,10 @@ Ledger updated 2026-12-16 · schema 1
 | `SC-007` | Fail-closed start; forged identity header denied | @pofallon | A packaged run of deploy/acceptance/run.sh against the built image (and, for oidc, the quickstart's packaged OIDC procedure against a real IdP), recorded with the image digest. Only hermetic TestClient evidence exists. The image now binds HANGAR_HOST through python -m hangar, and the gate names HANGAR_ACCESS_MODE. | #209 |
 | `SC-008` | Corrections are PR-only, audited and idempotent | @pofallon | A real-provider run of each PR-tier check producing a valid file in a disposable repository, with the audit rows (actor, outcome) for an opened, a reused and a failed correction (#233). Spec 009 fixed the content, the Gitea contributing path and failure auditing, but only against fakes. | #233 |
 | `SC-009` | Outage shows the last good snapshot | @pofallon | A packaged run with the provider blocked, showing last attempt, last success and coverage per connection (#225). Fixed in spec 006 and proven mocked: last_sync_at advances only on an ok attempt, every attempt is recorded with its outcome and reason, the Topbar shows the OLDEST success plus an 'N stale' chip, and the Providers card shows the three facts. ETags remain memory-only (#226). | #225 |
-| `SC-010` | No provider bursts on the read path | @pofallon | A call-count and quota measurement on a real provider across several poll cycles (#225). Mocked measurement only: last_attempt.requests equals the HTTP requests respx saw; 1 listing request per 100 repos plus 16 per typical repo on a first read (was 50) and 13 on an unchanged one, 2 of them quota-consuming (was 49); a repo whose head commit cannot be read still costs 65. Each cycle stops before the next repo once it has spent limit x HANGAR_SYNC_QUOTA_SHARE (0.8) x poll interval / 3600 quota-consuming requests (about 333 per 5-minute cycle on GitHub) or the provider reports 1,000 or fewer left, and defers the rest (#226). Whether 304s are free of quota, and the real per-repo cost, are unmeasured on GitHub. | #225, #226 |
+| `SC-010` | No provider bursts on the read path | @pofallon | A call-count and quota measurement on a real provider across several poll cycles (#225). Mocked measurement only: last_attempt.requests equals the HTTP requests respx saw; 1 listing request per 100 repos plus 15 per typical repo on a first read (was 50; 16 after #229) and 12 on an unchanged one, 1 of them quota-consuming (was 49; 2 after #229); a repo whose head commit cannot be read costs 13 (was 65), its file questions settled by one root-directory read; a typical unchanged Gitea repo costs 6 (was 9). Each cycle stops before the next repo once it has spent limit x HANGAR_SYNC_QUOTA_SHARE (0.8) x poll interval / 3600 quota-consuming requests (about 333 per 5-minute cycle on GitHub) or the provider reports 1,000 or fewer left, and defers the rest (#226). Whether 304s are free of quota, and the real per-repo cost, are unmeasured on GitHub. | #225, #226 |
 | `README-IMAGE-MULTIARCH` | Prebuilt multi-arch image on GHCR | @pofallon | A packaged run of a released digest on native amd64 and native arm64 hardware: the release workflow's smoke (linux/amd64) and smoke (linux/arm64) jobs, each with its smoke-result.json bound to the index digest (#216). Spec 005 pins base images by digest, single-sources the version (the API reported 0.1.0) and refuses to publish a platform that did not pass the native smoke, but none of it has run yet. | spec 08, #216 |
 | `README-CACHED-READS` | Reads never hit the provider live | @pofallon | A packaged run counting provider calls during page loads (#225). Mocked: overview, scorecard, catalog, policy, providers, audit, health and repo detail make 0 provider requests with live GitHub and Gitea connections. The repo picker GET stays live by design (an explicit listing the operator opens). | #225 |
-| `README-ETAG-QUOTA` | Conditional requests and a bounded quota; an unchanged poll is not free | @pofallon | A real-provider run measuring rate-limit consumption across consecutive unchanged polls (#225). Since #226 the listing and every GitHub sub-resource read that returns a body are conditional, and an unchanged head commit re-reads no tree or file (mocked: 13 requests per unchanged typical repo, 11 of them 304s). An unchanged poll still costs quota: the vulnerability-alerts probe answers 204 with no ETag and the signed-commits read answers 404 when the branch is unprotected, so neither can be a 304 (2 per typical repo in the mocked measurement), ETags and remembered answers are memory-only (a restart pays a full read), and Gitea sends no conditional requests. Whether GitHub charges 304s is unverified. | #225, #226 |
+| `README-ETAG-QUOTA` | Conditional requests and a bounded quota; an unchanged poll is not free | @pofallon | A real-provider run measuring rate-limit consumption across consecutive unchanged polls (#225). Since #226 the listing and every GitHub sub-resource read that returns a body are conditional, and an unchanged head commit re-reads no tree or file (mocked: 12 requests per unchanged typical repo, 11 of them 304s; signed-commit enforcement is read from the branch-protection body, so its separate 404-prone read is gone). An unchanged poll still costs quota: the vulnerability-alerts probe answers 204 with no ETag (1 per typical repo in the mocked measurement), and every read that answers 404 (an unprotected branch, no release, no code scanning) cannot be a 304. ETags and remembered answers are memory-only (a restart pays a full read), and Gitea sends no conditional requests. Whether GitHub charges 304s is unverified. | #225, #226 |
 | `README-CONNECTION-SCOPE` | Every connection is scoped and attributed | @pofallon | A packaged run with two connections holding same-named repos, including audit rows. Audit rows store connection_label, not the connection id. | spec 03, spec 07 |
 | `README-HONEST-UNKNOWN` | Undeterminable signals are `unknown` | @pofallon | A real-provider run (a token lacking a scope, and a Gitea connection) observing the reasons in Repo Detail. Mocked coverage now exists: a check the adapter never reports is `unknown` / `not_evaluated` (#204), and each unknown carries its reason (missing_permission, unavailable, undeterminable, not_evaluated) with distinct evidence. | spec 05, #204, #215, #212 |
 | `README-CATALOG-COUNT` | The README states the real catalog size | @pofallon | Re-observe at a candidate revision that includes the corrected README: README lines, the app_flow.py docstring and the test name now say 32 and are tied to len(CATALOG) by a test, and docs/checks.md is generated from the registry and checked. | spec 05, spec 11, #110, #215 |
@@ -126,6 +126,7 @@ Ledger updated 2026-12-16 · schema 1
 | `DOCS-LINKS` | Published links and anchors resolve for an unauthenticated reader | @pofallon | A passing anonymous run of the Docs links workflow on main after merge (the PR #241 run passed on its head), and re-observation at the next candidate revision (#216). From the spec 015 sandbox 38 of 55 absolute links could not be fetched (egress limits), which is not evidence either way. | #216 |
 | `REPO-CONTROLS-62` | Hangar's own repository controls are reviewed with evidence | @pofallon | Owner actions in #237: enable secret scanning and push protection, add topics, read and set the default GITHUB_TOKEN permission, read and require organization 2FA, decide release-please versus a recorded suppression. Rows marked 'not visible' stay unverified until the owner records them. | #237, #62 |
 | `CONNECT-CREDENTIAL-STATE` | A credential the provider rejected is a connection state until it is replaced | @pofallon | A real run per path (#239) in which a real token is revoked (and an App uninstalled), the card and GET /api/v1/access show rejected, and replacing or reconnecting clears it. Only respx and a scripted provider stand in for the providers here. | #239 |
+| `SYNC-REQUEST-BUDGET` | Each repository's sync costs a bounded, pinned number of provider requests | @pofallon | A real-provider measurement (#225): the per-repository cost and its per-endpoint split against a real GitHub organization and a real Gitea instance across several unchanged cycles, whether GitHub charges its 304 answers, and whether real branch-protection bodies always state required_signatures. Only respx-mocked providers stand behind these figures. ETags and remembered trees and texts are still memory-only, so a restart pays the first-read cost. | #225, #226 |
 
 ## Verified (0)
 
@@ -533,7 +534,7 @@ _None._
   - `backend/tests/integration/test_sync_budget_and_overlap.py` [mocked]
   - `backend/tests/integration/test_sync_quota_budget.py` [mocked]
   - `backend/tests/integration/test_tree_reads.py` [mocked]
-- Missing proof: A call-count and quota measurement on a real provider across several poll cycles (#225). Mocked measurement only: last_attempt.requests equals the HTTP requests respx saw; 1 listing request per 100 repos plus 16 per typical repo on a first read (was 50) and 13 on an unchanged one, 2 of them quota-consuming (was 49); a repo whose head commit cannot be read still costs 65. Each cycle stops before the next repo once it has spent limit x HANGAR_SYNC_QUOTA_SHARE (0.8) x poll interval / 3600 quota-consuming requests (about 333 per 5-minute cycle on GitHub) or the provider reports 1,000 or fewer left, and defers the rest (#226). Whether 304s are free of quota, and the real per-repo cost, are unmeasured on GitHub.
+- Missing proof: A call-count and quota measurement on a real provider across several poll cycles (#225). Mocked measurement only: last_attempt.requests equals the HTTP requests respx saw; 1 listing request per 100 repos plus 15 per typical repo on a first read (was 50; 16 after #229) and 12 on an unchanged one, 1 of them quota-consuming (was 49; 2 after #229); a repo whose head commit cannot be read costs 13 (was 65), its file questions settled by one root-directory read; a typical unchanged Gitea repo costs 6 (was 9). Each cycle stops before the next repo once it has spent limit x HANGAR_SYNC_QUOTA_SHARE (0.8) x poll interval / 3600 quota-consuming requests (about 333 per 5-minute cycle on GitHub) or the provider reports 1,000 or fewer left, and defers the rest (#226). Whether 304s are free of quota, and the real per-repo cost, are unmeasured on GitHub.
 - Follow-up: #225, #226
 - Evidence 1: 2026-12-15 [mocked] revision `669a8c87cb761510cd11d03fff4c0018839cacfd`
   - Environment: Worktree of branch 006-honest-fleet-freshness, hermetic pytest with respx-mocked GitHub/Gitea and scripted providers on a per-test SQLite database; no packaged image, no real provider
@@ -605,14 +606,15 @@ _None._
 
 - Status: **unverified** · Owner: @pofallon · Role: operator
 - Source: README § How it works
-- Claim: Most GitHub reads are conditional (ETag), but an unchanged poll is not free: about two quota-consuming requests per unchanged repository in the mocked measurement; ETags are kept in memory; Gitea sends no conditional requests; the poller spends at most a configured share of the hourly quota (spec 015 wording; previously 'A poll that finds nothing changed costs no API quota').
+- Claim: Most GitHub reads are conditional (ETag), but an unchanged poll is not free: one quota-consuming request per unchanged repository in the mocked measurement, plus one per read that answers 404 (an unprotected branch, no release); ETags are kept in memory; Gitea sends no conditional requests; the poller spends at most a configured share of the hourly quota (spec 015 wording; previously 'A poll that finds nothing changed costs no API quota').
 - Journey: An operator leaves Hangar polling a large fleet.
 - Implementation: `backend/src/hangar/providers/github/adapter.py`, `backend/src/hangar/providers/github/detection.py`
 - Existing tests:
   - `backend/tests/integration/test_github_live.py` [mocked]
   - `backend/tests/integration/test_request_measurement.py` [mocked]: test_an_unchanged_repo_costs_almost_no_quota
   - `backend/tests/integration/test_request_measurement.py` [mocked]: test_second_cycle_revalidates_the_listing
-- Missing proof: A real-provider run measuring rate-limit consumption across consecutive unchanged polls (#225). Since #226 the listing and every GitHub sub-resource read that returns a body are conditional, and an unchanged head commit re-reads no tree or file (mocked: 13 requests per unchanged typical repo, 11 of them 304s). An unchanged poll still costs quota: the vulnerability-alerts probe answers 204 with no ETag and the signed-commits read answers 404 when the branch is unprotected, so neither can be a 304 (2 per typical repo in the mocked measurement), ETags and remembered answers are memory-only (a restart pays a full read), and Gitea sends no conditional requests. Whether GitHub charges 304s is unverified.
+  - `backend/tests/integration/test_request_measurement.py` [mocked]: test_each_endpoint_is_read_at_most_the_locked_number_of_times
+- Missing proof: A real-provider run measuring rate-limit consumption across consecutive unchanged polls (#225). Since #226 the listing and every GitHub sub-resource read that returns a body are conditional, and an unchanged head commit re-reads no tree or file (mocked: 12 requests per unchanged typical repo, 11 of them 304s; signed-commit enforcement is read from the branch-protection body, so its separate 404-prone read is gone). An unchanged poll still costs quota: the vulnerability-alerts probe answers 204 with no ETag (1 per typical repo in the mocked measurement), and every read that answers 404 (an unprotected branch, no release, no code scanning) cannot be a 304. ETags and remembered answers are memory-only (a restart pays a full read), and Gitea sends no conditional requests. Whether GitHub charges 304s is unverified.
 - Follow-up: #225, #226
 - Evidence 1: 2026-12-15 [inspection] revision `5ebdb6492a7ac2906151cfc2458889e05f2990de`
   - Environment: Source checkout of main at the candidate revision (read-only inspection, no product run)
@@ -1869,3 +1871,17 @@ _None._
   - `frontend/tests/unit/first-connection.test.tsx` [mocked]
 - Missing proof: A real run per path (#239) in which a real token is revoked (and an App uninstalled), the card and GET /api/v1/access show rejected, and replacing or reconnecting clears it. Only respx and a scripted provider stand in for the providers here.
 - Follow-up: #239
+
+### SYNC-REQUEST-BUDGET — Each repository's sync costs a bounded, pinned number of provider requests
+
+- Status: **unverified** · Owner: @pofallon · Role: operator
+- Source: #226
+- Traces: SC-010
+- Claim: A typical GitHub repository costs 15 requests on a first read and 12 when unchanged, 1 of them quota-consuming (was 50 every cycle before #226); a repository with no readable head commit costs 13 (was 65); a typical Gitea repository costs 8 and 6 when unchanged (was 9), an empty one 7 (was 68). Every saving reaches the determinations the old reads reached: signed-commit enforcement comes from the branch-protection body, a head-less repository's file questions are settled by one root-directory read only when it is decisive (404, empty or 403), and Gitea re-reads no unchanged tree or file. The counts are pinned per endpoint, so a change that adds a read fails a test by name.
+- Journey: An operator connects a large organization and leaves Hangar polling it; each cycle reaches more repositories within the same quota allowance.
+- Implementation: `backend/src/hangar/providers/github/detection.py`, `backend/src/hangar/providers/gitea/detection.py`, `backend/src/hangar/providers/gitea/adapter.py`, `docs/sync-cost.md`
+- Existing tests:
+  - `backend/tests/integration/test_request_measurement.py` [mocked]: test_recorded_requests_equal_real_http_requests, test_an_unchanged_repo_costs_almost_no_quota, test_each_endpoint_is_read_at_most_the_locked_number_of_times
+  - `backend/tests/integration/test_sync_request_budget.py` [mocked]
+- Missing proof: A real-provider measurement (#225): the per-repository cost and its per-endpoint split against a real GitHub organization and a real Gitea instance across several unchanged cycles, whether GitHub charges its 304 answers, and whether real branch-protection bodies always state required_signatures. Only respx-mocked providers stand behind these figures. ETags and remembered trees and texts are still memory-only, so a restart pays the first-read cost.
+- Follow-up: #225, #226
