@@ -3282,7 +3282,7 @@ permission = "read-only"
 access_mode = "forward-auth"
 database = "sqlite"
 arch = "amd64"
-classification = "deferred"
+classification = "experimental"
 claims = ["README-GITHUB-ENTERPRISE"]
 loses = "Not verified: a *.ghe.com host is detected and labeled github-ghec-dr ('not verified against a live account') and its API host derivation is unit-tested, but there is no App-flow test against a data-residency host and no tenant has been run."
 
@@ -3309,10 +3309,90 @@ claims = ["README-GITEA", "SC-008"]
 loses = "As for read-only, plus placeholder PR content (#203), a contributing PR that writes a non-detected path, and no settings patch."
 
 [[decision]]
+id = "DEC-2026-12-17"
+date = 2026-12-17
+owner = "@pofallon"
+status = "adopted"
+ledger_revision = "cand-2026-12-15"
+basis = "Maintainer decision 2026-12-17: classify GitHub Enterprise Cloud with data residency as experimental (like GitHub Enterprise Server), because the add-connection flow already offers and detects *.ghe.com tenants (spec 013). Scope, inclusions and gating are unchanged; this supersedes DEC-2026-12-15 only to record that reclassification."
+ratification = "Merge of the pull request that reclassifies ghec-dr as experimental."
+included = [
+  "Self-hosted Docker Compose deployment",
+  "SQLite database",
+  "GitHub.com via a GitHub App",
+  "The read-only path",
+  "One proven authenticated deployment (forward-auth or OIDC)",
+  "One real content fix delivered through a pull request",
+  "A single operator",
+]
+gating = [
+  "REL-TAGS",
+  "REL-CANDIDATE",
+  "SC-007",
+  "SC-008",
+  "SC-009",
+  "SC-010",
+  "README-REMEDIATION-VERIFIED",
+  "README-COMPOSE-SETTINGS",
+  "README-CREDENTIAL-FAILCLOSED",
+  "README-QUICKSTART",
+  "README-GITHUB-CONNECT",
+  "README-ACCESS-MODES",
+  "README-PR-FIRST",
+  "SC-002",
+]
+rule = "Announcement is blocked while any gating claim is not verified. Scope may be reduced only by adding a new dated decision that supersedes this one; editing gating entries in place is not a reduction."
+
+[[decision.excluded]]
+capability = "Gitea"
+classification = "experimental"
+loses = "Gitea is qualified independently; until it has real-provider evidence, users get no assurance for it."
+
+[[decision.excluded]]
+capability = "GitHub PAT connections"
+classification = "experimental"
+loses = "Only mocked coverage; scope handling is unproven."
+
+[[decision.excluded]]
+capability = "GitHub Enterprise Server"
+classification = "experimental"
+loses = "URL derivation and one mocked flow are the only evidence."
+
+[[decision.excluded]]
+capability = "GitHub Enterprise Cloud data residency"
+classification = "experimental"
+loses = "Offered and detected (a *.ghe.com host is classified github-ghec-dr, labeled 'not verified against a live account', with its own API host and connection id; hermetic tests only). There is no App-flow test against a *.ghe.com host and no tenant has been run."
+
+[[decision.excluded]]
+capability = "Postgres"
+classification = "experimental"
+loses = "Never executed in tests or CI."
+
+[[decision.excluded]]
+capability = "arm64 image"
+classification = "experimental"
+loses = "Built under QEMU but never executed; stays experimental until spec 08 proves it."
+
+[[decision.excluded]]
+capability = "Bulk writes"
+classification = "experimental"
+loses = "Spec 011 bounds bulk runs (frozen plan, revalidation, durable history; claim BULK-REMEDIATION) but only against fakes; until the real-provider run (#235) is recorded, bulk writes are off by default (HANGAR_BULK_WRITES=false) and single-repository fixes remain; operators opt in with HANGAR_BULK_WRITES=true."
+
+[[decision.excluded]]
+capability = "Agent fix PRs"
+classification = "experimental"
+loses = "Spec 012 binds an agent-opened PR to the previewed change (claim AGENT-FIX-PR) but only against fakes; until the real-provider run (#238) is recorded, HANGAR_AGENT_FIX_PR is off by default and agent tokens stay read-only; operators opt in with HANGAR_AGENT_FIX_PR=true."
+
+[[decision.excluded]]
+capability = "Managed hosting, multi-user roles, new providers and automatic fleet-wide changes"
+classification = "deferred"
+loses = "Outside the single-operator beta."
+
+[[decision]]
 id = "DEC-2026-12-15"
 date = 2026-12-15
 owner = "@pofallon"
-status = "adopted"
+status = "superseded"
 ledger_revision = "cand-2026-12-15"
 basis = "The 'Hangar - Before We Announce' readiness review (2026-12-15), as recorded by the maintainer."
 ratification = "Merge of the pull request introducing spec 002 (Clarifications Q1)."
