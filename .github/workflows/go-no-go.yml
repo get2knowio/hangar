@@ -1,0 +1,210 @@
+name: Go/no-go rehearsal
+
+# The go/no-go rehearsal of a frozen candidate (spec 017,
+# specs/017-go-no-go-rehearsal/contracts/). On each claimed platform's native runner: freeze the
+# inputs (image, revision, docs, quickstart, announcement draft, ledger), then rehearse on that one
+# image what a first-time self-hoster and an upgrading operator do:
+#   - clean install: the quickstart guide as written (spec 014, scripts/quickstart/run_journey.py);
+#   - protected access, scoped sync, score explanation, stale-data recovery, one reviewed PR, a
+#     verified pass and the audit review, against a disposable REAL Gitea fleet the run creates
+#     (scripts/release/operator_rehearsal.py);
+#   - backup restore and upgrade (spec 007, scripts/ops/rehearse.py).
+# A final job aggregates the reports into a go/no-go record with a recommendation: no-go, hold or
+# ready-for-owner-decision. It never says go, and nothing here publishes, promotes, tags, signs or
+# announces: permissions are contents:read, no secret is used and no image is pushed.
+#
+# workflow_dispatch with `image` rehearses an already-pushed candidate unchanged, pulled
+# anonymously by digest: the final-digest run before the owner decides.
+on:
+  pull_request:
+  push:
+    branches: [main]
+  workflow_dispatch:
+    inputs:
+      image:
+        description: "Pushed candidate to rehearse, by digest: ghcr.io/get2knowio/hangar@sha256:<64 hex>. Empty builds this commit."
+        required: false
+        default: ""
+
+concurrency:
+  group: go-no-go-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions: {}
+
+jobs:
+  platforms:
+    name: Platforms
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+    outputs:
+      matrix: ${{ steps.read.outputs.matrix }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Claimed platforms
+        id: read
+        run: |
+          set -euo pipefail
+          python3 - >> "$GITHUB_OUTPUT" <<'PY'
+          import json
+          entries = json.load(open("deploy/platforms.json"))["platforms"]
+          if not entries:
+              raise SystemExit("deploy/platforms.json claims no platform")
+          include = [
+              {"platform": e["platform"], "runner": e["runner"], "slug": e["platform"].replace("/", "_")}
+              for e in entries
+          ]
+          print("matrix=" + json.dumps({"include": include}))
+          PY
+
+  rehearse:
+    name: Rehearse (${{ matrix.platform }})
+    needs: platforms
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 60
+    permissions:
+      contents: read
+    strategy:
+      fail-fast: false
+      matrix: ${{ fromJSON(needs.platforms.outputs.matrix) }}
+    env:
+      # The last supported release (v0.3.11) the upgrade starts from, as in image.yml.
+      PREVIOUS_IMAGE: ghcr.io/get2knowio/hangar@sha256:fd57a43e07e796d204d5b181ac712f8260f8ebbe464522b5a62708dc512c9c77
+      PLATFORM: ${{ matrix.platform }}
+      INPUT_IMAGE: ${{ inputs.image || '' }}
+      HEAD_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Image under test
+        id: image
+        # A dispatched reference must be the published repository pinned by digest; it is read
+        # from the environment, never interpolated into the script.
+        run: |
+          set -euo pipefail
+          if [ -n "$INPUT_IMAGE" ]; then
+            if ! printf '%s' "$INPUT_IMAGE" | grep -Eq '^ghcr\.io/get2knowio/hangar@sha256:[0-9a-f]{64}$'; then
+              echo "image must be ghcr.io/get2knowio/hangar@sha256:<64 hex>" >&2
+              exit 2
+            fi
+            echo "ref=$INPUT_IMAGE" >> "$GITHUB_OUTPUT"
+            echo "build=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "ref=hangar:rehearsal" >> "$GITHUB_OUTPUT"
+            echo "build=true" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Set up Python 3.14
+        uses: actions/setup-python@5fda3b95a4ea91299a34e894583c3862153e4b97 # v7.0.0
+        with:
+          python-version: "3.14"
+
+      - name: Set up Docker Buildx
+        if: ${{ steps.image.outputs.build == 'true' }}
+        uses: docker/setup-buildx-action@bb05f3f5519dd87d3ba754cc423b652a5edd6d2c # v4.2.0
+
+      - name: Build (native, loaded locally)
+        if: ${{ steps.image.outputs.build == 'true' }}
+        uses: docker/build-push-action@53b7df96c91f9c12dcc8a07bcb9ccacbed38856a # v7.3.0
+        with:
+          context: .
+          file: deploy/Dockerfile
+          platforms: ${{ matrix.platform }}
+          load: true
+          push: false
+          tags: hangar:rehearsal
+          # Shares the image workflow's cache for this platform; writes none.
+          cache-from: type=gha,scope=image-${{ matrix.slug }}
+
+      - name: Pull the frozen candidate anonymously
+        if: ${{ steps.image.outputs.build != 'true' }}
+        env:
+          IMAGE: ${{ steps.image.outputs.ref }}
+        run: |
+          set -euo pipefail
+          export DOCKER_CONFIG="$(mktemp -d)"
+          docker pull --platform "$PLATFORM" "$IMAGE"
+
+      - name: Set up Node 26
+        uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
+        with:
+          node-version: "26"
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+
+      - name: Install the browser test runner
+        working-directory: frontend
+        run: |
+          npm ci
+          npx playwright install --with-deps chromium
+
+      - name: Freeze the inputs
+        env:
+          IMAGE: ${{ steps.image.outputs.ref }}
+        run: |
+          python3 scripts/release/go_no_go.py freeze --image "$IMAGE" --platform "$PLATFORM" \
+            --out "gng/frozen-inputs.json"
+
+      - name: Clean install (quickstart journey, spec 014)
+        if: ${{ !cancelled() }}
+        env:
+          IMAGE: ${{ steps.image.outputs.ref }}
+        run: scripts/quickstart/run_journey.py --image "$IMAGE" --report-dir gng/journey
+
+      - name: Operator journey on a disposable real Gitea fleet
+        if: ${{ !cancelled() }}
+        env:
+          IMAGE: ${{ steps.image.outputs.ref }}
+        run: |
+          python3 scripts/release/operator_rehearsal.py --image "$IMAGE" --platform "$PLATFORM" \
+            --report-dir gng/operator
+
+      - name: Backup restore and upgrade (spec 007)
+        if: ${{ !cancelled() }}
+        env:
+          IMAGE: ${{ steps.image.outputs.ref }}
+        run: |
+          python3 scripts/ops/rehearse.py --image "$IMAGE" --previous "$PREVIOUS_IMAGE" \
+            --platform "$PLATFORM" --report-dir gng/recovery
+
+      - name: Keep the reports
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: gng-${{ matrix.slug }}
+          path: gng
+          if-no-files-found: warn
+
+  record:
+    name: Go/no-go record
+    needs: [platforms, rehearse]
+    if: ${{ !cancelled() }}
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Set up Python 3.14
+        uses: actions/setup-python@5fda3b95a4ea91299a34e894583c3862153e4b97 # v7.0.0
+        with:
+          python-version: "3.14"
+
+      - name: Collect the platform reports
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: gng-*
+          path: reports
+
+      - name: Record and recommend (never go)
+        run: python3 scripts/release/go_no_go.py record --reports reports --out go-no-go-record
+
+      - name: Keep the record
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: go-no-go-record
+          path: go-no-go-record
+          if-no-files-found: warn
