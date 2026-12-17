@@ -9,10 +9,10 @@ Ledger updated 2026-12-16 · schema 1
 | Status | Claims |
 |---|---|
 | verified | 0 |
-| unverified | 81 |
+| unverified | 82 |
 | failed | 1 |
 | contradicted | 3 |
-| total | 85 |
+| total | 86 |
 
 ### Current candidate
 
@@ -46,7 +46,7 @@ Ledger updated 2026-12-16 · schema 1
 |---|---|---|---|---|
 | `REL-TAGS` | Moving image tags resolve to the latest release | @pofallon | Spec 005 replaces the workflow: one trigger (tag push), promotion serialized across the repository, and a convergent highest-wins alias rule recomputed from the registry on every promotion (mocked tests cover the #202 burst in any order). The live tags are still stale. The claim stays failed until `compare` shows latest, 0 and 0.3 matching the newest release, after the owner runs `promotion.py realign --apply` or cuts the next release (#216). | spec 08, #202, #216 |
 
-### Unverified (81)
+### Unverified (82)
 
 | Claim | Title | Owner | Missing proof | Follow-up |
 |---|---|---|---|---|
@@ -131,6 +131,7 @@ Ledger updated 2026-12-16 · schema 1
 | `GNG-PUBLIC-VERIFY` | After promotion and before posting, the public digest and quickstart are the rehearsed ones | @pofallon | It has run only against a fake registry and fake file fetcher; no release has been promoted through the spec 005 pipeline yet (#216), and the post-promotion check of the first one is #251. | #251, #216 |
 | `GNG-COVERAGE` | Launch coverage is assigned and the pause, warn, withdraw and recovery triggers are defined | @pofallon | The triggers and areas are written; nobody is assigned yet. Assignees for all eight area-and-window slots are the owner's (#251). | #251 |
 | `GNG-PROMISES` | The announcement makes no promise the ledger does not verify | @pofallon | Today all 12 claim-marked promises in the draft name unverified claims; each must be proven or removed before announcing (#251). | #251 |
+| `CONNECT-CREDENTIAL-STATE-READS` | Every provider read records a refused credential, agents see it, and changes are audited | @pofallon | A real run per path (#239) in which a real token is revoked (and an App uninstalled) while an agent verifies and an operator checks a remediation, showing the rejected state, the verification outcome and the audit entries. Only respx and scripted providers stand in for the providers here. | #239 |
 
 ## Verified (0)
 
@@ -1945,3 +1946,17 @@ _None._
   - `backend/tests/unit/test_go_no_go.py` [mocked]: test_promises_lists_unverified_and_unknown_claims_only, test_every_promise_in_the_draft_names_a_real_claim
 - Missing proof: Today all 12 claim-marked promises in the draft name unverified claims; each must be proven or removed before announcing (#251).
 - Follow-up: #251
+
+### CONNECT-CREDENTIAL-STATE-READS — Every provider read records a refused credential, agents see it, and changes are audited
+
+- Status: **unverified** · Owner: @pofallon · Role: security
+- Source: #210 follow-ups (after #252)
+- Traces: SC-004
+- Claim: An agent verification read (hangar_verify_fix) or a remediation check (Check with provider: the PR read or its fresh verification read) that the provider answers by refusing the connection's credential marks the connection rejected through the same service path and replaced-in-flight guard as sync; the verification fails with error_code credential_rejected and the remediation records verification_unavailable or provider_unavailable, so nothing is verified. A read the provider answers clears a recorded refusal; a rate limit, timeout or outage changes nothing. GET /api/v1/agent/whoami reports each in-scope connection's credential_status and credential_rejected_at. Entering or leaving rejected writes one audit entry: actor system when a read detected it, the operator when a replace or reconnect cleared it. No response or audit entry carries the credential or the provider's error body.
+- Journey: An agent's verification hits a revoked token: the verification says credential_rejected, whoami and the card show the connection rejected, the audit log names the system detection; the operator replaces the credential and the audit log names them.
+- Implementation: `backend/src/hangar/services/connections.py`, `backend/src/hangar/services/verification.py`, `backend/src/hangar/services/remediation_reconcile.py`, `backend/src/hangar/providers/github/adapter.py`, `backend/src/hangar/api/agent.py`, `backend/src/hangar/agent_contract.py`
+- Existing tests:
+  - `backend/tests/integration/test_credential_state_followups.py` [mocked]
+  - `backend/tests/unit/test_agent_contract_sync.py` [mocked]: test_agent_schemas_in_the_contract_match_the_server_models
+- Missing proof: A real run per path (#239) in which a real token is revoked (and an App uninstalled) while an agent verifies and an operator checks a remediation, showing the rejected state, the verification outcome and the audit entries. Only respx and scripted providers stand in for the providers here.
+- Follow-up: #239

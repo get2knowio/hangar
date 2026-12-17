@@ -204,6 +204,13 @@ working when any of these happens:
 - On demo connections the read is simulated, and every response says `simulated: true`.
 - If the provider is down or times out, the verification fails and the cached snapshot is
   left untouched. A live connection without a usable credential is never read anonymously.
+- If the provider refuses the connection's credential itself (expired, revoked or
+  uninstalled), the verification fails with `error_code: credential_rejected`, nothing is
+  verified, and the connection is marked `rejected` exactly as a sync would mark it. The
+  operator has to replace the credential or reconnect. `GET /api/v1/agent/whoami` reports each
+  in-scope connection's `credential_status` (`ok`, `rejected`, `missing`, `unreadable` or
+  `demo`) and, when rejected, `credential_rejected_at` — never the credential or the
+  provider's error.
 
 ## Limits
 

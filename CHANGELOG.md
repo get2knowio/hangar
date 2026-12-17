@@ -12,6 +12,21 @@ is the human-readable summary going forward.
 
 _Changes landing on `main` that have not yet been released._
 
+### Fixed — every provider read records a rejected credential; agents see it; it is audited (#210)
+
+- An agent verification read (`hangar_verify_fix`) and a remediation check (**Check with
+  provider**: the PR read and its verification read) that the provider answers by refusing the
+  connection's credential now mark the connection `rejected`, as sync does, instead of reading
+  as a generic provider outage. The verification fails with `error_code: credential_rejected`;
+  nothing is verified. A read the provider answers clears a recorded refusal; a rate limit,
+  timeout or outage changes nothing.
+- `GET /api/v1/agent/whoami` reports each in-scope connection's `credential_status` and
+  `credential_rejected_at` (contract: `ConnectionScope`, new `CredentialState`).
+- Entering or leaving the rejected state writes one audit entry (**Credential rejected** /
+  **Credential no longer rejected**): actor `system` when Hangar detected it, the operator when
+  a replace or reconnect cleared it. No entry or response carries the credential or the
+  provider's error body.
+
 ## 0.4.0 - 2026-12-16
 
 ### Security — the image applies Debian security updates (#253)
