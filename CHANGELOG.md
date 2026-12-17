@@ -27,6 +27,14 @@ _Changes landing on `main` that have not yet been released._
   a replace or reconnect cleared it. No entry or response carries the credential or the
   provider's error body.
 
+## 0.4.0 - 2026-12-16
+
+### Security — the image applies Debian security updates (#253)
+
+- The runtime stage runs `apt-get upgrade` on top of the digest-pinned `python:3.14-slim`, so
+  OS fixes Debian has published since the base image was built are in the release. The release
+  scan gate (fixable HIGH/CRITICAL findings block a release) failed without it.
+
 ### Fixed — a credential the provider rejected is a connection state (#210)
 
 - A connection whose token or App key still decrypts but which GitHub or Gitea refuses (401,
@@ -307,6 +315,7 @@ every problem at startup and exits; fix the listed variables and restart.
 
 ## Released
 
+- **0.4.0** – 2026-12-16 – access boundary, agent access over MCP at `/mcp`, verified remediation, least-privilege first connection, first-run journey, operator docs, go/no-go rehearsal (specs 003–017)
 - **0.3.11** – 2026-07-07
 - **0.3.10** – 2026-07-07 – auto-refresh a connection after connect / repo-select
 - **0.3.9** – 2026-07-07 – reconcile missing DB columns on startup
