@@ -343,8 +343,8 @@ score       = round((verified passes + simulated demo fixes) ÷ denominator × 1
 coverage    = round((denominator − unknown) ÷ denominator × 100)
 ```
 
-**Example 1 — a typical repository.** The policy enables all 32 checks and the repository
-suppresses 2 in `.hangar.json`, so the denominator is 30. The last sync read 24 passes, 3
+**Example 1 — a typical repository.** The policy enables all 33 checks and the repository
+suppresses 3 in `.hangar.json`, so the denominator is 30. The last sync read 24 passes, 3
 failures, 1 open fix pull request (pending) and 2 it could not determine (for example
 secret scanning without the grant). Score = round(24 ÷ 30 × 100) = **80%**; coverage =
 round(28 ÷ 30 × 100) = **93%**. The pending PR does not count as a pass until it merges *and* a
@@ -358,7 +358,7 @@ denominator, so the score falls to round(20 ÷ 30 × 100) = **67%** and coverage
 score: the UI shows `—` *not measured* with the reason `all_suppressed`, never 100%.
 
 Fleet compliance is the mean of the measured repositories' scores. Every number can be traced
-from the Overview to the finding and its catalog entry: [scoring.md](scoring.md). The 32 checks
+from the Overview to the finding and its catalog entry: [scoring.md](scoring.md). The 33 checks
 and what each provider observes: [checks.md](checks.md).
 
 ## Remediation tiers

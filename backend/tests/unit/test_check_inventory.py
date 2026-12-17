@@ -60,7 +60,11 @@ def test_inventory_lists_every_check_and_the_dependency_graph_blind_spot() -> No
     for c in all_checks():
         assert f"`{c.id}`" in text, c.id
     assert f"**{len(CATALOG)} checks**" in text
-    assert "## Blind spots" in text and "Dependency graph" in text and "#110" in text
+    # #110 is now the `dependency_graph` check; what it still cannot decide (a private or
+    # forked repo's refusal) stays a documented blind spot, tracked by #255.
+    blind = text.split("## Blind spots", 1)[1]
+    assert "Dependency graph on private and forked repositories" in blind and "#255" in blind
+    assert "`dependency_graph`" in blind
 
 
 _COUNT_RE = re.compile(r"\b(\d+)(?:-check\b| checks\b)")

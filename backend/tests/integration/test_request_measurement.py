@@ -48,8 +48,8 @@ API = "https://api.github.com"
 _PER_PAGE = 100
 
 # The bounds this change establishes (asserted below; documented in docs/sync-cost.md).
-TYPICAL_FIRST_READ = 15  # was 50 before #226, 16 after #229
-TYPICAL_UNCHANGED_HTTP = 12  # was 50 (13 after #229); 11 of the 12 are revalidations (304)
+TYPICAL_FIRST_READ = 16  # was 50 before #226; 15 after #226, +1 dependency-graph read (#110)
+TYPICAL_UNCHANGED_HTTP = 13  # was 50; 12 of the 13 are revalidations (304), incl. the #110 read
 TYPICAL_UNCHANGED_QUOTA = 1  # was 49 (2 after #229): the 204 vulnerability-alerts read
 EMPTY_FALLBACK = 13  # was 65: one root-directory read settles the ~50 per-path probes
 
@@ -232,6 +232,8 @@ def _register_typical(mock: respx.MockRouter) -> None:
     mock.get(url__regex=base + r"/automated-security-fixes$").mock(
         side_effect=fixed(200, {"enabled": True, "paused": False})
     )
+    # The dependency graph is on: the head-vs-head comparison answers an empty diff (#110).
+    mock.get(url__regex=base + r"/dependency-graph/compare/.*").mock(side_effect=fixed(200, []))
 
 
 def _listing_calls(mock: respx.MockRouter) -> int:
@@ -363,6 +365,7 @@ async def _snapshots(cid: str) -> dict[str, dict]:
 def _endpoint(request: httpx.Request) -> str:
     """The endpoint a request hit, with the repository and object ids folded out."""
     path = re.sub(r"/repos/acme/repo-\d+", "/repos/{r}", request.url.path)
+    path = re.sub(r"/[0-9a-f]{40}\.\.\.[0-9a-f]{40}$", "/{head}...{head}", path)
     path = re.sub(r"/[0-9a-f]{40}$", "/{sha}", path)
     return re.sub(r"/contents/.+$", "/contents/{path}", path)
 
@@ -386,6 +389,7 @@ _FIRST_TYPICAL = {
     ("/repos/{r}/dependabot/alerts", 200): 1,
     ("/repos/{r}/vulnerability-alerts", 204): 1,
     ("/repos/{r}/automated-security-fixes", 200): 1,
+    ("/repos/{r}/dependency-graph/compare/{head}...{head}", 200): 1,  # #110, revalidated
     ("/orgs/acme", 200): 1,
 }
 # The same repository, unchanged, next cycle: no tree, no blob; every read that can be

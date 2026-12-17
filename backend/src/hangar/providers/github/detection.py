@@ -286,6 +286,17 @@ async def interrogate_repo(
             meta_fails, meta_unknowns, description, default_branch, license_spdx = _metadata_from_previous(previous)
     else:
         meta_fails, meta_unknowns, description, default_branch, license_spdx = _metadata_checks(repo_data)
+    # Whether the repo is public and not a fork, from the body just read or — on a 304, which
+    # says that body is unchanged — from the one remembered at the last full read (#110).
+    visibility_key = (connection.id, repo_ref)
+    if isinstance(repo_data, dict):
+        public_source = _public_source(repo_data)
+        if public_source is None:
+            adapter._repo_public_source.pop(visibility_key, None)
+        else:
+            adapter._repo_public_source[visibility_key] = public_source
+    else:
+        public_source = adapter._repo_public_source.get(visibility_key)
 
     # The default-branch head commit, read first: every file read below is pinned to it, so
     # the snapshot's file and content checks are exactly those of ``observed_revision``
@@ -307,7 +318,16 @@ async def interrogate_repo(
         pulls,
         pr_marks,
     ) = await _dynamic_checks(
-        adapter, gh, connection, owner, repo_ref, default_branch, granted, files, head
+        adapter,
+        gh,
+        connection,
+        owner,
+        repo_ref,
+        default_branch,
+        granted,
+        files,
+        head,
+        public_source,
     )
 
     # The repo's committed .hangar.json opt-outs. Gated on file reads; unreadable → {}.
@@ -414,6 +434,7 @@ async def _dynamic_checks(
     granted: set[Capability],
     files: _Files,
     head: _Head,
+    public_source: bool | None = None,
 ) -> tuple[
     list[str], dict[str, UnknownReason], set[str], int, int, CIStatus, AlertCounts, int | None,
     list[dict], dict[str, PrMark],
@@ -424,7 +445,12 @@ async def _dynamic_checks(
     A ``403`` on any resource yields ``unknown`` for the affected check(s) rather than
     propagating an exception that would abort the whole snapshot.
     """
-    from hangar.providers.github.adapter import _FORBIDDEN, _NO_CONTENT, _NOT_FOUND
+    from hangar.providers.github.adapter import (
+        _FORBIDDEN,
+        _NO_CONTENT,
+        _NOT_FOUND,
+        _ForbiddenDetail,
+    )
 
     cget = adapter._conditional_get
     cached = adapter._cached_get
@@ -744,6 +770,45 @@ async def _dynamic_checks(
         else:
             _unknown(UnknownReason.undeterminable, "dependabot_security_updates")
 
+    async def _dependency_graph_group() -> None:
+        # #110: the dependency-review compare endpoint is the call the dependency-review
+        # action itself makes, and it only answers when the dependency graph is on. Comparing
+        # the head commit with itself asks for the smallest possible diff: 200 with a JSON
+        # list → the graph is enabled → pass.
+        #
+        # A 403 is NOT read as "off" by itself. GitHub documents it for a private repository
+        # without GitHub Advanced Security and for a fork, and a refused grant is a 403 too.
+        # It is a fail only when BOTH hold: GitHub's own message names the dependency graph
+        # / dependency review (not a permission refusal), and the repo is public and not a
+        # fork, where neither documented alternative applies. Anything else is `unknown` —
+        # never a guessed fail for a private repo whose graph may well be on.
+        evaluated.add("dependency_graph")
+        if not can_files:
+            _unknown(UnknownReason.missing_permission, "dependency_graph")
+            return
+        if head.sha is None:  # empty / unreadable default branch: nothing to compare
+            _unknown(UnknownReason.undeterminable, "dependency_graph")
+            return
+        diff = await cached(
+            gh,
+            connection.id,
+            f"/repos/{owner}/{repo_ref}/dependency-graph/compare/{head.sha}...{head.sha}",
+            project=_project_diff,
+            forbidden_detail=True,
+        )
+        if isinstance(diff, list):
+            return  # the graph answered → enabled → passing (no entry)
+        if isinstance(diff, _ForbiddenDetail):
+            if not _names_dependency_graph(diff.message):
+                _unknown(UnknownReason.missing_permission, "dependency_graph")
+            elif public_source is True:
+                fails.append("dependency_graph")
+            else:  # private, a fork, or visibility unknown: the 403 cannot be attributed
+                _unknown(UnknownReason.undeterminable, "dependency_graph")
+            return
+        # 404 (commit/repo not resolvable) or an unexpected body → cannot determine.
+        _unknown(UnknownReason.undeterminable, "dependency_graph")
+
     await asyncio.gather(
         _files_group(),
         _settings_group(),
@@ -756,6 +821,7 @@ async def _dynamic_checks(
         _alerts_group(),
         _dependabot_alerts_group(),
         _security_updates_group(),
+        _dependency_graph_group(),
     )
 
     # Combine the multi-read checks once, after the gather (race-free): sbom passes on a
@@ -1040,6 +1106,30 @@ def _project_keys(*keys: str) -> Any:
         return {k: body.get(k) for k in keys if k in body}
 
     return project
+
+
+def _project_diff(body: Any) -> Any:
+    """A dependency diff only matters for being a list (the graph answered), not for what
+    it lists, so a revalidated (304) read is answered without remembering the packages."""
+    return [] if isinstance(body, list) else body
+
+
+# GitHub's refusal when dependency review cannot run names the feature ("Dependency review is
+# not supported on this repository. Please ensure that Dependency graph is enabled ..."); a
+# permission refusal ("Resource not accessible by integration") does not.
+_DEPENDENCY_GRAPH_REFUSAL = re.compile(r"dependency[ -]?(graph|review)", re.IGNORECASE)
+
+
+def _names_dependency_graph(message: str) -> bool:
+    return bool(_DEPENDENCY_GRAPH_REFUSAL.search(message))
+
+
+def _public_source(repo_data: Any) -> bool | None:
+    """True when the repo body says public and not a fork; None when it does not say."""
+    private, fork = repo_data.get("private"), repo_data.get("fork")
+    if not isinstance(private, bool) or not isinstance(fork, bool):
+        return None
+    return not private and not fork
 
 
 def _project_head(body: Any) -> Any:
@@ -1379,6 +1469,11 @@ OBSERVATIONS: dict[str, CheckObservation] = {
         _ALERTS,
         _NO_ALERTS,
     ),
+    "dependency_graph": CheckObservation(
+        "`GET /repos/{o}/{r}/dependency-graph/compare/{head}...{head}` (the call the dependency-review action makes): 200 → pass; 403 naming the dependency graph on a public, non-fork repo → fail",
+        _FILES,
+        "unknown (missing_permission) without file reads or on a permission 403; undeterminable on a private or forked repo's 403 (GitHub gives the same refusal for no Advanced Security), on an empty default branch, a 404 or any other response",
+    ),
     "dependabot_updates": CheckObservation(
         "Default-branch tree (one read at the head commit): a Dependabot (`.github/dependabot.yml`) or Renovate config file exists",
         _FILES,
@@ -1395,7 +1490,7 @@ OBSERVATIONS: dict[str, CheckObservation] = {
         _NO_FILES,
     ),
     "dep_review": CheckObservation(
-        "`.github/workflows/*` reference `actions/dependency-review-action`. Workflow presence only: whether the dependency graph is enabled is NOT read (#110)",
+        "`.github/workflows/*` reference `actions/dependency-review-action`. Workflow presence only: whether the dependency graph it needs is enabled is the `dependency_graph` check",
         _FILES,
         _NO_FILES,
     ),

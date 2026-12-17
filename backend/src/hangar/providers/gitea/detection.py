@@ -58,6 +58,7 @@ from hangar.providers.tree import BoundedCache, TreeIndex, build_tree_index, obj
 _GITHUB_ONLY_UNKNOWN = (
     "dependabot_alerts",     # no Dependabot / vulnerability-alerts service
     "dependabot_security_updates",  # no Dependabot security-update service
+    "dependency_graph",      # no dependency-graph / dependency-review service
     "secret_scanning",       # GitHub Advanced Security only
     "code_scanning",         # CodeQL / code-scanning analyses only
     "workflow_permissions",  # no GITHUB_TOKEN least-privilege model
@@ -709,6 +710,13 @@ OBSERVATIONS: dict[str, CheckObservation] = {
     ),
     "dependabot_security_updates": CheckObservation(
         "No Dependabot security-update service on Gitea",
+        None,
+        _UNAVAILABLE,
+        evaluated=False,
+        unknown_reason=UnknownReason.unavailable,
+    ),
+    "dependency_graph": CheckObservation(
+        "No dependency-graph service on Gitea",
         None,
         _UNAVAILABLE,
         evaluated=False,

@@ -24,15 +24,13 @@ DOC = ROOT / "docs" / "checks.md"
 # to them so no pass is read as covering them.
 BLIND_SPOTS: list[tuple[str, str, str]] = [
     (
-        "Dependency graph enabled",
-        "[#110](https://github.com/get2knowio/hangar/issues/110)",
-        "Hangar does not read whether the provider's dependency graph is enabled. "
-        "`dep_review` passes on the presence of the dependency-review workflow only, and "
-        "`dependabot_alerts` / `dependabot_security_updates` read their own toggles, so "
-        "none of the three implies the graph is on — a repo can pass all three while the "
-        "dependency-review workflow fails at runtime. No reliable per-repo read has been "
-        "verified against a real provider yet; until one is, this stays a documented gap "
-        "rather than a guessed pass or fail.",
+        "Dependency graph on private and forked repositories",
+        "[#255](https://github.com/get2knowio/hangar/issues/255)",
+        "`dependency_graph` reads the dependency-review compare endpoint. On a private "
+        "repository without GitHub Advanced Security, and on a fork, GitHub refuses that "
+        "read with the same message it gives when the graph is off, so Hangar reports "
+        "`unknown` there rather than a guessed fail. `dep_review` (workflow presence) and "
+        "`dependabot_alerts` (its own toggle) never stand in for it.",
     ),
 ]
 

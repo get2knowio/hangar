@@ -72,8 +72,8 @@ class _Audit(TypedDict):
 # reads the Gitea adapter has not wired as `not_evaluated`, never a pass by omission. Every
 # other fixture unknown stands for a scope the demo connection lacks.
 _GITEA_UNAVAILABLE = frozenset({
-    "dependabot_alerts", "dependabot_security_updates", "secret_scanning", "code_scanning",
-    "workflow_permissions", "two_fa",
+    "dependabot_alerts", "dependabot_security_updates", "dependency_graph", "secret_scanning",
+    "code_scanning", "workflow_permissions", "two_fa",
 })
 _GITEA_NOT_WIRED = frozenset({"binary_artifacts", "signed_commits"})
 

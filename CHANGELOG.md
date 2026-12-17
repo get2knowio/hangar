@@ -12,12 +12,26 @@ is the human-readable summary going forward.
 
 _Changes landing on `main` that have not yet been released._
 
+### Added — a `dependency_graph` check (#110)
+
+- New Supply-chain check **Dependency graph enabled** (catalog 32 → 33). On GitHub it reads
+  the dependency-review compare endpoint for the default-branch head, with the `contents: read`
+  grant the file checks already use. It passes when the graph answers and fails on a public,
+  non-fork repository whose graph is off. A repository can no longer show *Dependency review
+  workflow present* passing while dependency review cannot run.
+- A private or forked repository's refusal is `unknown`: GitHub gives the same answer there
+  when Advanced Security is off. The fix is a deep link to the repository's security
+  settings. Gitea reports the check `unknown` (unavailable). The disabled-graph response has
+  not yet been observed on a real account (#255).
+- Adding a check changes every repository's score denominator by one. Snapshots taken before
+  upgrading show the new check as `unknown` (not evaluated) until their next sync.
+
 ### Changed — fewer provider requests per repository on each sync (#226)
 
 - GitHub: signed-commit enforcement is read from the branch-protection body, so a protected
   branch costs one read instead of two and an unprotected one no longer costs a second 404.
   A typical unchanged repository now costs 12 requests per poll, 1 of them quota-consuming
-  (was 13 and 2). A repository with no readable head commit settles its file checks with one
+  (was 13 and 2); 13 with the dependency-graph read #110 adds, still 1 quota-consuming. A repository with no readable head commit settles its file checks with one
   root-directory read instead of about 50 contents probes (65 → 13 requests).
 - Gitea: the head tree and file texts are remembered by SHA and the topics come from the
   repository body when it lists them, so an unchanged repository costs 6 requests per poll

@@ -4,9 +4,10 @@ A *check* is pure data: an id, a human label, a group, a native remediation tier
 capabilities each tier requires, and the evidence shown when it fails. Adding or
 changing a check is a data edit here — never dashboard code. The catalog is the FR-009
 baseline of 23 (the prototype's 20 seed checks plus CI-workflow-green, Actions-pinned-to-SHA
-and workflow-permissions-least-privilege) extended to **32** with nine best-practice
+and workflow-permissions-least-privilege) extended to **33** with ten best-practice
 additions: CONTRIBUTING, dangerous-workflow, SBOM, signed-releases, binary-artifacts,
-signed-commits, Docker-base-image-pinning, CI-runs-on-PR and Dependabot-security-updates.
+signed-commits, Docker-base-image-pinning, CI-runs-on-PR, Dependabot-security-updates and
+dependency-graph-enabled (#110).
 
 Detection (which repos pass/fail/unknown) is performed by the provider adapters, which
 populate ``Repo.fails`` / ``Repo.unknowns`` from read-only interrogation; a check that

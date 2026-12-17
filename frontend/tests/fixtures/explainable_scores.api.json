@@ -18,13 +18,13 @@
     "id": "api",
     "connection_id": "gh-acme",
     "connection_badge": "acme",
-    "hygiene_pct": 83,
+    "hygiene_pct": 84,
     "score": {
-     "enabled": 32,
+     "enabled": 33,
      "suppressed": 2,
-     "denominator": 30,
-     "numerator": 25,
-     "verified_pass": 25,
+     "denominator": 31,
+     "numerator": 26,
+     "verified_pass": 26,
      "remediated": 0,
      "pending": 1,
      "working": 0,
@@ -36,7 +36,7 @@
      "coverage_pct": 97,
      "measured": true,
      "unmeasured_reason": null,
-     "score_pct": 83,
+     "score_pct": 84,
      "stale": false
     }
    },
@@ -44,17 +44,17 @@
     "id": "api",
     "connection_id": "gh-labs",
     "connection_badge": "labs",
-    "hygiene_pct": 81,
+    "hygiene_pct": 79,
     "score": {
-     "enabled": 32,
+     "enabled": 33,
      "suppressed": 0,
-     "denominator": 32,
+     "denominator": 33,
      "numerator": 26,
      "verified_pass": 26,
      "remediated": 0,
      "pending": 0,
      "working": 0,
-     "fail": 3,
+     "fail": 4,
      "unknown": 3,
      "unknown_by_reason": {
       "missing_permission": 1,
@@ -64,7 +64,7 @@
      "coverage_pct": 91,
      "measured": true,
      "unmeasured_reason": null,
-     "score_pct": 81,
+     "score_pct": 79,
      "stale": false
     }
    },
@@ -72,27 +72,27 @@
     "id": "infra",
     "connection_id": "gitea-home",
     "connection_badge": "home",
-    "hygiene_pct": 59,
+    "hygiene_pct": 58,
     "score": {
-     "enabled": 32,
+     "enabled": 33,
      "suppressed": 0,
-     "denominator": 32,
+     "denominator": 33,
      "numerator": 19,
      "verified_pass": 19,
      "remediated": 0,
      "pending": 0,
      "working": 0,
      "fail": 4,
-     "unknown": 9,
+     "unknown": 10,
      "unknown_by_reason": {
       "not_evaluated": 2,
-      "unavailable": 6,
+      "unavailable": 7,
       "undeterminable": 1
      },
-     "coverage_pct": 72,
+     "coverage_pct": 70,
      "measured": true,
      "unmeasured_reason": null,
-     "score_pct": 59,
+     "score_pct": 58,
      "stale": false
     }
    },
@@ -102,8 +102,8 @@
     "connection_badge": "home",
     "hygiene_pct": null,
     "score": {
-     "enabled": 32,
-     "suppressed": 32,
+     "enabled": 33,
+     "suppressed": 33,
      "denominator": 0,
      "numerator": 0,
      "verified_pass": 0,
@@ -126,18 +126,18 @@
     "connection_badge": "labs",
     "hygiene_pct": null,
     "score": {
-     "enabled": 32,
+     "enabled": 33,
      "suppressed": 0,
-     "denominator": 32,
+     "denominator": 33,
      "numerator": 0,
      "verified_pass": 0,
      "remediated": 0,
      "pending": 0,
      "working": 0,
      "fail": 0,
-     "unknown": 32,
+     "unknown": 33,
      "unknown_by_reason": {
-      "missing_permission": 32
+      "missing_permission": 33
      },
      "coverage_pct": 0,
      "measured": false,
@@ -157,7 +157,7 @@
   "groups": [
    {
     "label": "Supply chain",
-    "span": 10
+    "span": 11
    },
    {
     "label": "Release",
@@ -206,6 +206,11 @@
     "id": "dep_review",
     "label": "Dependency review workflow present",
     "fail_count": 0
+   },
+   {
+    "id": "dependency_graph",
+    "label": "Dependency graph enabled",
+    "fail_count": 1
    },
    {
     "id": "actions_pinned_sha",
@@ -348,11 +353,11 @@
     "count": 1
    },
    {
-    "label": "changelog automated",
+    "label": "dependency graph",
     "count": 1
    },
    {
-    "label": "branch protection on default",
+    "label": "changelog automated",
     "count": 1
    }
   ],
@@ -360,13 +365,13 @@
    {
     "repo_id": "api",
     "connection_id": "gh-acme",
-    "hygiene_pct": 83,
+    "hygiene_pct": 84,
     "score": {
-     "enabled": 32,
+     "enabled": 33,
      "suppressed": 2,
-     "denominator": 30,
-     "numerator": 25,
-     "verified_pass": 25,
+     "denominator": 31,
+     "numerator": 26,
+     "verified_pass": 26,
      "remediated": 0,
      "pending": 1,
      "working": 0,
@@ -378,7 +383,7 @@
      "coverage_pct": 97,
      "measured": true,
      "unmeasured_reason": null,
-     "score_pct": 83,
+     "score_pct": 84,
      "stale": false
     },
     "connection_badge": "gh",
@@ -387,6 +392,7 @@
      "pass",
      "pass",
      "fail",
+     "pass",
      "pass",
      "pass",
      "pass",
@@ -420,17 +426,17 @@
    {
     "repo_id": "api",
     "connection_id": "gh-labs",
-    "hygiene_pct": 81,
+    "hygiene_pct": 79,
     "score": {
-     "enabled": 32,
+     "enabled": 33,
      "suppressed": 0,
-     "denominator": 32,
+     "denominator": 33,
      "numerator": 26,
      "verified_pass": 26,
      "remediated": 0,
      "pending": 0,
      "working": 0,
-     "fail": 3,
+     "fail": 4,
      "unknown": 3,
      "unknown_by_reason": {
       "missing_permission": 1,
@@ -440,7 +446,7 @@
      "coverage_pct": 91,
      "measured": true,
      "unmeasured_reason": null,
-     "score_pct": 81,
+     "score_pct": 79,
      "stale": false
     },
     "connection_badge": "gh",
@@ -451,6 +457,7 @@
      "pass",
      "pass",
      "pass",
+     "fail",
      "pass",
      "pass",
      "unknown",
@@ -482,27 +489,27 @@
    {
     "repo_id": "infra",
     "connection_id": "gitea-home",
-    "hygiene_pct": 59,
+    "hygiene_pct": 58,
     "score": {
-     "enabled": 32,
+     "enabled": 33,
      "suppressed": 0,
-     "denominator": 32,
+     "denominator": 33,
      "numerator": 19,
      "verified_pass": 19,
      "remediated": 0,
      "pending": 0,
      "working": 0,
      "fail": 4,
-     "unknown": 9,
+     "unknown": 10,
      "unknown_by_reason": {
       "not_evaluated": 2,
-      "unavailable": 6,
+      "unavailable": 7,
       "undeterminable": 1
      },
-     "coverage_pct": 72,
+     "coverage_pct": 70,
      "measured": true,
      "unmeasured_reason": null,
-     "score_pct": 59,
+     "score_pct": 58,
      "stale": false
     },
     "connection_badge": "gitea",
@@ -513,6 +520,7 @@
      "pass",
      "pass",
      "pass",
+     "unknown",
      "pass",
      "fail",
      "unknown",
@@ -546,8 +554,8 @@
     "connection_id": "gitea-home",
     "hygiene_pct": null,
     "score": {
-     "enabled": 32,
-     "suppressed": 32,
+     "enabled": 33,
+     "suppressed": 33,
      "denominator": 0,
      "numerator": 0,
      "verified_pass": 0,
@@ -596,6 +604,7 @@
      "suppressed",
      "suppressed",
      "suppressed",
+     "suppressed",
      "suppressed"
     ]
    },
@@ -604,18 +613,18 @@
     "connection_id": "gh-labs",
     "hygiene_pct": null,
     "score": {
-     "enabled": 32,
+     "enabled": 33,
      "suppressed": 0,
-     "denominator": 32,
+     "denominator": 33,
      "numerator": 0,
      "verified_pass": 0,
      "remediated": 0,
      "pending": 0,
      "working": 0,
      "fail": 0,
-     "unknown": 32,
+     "unknown": 33,
      "unknown_by_reason": {
-      "missing_permission": 32
+      "missing_permission": 33
      },
      "coverage_pct": 0,
      "measured": false,
@@ -656,6 +665,7 @@
      "unknown",
      "unknown",
      "unknown",
+     "unknown",
      "unknown"
     ]
    }
@@ -664,15 +674,15 @@
  "repo_detail": {
   "gh-acme/api": {
    "connection_label": "gh:acme",
-   "hygiene_pct": 83,
-   "pass_count": "25/30 scored · 2 suppressed",
+   "hygiene_pct": 84,
+   "pass_count": "26/31 scored · 2 suppressed",
    "suppressed_count": 2,
    "score": {
-    "enabled": 32,
+    "enabled": 33,
     "suppressed": 2,
-    "denominator": 30,
-    "numerator": 25,
-    "verified_pass": 25,
+    "denominator": 31,
+    "numerator": 26,
+    "verified_pass": 26,
     "remediated": 0,
     "pending": 1,
     "working": 0,
@@ -684,7 +694,7 @@
     "coverage_pct": 97,
     "measured": true,
     "unmeasured_reason": null,
-    "score_pct": 83,
+    "score_pct": 84,
     "stale": false
    },
    "check_groups": [
@@ -742,7 +752,16 @@
        "status": "pass",
        "determination": "verified_pass",
        "unknown_reason": null,
-       "evidence": "Dependency-review action found in a workflow; whether the dependency graph it needs is enabled is not verified (#110)",
+       "evidence": "Dependency-review action found in a workflow; whether the dependency graph it needs is enabled is the separate \"Dependency graph enabled\" check",
+       "tier_label": "Deep-link"
+      },
+      {
+       "id": "dependency_graph",
+       "label": "Dependency graph enabled",
+       "status": "pass",
+       "determination": "verified_pass",
+       "unknown_reason": null,
+       "evidence": "The dependency graph answered a dependency-review comparison",
        "tier_label": "Deep-link"
       },
       {
@@ -1005,19 +1024,19 @@
   },
   "gh-labs/api": {
    "connection_label": "gh:labs",
-   "hygiene_pct": 81,
-   "pass_count": "26/32 scored",
+   "hygiene_pct": 79,
+   "pass_count": "26/33 scored",
    "suppressed_count": 0,
    "score": {
-    "enabled": 32,
+    "enabled": 33,
     "suppressed": 0,
-    "denominator": 32,
+    "denominator": 33,
     "numerator": 26,
     "verified_pass": 26,
     "remediated": 0,
     "pending": 0,
     "working": 0,
-    "fail": 3,
+    "fail": 4,
     "unknown": 3,
     "unknown_by_reason": {
      "missing_permission": 1,
@@ -1027,7 +1046,7 @@
     "coverage_pct": 91,
     "measured": true,
     "unmeasured_reason": null,
-    "score_pct": 81,
+    "score_pct": 79,
     "stale": false
    },
    "check_groups": [
@@ -1085,7 +1104,16 @@
        "status": "pass",
        "determination": "verified_pass",
        "unknown_reason": null,
-       "evidence": "Dependency-review action found in a workflow; whether the dependency graph it needs is enabled is not verified (#110)",
+       "evidence": "Dependency-review action found in a workflow; whether the dependency graph it needs is enabled is the separate \"Dependency graph enabled\" check",
+       "tier_label": "Deep-link"
+      },
+      {
+       "id": "dependency_graph",
+       "label": "Dependency graph enabled",
+       "status": "fail",
+       "determination": "fail",
+       "unknown_reason": null,
+       "evidence": "Dependency graph disabled — dependency review cannot run",
        "tier_label": "Deep-link"
       },
       {
@@ -1348,29 +1376,29 @@
   },
   "gitea-home/infra": {
    "connection_label": "gitea:home",
-   "hygiene_pct": 59,
-   "pass_count": "19/32 scored",
+   "hygiene_pct": 58,
+   "pass_count": "19/33 scored",
    "suppressed_count": 0,
    "score": {
-    "enabled": 32,
+    "enabled": 33,
     "suppressed": 0,
-    "denominator": 32,
+    "denominator": 33,
     "numerator": 19,
     "verified_pass": 19,
     "remediated": 0,
     "pending": 0,
     "working": 0,
     "fail": 4,
-    "unknown": 9,
+    "unknown": 10,
     "unknown_by_reason": {
      "not_evaluated": 2,
-     "unavailable": 6,
+     "unavailable": 7,
      "undeterminable": 1
     },
-    "coverage_pct": 72,
+    "coverage_pct": 70,
     "measured": true,
     "unmeasured_reason": null,
-    "score_pct": 59,
+    "score_pct": 58,
     "stale": false
    },
    "check_groups": [
@@ -1428,7 +1456,16 @@
        "status": "pass",
        "determination": "verified_pass",
        "unknown_reason": null,
-       "evidence": "Dependency-review action found in a workflow; whether the dependency graph it needs is enabled is not verified (#110)",
+       "evidence": "Dependency-review action found in a workflow; whether the dependency graph it needs is enabled is the separate \"Dependency graph enabled\" check",
+       "tier_label": "Deep-link"
+      },
+      {
+       "id": "dependency_graph",
+       "label": "Dependency graph enabled",
+       "status": "unknown",
+       "determination": "unknown",
+       "unknown_reason": "unavailable",
+       "evidence": "Not available on this provider",
        "tier_label": "Deep-link"
       },
       {
@@ -1692,11 +1729,11 @@
   "gitea-home/sandbox": {
    "connection_label": "gitea:home",
    "hygiene_pct": null,
-   "pass_count": "0/0 scored · 32 suppressed",
-   "suppressed_count": 32,
+   "pass_count": "0/0 scored · 33 suppressed",
+   "suppressed_count": 33,
    "score": {
-    "enabled": 32,
-    "suppressed": 32,
+    "enabled": 33,
+    "suppressed": 33,
     "denominator": 0,
     "numerator": 0,
     "verified_pass": 0,
@@ -1764,6 +1801,15 @@
       {
        "id": "dep_review",
        "label": "Dependency review workflow present",
+       "status": "suppressed",
+       "determination": "suppressed",
+       "unknown_reason": null,
+       "evidence": "Scratch repo, not scored",
+       "tier_label": "Deep-link"
+      },
+      {
+       "id": "dependency_graph",
+       "label": "Dependency graph enabled",
        "status": "suppressed",
        "determination": "suppressed",
        "unknown_reason": null,
@@ -2031,21 +2077,21 @@
   "gh-labs/locked": {
    "connection_label": "gh:labs",
    "hygiene_pct": null,
-   "pass_count": "0/32 scored",
+   "pass_count": "0/33 scored",
    "suppressed_count": 0,
    "score": {
-    "enabled": 32,
+    "enabled": 33,
     "suppressed": 0,
-    "denominator": 32,
+    "denominator": 33,
     "numerator": 0,
     "verified_pass": 0,
     "remediated": 0,
     "pending": 0,
     "working": 0,
     "fail": 0,
-    "unknown": 32,
+    "unknown": 33,
     "unknown_by_reason": {
-     "missing_permission": 32
+     "missing_permission": 33
     },
     "coverage_pct": 0,
     "measured": false,
@@ -2105,6 +2151,15 @@
       {
        "id": "dep_review",
        "label": "Dependency review workflow present",
+       "status": "unknown",
+       "determination": "unknown",
+       "unknown_reason": "missing_permission",
+       "evidence": "Insufficient scope on this connection",
+       "tier_label": "Deep-link"
+      },
+      {
+       "id": "dependency_graph",
+       "label": "Dependency graph enabled",
        "status": "unknown",
        "determination": "unknown",
        "unknown_reason": "missing_permission",
@@ -2377,6 +2432,7 @@
   "cooldown": 2,
   "lockfile": 3,
   "dep_review": 3,
+  "dependency_graph": 1,
   "actions_pinned_sha": 3,
   "sbom": 1,
   "binary_artifacts": 0,

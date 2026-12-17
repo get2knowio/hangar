@@ -61,9 +61,9 @@ describe("explainable scores — shared hand-calculated fixture", () => {
     expect(screen.getByText(/74% fleet compliance · mean of 3 measured repos/)).toBeInTheDocument();
     expect(screen.getByText(/0\/5 clear/)).toBeInTheDocument();
     // Five rows: three scored, two (all-suppressed, nothing determined) shown as a dash.
-    expect(screen.getByText("83%")).toBeInTheDocument();
-    expect(screen.getByText("81%")).toBeInTheDocument();
-    expect(screen.getByText("59%")).toBeInTheDocument();
+    expect(screen.getByText("84%")).toBeInTheDocument();
+    expect(screen.getByText("79%")).toBeInTheDocument();
+    expect(screen.getByText("58%")).toBeInTheDocument();
     const dashes = screen.getAllByText("—");
     expect(dashes).toHaveLength(2);
     expect(dashes.map((d) => d.getAttribute("title"))).toEqual(
@@ -83,17 +83,17 @@ describe("explainable scores — shared hand-calculated fixture", () => {
     expect(screen.getAllByText("not measured")).toHaveLength(2);
     expect(screen.queryByText("0%")).toBeNull();
     expect(screen.queryByText("100%")).toBeNull();
-    expect(screen.getByText("83%").closest("[title]")).toHaveAttribute(
+    expect(screen.getByText("84%").closest("[title]")).toHaveAttribute(
       "title",
-      "25 ÷ 30 scored · coverage 97% · 2 suppressed",
+      "26 ÷ 31 scored · coverage 97% · 2 suppressed",
     );
   });
 
   it("Repo Detail explains numerator, denominator, coverage and the unknown reason", () => {
     renderRepo("gh-acme", "api");
-    expect(screen.getByText("83%")).toBeInTheDocument();
+    expect(screen.getByText("84%")).toBeInTheDocument();
     const breakdown = screen.getByTestId("score-breakdown");
-    expect(within(breakdown).getByText("25 ÷ 30 scored · coverage 97%")).toBeInTheDocument();
+    expect(within(breakdown).getByText("26 ÷ 31 scored · coverage 97%")).toBeInTheDocument();
     // Spec 009: the cooldown PR merged on a LIVE connection but no fresh read has passed it,
     // so it is a failure — never "fixed" — and nothing about it reaches the numerator.
     expect(within(breakdown).getByText("1 fix PR open")).toBeInTheDocument();
@@ -103,6 +103,16 @@ describe("explainable scores — shared hand-calculated fixture", () => {
     expect(screen.getByRole("link", { name: "license" })).toHaveAttribute("href", "/catalog#check-license");
     expect(screen.getByTestId("determination-license")).toHaveTextContent("Fix PR open");
     expect(screen.getByTestId("determination-cooldown")).toHaveTextContent("Failing");
+  });
+
+  it("Repo Detail shows a disabled dependency graph next to a passing dependency-review workflow (#110)", () => {
+    renderRepo("gh-labs", "api");
+    expect(screen.getByTestId("determination-dependency_graph")).toHaveTextContent("Failing");
+    expect(screen.getByTestId("determination-dep_review")).not.toHaveTextContent("Failing");
+    expect(screen.getByRole("link", { name: "dependency_graph" })).toHaveAttribute(
+      "href",
+      "/catalog#check-dependency_graph",
+    );
   });
 
   it("an all-suppressed repo reads 'not measured', not 100%", () => {

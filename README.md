@@ -2,7 +2,7 @@
 
 **Hangar** is a self-hosted, single-operator *fleet control plane* for your repositories. It
 gathers every repository from one or more provider connections into one dashboard, scores each
-against a declarative best-practice **policy** of 32 checks, and lets you fix hygiene drift in
+against a declarative best-practice **policy** of 33 checks, and lets you fix hygiene drift in
 place — every content change delivered as a **pull request, never a push**.
 
 The beta targets GitHub.com through a GitHub App. GitHub Enterprise Server, personal access
@@ -116,7 +116,7 @@ one-shot into a standing control plane** — continuous visibility, a declarativ
 
 ```
  connect a provider ──▶ poll & interrogate ──▶ score against policy ──▶ remediate (PR-first)
- (GitHub App / token)   (background, cached,    (32-check catalog,       (operator-triggered,
+ (GitHub App / token)   (background, cached,    (33-check catalog,       (operator-triggered,
                          rate-limit budgeted)    pass/fail/unknown)        audit-logged)
 ```
 
@@ -148,7 +148,7 @@ action that resolves it. How a score is computed, with worked examples:
 
 ## What Hangar validates — the check catalog
 
-Hangar evaluates a fleet-wide **policy** of **32 checks**, grouped into five areas. Each check
+Hangar evaluates a fleet-wide **policy** of **33 checks**, grouped into five areas. Each check
 declares a **remediation tier** — how far Hangar can go toward fixing it — evaluated *per
 connection*, since a provider may support auto-correction on one platform and only a deep-link
 on another:
@@ -172,7 +172,8 @@ platform without that setting).
 | **Version updates configured** | `API · PR` | A [**Dependabot**](https://docs.github.com/en/code-security/dependabot/dependabot-version-updates) (`.github/dependabot.yml`) *or* [**Renovate**](https://docs.renovatebot.com/) (`renovate.json`, `.renovaterc`, …) update config is present. |
 | **Update cooldown ≥ target** | `API · PR` | An update cooldown is configured to the target (default **7 days**) — Dependabot `cooldown` or Renovate `minimumReleaseAge`. |
 | **Lockfile present** | `Report` | A dependency lockfile is committed. |
-| **Dependency review workflow present** | `Deep-link` | The [dependency-review action](https://github.com/actions/dependency-review-action) is wired into CI. (Whether the dependency graph it needs is enabled is not verified — [#110](https://github.com/get2knowio/hangar/issues/110).) |
+| **Dependency review workflow present** | `Deep-link` | The [dependency-review action](https://github.com/actions/dependency-review-action) is wired into CI. (Whether the dependency graph it needs is enabled is the next check.) |
+| **Dependency graph enabled** | `Deep-link` | The [dependency graph](https://docs.github.com/en/code-security/supply-chain-security/understanding-your-software-supply-chain/about-the-dependency-graph) answers a dependency-review comparison, so the dependency-review workflow can actually run. `unknown` on a private or forked repo, where GitHub's refusal does not say whether the graph is off. |
 | **Actions pinned to SHA** | `Deep-link` | Workflows [pin actions to immutable commit SHAs](https://docs.github.com/en/actions/security-for-github-actions/security-guides/security-hardening-for-github-actions), not mutable tags. |
 | **SBOM generated** | `Report` | A [software bill of materials](https://www.cisa.gov/sbom) is committed or emitted by a workflow (CycloneDX/SPDX/syft). |
 | **No committed binaries** | `Report` | No executable/compiled [binary artifacts](https://github.com/ossf/scorecard/blob/main/docs/checks.md#binary-artifacts) are committed to the repo. |
@@ -270,7 +271,7 @@ to a given repo, per repo, in version control — not a blanket global waiver.
 | GitHub personal access token | experimental | Only mocked coverage. |
 | GitHub Enterprise Server | experimental | Host derivation and one mocked flow; no GHES version run. |
 | GitHub Enterprise Cloud with data residency | deferred | Not offered in the beta. |
-| **[Gitea](https://about.gitea.com/)** | experimental | The same 32-check catalog, scorecard and PR-first remediation apply. Signals OSS Gitea has no equivalent for (alerts, secret/code scanning, workflow permissions, org 2FA) report `unknown`. No conditional requests; no real Gitea version run. |
+| **[Gitea](https://about.gitea.com/)** | experimental | The same 33-check catalog, scorecard and PR-first remediation apply. Signals OSS Gitea has no equivalent for (alerts, dependency graph, secret/code scanning, workflow permissions, org 2FA) report `unknown`. No conditional requests; no real Gitea version run. |
 
 "Experimental" means implemented and tested against simulated providers only. Connecting each
 provider, the permissions each check needs, webhooks and Enterprise hosts:

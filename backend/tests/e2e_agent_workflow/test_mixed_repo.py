@@ -62,8 +62,8 @@ def test_one_focused_pr_then_no_duplicate_on_rerun(world) -> None:
     assert state["observed_revision"] == remote_main_before
 
     # --- every page of one evaluation was read --------------------------------------------
-    assert state["tool_calls"].count("hangar_list_findings") >= 4  # 32 checks, pages of 10
-    assert len(state["findings"]) == 32
+    assert state["tool_calls"].count("hangar_list_findings") >= 4  # 33 checks, pages of 10
+    assert len(state["findings"]) == 33
 
     # --- one focused PR, exactly the planned files ----------------------------------------
     prs = w.forge.prs()
