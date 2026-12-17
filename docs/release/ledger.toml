@@ -608,7 +608,7 @@ journey = "An operator opens the dashboard repeatedly."
 owner = "@pofallon"
 role = "operator"
 implementation = ["backend/src/hangar/providers/github/adapter.py", "backend/src/hangar/providers/github/detection.py", "backend/src/hangar/services/sync.py", "docs/sync-cost.md"]
-missing_proof = "A call-count and quota measurement on a real provider across several poll cycles (#225). Mocked measurement only: last_attempt.requests equals the HTTP requests respx saw; 1 listing request per 100 repos plus 16 per typical repo on a first read (was 50) and 13 on an unchanged one, 2 of them quota-consuming (was 49); a repo whose head commit cannot be read still costs 65. Each cycle stops before the next repo once it has spent limit x HANGAR_SYNC_QUOTA_SHARE (0.8) x poll interval / 3600 quota-consuming requests (about 333 per 5-minute cycle on GitHub) or the provider reports 1,000 or fewer left, and defers the rest (#226). Whether 304s are free of quota, and the real per-repo cost, are unmeasured on GitHub."
+missing_proof = "A call-count and quota measurement on a real provider across several poll cycles (#225). Mocked measurement only: last_attempt.requests equals the HTTP requests respx saw; 1 listing request per 100 repos plus 15 per typical repo on a first read (was 50; 16 after #229) and 12 on an unchanged one, 1 of them quota-consuming (was 49; 2 after #229); a repo whose head commit cannot be read costs 13 (was 65), its file questions settled by one root-directory read; a typical unchanged Gitea repo costs 6 (was 9). Each cycle stops before the next repo once it has spent limit x HANGAR_SYNC_QUOTA_SHARE (0.8) x poll interval / 3600 quota-consuming requests (about 333 per 5-minute cycle on GitHub) or the provider reports 1,000 or fewer left, and defers the rest (#226). Whether 304s are free of quota, and the real per-repo cost, are unmeasured on GitHub."
 status = "unverified"
 follow_up = ["#225", "#226"]
 beta_gating = true
@@ -757,13 +757,13 @@ class = "mocked"
 [[claim]]
 id = "README-ETAG-QUOTA"
 title = "Conditional requests and a bounded quota; an unchanged poll is not free"
-claim = "Most GitHub reads are conditional (ETag), but an unchanged poll is not free: about two quota-consuming requests per unchanged repository in the mocked measurement; ETags are kept in memory; Gitea sends no conditional requests; the poller spends at most a configured share of the hourly quota (spec 015 wording; previously 'A poll that finds nothing changed costs no API quota')."
+claim = "Most GitHub reads are conditional (ETag), but an unchanged poll is not free: one quota-consuming request per unchanged repository in the mocked measurement, plus one per read that answers 404 (an unprotected branch, no release); ETags are kept in memory; Gitea sends no conditional requests; the poller spends at most a configured share of the hourly quota (spec 015 wording; previously 'A poll that finds nothing changed costs no API quota')."
 source = "README § How it works"
 journey = "An operator leaves Hangar polling a large fleet."
 owner = "@pofallon"
 role = "operator"
 implementation = ["backend/src/hangar/providers/github/adapter.py", "backend/src/hangar/providers/github/detection.py"]
-missing_proof = "A real-provider run measuring rate-limit consumption across consecutive unchanged polls (#225). Since #226 the listing and every GitHub sub-resource read that returns a body are conditional, and an unchanged head commit re-reads no tree or file (mocked: 13 requests per unchanged typical repo, 11 of them 304s). An unchanged poll still costs quota: the vulnerability-alerts probe answers 204 with no ETag and the signed-commits read answers 404 when the branch is unprotected, so neither can be a 304 (2 per typical repo in the mocked measurement), ETags and remembered answers are memory-only (a restart pays a full read), and Gitea sends no conditional requests. Whether GitHub charges 304s is unverified."
+missing_proof = "A real-provider run measuring rate-limit consumption across consecutive unchanged polls (#225). Since #226 the listing and every GitHub sub-resource read that returns a body are conditional, and an unchanged head commit re-reads no tree or file (mocked: 12 requests per unchanged typical repo, 11 of them 304s; signed-commit enforcement is read from the branch-protection body, so its separate 404-prone read is gone). An unchanged poll still costs quota: the vulnerability-alerts probe answers 204 with no ETag (1 per typical repo in the mocked measurement), and every read that answers 404 (an unprotected branch, no release, no code scanning) cannot be a 304. ETags and remembered answers are memory-only (a restart pays a full read), and Gitea sends no conditional requests. Whether GitHub charges 304s is unverified."
 status = "unverified"
 follow_up = ["#225", "#226"]
 
@@ -789,6 +789,11 @@ revision = "5ebdb6492a7ac2906151cfc2458889e05f2990de"
 [[claim.tests]]
 path = "backend/tests/integration/test_request_measurement.py"
 names = ["test_second_cycle_revalidates_the_listing"]
+class = "mocked"
+
+[[claim.tests]]
+path = "backend/tests/integration/test_request_measurement.py"
+names = ["test_each_endpoint_is_read_at_most_the_locked_number_of_times"]
 class = "mocked"
 
 [[claim.evidence]]
@@ -3055,6 +3060,40 @@ follow_up = ["#251"]
 [[claim.tests]]
 path = "backend/tests/unit/test_go_no_go.py"
 names = ["test_promises_lists_unverified_and_unknown_claims_only", "test_every_promise_in_the_draft_names_a_real_claim"]
+class = "mocked"
+
+
+[[claim]]
+id = "SYNC-REQUEST-BUDGET"
+title = "Each repository's sync costs a bounded, pinned number of provider requests"
+claim = "A typical GitHub repository costs 15 requests on a first read and 12 when unchanged, 1 of them quota-consuming (was 50 every cycle before #226); a repository with no readable head commit costs 13 (was 65); a typical Gitea repository costs 8 and 6 when unchanged (was 9), an empty one 7 (was 68). Every saving reaches the determinations the old reads reached: signed-commit enforcement comes from the branch-protection body, a head-less repository's file questions are settled by one root-directory read only when it is decisive (404, empty or 403), and Gitea re-reads no unchanged tree or file. The counts are pinned per endpoint, so a change that adds a read fails a test by name."
+source = "#226"
+sc = ["SC-010"]
+journey = "An operator connects a large organization and leaves Hangar polling it; each cycle reaches more repositories within the same quota allowance."
+owner = "@pofallon"
+role = "operator"
+implementation = [
+  "backend/src/hangar/providers/github/detection.py",
+  "backend/src/hangar/providers/gitea/detection.py",
+  "backend/src/hangar/providers/gitea/adapter.py",
+  "docs/sync-cost.md",
+]
+missing_proof = "A real-provider measurement (#225): the per-repository cost and its per-endpoint split against a real GitHub organization and a real Gitea instance across several unchanged cycles, whether GitHub charges its 304 answers, and whether real branch-protection bodies always state required_signatures. Only respx-mocked providers stand behind the GitHub figures. The Gitea figures were also measured by the gitea-live CI job against a fresh gitea/gitea:1.24.6 container (scripts/qualify/gitea_request_cost.py; run https://github.com/get2knowio/hangar/actions/runs/49971175647 at 49b46e43feb7737650bc1834e816f8a3fa8a7025: typical 8 then 6 unchanged, empty 7, topics carried in the repository body), matching the mocked counts; like the other gitea-live runs that is not an operator's instance and carries no image digest, so it is not recorded as evidence here. ETags and remembered trees and texts are still memory-only, so a restart pays the first-read cost."
+status = "unverified"
+follow_up = ["#225", "#226"]
+
+[[claim.tests]]
+path = "backend/tests/integration/test_request_measurement.py"
+names = [
+  "test_recorded_requests_equal_real_http_requests",
+  "test_an_unchanged_repo_costs_almost_no_quota",
+  "test_each_endpoint_is_read_at_most_the_locked_number_of_times",
+]
+class = "mocked"
+
+[[claim.tests]]
+path = "backend/tests/integration/test_sync_request_budget.py"
+names = []
 class = "mocked"
 
 [[claim]]

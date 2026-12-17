@@ -11,13 +11,41 @@ Measured with respx-mocked GitHub by
 asserts these numbers; run it with `pytest tests/integration/test_request_measurement.py -q -s`
 to print them.
 
-| Repository shape | Before #226 | Now: first read | Now: unchanged repo, next cycle |
-|---|---|---|---|
-| Typical (README, LICENSE, CONTRIBUTING, a lockfile, Dependabot config, one workflow, source) | 50 requests, every cycle | 16 requests | 13 requests, of which 11 are `304 Not Modified`; **2 quota-consuming** (was 49) |
-| No readable head commit (every endpoint 404s) | 65 | 65 | 65 |
+| Repository shape | Before #226 | After #229 (first / unchanged) | Now: first read | Now: unchanged repo, next cycle |
+|---|---|---|---|---|
+| Typical (README, LICENSE, CONTRIBUTING, a lockfile, Dependabot config, one workflow, source; protected branch) | 50 requests, every cycle | 16 / 13 (2 quota-consuming) | 15 requests | 12 requests, of which 11 are `304 Not Modified`; **1 quota-consuming** (was 49) |
+| No readable head commit, unprotected branch (every endpoint but a few 404s) | 65 | 65 / 65 | 13 | 13 |
 
-Plus one listing request per 100 repositories per connection (conditional; an unchanged page
-is a 304).
+Figures include the organization read (`/orgs/{org}`, for the 2FA check) each repository's
+interrogation makes. Plus one listing request per 100 repositories per connection
+(conditional; an unchanged page is a 304).
+
+Per endpoint, for one typical repository (asserted by
+`test_each_endpoint_is_read_at_most_the_locked_number_of_times`, so a change that adds a read
+fails by name):
+
+| Endpoint | First read | Unchanged, next cycle |
+|---|---|---|
+| `GET /repos/{o}/{r}` | 1 × 200 | 1 × 304 |
+| `GET …/commits/{branch}` (head commit) | 1 × 200 | 1 × 304 |
+| `GET …/git/trees/{sha}?recursive=1` | 1 × 200 | — (same head SHA) |
+| `GET …/git/blobs/{sha}` (workflow, Dependabot config) | 2 × 200 | — (same blob SHAs) |
+| `GET …/branches/{branch}/protection` (also answers signed commits) | 1 × 200 | 1 × 304 |
+| `GET …/actions/permissions/workflow` | 1 × 200 | 1 × 304 |
+| `GET …/code-scanning/analyses` | 1 × 200 | 1 × 304 |
+| `GET …/releases/latest` | 1 × 200 | 1 × 304 |
+| `GET …/pulls` | 1 × 200 | 1 × 304 |
+| `GET …/actions/runs` | 1 × 200 | 1 × 304 |
+| `GET …/dependabot/alerts` | 1 × 200 | 1 × 304 |
+| `GET …/vulnerability-alerts` | 1 × 204 | 1 × 204 (**quota**) |
+| `GET …/automated-security-fixes` | 1 × 200 | 1 × 304 |
+| `GET /orgs/{org}` | 1 × 200 | 1 × 304 |
+| **Total** | **15** | **12 (1 quota-consuming)** |
+
+A read that answers 404 has no body to revalidate, so it is sent unconditionally and costs
+quota on every cycle. On a real repository each absent resource adds one: an unprotected
+default branch (protection 404), no release (`releases/latest` 404), no code-scanning
+analyses. The head-less row above is that case for almost every endpoint.
 
 Where the saving comes from:
 
@@ -35,9 +63,24 @@ Where the saving comes from:
    permissions, code scanning, the latest release, Actions runs, pull requests, Dependabot
    alerts, the organization's 2FA setting and Dependabot security updates are sent with
    `If-None-Match`; the projected answer is remembered per connection, and a 304 is answered
-   from it. Two reads in the typical shape still cost quota on an unchanged poll because
-   they cannot be answered with a 304: the vulnerability-alerts probe (`204`/`404`, no body
-   to tag) and the signed-commits setting (a `404` when the branch is unprotected).
+   from it. One read in the typical shape still costs quota on an unchanged poll because it
+   cannot be answered with a 304: the vulnerability-alerts probe (`204`/`404`, no body to
+   tag).
+4. **Signed commits from the protection body.** GitHub's branch-protection body carries
+   `required_signatures.enabled`, the value the dedicated
+   `…/protection/required_signatures` endpoint returns, so the signed-commits check reads it
+   from the protection read already made. An unprotected branch (protection 404) cannot
+   require signatures — the dedicated endpoint 404s too, which was always a fail — so it is
+   not read either. Only a protection read that is forbidden (403) or whose body does not
+   state the field falls back to the dedicated read, with its 403 → `unknown` as before.
+5. **One root read for a repository with no tree.** When no tree can be read (no readable
+   head commit, or the tree read fails), every file question used to be a contents probe of
+   its own, about 50 of them. Contents access is granted per repository, never per path, and
+   every path lives under the root, so one read of the root directory (pinned to the head when
+   there is one) settles them all when it is decisive: a 404 or an empty listing means every
+   probe would 404 (absent), a 403 means every probe would 403 (`unknown`, missing
+   permission). A root listing with entries settles nothing, and each path is probed as
+   before. Tests assert that the settled snapshot equals the one the per-path probes produce.
 
 ### Honest fallbacks
 
@@ -48,8 +91,10 @@ Where the saving comes from:
   truncated tree.
 - **Empty repository** (`409` on the head commit): no files, no revision; file checks
   evaluate against an empty tree, as they did before.
-- **Head commit unreadable** (403/404/other): the adapter falls back to the per-path
-  contents probes it used before #226 (the 65-request row), with the same `unknown` reasons.
+- **Head commit unreadable** (403/404/other): the adapter reads the root directory once; when
+  that is decisive (404, empty, 403) it answers every file question from it, otherwise it
+  falls back to the per-path contents probes it used before #226, with the same `unknown`
+  reasons.
 - **A 304 Hangar has nothing remembered for** (after a restart, or an evicted entry) is
   re-sent unconditionally; a provider that answers 304 to an unconditional request fails the
   read rather than inventing an answer.
@@ -118,12 +163,31 @@ target (a few reads each) and is bounded the same way: a target at the floor is 
 
 ## Gitea
 
-Gitea reports no rate-limit headers, so only `HANGAR_SYNC_REPOS_PER_CYCLE` bounds it (at the default, ~100 × 9 = 900 requests per cycle). File
-checks use the same approach: one branch read for the head commit, one
+Gitea reports no rate-limit headers, so only `HANGAR_SYNC_REPOS_PER_CYCLE` bounds it (at the
+default, at most ~100 × 8 = 800 requests per cycle, ~600 when nothing changed). File checks
+use the same approach: one branch read for the head commit, one
 `git/trees/{sha}?recursive=true` read, and per-file reads pinned to `?ref={sha}`. A tree that
 is truncated, or whose `total_count` exceeds the entries returned, is treated as partial:
-unlisted paths are probed, never reported absent. The mocked typical Gitea repository costs 9
-requests (`test_tree_reads.py`); Gitea requests are not conditional.
+unlisted paths are probed, never reported absent.
+
+Gitea requests are not conditional, so the saving on an unchanged repository is content
+addressing: the tree is remembered by the head commit SHA and each regular file's text by its
+blob SHA (connection-scoped, bounded, memory-only, like GitHub's). The topics come from the
+repository body when it carries a `topics` list (Gitea 1.24.6 does, measured below; the earliest
+version that does is not established here); otherwise `…/topics` is read as before. A repository with no head (an empty repository's branch 404s) gets the same single
+root-directory read as on GitHub.
+
+| Gitea repository (mocked, `test_sync_request_budget.py`; the "Now" figures are 1 higher when the body carries no `topics`) | Before | Now: first read | Now: unchanged |
+|---|---|---|---|
+| Typical (README, one workflow; topics in the body) | 9, every cycle | 8: repo, branch, tree, protection, latest release, pulls, CI status, the workflow | 6: repo, branch, protection, latest release, pulls, CI status |
+| Empty (branch 404, root 404) | 68, every cycle | 7: repo, branch, root, protection, latest release, pulls, CI status | 7 |
+
+The same counts were measured against a real Gitea 1.24.6 server by the `gitea-live` CI job
+([`scripts/qualify/gitea_request_cost.py`](../scripts/qualify/gitea_request_cost.py), which
+fails if an unchanged repository re-reads its tree or files, reaches different
+determinations, or if an empty repository is probed path by path): a typical repository cost
+8 requests, then 6 unchanged; an empty one 7, its root directory answering 404. That job
+runs on every pull request against a fresh container, not an operator's instance.
 
 ## The evaluated revision (#222)
 
@@ -135,6 +199,7 @@ the old SHA vouch for new state. Demo connections report no revision, with the r
 
 ## Still open
 
-Everything above is measured against mocked providers. What a real GitHub organization costs
+ETags, remembered answers, trees and file texts are still memory-only: a restart pays the
+first-read cost once per repository. Everything above is measured against mocked providers. What a real GitHub organization costs
 across several unchanged cycles — including whether 304s are in fact free of quota — has not
 been measured; that is tracked in #225.

@@ -77,6 +77,14 @@ jobs:
             --admin-user hangar-admin --admin-password "$GITEA_ADMIN_PASSWORD" \
             --evidence "$RUNNER_TEMP/gitea-evidence.json"
 
+      # Issue #226: what one repository's interrogation costs, by endpoint, on this real server.
+      - name: Measure the per-repository request cost (real server)
+        if: always()
+        run: |
+          python scripts/qualify/gitea_request_cost.py --base-url http://localhost:3000 \
+            --admin-user hangar-admin --admin-password "$GITEA_ADMIN_PASSWORD" \
+            --evidence "$RUNNER_TEMP/gitea-request-cost.json"
+
       - name: Evidence summary
         if: always()
         run: |
@@ -88,6 +96,12 @@ jobs:
             echo '```json'
             cat "$RUNNER_TEMP/gitea-evidence.json" 2>/dev/null || echo '{"result": "no evidence written"}'
             echo '```'
+            echo
+            echo "### Per-repository request cost (#226)"
+            echo
+            echo '```json'
+            cat "$RUNNER_TEMP/gitea-request-cost.json" 2>/dev/null || echo '{"result": "no evidence written"}'
+            echo '```'
           } >> "$GITHUB_STEP_SUMMARY"
 
       - name: Upload evidence
@@ -95,5 +109,7 @@ jobs:
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: gitea-live-evidence
-          path: ${{ runner.temp }}/gitea-evidence.json
+          path: |
+            ${{ runner.temp }}/gitea-evidence.json
+            ${{ runner.temp }}/gitea-request-cost.json
           if-no-files-found: warn

@@ -323,8 +323,10 @@ snapshot and never call the provider. The defaults and the arithmetic are in
 
 What an unchanged repository costs: most GitHub reads are conditional (ETag), but **an
 unchanged poll is not free**. In the mocked measurement a typical unchanged repository costs
-about two quota-consuming requests per cycle (two reads cannot be conditional); ETags are
-kept in memory, so a restart pays one full read; Gitea sends no conditional requests at all.
+one quota-consuming request per cycle, plus one for each read that answers 404 (an
+unprotected branch, no release, no code scanning), because a 404 cannot be revalidated;
+ETags are kept in memory, so a restart pays one full read;
+Gitea sends no conditional requests, though an unchanged repository re-reads no tree or file.
 Whether GitHub charges for its 304 answers has not been measured against a real organization
 ([#225](https://github.com/get2knowio/hangar/issues/225)). At the defaults on GitHub
 (5,000 requests per hour) the poller spends at most about 4,000 per hour and leaves about

@@ -236,7 +236,7 @@ Native tier **Deep-link**. Fails with: _Default branch does not require signed c
 
 | Provider | Observation | Grant | Fallback | Evaluated |
 |---|---|---|---|---|
-| GitHub | `GET …/branches/{default}/protection/required_signatures`: `enabled: true` → pass; disabled or unprotected (404) → fail | `read_settings` | unknown (missing_permission) without settings reads or on a 403 | yes |
+| GitHub | `required_signatures.enabled` from the `GET …/branches/{default}/protection` body (the dedicated `…/protection/required_signatures` read only when the body omits it): `true` → pass; `false` or unprotected (404) → fail | `read_settings` | unknown (missing_permission) without settings reads or on a 403 | yes |
 | Gitea | Branch signed-commit requirement (not yet wired for Gitea) | — | always unknown (not_evaluated): readable on Gitea in principle, not yet wired | no |
 
 ## Security

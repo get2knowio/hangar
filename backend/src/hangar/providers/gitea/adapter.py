@@ -68,6 +68,13 @@ class GiteaAdapter:
     provider_type = "gitea"
     default_auth_mode = "Scoped token"
 
+    def __init__(self) -> None:
+        from hangar.providers.gitea.detection import GiteaReadCache
+
+        # Trees and file texts remembered by SHA across poll cycles (#226): connection-scoped,
+        # content-addressed, bounded and memory-only.
+        self.read_cache = GiteaReadCache()
+
     def declared_capabilities(self) -> set[Capability]:
         # ``read_alerts`` is intentionally absent: OSS Gitea has no vulnerability-alert feed,
         # so the alert checks honestly resolve to ``unknown`` (Constitution VIII). ``open_pull
@@ -165,7 +172,7 @@ class GiteaAdapter:
         from hangar.providers.gitea.detection import interrogate_repo
 
         async with self._client(connection) as client:
-            return await interrogate_repo(client, connection, repo_ref, previous)
+            return await interrogate_repo(client, connection, repo_ref, previous, self.read_cache)
 
     def deep_link(self, connection: ProviderConnection, repo: Repo, check_id: str) -> str:
         anchor = {
