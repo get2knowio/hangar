@@ -73,8 +73,13 @@ ENV PYTHONUNBUFFERED=1 \
 
 WORKDIR /app
 
-# curl is used by the healthcheck (hits /health).
+# Debian security fixes published after the pinned base image was built, then curl for the
+# healthcheck (hits /health). The base stays pinned by digest; the upgrade keeps the release's
+# vulnerability scan (fixable HIGH/CRITICAL findings block a release) from failing on OS
+# packages that Debian has already patched. Trade-off: two builds of one commit on different
+# days can carry different OS package versions; the release record names the digest it built.
 RUN apt-get update \
+    && apt-get upgrade -y --no-install-recommends \
     && apt-get install -y --no-install-recommends curl \
     && rm -rf /var/lib/apt/lists/*
 
