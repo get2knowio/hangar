@@ -50,7 +50,7 @@ Tests are required (Constitution VII; spec SC-003/SC-004): each rule lands with 
 - [X] T021 File ONE owner issue (#251) (final-digest real-fleet rehearsal, testers, sign-off, promote/announce approvals, coverage assignees) and reference it from the ledger and runbook
 - [X] T022 Adversarial review of the diff (honest state, fail-closed, secrets, publish-nothing); regression tests for any confirmed defect
 - [X] T023 Full gates: backend ruff/mypy/pytest, `ruff check ../scripts`, `ruff format --check` on new files, ledger/inventory/link checks, frontend lint/build/test
-- [ ] T024 Commit, push, open ONE PR, watch CI to green (do not merge); after a passing go/no-go run, record its packaged evidence on `GNG-REHEARSAL` (status stays `unverified`)
+- [X] T024 Commit, push, open ONE PR, watch CI to green (do not merge); after a passing go/no-go run, record its packaged evidence on `GNG-REHEARSAL` (status stays `unverified`)
 
 ## Dependencies
 

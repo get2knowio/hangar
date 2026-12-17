@@ -1888,6 +1888,15 @@ _None._
   - `scripts/release/operator_rehearsal.py` [packaged]
 - Missing proof: The rehearsal against the final release digest (workflow_dispatch with the pushed digest) together with the same ten steps on an authorized real fleet behind a real proxy or OIDC provider (#251). Pull-request runs rehearse a local build, which is not a release digest, and a Gitea fleet on the runner, not GitHub.com.
 - Follow-up: #251
+- Evidence 1: 2026-12-17 [packaged] revision `0958269a49e89aa8ec94443e8e0067b433b3f509` digest `sha256:90c98b82c4fe6934ee486dcc7e2efffe853908de5784bb9f965834cd376a18bf`
+  - Environment: GitHub-hosted ubuntu-24.04 (amd64) and ubuntu-24.04-arm (arm64) runners, Go/no-go rehearsal workflow on PR #254; PR image hangar:rehearsal built from the merge ref 0958269 and loaded locally (never pushed); disposable Gitea 1.24.6 fleet on the runner, not GitHub.com. digest = the amd64 PR image's local image ID (arm64: sha256:ad7aa8bc342a0a5ec6295bca1f88995c24ab935e3ca4703b555236193297e1c2).
+  - Expected: Every step of the journey, operator and recovery rehearsals passes on both platforms against the frozen image, and the record recommends hold for a local build, never go.
+  - Observed: Both platforms passed every step: the 11 journey steps, the 9 operator steps (verified pass after the reviewer's merge in 2.1 s, stale-data recovery in about 21 s) and the recovery scenarios. The record recommended hold: local builds, not a release digest; 14 gating claims not verified; 12 unsupported promises; 4 owner-held items open. This is not the final digest or the authorized real fleet (#251).
+  - Steps:
+
+    ~~~text
+    go_no_go.py freeze; scripts/quickstart/run_journey.py; scripts/release/operator_rehearsal.py; scripts/ops/rehearse.py; go_no_go.py record; run https://github.com/get2knowio/hangar/actions/runs/49938535771, PR head a6a4d2d08a82eac61695a622e94f1e5fb9a26046
+    ~~~
 
 ### GNG-DECISION-RECORD — Publication needs a signed decision record with separate promote and announce approvals
 
