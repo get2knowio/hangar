@@ -46,8 +46,8 @@ Last reviewed: 2026-12-16, against `main` at `1e1858d`.
 - **GitHub PATs and GitHub Enterprise Server are experimental**; **GitHub Enterprise Cloud with
   data residency is deferred** (ledger support matrix).
 - **Provider-side credential revocation** is noticed only when Hangar next calls the provider
-  (the next sync, or opening the repository picker): until then the connection still reports
-  its credential as usable.
+  (the next sync, opening the repository picker, an agent verification or a remediation
+  check): until then the connection still reports its credential as usable.
 - **Dependency graph**: Hangar does not read whether it is enabled; `dep_review` passes on the
   workflow's presence ([#110](https://github.com/get2knowio/hangar/issues/110)).
 

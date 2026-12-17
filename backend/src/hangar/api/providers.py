@@ -286,7 +286,11 @@ async def list_connection_repos(
         # say so, still without echoing the provider's error.
         log.warning("providers.list_repos_rejected", connection=connection_id, error=str(exc))
         await conn_service.record_credential_verdict(
-            session, connection_id, rejected=True, credential_used=credential_used
+            session,
+            connection_id,
+            rejected=True,
+            credential_used=credential_used,
+            detected_by="repo listing",
         )
         await session.commit()
         raise HTTPException(
@@ -309,7 +313,11 @@ async def list_connection_repos(
         ) from exc
     # The provider listed repos with this credential: it accepts it (#210).
     await conn_service.record_credential_verdict(
-        session, connection_id, rejected=False, credential_used=credential_used
+        session,
+        connection_id,
+        rejected=False,
+        credential_used=credential_used,
+        detected_by="repo listing",
     )
     await session.commit()
     selected = connection.repo_allowlist

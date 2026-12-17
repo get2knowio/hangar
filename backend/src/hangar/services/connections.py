@@ -9,6 +9,7 @@ audit entries** with denormalized attribution (clarification).
 
 from __future__ import annotations
 
+import hmac
 from datetime import UTC, datetime
 from typing import Literal
 
@@ -22,6 +23,7 @@ from hangar.persistence import repositories as repo
 from hangar.persistence.crypto import decrypt, encrypt, is_readable
 from hangar.persistence.models import ConnectionRow
 from hangar.providers.registry import get_provider
+from hangar.services import audit
 
 log = structlog.get_logger(__name__)
 
@@ -58,12 +60,40 @@ def credential_status(row: ConnectionRow) -> CredentialStatus:
     return "rejected" if row.credential_rejected_at is not None else "ok"
 
 
+# The audit actor for a state change Hangar detected itself (a provider read), as opposed to
+# one an operator caused by replacing or reconnecting the credential (#210).
+SYSTEM_ACTOR = "system"
+# Connection-level audit entries name no repository (the "Connection removed" convention).
+_NO_REPO = "-"
+CREDENTIAL_REJECTED_LABEL = "Credential rejected"
+CREDENTIAL_RESTORED_LABEL = "Credential no longer rejected"
+
+
+async def _audit_credential_state(
+    session: AsyncSession, row: ConnectionRow, *, actor: str, entered: bool, result: str
+) -> None:
+    """One audit entry for a connection entering or leaving ``rejected`` (#210).
+
+    Names only the connection and what happened: never the credential, its ciphertext or the
+    provider's error body. ``record_correction`` commits, so the entry lands in the same
+    commit as the state change the caller made on ``row``."""
+    await audit.record_correction(
+        session,
+        actor=actor,
+        connection_label=row.label or row.id,
+        repo_id=_NO_REPO,
+        check_label=CREDENTIAL_REJECTED_LABEL if entered else CREDENTIAL_RESTORED_LABEL,
+        result=result[:256],
+    )
+
+
 async def record_credential_verdict(
     session: AsyncSession,
     connection_id: str,
     *,
     rejected: bool,
     credential_used: bytes | None,
+    detected_by: str = "a provider read",
 ) -> None:
     """Record what the provider said about the credential a call was made with (#210).
 
@@ -71,18 +101,88 @@ async def record_credential_verdict(
     observed); ``False`` — the provider accepted it — clears the mark. ``credential_used`` is
     the stored ciphertext the call decrypted: if the operator replaced the credential while
     the call was in flight, the verdict is about the OLD credential and is dropped, so a new
-    credential is never marked rejected by a refusal it did not receive. The caller commits.
+    credential is never marked rejected by a refusal it did not receive.
+
+    A change of state (and only a change) is audited with actor ``system``; ``detected_by``
+    names the read that observed it. When an entry is written it commits; otherwise the
+    caller commits.
     """
-    row = await session.get(ConnectionRow, connection_id)
+    # The caller's session may hold this row from before the provider call; the race guard
+    # must compare against what is stored NOW, not that stale copy. Flush first so reloading
+    # it keeps the caller's own pending changes (e.g. the sync attempt summary).
+    await session.flush()
+    row = await session.get(ConnectionRow, connection_id, populate_existing=True)
     if row is None or row.is_demo or row.credential_ciphertext != credential_used:
         return
     if rejected:
         if row.credential_rejected_at is None:
             row.credential_rejected_at = datetime.now(UTC)
-            log.warning("connection.credential_rejected", id=connection_id)
+            log.warning("connection.credential_rejected", id=connection_id, by=detected_by)
+            await _audit_credential_state(
+                session,
+                row,
+                actor=SYSTEM_ACTOR,
+                entered=True,
+                result=(
+                    f"the provider refused this connection's credential ({detected_by}); "
+                    "replace the credential or reconnect"
+                ),
+            )
     elif row.credential_rejected_at is not None:
         row.credential_rejected_at = None
-        log.info("connection.credential_accepted", id=connection_id)
+        log.info("connection.credential_accepted", id=connection_id, by=detected_by)
+        await _audit_credential_state(
+            session,
+            row,
+            actor=SYSTEM_ACTOR,
+            entered=False,
+            result=f"the provider accepted this connection's credential again ({detected_by})",
+        )
+
+
+async def record_read_verdict(
+    connection: ProviderConnection, *, rejected: bool, detected_by: str
+) -> None:
+    """Record the provider's verdict on the credential a one-off read used (#210).
+
+    For reads outside the poller (an agent verification, a remediation check) that hold only
+    the domain connection with its decrypted credential attached. The verdict is recorded in
+    its own session — so the caller's pending work is neither committed nor rolled back — and
+    only while the stored credential is still the one the read used (the same race guard as
+    :func:`record_credential_verdict`, which does the recording). Best effort: a failure here
+    is logged and never changes the caller's own outcome.
+    """
+    if connection.is_demo or not connection.token:
+        return
+    from hangar.persistence.db import get_sessionmaker
+
+    try:
+        async with get_sessionmaker()() as session:
+            row = await session.get(ConnectionRow, connection.id)
+            if row is None or row.is_demo or not row.credential_ciphertext:
+                return
+            if not rejected and row.credential_rejected_at is None:
+                return  # nothing to clear: skip the decrypt
+            try:
+                stored = decrypt(row.credential_ciphertext)
+            except Exception:  # noqa: BLE001 - an unreadable credential is not this verdict's
+                return
+            if not hmac.compare_digest(stored.encode(), connection.token.encode()):
+                return  # replaced while the read was in flight: the verdict is not about it
+            await record_credential_verdict(
+                session,
+                connection.id,
+                rejected=rejected,
+                credential_used=row.credential_ciphertext,
+                detected_by=detected_by,
+            )
+            await session.commit()
+    except Exception as exc:  # noqa: BLE001 - recording must never break the read's caller
+        log.warning(
+            "connection.credential_verdict_failed",
+            id=connection.id,
+            error_type=type(exc).__name__,
+        )
 
 
 def webhook_secret_for(row: ConnectionRow) -> str | None:
@@ -261,6 +361,7 @@ async def reconnect_connection(
     if not credential.strip():
         raise ValueError("credential must not be blank")
     ciphertext = encrypt(credential)
+    was_rejected = row.credential_rejected_at is not None
     row.credential_ciphertext = ciphertext
     row.credential_rejected_at = None  # reconnected: the old refusal is not this credential's
     row.app_id = app_id
@@ -274,6 +375,15 @@ async def reconnect_connection(
             if Capability(c) not in _WRITE_CAPS or Capability(c) in write_capabilities
         ]
         row.granted_capabilities = kept
+    if was_rejected:
+        # Leaving ``rejected`` by the operator's hand is audited (#210); commits with the change.
+        await _audit_credential_state(
+            session,
+            row,
+            actor=actor or audit.resolve_actor(),
+            entered=False,
+            result="connection reconnected with a new credential; the refused one is gone",
+        )
     await session.commit()
     log.info("connection.reconnected", id=row.id, actor=actor, installation=installation_id)
     return row.to_domain()
@@ -335,6 +445,7 @@ async def replace_credential(
     # Encrypt everything first so a missing key refuses before any column changes.
     new_cred = encrypt(credential) if credential else None
     new_hook = encrypt(webhook_secret) if webhook_secret else None
+    was_rejected = row.credential_rejected_at is not None
     if new_cred is not None:
         row.credential_ciphertext = new_cred
         # A new credential has not been refused by anyone yet (#210); the next sync says.
@@ -343,6 +454,15 @@ async def replace_credential(
         row.webhook_secret_ciphertext = new_hook
     elif clear_webhook_secret:
         row.webhook_secret_ciphertext = None
+    if was_rejected and new_cred is not None:
+        # Leaving ``rejected`` by the operator's hand is audited (#210); commits with the change.
+        await _audit_credential_state(
+            session,
+            row,
+            actor=actor or audit.resolve_actor(),
+            entered=False,
+            result="credential replaced; the refused one is gone",
+        )
     await session.commit()
     hook_change = "cleared" if clear_webhook_secret else "unchanged"
     log.info(

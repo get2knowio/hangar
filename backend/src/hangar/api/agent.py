@@ -8,6 +8,8 @@ This is not a general API proxy: nothing here exposes another Hangar route.
 
 from __future__ import annotations
 
+from datetime import UTC
+
 from fastapi import APIRouter, BackgroundTasks, Depends, Query, Request
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -19,6 +21,7 @@ from hangar.agent_contract import (
     AgentScope,
     AgentWhoami,
     ConnectionScope,
+    CredentialState,
     FindingsPage,
     FixPlan,
     FixPrResult,
@@ -34,6 +37,7 @@ from hangar.auth.agent_tokens import AgentPrincipal, agent_http_error
 from hangar.config import get_settings
 from hangar.persistence import repositories as repo_store
 from hangar.services import agent_findings, agent_fix_pr, verification
+from hangar.services import connections as conn_service
 
 router = APIRouter(prefix="/agent", tags=["agent"])
 
@@ -93,12 +97,20 @@ async def whoami(
     for cid in principal.connection_ids:
         row = await repo_store.get_connection_row(session, cid)
         if row is not None:
+            # The same secret-free state the operator's connection card shows (#210), so an
+            # agent can tell "the provider refuses Hangar's credential" from "nothing to fix".
+            status = conn_service.credential_status(row)
+            rejected_at = row.credential_rejected_at if status == "rejected" else None
+            if rejected_at is not None and rejected_at.tzinfo is None:
+                rejected_at = rejected_at.replace(tzinfo=UTC)  # SQLite drops the zone; UTC
             connections.append(
                 ConnectionScope(
                     connection_id=row.id,
                     connection_label=row.label,
                     provider=row.provider_type,
                     simulated=bool(row.is_demo),
+                    credential_status=CredentialState(status),
+                    credential_rejected_at=rejected_at,
                 )
             )
     return AgentWhoami(
