@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from datetime import UTC
+
 import structlog
 from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Query, Request
 from pydantic import BaseModel
@@ -13,7 +15,7 @@ from hangar.config import Settings
 from hangar.domain.models import ProviderConnection
 from hangar.persistence import repositories as repo_store
 from hangar.persistence.models import ConnectionRow
-from hangar.providers.base import provider_name
+from hangar.providers.base import ProviderCredentialRejected, provider_name
 from hangar.providers.github.adapter import github_app_delete_url
 from hangar.providers.github.app_flow import (
     RemoveConnectionResult,
@@ -33,12 +35,15 @@ async def _connection_card(
     session: AsyncSession,
     conn: ProviderConnection,
     repo_count: int,
-    status: conn_service.CredentialStatus | None = None,
+    row: ConnectionRow | None = None,
     cov: dict | None = None,
 ) -> dict:
-    if status is None:
+    if row is None:
         row = await repo_store.get_connection_row(session, conn.id)
-        status = conn_service.credential_status(row) if row is not None else "missing"
+    status = conn_service.credential_status(row) if row is not None else "missing"
+    rejected_at = row.credential_rejected_at if row is not None else None
+    if rejected_at is not None and rejected_at.tzinfo is None:
+        rejected_at = rejected_at.replace(tzinfo=UTC)  # SQLite drops the zone; it is UTC
     if cov is None:
         cov = coverage(
             (at, err)
@@ -58,6 +63,11 @@ async def _connection_card(
         # silently empty connection.
         "demo": conn.is_demo,
         "credential_status": status,
+        # When the provider was first seen refusing the credential (#210); null unless the
+        # status is `rejected`. Never the provider's error body.
+        "credential_rejected_at": (
+            rejected_at.isoformat() if status == "rejected" and rejected_at else None
+        ),
         "scope": conn.scope,
         "auth_mode": conn.auth_mode,
         "repos": repo_count,
@@ -106,7 +116,7 @@ async def list_providers(
             session,
             c,
             counts.get(c.id, 0),
-            conn_service.credential_status(rows[c.id]) if c.id in rows else "missing",
+            rows.get(c.id),
             coverage(fresh_rows.get(c.id, [])),
         )
         for c in conns
@@ -250,9 +260,7 @@ async def replace_connection_credential(
     if row is None:
         raise HTTPException(status_code=404, detail="unknown connection")
     repos = await repo_store.list_repos(session, connection_id)
-    return await _connection_card(
-        session, row.to_domain(), len(repos), conn_service.credential_status(row)
-    )
+    return await _connection_card(session, row.to_domain(), len(repos), row)
 
 
 @router.get("/providers/{connection_id}/repos")
@@ -268,10 +276,26 @@ async def list_connection_repos(
     row = await repo_store.get_connection_row(session, connection_id)
     if row is None:
         raise HTTPException(status_code=404, detail="unknown connection")
+    credential_used = row.credential_ciphertext
     connection = conn_service.attach_credential(row.to_domain(), row)
     provider = provider_for(connection)
     try:
         listings = await provider.list_repo_listings(connection)
+    except ProviderCredentialRejected as exc:
+        # The provider refused the credential itself: record it on the connection (#210) and
+        # say so, still without echoing the provider's error.
+        log.warning("providers.list_repos_rejected", connection=connection_id, error=str(exc))
+        await conn_service.record_credential_verdict(
+            session, connection_id, rejected=True, credential_used=credential_used
+        )
+        await session.commit()
+        raise HTTPException(
+            status_code=502,
+            detail=(
+                "The provider rejected this connection's credential (expired, revoked or "
+                "uninstalled). Replace the credential or reconnect, then try again."
+            ),
+        ) from exc
     except Exception as exc:  # noqa: BLE001 — surface provider failure to the operator
         # Log the raw cause server-side; the response must NOT echo the exception text, which
         # can carry credential fragments, internal URLs, or token scopes (fail-closed on info).
@@ -283,6 +307,11 @@ async def list_connection_repos(
                 "credential and scope, then try again."
             ),
         ) from exc
+    # The provider listed repos with this credential: it accepts it (#210).
+    await conn_service.record_credential_verdict(
+        session, connection_id, rejected=False, credential_used=credential_used
+    )
+    await session.commit()
     selected = connection.repo_allowlist
     return {
         "connection_id": connection_id,

@@ -12,6 +12,21 @@ is the human-readable summary going forward.
 
 _Changes landing on `main` that have not yet been released._
 
+### Fixed — a credential the provider rejected is a connection state (#210)
+
+- A connection whose token or App key still decrypts but which GitHub or Gitea refuses (401,
+  or a refused App installation-token mint) now reports `credential_status: rejected` with
+  `credential_rejected_at` (when it was first seen), instead of `ok` until someone read the
+  last sync attempt. `GET /api/v1/access` counts it under `credentials.rejected` with a
+  `rejected-credentials` warning; neither surface carries the credential or the provider's
+  error body.
+- Replacing (`PUT /api/v1/providers/{id}/credential`) or reconnecting the credential clears
+  it at once; a later call the provider accepts clears it too. A refusal mid-sync now stops
+  the cycle and is named `credential_rejected` rather than failing every remaining repository
+  as a generic error.
+- **Migration `d4c1e8a7f3b6`** adds the nullable `connections.credential_rejected_at`
+  (no backfill: nothing is inferred from earlier attempts).
+
 ### Added — go/no-go rehearsal of a frozen candidate (spec 017)
 
 - **Go/no-go rehearsal** workflow (`.github/workflows/go-no-go.yml`): per claimed platform, freezes the

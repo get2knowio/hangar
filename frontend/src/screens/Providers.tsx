@@ -174,7 +174,15 @@ export function Providers() {
                 </span>
               )}
               {credentialRejected(cn) && (
-                <span style={{ fontSize: 11, fontWeight: 600, color: "var(--warn)", background: "var(--warn-bg)", borderRadius: 5, padding: "3px 9px" }}>
+                <span
+                  data-testid="credential-rejected"
+                  title={
+                    cn.credential_rejected_at
+                      ? `The provider rejected this credential (expired, revoked or uninstalled); first seen ${new Date(cn.credential_rejected_at).toLocaleString()}`
+                      : "The provider rejected this credential (expired, revoked or uninstalled)"
+                  }
+                  style={{ fontSize: 11, fontWeight: 600, color: "var(--warn)", background: "var(--warn-bg)", borderRadius: 5, padding: "3px 9px" }}
+                >
                   Credential rejected
                 </span>
               )}
