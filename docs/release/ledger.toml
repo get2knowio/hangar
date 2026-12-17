@@ -891,7 +891,7 @@ revision = "dc2a5177bb47304269729a6c65ce551c730d832b"
 [[claim]]
 id = "README-CATALOG-COUNT"
 title = "The README states the real catalog size"
-claim = "Hangar evaluates a fleet-wide policy of 32 checks in five areas (the README count is tied to len(CATALOG))."
+claim = "Hangar evaluates a fleet-wide policy of 33 checks in five areas (the README count is tied to len(CATALOG))."
 source = "README § What Hangar validates"
 journey = "A reader sizes the product from the README."
 owner = "@pofallon"
@@ -901,7 +901,7 @@ implementation = [
   "scripts/check_inventory.py",
   "docs/checks.md",
 ]
-missing_proof = "Re-observe at a candidate revision that includes the corrected README: README lines, the app_flow.py docstring and the test name now say 32 and are tied to len(CATALOG) by a test, and docs/checks.md is generated from the registry and checked."
+missing_proof = "Re-observe at a candidate revision that includes the corrected README: README lines, the app_flow.py docstring and the test name now say 33 (32 before #110 added dependency_graph) and are tied to len(CATALOG) by a test, and docs/checks.md is generated from the registry and checked."
 status = "unverified"
 follow_up = ["spec 05", "spec 11", "#110", "#215"]
 
@@ -3056,6 +3056,44 @@ follow_up = ["#251"]
 path = "backend/tests/unit/test_go_no_go.py"
 names = ["test_promises_lists_unverified_and_unknown_claims_only", "test_every_promise_in_the_draft_names_a_real_claim"]
 class = "mocked"
+
+[[claim]]
+id = "CHECK-DEPENDENCY-GRAPH"
+title = "Hangar detects a GitHub repository whose dependency graph is disabled"
+claim = "The dependency_graph check (Supply chain, deep-link tier) reads GitHub's dependency-review compare endpoint for the default-branch head against itself with the contents: read grant: 200 passes; a 403 naming the dependency graph on a public, non-fork repository fails; a 403 on a private or forked repository, a permission 403, an empty default branch, a 404 or any other answer is unknown with its reason. It is never inferred from dep_review or dependabot_alerts, its fix deep-links to the repository's security settings, and Gitea reports it unknown (unavailable)."
+source = "#110"
+journey = "An operator whose repository passes 'Dependency review workflow present' and 'Dependabot alerts enabled' sees 'Dependency graph enabled' failing, follows the deep link to Settings, enables the graph, and the next sync passes it."
+owner = "@pofallon"
+role = "product"
+implementation = [
+  "backend/src/hangar/domain/checks/supply_chain.py",
+  "backend/src/hangar/providers/github/detection.py",
+  "backend/src/hangar/providers/github/adapter.py",
+  "backend/src/hangar/providers/github/permissions.py",
+  "backend/src/hangar/providers/gitea/detection.py",
+]
+missing_proof = "A real sync against a public repository with the dependency graph disabled (fail, with the captured 403 body), the same repository after enabling it (pass, and no stale 304 pass after disabling again), get2knowio/remo, and a private repository without Advanced Security (unknown) — #255. Only respx stands in for GitHub here; the disabled-graph response has never been observed."
+status = "unverified"
+follow_up = ["#255"]
+
+[[claim.tests]]
+path = "backend/tests/integration/test_dependency_graph_check.py"
+names = []
+class = "mocked"
+
+[[claim.tests]]
+path = "backend/tests/integration/test_gitea_interrogate.py"
+names = ["test_interrogate_builds_real_snapshot_and_marks_github_only_unknown"]
+class = "mocked"
+
+[[claim.evidence]]
+date = 2026-12-17
+class = "inspection"
+environment = "Direct GitHub REST reads with a session token against get2knowio/hangar (public, dependency graph enabled); Hangar itself was not run"
+steps = "GET /repos/get2knowio/hangar/dependency-graph/compare/<main sha>...<main sha>, then the same with If-None-Match set to the returned ETag; GitHub REST description (github/rest-api-description) and github/docs permission data for the endpoint."
+expected = "The endpoint answers an enabled graph with a JSON list, honours conditional requests, and needs only contents: read."
+observed = "200 with body [] and an ETag; the conditional repeat answered 304. The REST description lists 200/403/404 for the endpoint and documents the 403 as a private repository without Advanced Security or a fork; the permission data names contents: read for both GitHub Apps and fine-grained PATs. The synchronous SBOM endpoint the issue suggested is marked closed down from 2026-11-13, so it was not used. A disabled graph was not observed (no such repository reachable)."
+revision = "94ce3dede67b3e34634a5271b43563c0c4894d57"
 
 [[matrix]]
 path = "github-app"

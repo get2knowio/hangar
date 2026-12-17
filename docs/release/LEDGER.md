@@ -9,10 +9,10 @@ Ledger updated 2026-12-16 · schema 1
 | Status | Claims |
 |---|---|
 | verified | 0 |
-| unverified | 81 |
+| unverified | 82 |
 | failed | 1 |
 | contradicted | 3 |
-| total | 85 |
+| total | 86 |
 
 ### Current candidate
 
@@ -46,7 +46,7 @@ Ledger updated 2026-12-16 · schema 1
 |---|---|---|---|---|
 | `REL-TAGS` | Moving image tags resolve to the latest release | @pofallon | Spec 005 replaces the workflow: one trigger (tag push), promotion serialized across the repository, and a convergent highest-wins alias rule recomputed from the registry on every promotion (mocked tests cover the #202 burst in any order). The live tags are still stale. The claim stays failed until `compare` shows latest, 0 and 0.3 matching the newest release, after the owner runs `promotion.py realign --apply` or cuts the next release (#216). | spec 08, #202, #216 |
 
-### Unverified (81)
+### Unverified (82)
 
 | Claim | Title | Owner | Missing proof | Follow-up |
 |---|---|---|---|---|
@@ -65,7 +65,7 @@ Ledger updated 2026-12-16 · schema 1
 | `README-ETAG-QUOTA` | Conditional requests and a bounded quota; an unchanged poll is not free | @pofallon | A real-provider run measuring rate-limit consumption across consecutive unchanged polls (#225). Since #226 the listing and every GitHub sub-resource read that returns a body are conditional, and an unchanged head commit re-reads no tree or file (mocked: 13 requests per unchanged typical repo, 11 of them 304s). An unchanged poll still costs quota: the vulnerability-alerts probe answers 204 with no ETag and the signed-commits read answers 404 when the branch is unprotected, so neither can be a 304 (2 per typical repo in the mocked measurement), ETags and remembered answers are memory-only (a restart pays a full read), and Gitea sends no conditional requests. Whether GitHub charges 304s is unverified. | #225, #226 |
 | `README-CONNECTION-SCOPE` | Every connection is scoped and attributed | @pofallon | A packaged run with two connections holding same-named repos, including audit rows. Audit rows store connection_label, not the connection id. | spec 03, spec 07 |
 | `README-HONEST-UNKNOWN` | Undeterminable signals are `unknown` | @pofallon | A real-provider run (a token lacking a scope, and a Gitea connection) observing the reasons in Repo Detail. Mocked coverage now exists: a check the adapter never reports is `unknown` / `not_evaluated` (#204), and each unknown carries its reason (missing_permission, unavailable, undeterminable, not_evaluated) with distinct evidence. | spec 05, #204, #215, #212 |
-| `README-CATALOG-COUNT` | The README states the real catalog size | @pofallon | Re-observe at a candidate revision that includes the corrected README: README lines, the app_flow.py docstring and the test name now say 32 and are tied to len(CATALOG) by a test, and docs/checks.md is generated from the registry and checked. | spec 05, spec 11, #110, #215 |
+| `README-CATALOG-COUNT` | The README states the real catalog size | @pofallon | Re-observe at a candidate revision that includes the corrected README: README lines, the app_flow.py docstring and the test name now say 33 (32 before #110 added dependency_graph) and are tied to len(CATALOG) by a test, and docs/checks.md is generated from the registry and checked. | spec 05, spec 11, #110, #215 |
 | `README-TIERS-DEGRADE` | Remediation tiers degrade gracefully | @pofallon | A matrix run per provider path confirming the tier shown and the tier executed. The raw-API path may send settings_patch to Gitea (unverified). The best action per provider is generated into docs/checks.md from each adapter's declared capabilities; a check the platform does not have (Gitea: alerts, security updates, scanning, org 2FA, workflow permissions) is now `Report`, not `Deep-link` (#213). | spec 05 |
 | `README-HANGAR-JSON` | `.hangar.json` suppressions | @pofallon | A real-provider run committing the file and observing the next sync through the poller. Mocked coverage now drives apply, removal and re-evaluation through SyncService (Gitea adapter), and a repo with every check suppressed reports `not measured` / all_suppressed instead of 100. | spec 05, #215, #212 |
 | `README-GITHUB-CONNECT` | Connect with GitHub (own least-privilege App) | @pofallon | A real-provider run of the manifest flow on a disposable account, from the packaged image. All 13 existing tests use respx. The App manifest disables webhooks and defaults to writable. | spec 03 |
@@ -131,6 +131,7 @@ Ledger updated 2026-12-16 · schema 1
 | `GNG-PUBLIC-VERIFY` | After promotion and before posting, the public digest and quickstart are the rehearsed ones | @pofallon | It has run only against a fake registry and fake file fetcher; no release has been promoted through the spec 005 pipeline yet (#216), and the post-promotion check of the first one is #251. | #251, #216 |
 | `GNG-COVERAGE` | Launch coverage is assigned and the pause, warn, withdraw and recovery triggers are defined | @pofallon | The triggers and areas are written; nobody is assigned yet. Assignees for all eight area-and-window slots are the owner's (#251). | #251 |
 | `GNG-PROMISES` | The announcement makes no promise the ledger does not verify | @pofallon | Today all 12 claim-marked promises in the draft name unverified claims; each must be proven or removed before announcing (#251). | #251 |
+| `CHECK-DEPENDENCY-GRAPH` | Hangar detects a GitHub repository whose dependency graph is disabled | @pofallon | A real sync against a public repository with the dependency graph disabled (fail, with the captured 403 body), the same repository after enabling it (pass, and no stale 304 pass after disabling again), get2knowio/remo, and a private repository without Advanced Security (unknown) — #255. Only respx stands in for GitHub here; the disabled-graph response has never been observed. | #255 |
 
 ## Verified (0)
 
@@ -682,13 +683,13 @@ _None._
 
 - Status: **unverified** · Owner: @pofallon · Role: launch
 - Source: README § What Hangar validates
-- Claim: Hangar evaluates a fleet-wide policy of 32 checks in five areas (the README count is tied to len(CATALOG)).
+- Claim: Hangar evaluates a fleet-wide policy of 33 checks in five areas (the README count is tied to len(CATALOG)).
 - Journey: A reader sizes the product from the README.
 - Implementation: `backend/src/hangar/domain/checks/__init__.py`, `scripts/check_inventory.py`, `docs/checks.md`
 - Existing tests:
   - `backend/tests/unit/test_check_eval.py` [mocked]: test_catalog_size_matches_registry_count
   - `backend/tests/unit/test_check_inventory.py` [mocked]: test_readme_and_docstring_check_counts_match_the_registry, test_readme_catalog_has_one_row_per_check_label, test_docs_checks_md_matches_the_registry
-- Missing proof: Re-observe at a candidate revision that includes the corrected README: README lines, the app_flow.py docstring and the test name now say 32 and are tied to len(CATALOG) by a test, and docs/checks.md is generated from the registry and checked.
+- Missing proof: Re-observe at a candidate revision that includes the corrected README: README lines, the app_flow.py docstring and the test name now say 33 (32 before #110 added dependency_graph) and are tied to len(CATALOG) by a test, and docs/checks.md is generated from the registry and checked.
 - Follow-up: spec 05, spec 11, #110, #215
 - Evidence 1: 2026-12-15 [inspection] revision `5ebdb6492a7ac2906151cfc2458889e05f2990de`
   - Environment: Source checkout of main at the candidate revision (read-only inspection, no product run)
@@ -1945,3 +1946,25 @@ _None._
   - `backend/tests/unit/test_go_no_go.py` [mocked]: test_promises_lists_unverified_and_unknown_claims_only, test_every_promise_in_the_draft_names_a_real_claim
 - Missing proof: Today all 12 claim-marked promises in the draft name unverified claims; each must be proven or removed before announcing (#251).
 - Follow-up: #251
+
+### CHECK-DEPENDENCY-GRAPH — Hangar detects a GitHub repository whose dependency graph is disabled
+
+- Status: **unverified** · Owner: @pofallon · Role: product
+- Source: #110
+- Claim: The dependency_graph check (Supply chain, deep-link tier) reads GitHub's dependency-review compare endpoint for the default-branch head against itself with the contents: read grant: 200 passes; a 403 naming the dependency graph on a public, non-fork repository fails; a 403 on a private or forked repository, a permission 403, an empty default branch, a 404 or any other answer is unknown with its reason. It is never inferred from dep_review or dependabot_alerts, its fix deep-links to the repository's security settings, and Gitea reports it unknown (unavailable).
+- Journey: An operator whose repository passes 'Dependency review workflow present' and 'Dependabot alerts enabled' sees 'Dependency graph enabled' failing, follows the deep link to Settings, enables the graph, and the next sync passes it.
+- Implementation: `backend/src/hangar/domain/checks/supply_chain.py`, `backend/src/hangar/providers/github/detection.py`, `backend/src/hangar/providers/github/adapter.py`, `backend/src/hangar/providers/github/permissions.py`, `backend/src/hangar/providers/gitea/detection.py`
+- Existing tests:
+  - `backend/tests/integration/test_dependency_graph_check.py` [mocked]
+  - `backend/tests/integration/test_gitea_interrogate.py` [mocked]: test_interrogate_builds_real_snapshot_and_marks_github_only_unknown
+- Missing proof: A real sync against a public repository with the dependency graph disabled (fail, with the captured 403 body), the same repository after enabling it (pass, and no stale 304 pass after disabling again), get2knowio/remo, and a private repository without Advanced Security (unknown) — #255. Only respx stands in for GitHub here; the disabled-graph response has never been observed.
+- Follow-up: #255
+- Evidence 1: 2026-12-17 [inspection] revision `94ce3dede67b3e34634a5271b43563c0c4894d57`
+  - Environment: Direct GitHub REST reads with a session token against get2knowio/hangar (public, dependency graph enabled); Hangar itself was not run
+  - Expected: The endpoint answers an enabled graph with a JSON list, honours conditional requests, and needs only contents: read.
+  - Observed: 200 with body [] and an ETag; the conditional repeat answered 304. The REST description lists 200/403/404 for the endpoint and documents the 403 as a private repository without Advanced Security or a fork; the permission data names contents: read for both GitHub Apps and fine-grained PATs. The synchronous SBOM endpoint the issue suggested is marked closed down from 2026-11-13, so it was not used. A disabled graph was not observed (no such repository reachable).
+  - Steps:
+
+    ~~~text
+    GET /repos/get2knowio/hangar/dependency-graph/compare/<main sha>...<main sha>, then the same with If-None-Match set to the returned ETag; GitHub REST description (github/rest-api-description) and github/docs permission data for the endpoint.
+    ~~~

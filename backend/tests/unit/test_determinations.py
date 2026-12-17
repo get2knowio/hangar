@@ -122,11 +122,22 @@ def test_unknown_without_recorded_reason_reads_undeterminable() -> None:
     assert determination(repo, "two_fa") == (Determination.unknown, UnknownReason.undeterminable)
 
 
-def test_dep_review_pass_evidence_states_the_dependency_graph_blind_spot() -> None:
+def test_dep_review_pass_evidence_points_at_the_dependency_graph_check() -> None:
+    """A `dep_review` pass is workflow presence only; its evidence must not imply the graph
+    the action needs is on, and names the check that does read it (#110)."""
     repo = _repo()
     text = evidence_for(repo, "dep_review", Determination.verified_pass)
-    assert "dependency graph" in text and "not verified" in text and "#110" in text
+    assert "dependency graph" in text and "separate" in text
+    assert CATALOG["dependency_graph"].label in text
     assert CATALOG["dep_review"].label == "Dependency review workflow present"
+
+
+def test_dependency_graph_evidence_says_what_was_read() -> None:
+    repo = _repo(fails=["dependency_graph"])
+    fail = evidence_for(repo, "dependency_graph", Determination.fail)
+    assert "disabled" in fail and "dependency review cannot run" in fail
+    passed = evidence_for(_repo(), "dependency_graph", Determination.verified_pass)
+    assert "dependency graph answered" in passed.lower()
 
 
 # ------------------------------------------------------------------ determinations
@@ -175,22 +186,24 @@ def test_provider_evidence_states_never_overlay_a_pass() -> None:
 
 # ------------------------------------------------------------------ breakdown + not measured
 def test_breakdown_hand_calculated() -> None:
-    """Spec US2 AS-1: 32 enabled, 2 suppressed, 20 verified + 1 remediated, 4 fail,
-    1 pending, 4 unknown → 21 ÷ 30 = 70%, coverage 26/30 = 87%."""
+    """Spec US2 AS-1: 33 enabled, 3 suppressed, 20 verified + 1 remediated, 4 fail,
+    1 pending, 4 unknown → 21 ÷ 30 = 70%, coverage 26/30 = 87%. (The spec's example had 32
+    enabled and 2 suppressed; `dependency_graph` (#110) is the third suppression here so the
+    hand calculation is unchanged.)"""
     fails = ["license", "readme", "templates", "contributing", "codeowners", "security_md"]
     unknowns = ["two_fa", "code_scanning", "secret_scanning", "workflow_permissions"]
     repo = _repo(
         fails=fails,
         unknowns=unknowns,
         unknown_reasons={u: UnknownReason.missing_permission for u in unknowns},
-        suppressions={"sbom": "", "signed_releases": "internal"},
+        suppressions={"sbom": "", "signed_releases": "internal", "dependency_graph": ""},
     )
     rem = FilteredRemediationMap({
         ("c1", "r1", "license"): RemediationState.fixed,
         ("c1", "r1", "readme"): RemediationState.pr_open,
     })
     b = score_breakdown(repo, default_policy(), rem)
-    assert (b.enabled, b.suppressed, b.denominator) == (32, 2, 30)
+    assert (b.enabled, b.suppressed, b.denominator) == (33, 3, 30)
     assert (b.verified_pass, b.remediated, b.pending, b.fail, b.unknown) == (20, 1, 1, 4, 4)
     assert (b.numerator, b.score_pct, b.coverage_pct, b.measured) == (21, 70, 87, True)
     assert b.unknown_by_reason == {"missing_permission": 4}

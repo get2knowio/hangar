@@ -84,7 +84,7 @@ def _manifest_permissions(writable: bool) -> dict[str, str]:
     """GitHub App permissions for the checks Hangar evaluates (provider-owned mapping).
 
     Derived from the signal table in :mod:`hangar.providers.github.permissions`, which covers
-    the 32-check catalog: a read-only connection asks for exactly the read set its checks need; a writable one adds exactly the
+    the 33-check catalog: a read-only connection asks for exactly the read set its checks need; a writable one adds exactly the
     write grants its remediations need (least privilege, spec 013 FR-005).
     """
     return manifest_permissions(writable)

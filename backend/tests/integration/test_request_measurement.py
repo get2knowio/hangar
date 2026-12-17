@@ -44,8 +44,8 @@ API = "https://api.github.com"
 _PER_PAGE = 100
 
 # The bounds this change establishes (asserted below; documented in docs/sync-cost.md).
-TYPICAL_FIRST_READ = 16  # was 50
-TYPICAL_UNCHANGED_HTTP = 13  # was 50; 11 of the 13 are revalidations (304)
+TYPICAL_FIRST_READ = 17  # was 50 (16 before the dependency-graph read, #110)
+TYPICAL_UNCHANGED_HTTP = 14  # was 50; 12 of the 14 are revalidations (304)
 TYPICAL_UNCHANGED_QUOTA = 2  # was 49: the 204 vulnerability-alerts read and one 404
 EMPTY_FALLBACK = 65  # unchanged: no head commit, so every file is probed directly
 
@@ -227,6 +227,8 @@ def _register_typical(mock: respx.MockRouter) -> None:
     mock.get(url__regex=base + r"/automated-security-fixes$").mock(
         side_effect=fixed(200, {"enabled": True, "paused": False})
     )
+    # The dependency graph is on: the head-vs-head comparison answers an empty diff (#110).
+    mock.get(url__regex=base + r"/dependency-graph/compare/.*").mock(side_effect=fixed(200, []))
 
 
 def _listing_calls(mock: respx.MockRouter) -> int:

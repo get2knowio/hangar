@@ -255,6 +255,11 @@ class GitHubAdapter:
         # (connection_id, resource_path) -> ETag, persisted for the process lifetime so
         # the long-lived poller issues genuine conditional requests across cycles.
         self._etags: dict[tuple[str, str], str] = {}
+        # (connection_id, repo) -> whether the repo is public and not a fork, as last read
+        # from its full body. A 304 on the repo resource means that body (and so its
+        # visibility) is unchanged, so the dependency-graph read (#110) can still tell
+        # whether a 403 is decidable without re-downloading the repo.
+        self._repo_public_source: dict[tuple[str, str], bool] = {}
         # (connection_id, listing path, page) -> (ETag, body): a revalidated (304) listing
         # page is reused verbatim, so an unchanged listing stays authoritative (spec 006 R5)
         # — the 304 suppresses re-reading exactly the page it covers (Constitution VI).
@@ -364,6 +369,7 @@ class GitHubAdapter:
         *,
         project: Callable[[Any], Any] | None = None,
         empty_ok: bool = False,
+        forbidden_detail: bool = False,
     ) -> object:
         """GET ``path`` conditionally, answering a ``304`` from the remembered projection.
 
@@ -373,9 +379,18 @@ class GitHubAdapter:
         and a ``304`` returns the remembered projection — the provider has said the resource
         is unchanged, so the value is the same one it would return (issue #226). A 404/403
         forgets the entry. A 304 with nothing remembered is re-read unconditionally.
+        ``forbidden_detail`` answers a 403 with a :class:`_ForbiddenDetail` carrying GitHub's
+        own message instead of the bare ``_FORBIDDEN`` (for a caller that must tell a
+        feature-off refusal from a permission refusal, #110).
         """
         value, _link = await self.cached_page(
-            gh, connection_id, path, params, project=project, empty_ok=empty_ok
+            gh,
+            connection_id,
+            path,
+            params,
+            project=project,
+            empty_ok=empty_ok,
+            forbidden_detail=forbidden_detail,
         )
         return value
 
@@ -388,13 +403,22 @@ class GitHubAdapter:
         *,
         project: Callable[[Any], Any] | None = None,
         empty_ok: bool = False,
+        forbidden_detail: bool = False,
     ) -> tuple[object, str | None]:
         """:meth:`_cached_get` that also returns the response's ``Link`` header (remembered
         with the body), for cursor-paginated endpoints."""
         key = (connection_id, path, tuple(sorted((params or {}).items())))
         cached = self._bodies.get(key)
         headers = {"If-None-Match": cached[0]} if cached is not None else {}
-        resp = await self._send(gh, connection_id, path, params, headers, empty_ok=empty_ok)
+        resp = await self._send(
+            gh,
+            connection_id,
+            path,
+            params,
+            headers,
+            empty_ok=empty_ok,
+            forbidden_detail=forbidden_detail,
+        )
         if isinstance(resp, _Sentinel):
             self._bodies.pop(key, None)
             return resp, None
@@ -402,7 +426,15 @@ class GitHubAdapter:
             if cached is not None:
                 self._bodies.move_to_end(key)
                 return cached[1], cached[2]
-            resp = await self._send(gh, connection_id, path, params, {}, empty_ok=empty_ok)
+            resp = await self._send(
+                gh,
+                connection_id,
+                path,
+                params,
+                {},
+                empty_ok=empty_ok,
+                forbidden_detail=forbidden_detail,
+            )
             if isinstance(resp, _Sentinel):
                 return resp, None
         if resp.status_code == 304:
@@ -433,9 +465,12 @@ class GitHubAdapter:
         headers: dict,
         *,
         empty_ok: bool = False,
+        forbidden_detail: bool = False,
     ) -> Any:
         """Send one counted GET. Returns the response, or a sentinel for 404/403 (and 409
-        when ``empty_ok``). Records the reported quota and counts a 304 as a revalidation."""
+        when ``empty_ok``). Records the reported quota and counts a 304 as a revalidation.
+        With ``forbidden_detail`` a 403 is a :class:`_ForbiddenDetail` carrying GitHub's
+        message rather than the bare ``_FORBIDDEN``."""
         from githubkit.exception import RequestError, RequestFailed
 
         count_request()
@@ -458,6 +493,8 @@ class GitHubAdapter:
             if exc.response.status_code == 404:
                 return _NOT_FOUND
             if exc.response.status_code == 403:
+                if forbidden_detail:
+                    return _ForbiddenDetail(_error_message(exc.response))
                 return _FORBIDDEN
             # 409 on a commit/tree read = "Git Repository is empty" (only when the caller
             # asked for it; anywhere else a 409 is unexpected and propagates).
@@ -694,6 +731,7 @@ class GitHubAdapter:
             "secret_scanning": "/settings/security_analysis",
             "code_scanning": "/security/code-scanning",
             "dep_review": "/settings/security_analysis",
+            "dependency_graph": "/settings/security_analysis",
             "conventional": "/settings/rules",
             "workflow_permissions": "/settings/actions",
             "actions_pinned_sha": "/settings/actions",
@@ -1224,6 +1262,27 @@ _NOT_FOUND = _Sentinel("NOT_FOUND")
 _FORBIDDEN = _Sentinel("FORBIDDEN")
 _NO_CONTENT = _Sentinel("NO_CONTENT")
 _EMPTY = _Sentinel("EMPTY")  # 409 "Git Repository is empty" on a commit/tree read
+
+
+class _ForbiddenDetail(_Sentinel):
+    """A 403 that keeps GitHub's own error message, returned only to a caller that asked
+    for it (``forbidden_detail=True``). The message is provider data classified inside the
+    provider seam; it is never stored, logged into a finding, or shown to the operator."""
+
+    def __init__(self, message: str) -> None:
+        super().__init__("FORBIDDEN")
+        self.message = message
+
+
+def _error_message(response: Any) -> str:
+    """The ``message`` of a GitHub error body, or ``""`` when there is none to read."""
+    try:
+        body = response.json()
+    except ValueError:  # a non-JSON error body simply has no message
+        return ""
+    message = body.get("message") if isinstance(body, dict) else None
+    return message if isinstance(message, str) else ""
+
 
 # Bound on remembered (ETag, projected body) pairs across all connections (#226). Roughly ten
 # conditional reads per repo, so this covers about 5,000 repos before the oldest are evicted;

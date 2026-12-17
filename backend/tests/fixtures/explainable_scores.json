@@ -1,5 +1,5 @@
 {
- "_about": "Spec 004 shared fixture. Inputs are provider snapshots as adapters would store them; `expected` is calculated BY HAND (see specs/004-explainable-scores/research.md), never by the code under test. Default policy: all 32 catalog checks enabled. Score = round(numerator / denominator * 100); coverage = round((denominator - unknown) / denominator * 100); fleet = round(mean of measured repos' scores). Spec 009: the gh-acme/api cooldown remediation is a LIVE merged PR not yet re-verified, so it counts as its snapshot (fail), never remediated; gh-acme/api = 25/30 = 83, fleet (83+81+59)/3 = 74.33 -> 74, clear (>= 85) = 0.",
+ "_about": "Spec 004 shared fixture. Inputs are provider snapshots as adapters would store them; `expected` is calculated BY HAND (see specs/004-explainable-scores/research.md), never by the code under test. Default policy: all 33 catalog checks enabled. Score = round(numerator / denominator * 100); coverage = round((denominator - unknown) / denominator * 100); fleet = round(mean of measured repos' scores). Spec 009: the gh-acme/api cooldown remediation is a LIVE merged PR not yet re-verified, so it counts as its snapshot (fail), never remediated; gh-acme/api = 26/31 = 83.87 -> 84. #110: dependency_graph passes on gh-acme/api, FAILS on gh-labs/api while its dep_review passes (the state the workflow-presence check misses), is unavailable on Gitea and missing_permission on gh-labs/locked; gh-labs/api = 26/33 = 78.79 -> 79, gitea-home/infra = 19/33 = 57.58 -> 58 (coverage 23/33 = 69.7 -> 70); fleet (84+79+58)/3 = 73.67 -> 74, clear (>= 85) = 0.",
  "connections": [
   {
    "id": "gh-acme",
@@ -48,6 +48,7 @@
     "cooldown",
     "lockfile",
     "dep_review",
+    "dependency_graph",
     "actions_pinned_sha",
     "sbom",
     "binary_artifacts",
@@ -102,6 +103,7 @@
     "cooldown",
     "lockfile",
     "dep_review",
+    "dependency_graph",
     "actions_pinned_sha",
     "sbom",
     "binary_artifacts",
@@ -131,7 +133,8 @@
    "fails": [
     "readme",
     "templates",
-    "two_fa"
+    "two_fa",
+    "dependency_graph"
    ],
    "unknowns": [
     "binary_artifacts",
@@ -187,7 +190,8 @@
     "secret_scanning",
     "signed_commits",
     "two_fa",
-    "workflow_permissions"
+    "workflow_permissions",
+    "dependency_graph"
    ],
    "unknown_reasons": {
     "dependabot_alerts": "unavailable",
@@ -198,7 +202,8 @@
     "two_fa": "unavailable",
     "binary_artifacts": "not_evaluated",
     "signed_commits": "not_evaluated",
-    "ci_workflow_green": "undeterminable"
+    "ci_workflow_green": "undeterminable",
+    "dependency_graph": "unavailable"
    },
    "suppressions": {}
   },
@@ -242,7 +247,8 @@
     "secret_scanning",
     "signed_commits",
     "two_fa",
-    "workflow_permissions"
+    "workflow_permissions",
+    "dependency_graph"
    ],
    "unknown_reasons": {
     "dependabot_alerts": "unavailable",
@@ -252,7 +258,8 @@
     "workflow_permissions": "unavailable",
     "two_fa": "unavailable",
     "binary_artifacts": "not_evaluated",
-    "signed_commits": "not_evaluated"
+    "signed_commits": "not_evaluated",
+    "dependency_graph": "unavailable"
    },
    "suppressions": {
     "dependabot_alerts": "Scratch repo, not scored",
@@ -261,6 +268,7 @@
     "cooldown": "Scratch repo, not scored",
     "lockfile": "Scratch repo, not scored",
     "dep_review": "Scratch repo, not scored",
+    "dependency_graph": "Scratch repo, not scored",
     "actions_pinned_sha": "Scratch repo, not scored",
     "sbom": "Scratch repo, not scored",
     "binary_artifacts": "Scratch repo, not scored",
@@ -299,6 +307,7 @@
     "cooldown",
     "lockfile",
     "dep_review",
+    "dependency_graph",
     "actions_pinned_sha",
     "sbom",
     "binary_artifacts",
@@ -334,6 +343,7 @@
     "cooldown",
     "lockfile",
     "dep_review",
+    "dependency_graph",
     "actions_pinned_sha",
     "sbom",
     "binary_artifacts",
@@ -368,6 +378,7 @@
     "cooldown": "missing_permission",
     "lockfile": "missing_permission",
     "dep_review": "missing_permission",
+    "dependency_graph": "missing_permission",
     "actions_pinned_sha": "missing_permission",
     "sbom": "missing_permission",
     "binary_artifacts": "missing_permission",
@@ -422,17 +433,17 @@
  "expected": {
   "repos": {
    "gh-acme/api": {
-    "enabled": 32,
+    "enabled": 33,
     "suppressed": 2,
-    "denominator": 30,
-    "verified_pass": 25,
+    "denominator": 31,
+    "verified_pass": 26,
     "remediated": 0,
     "pending": 1,
     "working": 0,
     "fail": 3,
     "unknown": 1,
-    "numerator": 25,
-    "score_pct": 83,
+    "numerator": 26,
+    "score_pct": 84,
     "coverage_pct": 97,
     "measured": true,
     "unmeasured_reason": null,
@@ -441,17 +452,17 @@
     }
    },
    "gh-labs/api": {
-    "enabled": 32,
+    "enabled": 33,
     "suppressed": 0,
-    "denominator": 32,
+    "denominator": 33,
     "verified_pass": 26,
     "remediated": 0,
     "pending": 0,
     "working": 0,
-    "fail": 3,
+    "fail": 4,
     "unknown": 3,
     "numerator": 26,
-    "score_pct": 81,
+    "score_pct": 79,
     "coverage_pct": 91,
     "measured": true,
     "unmeasured_reason": null,
@@ -462,29 +473,29 @@
     }
    },
    "gitea-home/infra": {
-    "enabled": 32,
+    "enabled": 33,
     "suppressed": 0,
-    "denominator": 32,
+    "denominator": 33,
     "verified_pass": 19,
     "remediated": 0,
     "pending": 0,
     "working": 0,
     "fail": 4,
-    "unknown": 9,
+    "unknown": 10,
     "numerator": 19,
-    "score_pct": 59,
-    "coverage_pct": 72,
+    "score_pct": 58,
+    "coverage_pct": 70,
     "measured": true,
     "unmeasured_reason": null,
     "unknown_by_reason": {
      "not_evaluated": 2,
-     "unavailable": 6,
+     "unavailable": 7,
      "undeterminable": 1
     }
    },
    "gitea-home/sandbox": {
-    "enabled": 32,
-    "suppressed": 32,
+    "enabled": 33,
+    "suppressed": 33,
     "denominator": 0,
     "verified_pass": 0,
     "remediated": 0,
@@ -500,22 +511,22 @@
     "unknown_by_reason": {}
    },
    "gh-labs/locked": {
-    "enabled": 32,
+    "enabled": 33,
     "suppressed": 0,
-    "denominator": 32,
+    "denominator": 33,
     "verified_pass": 0,
     "remediated": 0,
     "pending": 0,
     "working": 0,
     "fail": 0,
-    "unknown": 32,
+    "unknown": 33,
     "numerator": 0,
     "score_pct": null,
     "coverage_pct": 0,
     "measured": false,
     "unmeasured_reason": "nothing_determined",
     "unknown_by_reason": {
-     "missing_permission": 32
+     "missing_permission": 33
     }
    }
   },
@@ -532,14 +543,16 @@
    "two_fa": 1,
    "branch_protection": 1,
    "cooldown": 1,
-   "pinned_deps": 0
+   "pinned_deps": 0,
+   "dependency_graph": 1
   },
   "catalog_pass_counts": {
    "license": 1,
    "cooldown": 2,
    "pinned_deps": 2,
    "two_fa": 0,
-   "readme": 2
+   "readme": 2,
+   "dependency_graph": 1
   },
   "findings": {
    "gh-acme/api": {
@@ -566,6 +579,10 @@
     "branch_protection": [
      "fail",
      null
+    ],
+    "dependency_graph": [
+     "verified_pass",
+     null
     ]
    },
    "gh-labs/api": {
@@ -580,6 +597,10 @@
     "binary_artifacts": [
      "unknown",
      "undeterminable"
+    ],
+    "dependency_graph": [
+     "fail",
+     null
     ]
    },
    "gitea-home/infra": {
@@ -594,6 +615,10 @@
     "ci_workflow_green": [
      "unknown",
      "undeterminable"
+    ],
+    "dependency_graph": [
+     "unknown",
+     "unavailable"
     ]
    }
   }

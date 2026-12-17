@@ -13,7 +13,7 @@ to print them.
 
 | Repository shape | Before #226 | Now: first read | Now: unchanged repo, next cycle |
 |---|---|---|---|
-| Typical (README, LICENSE, CONTRIBUTING, a lockfile, Dependabot config, one workflow, source) | 50 requests, every cycle | 16 requests | 13 requests, of which 11 are `304 Not Modified`; **2 quota-consuming** (was 49) |
+| Typical (README, LICENSE, CONTRIBUTING, a lockfile, Dependabot config, one workflow, source) | 50 requests, every cycle | 17 requests | 14 requests, of which 12 are `304 Not Modified`; **2 quota-consuming** (was 49) |
 | No readable head commit (every endpoint 404s) | 65 | 65 | 65 |
 
 Plus one listing request per 100 repositories per connection (conditional; an unchanged page
@@ -33,7 +33,8 @@ Where the saving comes from:
    against the head SHA; when the head has not moved, no tree or blob is re-read.
 3. **Conditional reads for every other sub-resource.** Branch protection, workflow
    permissions, code scanning, the latest release, Actions runs, pull requests, Dependabot
-   alerts, the organization's 2FA setting and Dependabot security updates are sent with
+   alerts, the organization's 2FA setting, Dependabot security updates and the dependency-graph
+   comparison are sent with
    `If-None-Match`; the projected answer is remembered per connection, and a 304 is answered
    from it. Two reads in the typical shape still cost quota on an unchanged poll because
    they cannot be answered with a 304: the vulnerability-alerts probe (`204`/`404`, no body
@@ -83,7 +84,7 @@ existing `HANGAR_SYNC_REPOS_PER_CYCLE` (default 100) still applies on top.
 | Per-cycle allowance | 5,000 × 0.8 × 300 ÷ 3600 ≈ **333** quota-consuming requests |
 | Poller spend per hour | 12 cycles × 333 ≈ 4,000, plus at most one repository's overshoot per cycle |
 | Reserve never spent by the poller | 5,000 − 4,000 = **1,000** per hour |
-| Cold start, typical repositories (16 each) | ~20 repositories per cycle → 50 repositories in ~3 cycles (15 min), 100 in ~5 (25 min) |
+| Cold start, typical repositories (17 each) | ~20 repositories per cycle → 50 repositories in ~3 cycles (15 min), 100 in ~5 (25 min) |
 | Steady state, unchanged typical repositories (2 each) | the 100-repository cap (~200 requests) binds before the allowance: a fleet of up to 100 repositories per connection is refreshed every cycle |
 
 A connection with more than 100 repositories is rotated: at the default cap it is fully

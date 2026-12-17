@@ -121,15 +121,27 @@ another:
 | Fact | Check | How it is observed (GitHub) |
 |---|---|---|
 | Dependency review **workflow present** | `dep_review` | The `dependency-review-action` appears in a workflow file. |
-| Dependency **graph** enabled | — (blind spot) | Not observed — see below. |
+| Dependency **graph** enabled | `dependency_graph` | `GET /repos/{o}/{r}/dependency-graph/compare/{head}...{head}` — see below. |
 | Dependabot **alerts** enabled | `dependabot_alerts` | `GET /repos/{o}/{r}/vulnerability-alerts`. |
 | Dependabot **security updates** enabled | `dependabot_security_updates` | `security_and_analysis.dependabot_security_updates`. |
 
-### Known blind spot: the dependency graph (#110)
+### The dependency graph (#110)
 
 `dep_review` passes when the workflow is present. The dependency-review action also needs the
-repository's dependency graph enabled, and Hangar does not verify that: there is no
-least-privilege REST signal for the graph that Hangar can read reliably with the grants it
-requests. Rather than infer it from a neighbouring fact, the check is labelled *Dependency
-review workflow present* and its pass evidence states that the graph is not verified. Issue
-[#110](https://github.com/get2knowio/hangar/issues/110) tracks closing the gap.
+repository's dependency graph enabled, and that is the separate `dependency_graph` check. It
+asks the compare endpoint the action itself calls for the head commit against itself, with
+the `contents: read` grant the file checks already use:
+
+- `200` → the graph answered → **pass**.
+- `403` whose message names the dependency graph, on a **public, non-fork** repository →
+  **fail**.
+- `403` on a **private or forked** repository → `unknown` (undeterminable). GitHub gives the
+  same refusal there when GitHub Advanced Security is off, so it does not say whether the graph
+  is off.
+- A `403` that does not name the dependency graph (a refused grant) → `unknown` (missing
+  permission); an empty default branch, a `404` or anything else → `unknown` (undeterminable).
+
+It is never inferred from `dependabot_alerts`: the vulnerability-alerts toggle can be on while
+the graph is off. The fix is a deep link to the repository's security settings; no REST write
+reliably enables the graph per repository. The disabled case has not yet been observed on a
+real account ([#255](https://github.com/get2knowio/hangar/issues/255)).

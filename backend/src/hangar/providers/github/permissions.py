@@ -87,6 +87,16 @@ SIGNALS: tuple[SignalGrant, ...] = (
         ),
     ),
     SignalGrant(
+        signal="Dependency graph",
+        reads="GET …/dependency-graph/compare/{head}...{head}",
+        app="contents: read",
+        fine_grained="Contents: read",
+        classic="repo (public_repo for public repos only)",
+        gitea="not available on Gitea",
+        checks=("dependency_graph",),
+        confirmed=False,
+    ),
+    SignalGrant(
         signal="Repository administration",
         reads=(
             "GET …/branches/{default}/protection[/required_signatures], "
