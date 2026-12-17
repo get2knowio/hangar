@@ -549,12 +549,12 @@ async def _dynamic_checks(
             return
         # Conditional reads (#226): each keeps only the fields decided on below, so a 304
         # answers from memory with the same value a full read would give.
-        prot, wf_perms, cs, sigs = await asyncio.gather(
+        prot, wf_perms, cs = await asyncio.gather(
             cached(
                 gh,
                 connection.id,
                 f"/repos/{owner}/{repo_ref}/branches/{default_branch}/protection",
-                project=_project_exists,
+                project=_project_protection,
             ),
             cached(
                 gh,
@@ -568,22 +568,33 @@ async def _dynamic_checks(
                 f"/repos/{owner}/{repo_ref}/code-scanning/analyses",
                 project=_project_exists,
             ),
-            cached(
+        )
+        # signed_commits (#226): the protection body GitHub returns carries
+        # ``required_signatures.enabled`` — the very value the dedicated endpoint answers — so
+        # a protected branch whose body states it costs no second read. An unprotected branch
+        # (protection 404) cannot require signatures: the dedicated endpoint 404s too, which
+        # was always a fail. Anything else (403, a body without the field, an unexpected
+        # answer) reads the dedicated endpoint as before; there a 403 → unknown.
+        signed = prot.get("required_signatures") if isinstance(prot, dict) else None
+        if isinstance(signed, bool):
+            if not signed:
+                fails.append("signed_commits")
+        elif prot is _NOT_FOUND:
+            fails.append("signed_commits")
+        else:
+            sigs = await cached(
                 gh,
                 connection.id,
                 f"/repos/{owner}/{repo_ref}/branches/{default_branch}/protection/required_signatures",
                 project=_project_keys("enabled"),
-            ),
-        )
-        # signed_commits: the required_signatures endpoint 404s when the branch is unprotected
-        # (→ not enforced = fail); 403 → unknown; 200 carries {"enabled": bool}.
-        if sigs is _FORBIDDEN:
-            _unknown(UnknownReason.missing_permission, "signed_commits")
-        elif isinstance(sigs, dict):
-            if not sigs.get("enabled"):
+            )
+            if sigs is _FORBIDDEN:
+                _unknown(UnknownReason.missing_permission, "signed_commits")
+            elif isinstance(sigs, dict):
+                if not sigs.get("enabled"):
+                    fails.append("signed_commits")
+            else:
                 fails.append("signed_commits")
-        else:
-            fails.append("signed_commits")
         if prot is _FORBIDDEN:
             _unknown(UnknownReason.missing_permission, "branch_protection")
         elif prot is _NOT_FOUND:
@@ -893,10 +904,37 @@ class _Files:
         self._head = head
         self.index: TreeIndex | None = None
         self.tree_forbidden = False
+        self._root_lock = asyncio.Lock()
+        self._root_read = False
+        self._root: str | None = None
 
     @property
     def _ref(self) -> dict[str, str] | None:
         return {"ref": self._head.sha} if self._head.sha else None
+
+    async def _without_tree(self) -> str | None:
+        """With no tree to answer from, one root-directory read settles every direct read
+        that would follow (#226): ``absent`` | ``forbidden`` | None (read each path).
+
+        GitHub grants contents access per repository, never per path, and every path lives
+        under the root: a 404 on the root directory at this ref (an empty repository or a
+        missing branch) or an empty root listing means each path read would 404 too, and a
+        403 means each would 403. So the outcome is the one the per-path reads give — at one
+        request instead of ~50. A non-empty root listing settles nothing: read each path.
+        """
+        from hangar.providers.github.adapter import _FORBIDDEN, _NOT_FOUND
+
+        async with self._root_lock:
+            if not self._root_read:
+                root = await self._adapter._conditional_get(
+                    self._gh, self._cid, f"/repos/{self._owner}/{self._repo}/contents", self._ref
+                )
+                if root is _NOT_FOUND or root == []:
+                    self._root = "absent"
+                elif root is _FORBIDDEN:
+                    self._root = "forbidden"
+                self._root_read = True
+            return self._root
 
     async def load_tree(self) -> None:
         """Index the head commit's tree (once per commit SHA, remembered per connection)."""
@@ -952,6 +990,8 @@ class _Files:
             known = self.index.lookup(path)
             if known is not None:
                 return "present" if known else "absent"
+        elif (settled := await self._without_tree()) is not None:
+            return "absent" if settled == "absent" else "unknown"
         r = await self._probe(path)
         if r is _FORBIDDEN:
             return "unknown"
@@ -969,6 +1009,8 @@ class _Files:
                     return None  # a directory has no text (the contents API lists it)
                 if entry.is_regular_file:
                     return await self._blob_text(entry.sha)
+        elif await self._without_tree() is not None:
+            return None  # every path is absent, or every read is forbidden
         return await _read_text(
             self._adapter._conditional_get,
             self._gh,
@@ -1008,6 +1050,8 @@ class _Files:
         if self.index is not None and not self.index.truncated:
             texts = [await self._blob_text(entry.sha) for _path, entry in self.index.workflows]
             return [t for t in texts if t]
+        if self.index is None and await self._without_tree() is not None:
+            return []  # no workflows directory, or none readable
         listing = await self._adapter._conditional_get(
             self._gh,
             self._cid,
@@ -1044,6 +1088,15 @@ _BLOB_TEXT_CACHE_MAX_CHARS = 256 * 1024
 def _project_exists(body: Any) -> dict:
     """The body only matters for being there (a 200, not a 404/403)."""
     return {}
+
+
+def _project_protection(body: Any) -> dict:
+    """Branch protection: only whether it exists (a 200) and, when the body states it,
+    whether it requires signed commits (``required_signatures.enabled``, a bool) — so the
+    signed-commits check needs no second read (#226). None = the body does not say."""
+    signed = (body.get("required_signatures") if isinstance(body, dict) else None) or {}
+    enabled = signed.get("enabled") if isinstance(signed, dict) else None
+    return {"required_signatures": enabled if isinstance(enabled, bool) else None}
 
 
 def _project_keys(*keys: str) -> Any:
@@ -1510,7 +1563,7 @@ OBSERVATIONS: dict[str, CheckObservation] = {
         "carried forward from the last snapshot when the repo resource returns 304",
     ),
     "signed_commits": CheckObservation(
-        "`GET …/branches/{default}/protection/required_signatures`: `enabled: true` → pass; disabled or unprotected (404) → fail",
+        "`required_signatures.enabled` from the `GET …/branches/{default}/protection` body (the dedicated `…/protection/required_signatures` read only when the body omits it): `true` → pass; `false` or unprotected (404) → fail",
         _SETTINGS,
         _NO_SETTINGS,
     ),

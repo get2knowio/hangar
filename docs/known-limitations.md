@@ -46,8 +46,8 @@ Last reviewed: 2026-12-16, against `main` at `1e1858d`.
 - **GitHub PATs and GitHub Enterprise Server are experimental**; **GitHub Enterprise Cloud with
   data residency is deferred** (ledger support matrix).
 - **Provider-side credential revocation** is noticed only when Hangar next calls the provider
-  (the next sync, or opening the repository picker): until then the connection still reports
-  its credential as usable.
+  (the next sync, opening the repository picker, an agent verification or a remediation
+  check): until then the connection still reports its credential as usable.
 - **Dependency graph**: on a private or forked repository `dependency_graph` is `unknown`,
   because GitHub's refusal there does not say whether the graph is off; the disabled case has
   not been observed on a real account yet
@@ -55,8 +55,9 @@ Last reviewed: 2026-12-16, against `main` at `1e1858d`.
 
 ## Sync and quota
 
-- **An unchanged poll is not free**: about two quota-consuming requests per unchanged GitHub
-  repository in the mocked measurement; ETags are kept in memory (a restart pays a full read);
+- **An unchanged poll is not free**: one quota-consuming request per unchanged GitHub
+  repository in the mocked measurement, plus one per read that answers 404 (an unprotected
+  branch, no release, no code scanning); ETags are kept in memory (a restart pays a full read);
   whether GitHub charges 304s is unmeasured ([sync-cost.md](sync-cost.md),
   [#225](https://github.com/get2knowio/hangar/issues/225)).
 - **Large connections rotate**: above about 100 repositories per connection, some repositories

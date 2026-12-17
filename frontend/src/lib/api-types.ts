@@ -3100,7 +3100,14 @@ export interface components {
             connection_label: string;
             provider: string;
             simulated: boolean;
+            credential_status: components["schemas"]["CredentialState"];
+            credential_rejected_at: string | null;
         };
+        /**
+         * @description A connection's credential state, as its connection card reports it (#210).
+         * @enum {string}
+         */
+        CredentialState: "ok" | "rejected" | "missing" | "unreadable" | "demo";
         DeterminationCounts: {
             /** @default 0 */
             fail: number;

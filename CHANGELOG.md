@@ -26,6 +26,35 @@ _Changes landing on `main` that have not yet been released._
 - Adding a check changes every repository's score denominator by one. Snapshots taken before
   upgrading show the new check as `unknown` (not evaluated) until their next sync.
 
+### Changed — fewer provider requests per repository on each sync (#226)
+
+- GitHub: signed-commit enforcement is read from the branch-protection body, so a protected
+  branch costs one read instead of two and an unprotected one no longer costs a second 404.
+  A typical unchanged repository now costs 12 requests per poll, 1 of them quota-consuming
+  (was 13 and 2); 13 with the dependency-graph read #110 adds, still 1 quota-consuming. A repository with no readable head commit settles its file checks with one
+  root-directory read instead of about 50 contents probes (65 → 13 requests).
+- Gitea: the head tree and file texts are remembered by SHA and the topics come from the
+  repository body when it lists them, so an unchanged repository costs 6 requests per poll
+  (was 9) and an empty one 7 (was 68).
+- Every check reaches the same result it did before; the counts are pinned per endpoint by
+  the test suite and documented in [docs/sync-cost.md](docs/sync-cost.md). Real-provider
+  measurement is still pending (#225).
+
+### Fixed — every provider read records a rejected credential; agents see it; it is audited (#210)
+
+- An agent verification read (`hangar_verify_fix`) and a remediation check (**Check with
+  provider**: the PR read and its verification read) that the provider answers by refusing the
+  connection's credential now mark the connection `rejected`, as sync does, instead of reading
+  as a generic provider outage. The verification fails with `error_code: credential_rejected`;
+  nothing is verified. A read the provider answers clears a recorded refusal; a rate limit,
+  timeout or outage changes nothing.
+- `GET /api/v1/agent/whoami` reports each in-scope connection's `credential_status` and
+  `credential_rejected_at` (contract: `ConnectionScope`, new `CredentialState`).
+- Entering or leaving the rejected state writes one audit entry (**Credential rejected** /
+  **Credential no longer rejected**): actor `system` when Hangar detected it, the operator when
+  a replace or reconnect cleared it. No entry or response carries the credential or the
+  provider's error body.
+
 ## 0.4.0 - 2026-12-16
 
 ### Security — the image applies Debian security updates (#253)

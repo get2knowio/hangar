@@ -62,6 +62,12 @@ def _routes(mock: respx.MockRouter, repo_response: httpx.Response):
         return_value=httpx.Response(200, json=[]))
     mock.get(f"{API}/orgs/acme").mock(
         return_value=httpx.Response(200, json={"two_factor_requirement_enabled": True}))
+    # No head commit is mocked here, so file questions take the per-path fallback. Its
+    # root-directory read (#226) lists something, as any repository with files does: an
+    # empty or absent root would settle every path as absent without reading it.
+    mock.get(f"{API}/repos/acme/hangar/contents").mock(
+        return_value=httpx.Response(
+            200, json=[{"type": "file", "name": "main.py", "path": "main.py"}]))
     # Everything else (contents/*, branches/*, code-scanning, workflow perms) → 404 absent.
     mock.route().mock(return_value=httpx.Response(404, json={"message": "Not Found"}))
     return repo_route, token_route
@@ -437,9 +443,14 @@ async def test_contributing_absent_fails(respx_mock) -> None:
 
 @respx.mock(base_url=API, assert_all_called=False)
 async def test_signed_commits_required_passes(respx_mock) -> None:
-    """required_signatures {enabled:true} → signed_commits passes."""
+    """required_signatures {enabled:true} → signed_commits passes. The branch is protected
+    (a protection body that does not state ``required_signatures``, so the dedicated
+    endpoint is read — #226 answers it from the body when the body says)."""
     adapter = GitHubAdapter()
     conn = _app_connection(_rsa_pem())
+    respx_mock.get(f"{API}/repos/acme/hangar/branches/main/protection").mock(
+        return_value=httpx.Response(200, json={"url": "x"})
+    )
     respx_mock.get(
         f"{API}/repos/acme/hangar/branches/main/protection/required_signatures"
     ).mock(return_value=httpx.Response(200, json={"enabled": True}))

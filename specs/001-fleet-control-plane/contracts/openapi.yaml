@@ -2070,12 +2070,30 @@ components:
           type: string
         simulated:
           type: boolean
+        credential_status:
+          $ref: '#/components/schemas/CredentialState'
+        credential_rejected_at:
+          anyOf:
+          - format: date-time
+            type: string
+          - type: 'null'
       required:
       - connection_id
       - connection_label
       - provider
       - simulated
+      - credential_status
+      - credential_rejected_at
       type: object
+    CredentialState:
+      description: A connection's credential state, as its connection card reports it (#210).
+      enum:
+      - ok
+      - rejected
+      - missing
+      - unreadable
+      - demo
+      type: string
     DeterminationCounts:
       properties:
         fail:

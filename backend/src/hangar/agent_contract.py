@@ -151,11 +151,29 @@ class RevokedToken(BaseModel):
 
 
 # ----------------------------------------------------------------------- agent reads
+class CredentialState(StrEnum):
+    """A connection's credential state, as its connection card reports it (#210)."""
+
+    # ``rejected``: the provider refused the stored credential (expired, revoked or uninstalled)
+    # the last time Hangar used it; reads through the connection fail until the operator
+    # replaces it or reconnects. ``missing`` / ``unreadable``: Hangar holds no usable
+    # credential. ``demo``: an offline simulated connection that has no credential at all.
+    ok = "ok"
+    rejected = "rejected"
+    missing = "missing"
+    unreadable = "unreadable"
+    demo = "demo"
+
+
 class ConnectionScope(BaseModel):
     connection_id: str
     connection_label: str
     provider: str
     simulated: bool
+    # Never the credential nor the provider's error: only its state and when a refusal was
+    # first observed (null unless ``credential_status`` is ``rejected``).
+    credential_status: CredentialState
+    credential_rejected_at: datetime | None
 
 
 class AgentWhoami(BaseModel):

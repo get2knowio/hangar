@@ -13,16 +13,20 @@ Two repository shapes are measured:
   Dependabot config and one workflow, protected, with a release. Every GitHub resource carries
   a content ETag and honours ``If-None-Match``, as the real API does.
 * ``empty`` — the shape issue #226 measured: every per-repo read but a few answers 404, so no
-  head commit and no tree can be read and every file is probed directly (the fallback path).
+  head commit and no tree can be read (the fallback path), and the branch is unprotected.
 
 Before issue #226 (main at 58b3ce4, measured by running this fixture against that revision):
 ``typical`` cost 50 requests on every cycle, 49 of them quota-consuming even when nothing had
-changed; ``empty`` cost 65.
+changed; ``empty`` cost 65. #229 brought ``typical`` to 16 / 13 (2 quota-consuming); this
+change reads signed-commit enforcement from the branch-protection body and settles a
+head-less repository's file questions with one root-directory read
+(``test_each_endpoint_is_read_at_most_the_locked_number_of_times`` pins every endpoint).
 """
 
 from __future__ import annotations
 
 import base64
+import collections
 import hashlib
 import json
 import math
@@ -44,10 +48,10 @@ API = "https://api.github.com"
 _PER_PAGE = 100
 
 # The bounds this change establishes (asserted below; documented in docs/sync-cost.md).
-TYPICAL_FIRST_READ = 17  # was 50 (16 before the dependency-graph read, #110)
-TYPICAL_UNCHANGED_HTTP = 14  # was 50; 12 of the 14 are revalidations (304)
-TYPICAL_UNCHANGED_QUOTA = 2  # was 49: the 204 vulnerability-alerts read and one 404
-EMPTY_FALLBACK = 65  # unchanged: no head commit, so every file is probed directly
+TYPICAL_FIRST_READ = 16  # was 50 before #226; 15 after #226, +1 dependency-graph read (#110)
+TYPICAL_UNCHANGED_HTTP = 13  # was 50; 12 of the 13 are revalidations (304), incl. the #110 read
+TYPICAL_UNCHANGED_QUOTA = 1  # was 49 (2 after #229): the 204 vulnerability-alerts read
+EMPTY_FALLBACK = 13  # was 65: one root-directory read settles the ~50 per-path probes
 
 
 @pytest.fixture(autouse=True)
@@ -206,8 +210,9 @@ def _register_typical(mock: respx.MockRouter) -> None:
     mock.get(url__regex=base + r"/git/trees/.*").mock(side_effect=tree)
     mock.get(url__regex=base + r"/git/blobs/.*").mock(side_effect=blob)
     mock.get(url__regex=base + r"/contents/.*").mock(side_effect=contents)
+    # GitHub's branch-protection body states whether signed commits are required.
     mock.get(url__regex=base + r"/branches/main/protection$").mock(
-        side_effect=fixed(200, {"url": "x"})
+        side_effect=fixed(200, {"url": "x", "required_signatures": {"url": "x", "enabled": False}})
     )
     mock.get(url__regex=base + r"/actions/permissions/workflow$").mock(
         side_effect=fixed(200, {"default_workflow_permissions": "read"})
@@ -354,3 +359,99 @@ async def _snapshots(cid: str) -> dict[str, dict]:
                 "release_pending_days": row.release_pending_days,
             }
         return out
+
+
+# --------------------------------------------------------------------- per-endpoint budget
+def _endpoint(request: httpx.Request) -> str:
+    """The endpoint a request hit, with the repository and object ids folded out."""
+    path = re.sub(r"/repos/acme/repo-\d+", "/repos/{r}", request.url.path)
+    path = re.sub(r"/[0-9a-f]{40}\.\.\.[0-9a-f]{40}$", "/{head}...{head}", path)
+    path = re.sub(r"/[0-9a-f]{40}$", "/{sha}", path)
+    return re.sub(r"/contents/.+$", "/contents/{path}", path)
+
+
+def _by_endpoint(calls: list) -> dict[tuple[str, int], int]:
+    return dict(collections.Counter((_endpoint(c.request), c.response.status_code) for c in calls))
+
+
+_FIRST_TYPICAL = {
+    ("/orgs/acme/repos", 200): 1,
+    ("/repos/{r}", 200): 1,
+    ("/repos/{r}/commits/main", 200): 1,
+    ("/repos/{r}/git/trees/{sha}", 200): 1,
+    ("/repos/{r}/git/blobs/{sha}", 200): 2,  # the workflow and the Dependabot config
+    ("/repos/{r}/branches/main/protection", 200): 1,  # also answers signed_commits
+    ("/repos/{r}/actions/permissions/workflow", 200): 1,
+    ("/repos/{r}/code-scanning/analyses", 200): 1,
+    ("/repos/{r}/releases/latest", 200): 1,
+    ("/repos/{r}/pulls", 200): 1,
+    ("/repos/{r}/actions/runs", 200): 1,
+    ("/repos/{r}/dependabot/alerts", 200): 1,
+    ("/repos/{r}/vulnerability-alerts", 204): 1,
+    ("/repos/{r}/automated-security-fixes", 200): 1,
+    ("/repos/{r}/dependency-graph/compare/{head}...{head}", 200): 1,  # #110, revalidated
+    ("/orgs/acme", 200): 1,
+}
+# The same repository, unchanged, next cycle: no tree, no blob; every read that can be
+# revalidated is a 304; the vulnerability-alerts probe (204, no body to tag) is the only
+# quota-consuming request.
+_UNCHANGED_TYPICAL = {
+    (endpoint, 304): n
+    for (endpoint, _status), n in _FIRST_TYPICAL.items()
+    if "/git/" not in endpoint and "vulnerability-alerts" not in endpoint
+} | {("/repos/{r}/vulnerability-alerts", 204): 1}
+# No head commit, an unprotected branch: one root-directory read instead of a contents
+# probe per candidate path, and no required_signatures read (an unprotected branch cannot
+# require signatures).
+_FIRST_EMPTY = {
+    ("/orgs/acme/repos", 200): 1,
+    ("/repos/{r}", 200): 1,
+    ("/repos/{r}/commits/main", 404): 1,
+    ("/repos/{r}/contents", 404): 1,
+    ("/repos/{r}/branches/main/protection", 404): 1,
+    ("/repos/{r}/actions/permissions/workflow", 404): 1,
+    ("/repos/{r}/code-scanning/analyses", 404): 1,
+    ("/repos/{r}/releases/latest", 404): 1,
+    ("/repos/{r}/pulls", 200): 1,
+    ("/repos/{r}/actions/runs", 200): 1,
+    ("/repos/{r}/dependabot/alerts", 200): 1,
+    ("/repos/{r}/vulnerability-alerts", 404): 1,
+    ("/repos/{r}/automated-security-fixes", 404): 1,
+    ("/orgs/acme", 200): 1,
+}
+
+
+@pytest.mark.parametrize(
+    ("shape", "first", "unchanged"),
+    [
+        ("typical", _FIRST_TYPICAL, _UNCHANGED_TYPICAL),
+        (
+            "empty",
+            _FIRST_EMPTY,
+            # Nothing 404s into a 304: only the bodies that were read are revalidated.
+            {
+                (e, 304 if e in ("/orgs/acme/repos", "/repos/{r}", "/orgs/acme") else s): n
+                for (e, s), n in _FIRST_EMPTY.items()
+            },
+        ),
+    ],
+)
+@respx.mock(base_url=API, assert_all_called=False)
+async def test_each_endpoint_is_read_at_most_the_locked_number_of_times(
+    respx_mock, monkeypatch, shape, first, unchanged
+) -> None:
+    """Issue #226: the request budget is pinned per endpoint, not only in total, so a change
+    that adds a read — or trades one endpoint for another — fails here by name."""
+    monkeypatch.setattr(get_settings(), "sync_repos_per_cycle", 1)
+    cid = await add_live_connection()
+    register_fleet(respx_mock, 1, shape)
+    svc = SyncService(get_sessionmaker())
+
+    await svc.sync_connection(cid)
+    first_calls = list(respx_mock.calls)
+    await svc.sync_connection(cid)
+    second_calls = list(respx_mock.calls)[len(first_calls) :]
+
+    assert _by_endpoint(first_calls) == first
+    assert _by_endpoint(second_calls) == unchanged
+    assert (await connection_row(cid)).last_attempt["requests"] == len(second_calls)

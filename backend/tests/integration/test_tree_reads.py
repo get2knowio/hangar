@@ -175,8 +175,12 @@ async def test_an_empty_repository_is_a_snapshot_without_a_revision(respx_mock) 
 @respx.mock(base_url=API, assert_all_called=False)
 async def test_an_unreadable_head_claims_no_revision(respx_mock) -> None:
     """A 403 on the head commit: no revision, binary_artifacts is a permission unknown, and
-    the files are probed as before (unpinned — there is no commit to pin them to)."""
+    the files are probed as before (unpinned — there is no commit to pin them to). The
+    root directory lists files, so the root read settles nothing (see the tests below)."""
     _base(respx_mock, head=httpx.Response(403, json={"message": "Forbidden"}))
+    respx_mock.get(f"{API}/repos/acme/hangar/contents").mock(
+        return_value=httpx.Response(200, json=[{"type": "file", "name": "a.py", "path": "a.py"}])
+    )
     respx_mock.route().mock(return_value=httpx.Response(404, json={"message": "Not Found"}))
 
     repo = await GitHubAdapter().interrogate(_conn(), "hangar")

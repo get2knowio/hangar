@@ -997,9 +997,20 @@ class GitHubAdapter:
     async def pull_request_status(
         self, connection: ProviderConnection, repo: Repo, pr_number: int
     ) -> PullRequestStatus:
-        """Read one PR from GitHub: merge evidence (state, merge time, merge commit)."""
+        """Read one PR from GitHub: merge evidence (state, merge time, merge commit).
+
+        A refused credential (401, or a refused App token mint) raises the neutral
+        ProviderCredentialRejected, as the poller's reads do (#210), so the caller can tell
+        it from an outage; ``_read`` itself is left as is for its other callers."""
+        from githubkit.exception import RequestError
+
         gh = self._client(connection)
-        body = await self._read(gh, f"/repos/{connection.owner}/{repo.id}/pulls/{pr_number}")
+        try:
+            body = await self._read(gh, f"/repos/{connection.owner}/{repo.id}/pulls/{pr_number}")
+        except RequestError as exc:
+            if (rejected := credential_rejected_from(exc)) is not None:
+                raise rejected from exc
+            raise
         if not isinstance(body, dict):
             raise LookupError(f"pull request #{pr_number} was not found on GitHub")
         merged = bool(body.get("merged")) or bool(body.get("merged_at"))

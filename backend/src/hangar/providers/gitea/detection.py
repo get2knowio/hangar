@@ -12,6 +12,7 @@ honest ``unknown`` (capability-gated), never a fabricated pass/fail (Constitutio
 from __future__ import annotations
 
 import asyncio
+from dataclasses import dataclass, field
 from datetime import datetime
 
 from hangar.domain.models import (
@@ -50,7 +51,7 @@ from hangar.providers.github.detection import (
     workflow_is_dangerous,
     workflow_triggers_on_pr,
 )
-from hangar.providers.tree import TreeIndex, build_tree_index, object_id
+from hangar.providers.tree import BoundedCache, TreeIndex, build_tree_index, object_id
 
 # Signals GitHub exposes but OSS Gitea has no API for. Always reported as ``unknown`` —
 # Hangar cannot determine them on Gitea, so it must not guess (Constitution VIII).
@@ -105,6 +106,30 @@ _TREE_PATHS = frozenset(
 )
 
 
+# One tree index per repo and decoded config/workflow files, across all connections (#226).
+_TREE_CACHE_MAX = 10_000
+_BLOB_CACHE_MAX = 20_000
+# Files longer than this are decoded but not remembered (workflow and config files are small).
+_BLOB_TEXT_CACHE_MAX_CHARS = 256 * 1024
+
+
+@dataclass(slots=True)
+class GiteaReadCache:
+    """What one Gitea adapter remembers between polls (#226). Both maps are content-addressed:
+    ``trees`` keys a repo's tree index by the head commit it was read at, ``blobs`` keys a
+    file's text by its blob SHA. An entry is valid for as long as that SHA, so an unchanged
+    head costs no tree read and an unchanged file no content read. Gitea sends no ETags, so
+    this is the only way an unchanged repository costs less than a changed one. Bounded LRU,
+    connection-scoped keys; memory-only."""
+
+    trees: BoundedCache[tuple[str, str], tuple[str, TreeIndex]] = field(
+        default_factory=lambda: BoundedCache(_TREE_CACHE_MAX)
+    )
+    blobs: BoundedCache[tuple[str, str], tuple[str | None]] = field(
+        default_factory=lambda: BoundedCache(_BLOB_CACHE_MAX)
+    )
+
+
 class _Files:
     """File reads for one Gitea interrogation, answered from the head commit's tree (#226).
 
@@ -112,16 +137,29 @@ class _Files:
     its recursive tree answers every presence question, and file text is read through the
     contents API pinned to that commit (``?ref=``) — so the file checks are exactly those of
     ``sha`` (#222). Without a head, or for a path a truncated tree cannot answer, each path
-    is probed directly, as before. Gitea sends no ETags, so nothing here is conditional.
+    is probed directly, as before. Gitea sends no ETags, so nothing here is conditional;
+    instead the tree and the text of regular files are remembered by SHA (``GiteaReadCache``).
     """
 
-    def __init__(self, client: GiteaClient, owner: str, repo: str) -> None:
+    def __init__(
+        self,
+        client: GiteaClient,
+        owner: str,
+        repo: str,
+        cid: str = "",
+        cache: GiteaReadCache | None = None,
+    ) -> None:
         self._client = client
         self._owner = owner
         self._repo = repo
+        self._cid = cid
+        self._cache = cache if cache is not None else GiteaReadCache()
         self.sha: str | None = None
         self.head_at: datetime | None = None
         self.index: TreeIndex | None = None
+        self._root_lock = asyncio.Lock()
+        self._root_read = False
+        self._root: str | None = None
 
     @property
     def _ref(self) -> dict[str, str] | None:
@@ -136,6 +174,11 @@ class _Files:
 
     async def load_tree(self) -> None:
         if self.sha is None:
+            return
+        key = (self._cid, self._repo)
+        hit = self._cache.trees.get(key)
+        if hit is not None and hit[0] == self.sha:
+            self.index = hit[1]
             return
         tree = await self._client.get(
             f"/repos/{self._owner}/{self._repo}/git/trees/{self.sha}", {"recursive": "true"}
@@ -154,6 +197,29 @@ class _Files:
             workflow_dirs=_WORKFLOW_DIRS,
             binary_extensions=_BINARY_EXTENSIONS,
         )
+        self._cache.trees.put(key, (self.sha, self.index))
+
+    async def _without_tree(self) -> str | None:
+        """With no tree to answer from, one root-directory read settles every direct read
+        that would follow (#226): ``absent`` | ``forbidden`` | None (read each path).
+
+        Gitea grants code access per repository, never per path, and every path lives under
+        the root: a 404 on the root directory at this ref (an empty repository, a missing
+        branch) or an empty root listing means each path read would 404 too, and a 403 means
+        each would 403. The outcome is the per-path reads' own, at one request instead of
+        ~50. A non-empty root listing settles nothing: each path is read as before.
+        """
+        async with self._root_lock:
+            if not self._root_read:
+                root = await self._client.get(
+                    f"/repos/{self._owner}/{self._repo}/contents", self._ref
+                )
+                if root is _NOT_FOUND or root == []:
+                    self._root = "absent"
+                elif root is _FORBIDDEN:
+                    self._root = "forbidden"
+                self._root_read = True
+            return self._root
 
     async def exists(self, path: str) -> str:
         """``present`` | ``absent`` | ``unknown`` (a 401/403 on the direct read)."""
@@ -161,6 +227,8 @@ class _Files:
             known = self.index.lookup(path)
             if known is not None:
                 return "present" if known else "absent"
+        elif (settled := await self._without_tree()) is not None:
+            return "absent" if settled == "absent" else "unknown"
         r = await self._client.get(f"/repos/{self._owner}/{self._repo}/contents/{path}", self._ref)
         if r is _FORBIDDEN:
             return "unknown"
@@ -171,17 +239,44 @@ class _Files:
             known = self.index.lookup(path)
             if known is False:
                 return None
-            if known and self.index.entries[path].type == "tree":
-                return None
+            if known:
+                entry = self.index.entries[path]
+                if entry.type == "tree":
+                    return None
+                if entry.is_regular_file:
+                    return await self._file_text(path, entry.sha)
+        elif await self._without_tree() is not None:
+            return None  # every path is absent, or every read is forbidden
         return await _read_text(self._client, self._owner, self._repo, path, self._ref)
+
+    async def _file_text(self, path: str, sha: str) -> str | None:
+        """A regular file's text, remembered by (connection, blob SHA): the tree read at the
+        head commit names the blob, and a blob never changes (#226). Read on a miss through
+        the contents API pinned to the head commit, exactly as before; a 404/403 is not
+        remembered."""
+        sha_id = object_id(sha)
+        if sha_id is None:
+            return await _read_text(self._client, self._owner, self._repo, path, self._ref)
+        key = (self._cid, sha_id)
+        hit = self._cache.blobs.get(key)
+        if hit is not None:
+            return hit[0]
+        data = await self._client.get(
+            f"/repos/{self._owner}/{self._repo}/contents/{path}", self._ref
+        )
+        if not isinstance(data, dict):
+            return None
+        text = _decode(data)
+        if text is None or len(text) <= _BLOB_TEXT_CACHE_MAX_CHARS:
+            self._cache.blobs.put(key, (text,))
+        return text
 
     async def workflow_texts(self) -> list[str]:
         if self.index is not None and not self.index.truncated:
-            texts = [
-                await _read_text(self._client, self._owner, self._repo, path, self._ref)
-                for path, _entry in self.index.workflows
-            ]
+            texts = [await self._file_text(path, entry.sha) for path, entry in self.index.workflows]
             return [t for t in texts if t]
+        if self.index is None and await self._without_tree() is not None:
+            return []  # no workflow directory, or none readable
         return await _workflow_texts(self._client, self._owner, self._repo, self._ref)
 
 
@@ -190,6 +285,7 @@ async def interrogate_repo(
     connection: ProviderConnection,
     repo_ref: str,
     previous: Repo | None = None,
+    cache: GiteaReadCache | None = None,
 ) -> Repo | None:
     """Interrogate one Gitea repo into a normalized snapshot.
 
@@ -219,7 +315,7 @@ async def interrogate_repo(
 
     # The default-branch head, read first: its tree answers file presence in one read and
     # every file read is pinned to it, so the snapshot names its revision (#222, #226).
-    files = _Files(client, owner, repo_ref)
+    files = _Files(client, owner, repo_ref, connection.id, cache)
     await files.load_head(default_branch)
     if Capability.read_files in granted:
         await files.load_tree()
@@ -235,7 +331,9 @@ async def interrogate_repo(
         pulls,
         has_topics,
         pr_marks,
-    ) = await _dynamic_checks(client, owner, repo_ref, default_branch, granted, files)
+    ) = await _dynamic_checks(
+        client, owner, repo_ref, default_branch, granted, files, _body_topics(repo_data)
+    )
     # "Description & topics set" — both are required (matches the catalog evidence string).
     if not (description and has_topics):
         fails.append("description")
@@ -271,6 +369,13 @@ async def interrogate_repo(
     )
 
 
+def _body_topics(repo_data: dict) -> list | None:
+    """The topics the repository body carries (recent Gitea versions include ``topics``), or None
+    when it carries no list — then the topics endpoint is read, as before (#226)."""
+    topics = repo_data.get("topics")
+    return topics if isinstance(topics, list) else None
+
+
 async def _dynamic_checks(
     client: GiteaClient,
     owner: str,
@@ -278,6 +383,7 @@ async def _dynamic_checks(
     default_branch: str,
     granted: set[Capability],
     files: _Files,
+    body_topics: list | None = None,
 ) -> tuple[
     list[str], dict[str, UnknownReason], set[str], int, int, CIStatus, int | None, list[dict],
     bool, dict[str, PrMark],
@@ -362,6 +468,9 @@ async def _dynamic_checks(
 
     async def _topics_group() -> None:
         nonlocal has_topics
+        if body_topics is not None:  # the repository body already lists them (#226)
+            has_topics = bool(body_topics)
+            return
         data = await client.get(f"/repos/{owner}/{repo_ref}/topics")
         if isinstance(data, dict):
             has_topics = bool(data.get("topics"))
@@ -443,11 +552,16 @@ async def _dynamic_checks(
 async def _read_text(
     client: GiteaClient, owner: str, repo: str, path: str, ref: dict[str, str] | None = None
 ) -> str | None:
-    import base64
-
     data = await client.get(f"/repos/{owner}/{repo}/contents/{path}", ref)
     if not isinstance(data, dict):
         return None
+    return _decode(data)
+
+
+def _decode(data: dict) -> str | None:
+    """A contents-API file body's decoded text (None when it carries no base64 content)."""
+    import base64
+
     if data.get("encoding") == "base64" and data.get("content"):
         try:
             return base64.b64decode(data["content"]).decode("utf-8", "replace")
