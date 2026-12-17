@@ -60,8 +60,9 @@ def build_scorecard(
     # (null + reason), never a misleading 0% or 100% (spec 004 FR-009).
     compliance, unmeasured, measured_count = fleet_score(list(breakdowns.values()))
     clear = sum(
-        1 for b in breakdowns.values() if b.measured and b.score_pct is not None
-        and b.score_pct >= 85
+        1
+        for b in breakdowns.values()
+        if b.measured and b.score_pct is not None and b.score_pct >= 85
     )
 
     groups = []
@@ -75,9 +76,7 @@ def build_scorecard(
     for i, c in enumerate(checks):
         # fail_count is *failures only* — `unknown` (undeterminable) and pending/working
         # (in-flight remediations) must not be conflated with a fail (honest state).
-        fails = sum(
-            1 for r in repos if matrix[(r.connection_id, r.id)][i] is FindingStatus.fail
-        )
+        fails = sum(1 for r in repos if matrix[(r.connection_id, r.id)][i] is FindingStatus.fail)
         check_meta.append({"id": c.id, "label": c.label, "fail_count": fails})
         if fails:
             label = c.label.lower().replace(" present", "").replace(" enabled", "")
@@ -89,14 +88,16 @@ def build_scorecard(
     for r in repos:
         conn = connections.get(r.connection_id)
         key = (r.connection_id, r.id)
-        rows.append({
-            "repo_id": r.id,
-            "connection_id": r.connection_id,
-            "hygiene_pct": breakdowns[key].score_pct,
-            "score": breakdowns[key].model_dump(mode="json"),
-            "connection_badge": _badge_before_colon(conn.label) if conn else r.connection_id,
-            "cells": [s.value for s in matrix[key]],
-        })
+        rows.append(
+            {
+                "repo_id": r.id,
+                "connection_id": r.connection_id,
+                "hygiene_pct": breakdowns[key].score_pct,
+                "score": breakdowns[key].model_dump(mode="json"),
+                "connection_badge": _badge_before_colon(conn.label) if conn else r.connection_id,
+                "cells": [s.value for s in matrix[key]],
+            }
+        )
 
     return {
         "compliance_pct": compliance,

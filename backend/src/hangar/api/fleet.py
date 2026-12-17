@@ -33,7 +33,11 @@ async def overview(
             else "never"
         )
     return build_overview(
-        ctx.repos, ctx.connections, ctx.policy, ctx.remediations, synced=synced,
+        ctx.repos,
+        ctx.connections,
+        ctx.policy,
+        ctx.remediations,
+        synced=synced,
         freshness=fleet_freshness(ctx.connections.values(), ctx.repos),
     )
 

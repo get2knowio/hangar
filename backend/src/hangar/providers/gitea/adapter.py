@@ -206,9 +206,7 @@ class GiteaAdapter:
             # No Gitea settings-patch remediation exists (the patch-tier checks are GitHub-only),
             # and ``write_settings`` is never granted, so the service never sends this. Refuse
             # rather than fake a converged setting (fail-closed, Constitution VIII).
-            raise ValueError(
-                f"no settings-patch remediation for Gitea check '{request.check_id}'"
-            )
+            raise ValueError(f"no settings-patch remediation for Gitea check '{request.check_id}'")
         raise ValueError(f"unknown remediation kind: {request.kind}")
 
     # ------------------------------------------------------- spec 009 reads
@@ -497,9 +495,7 @@ class GiteaAdapter:
             # commit on the DEFAULT branch speaks for the snapshot's CI status; anything else
             # (or an undeterminable branch) is left to the next poll.
             default_branch = (payload.get("repository") or {}).get("default_branch")
-            branches = {
-                b.get("name") for b in payload.get("branches") or [] if isinstance(b, dict)
-            }
+            branches = {b.get("name") for b in payload.get("branches") or [] if isinstance(b, dict)}
             if not default_branch or default_branch not in branches:
                 return None
             state = payload.get("state")

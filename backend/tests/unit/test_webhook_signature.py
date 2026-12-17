@@ -47,16 +47,27 @@ def test_parse_webhook_normalizes_ci_and_pr_events() -> None:
 
     ci = _adapter.parse_webhook(
         {"X-GitHub-Event": "check_suite"},
-        json.dumps({"repository": {"name": "r", "default_branch": "main"},
-                    "check_suite": {"conclusion": "failure", "head_branch": "main"}}).encode(),
+        json.dumps(
+            {
+                "repository": {"name": "r", "default_branch": "main"},
+                "check_suite": {"conclusion": "failure", "head_branch": "main"},
+            }
+        ).encode(),
     )
     assert ci is not None and ci.repo_name == "r" and ci.ci_status == "fail"
 
     pr = _adapter.parse_webhook(
         {"X-GitHub-Event": "pull_request"},
         json.dumps(
-            {"repository": {"name": "r"}, "action": "opened",
-             "pull_request": {"number": 7, "updated_at": "2026-12-15T10:00:00Z", "user": {"login": "dependabot[bot]"}}}
+            {
+                "repository": {"name": "r"},
+                "action": "opened",
+                "pull_request": {
+                    "number": 7,
+                    "updated_at": "2026-12-15T10:00:00Z",
+                    "user": {"login": "dependabot[bot]"},
+                },
+            }
         ).encode(),
     )
     assert pr is not None and pr.pr_number == 7 and pr.pr_open is True and pr.pr_is_bot is True
@@ -71,8 +82,15 @@ def test_parse_webhook_recognizes_renovate_and_humans() -> None:
         return _adapter.parse_webhook(
             {"X-GitHub-Event": "pull_request"},
             json.dumps(
-                {"repository": {"name": "r"}, "action": action,
-                 "pull_request": {"number": 7, "updated_at": "2026-12-15T10:00:00Z", "user": {"login": login}}}
+                {
+                    "repository": {"name": "r"},
+                    "action": action,
+                    "pull_request": {
+                        "number": 7,
+                        "updated_at": "2026-12-15T10:00:00Z",
+                        "user": {"login": login},
+                    },
+                }
             ).encode(),
         )
 
@@ -94,8 +112,9 @@ def test_ci_event_off_the_default_branch_is_not_applied() -> None:
     def _ci(run: dict, repo: dict | None = None):
         return _adapter.parse_webhook(
             {"X-GitHub-Event": "workflow_run"},
-            json.dumps({"repository": repo or {"name": "r", "default_branch": "main"},
-                        "workflow_run": run}).encode(),
+            json.dumps(
+                {"repository": repo or {"name": "r", "default_branch": "main"}, "workflow_run": run}
+            ).encode(),
         )
 
     assert _ci({"conclusion": "failure", "head_branch": "feature/x"}) is None

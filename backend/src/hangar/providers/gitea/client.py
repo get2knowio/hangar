@@ -37,9 +37,7 @@ def _raise_if_rate_limited(resp: httpx.Response) -> None:
     """Gitea's optional API rate limiter answers 429 (a proxy may add 403 with
     ``X-RateLimit-Remaining: 0``). Either is quota exhaustion, never "unreadable", so it
     raises instead of becoming a sentinel that would degrade checks to unknown (spec 006)."""
-    exhausted_403 = (
-        resp.status_code == 403 and resp.headers.get("X-RateLimit-Remaining") == "0"
-    )
+    exhausted_403 = resp.status_code == 403 and resp.headers.get("X-RateLimit-Remaining") == "0"
     if resp.status_code == 429 or exhausted_403:
         retry_after: float | None = None
         raw = resp.headers.get("Retry-After")

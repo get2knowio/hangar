@@ -31,10 +31,10 @@ class Capability(StrEnum):
 
 
 class RemediationTier(StrEnum):
-    patch = "patch"          # scoped settings PATCH
-    pr = "pr"                # config change delivered as a PR (never push)
-    link = "link"            # deep-link to the provider UI
-    report = "report"        # surface only
+    patch = "patch"  # scoped settings PATCH
+    pr = "pr"  # config change delivered as a PR (never push)
+    link = "link"  # deep-link to the provider UI
+    report = "report"  # surface only
 
 
 # Canonical tier → UI badge label (single source of truth; matches the prototype).
@@ -201,8 +201,8 @@ class FindingStatus(StrEnum):
     passing = "pass"
     fail = "fail"
     unknown = "unknown"
-    pending = "pending"      # a Hangar-authored PR is open for this finding
-    working = "working"      # correction submitting
+    pending = "pending"  # a Hangar-authored PR is open for this finding
+    working = "working"  # correction submitting
     suppressed = "suppressed"  # opted out for this repo via .hangar.json — not scored
 
 
@@ -210,9 +210,9 @@ class UnknownReason(StrEnum):
     """Why a check is ``unknown`` — each has its own evidence text (honest state)."""
 
     missing_permission = "missing_permission"  # capability not granted, or the read was refused
-    unavailable = "unavailable"                # the platform has no equivalent feature
-    undeterminable = "undeterminable"          # the read succeeded but cannot decide the check
-    not_evaluated = "not_evaluated"            # no detector reported this check
+    unavailable = "unavailable"  # the platform has no equivalent feature
+    undeterminable = "undeterminable"  # the read succeeded but cannot decide the check
+    not_evaluated = "not_evaluated"  # no detector reported this check
 
 
 class Determination(StrEnum):
@@ -439,9 +439,9 @@ class PrMark(BaseModel):
 class SyncOutcome(StrEnum):
     """How a connection's sync attempt ended (spec 006 FR-001)."""
 
-    ok = "ok"            # authoritative listing and every attempted repo observed
+    ok = "ok"  # authoritative listing and every attempted repo observed
     partial = "partial"  # something observed, something not (or the listing was partial)
-    failed = "failed"    # nothing observed (discovery or credential failed)
+    failed = "failed"  # nothing observed (discovery or credential failed)
 
 
 class SyncReason(StrEnum):
@@ -461,7 +461,7 @@ class SyncErrorCode(StrEnum):
     """Why a repo's latest sync attempt did not observe it (spec 006 FR-003)."""
 
     inaccessible = "inaccessible"  # its own resource answered 404/403 although listed
-    error = "error"                # transport error, 5xx or another failure
+    error = "error"  # transport error, 5xx or another failure
     rate_limited = "rate_limited"  # the provider refused for quota
 
 
@@ -565,7 +565,7 @@ class AuditLogEntry(BaseModel):
     id: int | None = None
     timestamp: datetime
     connection_label: str  # denormalized: retained after connection removal
-    actor: str             # always non-null (proxy identity or HANGAR_OPERATOR)
+    actor: str  # always non-null (proxy identity or HANGAR_OPERATOR)
     repo_id: str
     check_label: str
     result: str

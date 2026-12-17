@@ -38,10 +38,19 @@ from hangar.providers.base import provider_name
 from hangar.services.freshness import repo_freshness
 from hangar.services.sync import is_stale
 
-_DEP_TITLES = ["actions/checkout to v4.2", "vite to 5.4.8", "fastapi to 0.115",
-               "pydantic to 2.9", "ruff to 0.6.9"]
-_HUMAN_TITLES = ["Refactor poller cadence", "Add /health endpoint",
-                 "Fix webhook retry backoff", "Docs: homelab deploy guide"]
+_DEP_TITLES = [
+    "actions/checkout to v4.2",
+    "vite to 5.4.8",
+    "fastapi to 0.115",
+    "pydantic to 2.9",
+    "ruff to 0.6.9",
+]
+_HUMAN_TITLES = [
+    "Refactor poller cadence",
+    "Add /health endpoint",
+    "Fix webhook retry backoff",
+    "Docs: homelab deploy guide",
+]
 
 
 def _relative_age(iso: str | None) -> str:
@@ -85,21 +94,25 @@ def _pr_list(repo: Repo, *, synthesize: bool) -> list[dict]:
     prs: list[dict] = []
     for i in range(repo.bot_prs):
         cooldown = i == 0
-        prs.append({
-            "title": f"Bump {_DEP_TITLES[i % len(_DEP_TITLES)]}",
-            "kind": "dependabot",
-            "status": "cooldown 4d" if cooldown else "ready",
-            "status_tone": (Tone.warn if cooldown else Tone.passing).value,
-            "age": f"{i + 1}d",
-        })
+        prs.append(
+            {
+                "title": f"Bump {_DEP_TITLES[i % len(_DEP_TITLES)]}",
+                "kind": "dependabot",
+                "status": "cooldown 4d" if cooldown else "ready",
+                "status_tone": (Tone.warn if cooldown else Tone.passing).value,
+                "age": f"{i + 1}d",
+            }
+        )
     for i in range(max(0, repo.open_prs - repo.bot_prs)):
-        prs.append({
-            "title": _HUMAN_TITLES[i % len(_HUMAN_TITLES)],
-            "kind": "human",
-            "status": "in review",
-            "status_tone": Tone.neutral.value,
-            "age": f"{i + 2}d",
-        })
+        prs.append(
+            {
+                "title": _HUMAN_TITLES[i % len(_HUMAN_TITLES)],
+                "kind": "human",
+                "status": "in review",
+                "status_tone": Tone.neutral.value,
+                "age": f"{i + 2}d",
+            }
+        )
     return prs
 
 

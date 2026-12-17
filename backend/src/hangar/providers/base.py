@@ -65,8 +65,8 @@ class WebhookEvent:
     repo_name: str
     ci_status: str | None = None  # "pass" | "fail" when a CI run concluded
     pr_number: int | None = None  # the PR a pull_request delivery is about
-    pr_open: bool | None = None   # its state after this delivery (opened/reopened → True)
-    pr_is_bot: bool = False       # authored by a dependency bot (Dependabot/Renovate)
+    pr_open: bool | None = None  # its state after this delivery (opened/reopened → True)
+    pr_is_bot: bool = False  # authored by a dependency bot (Dependabot/Renovate)
     event_at: datetime | None = None
     pr: WebhookPullRequest | None = None
 
@@ -396,9 +396,7 @@ class RepoProvider(Protocol):
         """
         ...
 
-    async def list_repo_listings(
-        self, connection: ProviderConnection
-    ) -> list[RepoListing]:
+    async def list_repo_listings(self, connection: ProviderConnection) -> list[RepoListing]:
         """List repos in scope with neutral metadata (name + visibility) for selection UIs.
 
         Distinct from ``list_repos`` (which yields bare refs for the poller) so the repo

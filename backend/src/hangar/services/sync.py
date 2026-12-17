@@ -149,8 +149,12 @@ class SyncService:
         lock = self._locks.setdefault(connection_id, asyncio.Lock())
         if lock.locked():
             # Checked and acquired with no await in between, so this is race-free on the loop.
-            log.info("sync.coalesced", connection=connection_id, trigger=trigger,
-                     note="a sync of this connection is already running")
+            log.info(
+                "sync.coalesced",
+                connection=connection_id,
+                trigger=trigger,
+                note="a sync of this connection is already running",
+            )
             return 0
         async with lock:
             with metered() as meter:
@@ -214,9 +218,13 @@ class SyncService:
                 )
                 attempt["reason"] = SyncReason.rate_limited.value
                 attempt["retry_after_seconds"] = _secs(exc.retry_after_seconds)
-                log.warning("sync.rate_limited", connection=connection_id, stage="discovery",
-                            backoff_until=until.isoformat(),
-                            note="serving last good snapshots; waiting for the quota reset")
+                log.warning(
+                    "sync.rate_limited",
+                    connection=connection_id,
+                    stage="discovery",
+                    backoff_until=until.isoformat(),
+                    note="serving last good snapshots; waiting for the quota reset",
+                )
                 await self._record_attempt(connection_id, attempt, meter)
                 return 0
             except ProviderCredentialRejected as exc:
@@ -243,7 +251,8 @@ class SyncService:
                 until = self._record_failure(connection_id)
                 log.warning(
                     "sync.connection_failed",
-                    connection=connection_id, error=str(exc),
+                    connection=connection_id,
+                    error=str(exc),
                     fail_streak=self._fail_streak[connection_id],
                     backoff_until=until.isoformat(),
                     note="serving last good snapshots; backing off",
@@ -295,8 +304,12 @@ class SyncService:
                 pruned = await repo.prune_repos_not_listed(session, connection_id, listed_names)
                 attempt["pruned"] = len(pruned)
                 if pruned:
-                    log.info("sync.repos_pruned", connection=connection_id, repos=pruned,
-                             note="no longer listed by an authoritative discovery")
+                    log.info(
+                        "sync.repos_pruned",
+                        connection=connection_id,
+                        repos=pruned,
+                        note="no longer listed by an authoritative discovery",
+                    )
                 cached = await repo.repo_sync_state(session, connection_id)
 
             # Fair progress (FR-016): never-attempted first, then least recently attempted.
@@ -335,8 +348,9 @@ class SyncService:
                         # Listed, but its own resource is unreadable (404/403): keep the last
                         # good snapshot and say so; it is not pruned for this (FR-013).
                         failed += 1
-                        await self._mark_repo(session, connection_id, ref,
-                                              SyncErrorCode.inaccessible, started)
+                        await self._mark_repo(
+                            session, connection_id, ref, SyncErrorCode.inaccessible, started
+                        )
                         continue
                     if pid_of.get(ref):
                         snapshot.provider_repo_id = pid_of[ref]
@@ -506,8 +520,7 @@ class SyncService:
                 await session.commit()
         except Exception as exc:  # noqa: BLE001
             await session.rollback()
-            log.warning("sync.mark_repo_failed", connection=connection_id, repo=ref,
-                        error=str(exc))
+            log.warning("sync.mark_repo_failed", connection=connection_id, repo=ref, error=str(exc))
 
     async def _upsert_repo(
         self, session: AsyncSession, snapshot: Repo, *, observed_from: datetime | None = None
@@ -525,8 +538,10 @@ class SyncService:
         row.bot_prs = snapshot.bot_prs
         row.ci_status = snapshot.ci_status.value
         row.alerts = {
-            "critical": snapshot.alerts.critical, "high": snapshot.alerts.high,
-            "moderate": snapshot.alerts.moderate, "low": snapshot.alerts.low,
+            "critical": snapshot.alerts.critical,
+            "high": snapshot.alerts.high,
+            "moderate": snapshot.alerts.moderate,
+            "low": snapshot.alerts.low,
         }
         row.release_pending_days = snapshot.release_pending_days
         row.fails = snapshot.fails
@@ -554,8 +569,11 @@ class SyncService:
                 "watermark": watermark,
                 "ci_at": watermark,
                 "prs": {
-                    n: {"open": m.open, "bot": m.bot,
-                        "at": m.at.isoformat() if m.at is not None else None}
+                    n: {
+                        "open": m.open,
+                        "bot": m.bot,
+                        "at": m.at.isoformat() if m.at is not None else None,
+                    }
                     for n, m in snapshot.pr_marks.items()
                 },
             }
@@ -573,7 +591,8 @@ class SyncService:
             until = self._backoff_until.get(connection.id)
             if until is not None and until > now:
                 log.info(
-                    "sync.skip_backoff", connection=connection.id,
+                    "sync.skip_backoff",
+                    connection=connection.id,
                     backoff_until=until.isoformat(),
                     fail_streak=self._fail_streak.get(connection.id, 0),
                 )
@@ -591,8 +610,13 @@ class SyncService:
         # double the provider load and race on snapshot writes). A late run within one
         # interval still fires; older misfires are dropped.
         scheduler.add_job(
-            self.sync_all, "interval", seconds=interval, id="poll-all",
-            max_instances=1, coalesce=True, misfire_grace_time=interval,
+            self.sync_all,
+            "interval",
+            seconds=interval,
+            id="poll-all",
+            max_instances=1,
+            coalesce=True,
+            misfire_grace_time=interval,
         )
         scheduler.start()
         log.info("sync.scheduler_started", interval_seconds=interval)

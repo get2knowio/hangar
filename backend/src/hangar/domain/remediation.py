@@ -321,9 +321,14 @@ class RemediationService:
             pr_url = result.pr_url or self.provider.pr_url(connection, repo, pr_number)
             same_pr = existing is not None and existing.pr_number == pr_number
             await repo_store.upsert_remediation(
-                session, connection_id=connection.id, repo_id=repo.id, check_id=check_id,
-                kind=kind.value, state=RemediationState.pr_open.value,
-                pr_url=pr_url, pr_number=pr_number,
+                session,
+                connection_id=connection.id,
+                repo_id=repo.id,
+                check_id=check_id,
+                kind=kind.value,
+                state=RemediationState.pr_open.value,
+                pr_url=pr_url,
+                pr_number=pr_number,
                 idempotency_key=f"{connection.id}::{repo.id}::{check_id}",
                 # A different PR is a new correction: earlier evidence does not carry over.
                 reset_evidence=not same_pr,
@@ -332,8 +337,11 @@ class RemediationService:
             )
             if result.idempotent_hit:
                 return RemediationOutcome(
-                    state=RemediationState.pr_open, pr_url=pr_url, idempotent_hit=True,
-                    audit_id=None, result_text=f"PR #{pr_number} already open",
+                    state=RemediationState.pr_open,
+                    pr_url=pr_url,
+                    idempotent_hit=True,
+                    audit_id=None,
+                    result_text=f"PR #{pr_number} already open",
                     simulated=simulated,
                 )
             if simulated:

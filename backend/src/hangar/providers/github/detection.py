@@ -54,8 +54,13 @@ _SHA_RE = re.compile(r"^[0-9a-fA-F]{40}$")
 # Actions/config that indicate conventional-commit / PR-title enforcement.
 _CONVENTIONAL_ACTIONS = ("commitlint", "action-semantic-pull-request", "semantic-pull-request")
 _CONVENTIONAL_CONFIGS = (
-    "commitlint.config.js", "commitlint.config.cjs", "commitlint.config.mjs",
-    ".commitlintrc", ".commitlintrc.json", ".commitlintrc.yml", ".commitlintrc.yaml",
+    "commitlint.config.js",
+    "commitlint.config.cjs",
+    "commitlint.config.mjs",
+    ".commitlintrc",
+    ".commitlintrc.json",
+    ".commitlintrc.yml",
+    ".commitlintrc.yaml",
 )
 # Unreleased-commit age (HEAD − last release, in days) at/above which release_health fails.
 _RELEASE_STALE_DAYS = 14
@@ -70,8 +75,13 @@ _METADATA_CHECKS = frozenset({"license", "description", "default_branch", "secre
 # both, so a Renovate-only repo is not falsely failed for "no version updates".
 _DEPENDABOT_CONFIG_FILES = [".github/dependabot.yml", ".github/dependabot.yaml"]
 _RENOVATE_CONFIG_FILES = [
-    "renovate.json", "renovate.json5", ".github/renovate.json", ".github/renovate.json5",
-    ".renovaterc", ".renovaterc.json", ".renovaterc.json5",
+    "renovate.json",
+    "renovate.json5",
+    ".github/renovate.json",
+    ".github/renovate.json5",
+    ".renovaterc",
+    ".renovaterc.json",
+    ".renovaterc.json5",
 ]
 
 # Candidate paths whose presence satisfies a file-based check. (license is determined
@@ -82,11 +92,22 @@ _FILE_CHECKS = {
     "contributing": ["CONTRIBUTING.md", ".github/CONTRIBUTING.md", "docs/CONTRIBUTING.md"],
     "codeowners": ["CODEOWNERS", ".github/CODEOWNERS", "docs/CODEOWNERS"],
     "changelog": ["CHANGELOG.md", "CHANGELOG"],
-    "lockfile": ["poetry.lock", "package-lock.json", "yarn.lock", "pnpm-lock.yaml",
-                 "bun.lock", "bun.lockb", "uv.lock", "Cargo.lock"],
+    "lockfile": [
+        "poetry.lock",
+        "package-lock.json",
+        "yarn.lock",
+        "pnpm-lock.yaml",
+        "bun.lock",
+        "bun.lockb",
+        "uv.lock",
+        "Cargo.lock",
+    ],
     "release_please": ["release-please-config.json", ".release-please-manifest.json"],
-    "templates": [".github/ISSUE_TEMPLATE/config.yml", ".github/ISSUE_TEMPLATE",
-                  ".github/PULL_REQUEST_TEMPLATE.md"],
+    "templates": [
+        ".github/ISSUE_TEMPLATE/config.yml",
+        ".github/ISSUE_TEMPLATE",
+        ".github/PULL_REQUEST_TEMPLATE.md",
+    ],
     "dependabot_updates": _DEPENDABOT_CONFIG_FILES + _RENOVATE_CONFIG_FILES,
 }
 
@@ -115,8 +136,13 @@ _PR_TRIGGER_RE = re.compile(r"\bpull_request\b(?!_target)")
 
 _SBOM_ACTION_MARKERS = ("sbom", "cyclonedx", "cdxgen", "syft")
 _SBOM_FILE_CANDIDATES = [
-    "sbom.json", "sbom.spdx.json", "sbom.cdx.json", "sbom.xml",
-    "bom.json", "bom.xml", ".sbom/bom.json",
+    "sbom.json",
+    "sbom.spdx.json",
+    "sbom.cdx.json",
+    "sbom.xml",
+    "bom.json",
+    "bom.xml",
+    ".sbom/bom.json",
 ]
 _SIGNING_ACTION_MARKERS = ("cosign", "sigstore", "slsa-github-generator", "slsa-framework")
 _SIGNATURE_ASSET_SUFFIXES = (".sig", ".asc", ".intoto.jsonl", ".sigstore", ".pem.sig")
@@ -124,8 +150,26 @@ _SIGNATURE_ASSET_SUFFIXES = (".sig", ".asc", ".intoto.jsonl", ".sigstore", ".pem
 # Committed executable/compiled outputs that can't be audited from source (Scorecard
 # "Binary-Artifacts"). Fonts/images are intentionally excluded — they are not build outputs.
 _BINARY_EXTENSIONS = (
-    ".exe", ".dll", ".so", ".dylib", ".a", ".o", ".class", ".jar", ".war", ".ear",
-    ".pyc", ".pyo", ".wasm", ".node", ".msi", ".deb", ".rpm", ".apk", ".dmg", ".pkg",
+    ".exe",
+    ".dll",
+    ".so",
+    ".dylib",
+    ".a",
+    ".o",
+    ".class",
+    ".jar",
+    ".war",
+    ".ear",
+    ".pyc",
+    ".pyo",
+    ".wasm",
+    ".node",
+    ".msi",
+    ".deb",
+    ".rpm",
+    ".apk",
+    ".dmg",
+    ".pkg",
 )
 
 _FROM_RE = re.compile(r"^\s*FROM\s+(\S+)(?:\s+AS\s+(\S+))?", re.IGNORECASE)
@@ -187,7 +231,9 @@ def workflow_is_dangerous(texts: list[str]) -> bool:
         if _INJECTABLE_RE.search(text):
             return True
         on = _on_block(text)
-        if ("pull_request_target" in on or "workflow_run" in on) and _UNTRUSTED_CHECKOUT_RE.search(text):
+        if ("pull_request_target" in on or "workflow_run" in on) and _UNTRUSTED_CHECKOUT_RE.search(
+            text
+        ):
             return True
     return False
 
@@ -281,11 +327,17 @@ async def interrogate_repo(
             )
             if not isinstance(repo_data, dict):
                 return None
-            meta_fails, meta_unknowns, description, default_branch, license_spdx = _metadata_checks(repo_data)
+            meta_fails, meta_unknowns, description, default_branch, license_spdx = _metadata_checks(
+                repo_data
+            )
         else:
-            meta_fails, meta_unknowns, description, default_branch, license_spdx = _metadata_from_previous(previous)
+            meta_fails, meta_unknowns, description, default_branch, license_spdx = (
+                _metadata_from_previous(previous)
+            )
     else:
-        meta_fails, meta_unknowns, description, default_branch, license_spdx = _metadata_checks(repo_data)
+        meta_fails, meta_unknowns, description, default_branch, license_spdx = _metadata_checks(
+            repo_data
+        )
     # Whether the repo is public and not a fork, from the body just read or — on a 304, which
     # says that body is unchanged — from the one remembered at the last full read (#110).
     visibility_key = (connection.id, repo_ref)
@@ -408,7 +460,13 @@ def _metadata_checks(
         # unreadable — honestly `unknown`, never a fabricated `fail` (Constitution VIII).
         unknowns["secret_scanning"] = UnknownReason.missing_permission
 
-    return fails, unknowns, repo_data.get("description") or "", default_branch, _license_spdx(repo_data)
+    return (
+        fails,
+        unknowns,
+        repo_data.get("description") or "",
+        default_branch,
+        _license_spdx(repo_data),
+    )
 
 
 def _metadata_from_previous(
@@ -436,8 +494,16 @@ async def _dynamic_checks(
     head: _Head,
     public_source: bool | None = None,
 ) -> tuple[
-    list[str], dict[str, UnknownReason], set[str], int, int, CIStatus, AlertCounts, int | None,
-    list[dict], dict[str, PrMark],
+    list[str],
+    dict[str, UnknownReason],
+    set[str],
+    int,
+    int,
+    CIStatus,
+    AlertCounts,
+    int | None,
+    list[dict],
+    dict[str, PrMark],
 ]:
     """All checks that can change without the primary repo resource's ETag changing.
 
@@ -644,11 +710,24 @@ async def _dynamic_checks(
         # actions_pinned_sha / dangerous_workflow / ci_tests_on_pr, plus the workflow-side
         # signals for sbom and signed_releases.
         nonlocal sbom_wf, signing_wf
-        evaluated.update(["dep_review", "conventional", "actions_pinned_sha",
-                          "dangerous_workflow", "ci_tests_on_pr"])
+        evaluated.update(
+            [
+                "dep_review",
+                "conventional",
+                "actions_pinned_sha",
+                "dangerous_workflow",
+                "ci_tests_on_pr",
+            ]
+        )
         if not can_files:
-            _unknown(UnknownReason.missing_permission, "dep_review", "conventional",
-                     "actions_pinned_sha", "dangerous_workflow", "ci_tests_on_pr")
+            _unknown(
+                UnknownReason.missing_permission,
+                "dep_review",
+                "conventional",
+                "actions_pinned_sha",
+                "dangerous_workflow",
+                "ci_tests_on_pr",
+            )
             return
         texts = await files.workflow_texts()
         refs = [r for t in texts for r in _extract_refs(t)]
@@ -841,8 +920,18 @@ async def _dynamic_checks(
     else:
         _unknown(UnknownReason.missing_permission, "signed_releases")
 
-    return (fails, unknowns, evaluated, open_prs, bot_prs, ci, alerts, release_pending,
-            pull_details, pr_marks)
+    return (
+        fails,
+        unknowns,
+        evaluated,
+        open_prs,
+        bot_prs,
+        ci,
+        alerts,
+        release_pending,
+        pull_details,
+        pr_marks,
+    )
 
 
 @dataclass(frozen=True, slots=True)
@@ -1381,7 +1470,10 @@ async def _pull_data(
     """Open-PR count, dependency-bot count (Dependabot + Renovate), recent PR details, and a
     mark per open PR (number → bot, updated_at) for ordering webhook deliveries (spec 006)."""
     data = await _paged(
-        cget, gh, cid, f"/repos/{owner}/{repo}/pulls",
+        cget,
+        gh,
+        cid,
+        f"/repos/{owner}/{repo}/pulls",
         {"state": "open", "sort": "created", "direction": "desc", "per_page": 100},
         project=_project_pulls,
     )
@@ -1389,14 +1481,16 @@ async def _pull_data(
     details: list[dict] = []
     for pr in data[:_PR_DETAIL_CAP]:
         login = (pr.get("user") or {}).get("login")
-        details.append({
-            "title": pr.get("title") or "",
-            "number": pr.get("number"),
-            "url": pr.get("html_url"),
-            "kind": pr_kind(login),
-            "created_at": pr.get("created_at"),
-            "draft": bool(pr.get("draft")),
-        })
+        details.append(
+            {
+                "title": pr.get("title") or "",
+                "number": pr.get("number"),
+                "url": pr.get("html_url"),
+                "kind": pr_kind(login),
+                "created_at": pr.get("created_at"),
+                "draft": bool(pr.get("draft")),
+            }
+        )
     return len(data), bot, details, pr_marks_from(data)
 
 

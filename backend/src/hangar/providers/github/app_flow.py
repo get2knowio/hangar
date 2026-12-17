@@ -124,7 +124,7 @@ def _autosubmit_form(action: str, manifest: dict) -> str:
         '<body onload="document.forms[0].submit()">'
         f'<form method="post" action="{html_escape(action, quote=True)}">'
         f'<input type="hidden" name="manifest" value="{payload}">'
-        "<noscript><button type=\"submit\">Continue to GitHub</button></noscript>"
+        '<noscript><button type="submit">Continue to GitHub</button></noscript>'
         "</form></body></html>"
     )
 
@@ -423,9 +423,7 @@ async def _uninstall_one_installation(
         status = getattr(getattr(exc, "response", None), "status_code", None)
         if status == 404:  # already uninstalled — idempotent success
             return True, None
-        log.warning(
-            "github_app.uninstall_one_failed", installation=installation_id, error=str(exc)
-        )
+        log.warning("github_app.uninstall_one_failed", installation=installation_id, error=str(exc))
         return False, html_url
 
 
