@@ -56,7 +56,7 @@ that needs a packaged or real-provider run recorded against a release, and none 
 | GitHub App (github.com) | read-only | forward-auth | **Postgres** | amd64 | experimental |
 | GitHub personal access token | read-only, write | forward-auth | SQLite | amd64 | experimental |
 | GitHub Enterprise Server | read-only | forward-auth | SQLite | amd64 | experimental |
-| GitHub Enterprise Cloud with data residency (`*.ghe.com`) | read-only | forward-auth | SQLite | amd64 | **deferred** (not offered in the beta) |
+| GitHub Enterprise Cloud with data residency (`*.ghe.com`) | read-only | forward-auth | SQLite | amd64 | experimental |
 | Gitea | read-only, write | forward-auth | SQLite | amd64 | experimental |
 
 What each classification means:

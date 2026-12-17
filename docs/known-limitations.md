@@ -43,8 +43,8 @@ Last reviewed: 2026-12-16, against `main` at `1e1858d`.
 - **Gitea is experimental**: no conditional requests (every poll re-reads), no rate-limit
   reporting (bounded only by `HANGAR_SYNC_REPOS_PER_CYCLE`), several signals unavailable on the
   platform (reported `unknown`), and no real Gitea version run (ledger `README-GITEA`).
-- **GitHub PATs and GitHub Enterprise Server are experimental**; **GitHub Enterprise Cloud with
-  data residency is deferred** (ledger support matrix).
+- **GitHub PATs, GitHub Enterprise Server and GitHub Enterprise Cloud with data residency are
+  experimental** (ledger support matrix): no real GHES host or `*.ghe.com` tenant has been run.
 - **Provider-side credential revocation** is noticed only when Hangar next calls the provider
   (the next sync, opening the repository picker, an agent verification or a remediation
   check): until then the connection still reports its credential as usable.

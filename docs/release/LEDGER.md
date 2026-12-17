@@ -170,7 +170,7 @@ _None._
 
 | Provider version | Permission | Access mode | Database | Arch | Classification | Claims | What users lose |
 |---|---|---|---|---|---|---|---|
-| untested | read-only | forward-auth | sqlite | amd64 | deferred | README-GITHUB-ENTERPRISE | Not verified: a *.ghe.com host is detected and labeled github-ghec-dr ('not verified against a live account') and its API host derivation is unit-tested, but there is no App-flow test against a data-residency host and no tenant has been run. |
+| untested | read-only | forward-auth | sqlite | amd64 | experimental | README-GITHUB-ENTERPRISE | Not verified: a *.ghe.com host is detected and labeled github-ghec-dr ('not verified against a live account') and its API host derivation is unit-tested, but there is no App-flow test against a data-residency host and no tenant has been run. |
 
 ### gitea
 
@@ -181,7 +181,41 @@ _None._
 
 ## Scope decision
 
-### DEC-2026-12-15 (adopted)
+### DEC-2026-12-17 (adopted)
+
+- Date: 2026-12-17 · Owner: @pofallon · Ledger revision: `cand-2026-12-15`
+- Basis: Maintainer decision 2026-12-17: classify GitHub Enterprise Cloud with data residency as experimental (like GitHub Enterprise Server), because the add-connection flow already offers and detects *.ghe.com tenants (spec 013). Scope, inclusions and gating are unchanged; this supersedes DEC-2026-12-15 only to record that reclassification.
+- Ratification: Merge of the pull request that reclassifies ghec-dr as experimental.
+
+Included:
+
+- Self-hosted Docker Compose deployment
+- SQLite database
+- GitHub.com via a GitHub App
+- The read-only path
+- One proven authenticated deployment (forward-auth or OIDC)
+- One real content fix delivered through a pull request
+- A single operator
+
+Excluded:
+
+| Capability | Classification | What users lose |
+|---|---|---|
+| Gitea | experimental | Gitea is qualified independently; until it has real-provider evidence, users get no assurance for it. |
+| GitHub PAT connections | experimental | Only mocked coverage; scope handling is unproven. |
+| GitHub Enterprise Server | experimental | URL derivation and one mocked flow are the only evidence. |
+| GitHub Enterprise Cloud data residency | experimental | Offered and detected (a *.ghe.com host is classified github-ghec-dr, labeled 'not verified against a live account', with its own API host and connection id; hermetic tests only). There is no App-flow test against a *.ghe.com host and no tenant has been run. |
+| Postgres | experimental | Never executed in tests or CI. |
+| arm64 image | experimental | Built under QEMU but never executed; stays experimental until spec 08 proves it. |
+| Bulk writes | experimental | Spec 011 bounds bulk runs (frozen plan, revalidation, durable history; claim BULK-REMEDIATION) but only against fakes; until the real-provider run (#235) is recorded, bulk writes are off by default (HANGAR_BULK_WRITES=false) and single-repository fixes remain; operators opt in with HANGAR_BULK_WRITES=true. |
+| Agent fix PRs | experimental | Spec 012 binds an agent-opened PR to the previewed change (claim AGENT-FIX-PR) but only against fakes; until the real-provider run (#238) is recorded, HANGAR_AGENT_FIX_PR is off by default and agent tokens stay read-only; operators opt in with HANGAR_AGENT_FIX_PR=true. |
+| Managed hosting, multi-user roles, new providers and automatic fleet-wide changes | deferred | Outside the single-operator beta. |
+
+Gating claims: `REL-TAGS`, `REL-CANDIDATE`, `SC-007`, `SC-008`, `SC-009`, `SC-010`, `README-REMEDIATION-VERIFIED`, `README-COMPOSE-SETTINGS`, `README-CREDENTIAL-FAILCLOSED`, `README-QUICKSTART`, `README-GITHUB-CONNECT`, `README-ACCESS-MODES`, `README-PR-FIRST`, `SC-002`
+
+Rule: Announcement is blocked while any gating claim is not verified. Scope may be reduced only by adding a new dated decision that supersedes this one; editing gating entries in place is not a reduction.
+
+### DEC-2026-12-15 (superseded)
 
 - Date: 2026-12-15 · Owner: @pofallon · Ledger revision: `cand-2026-12-15`
 - Basis: The 'Hangar - Before We Announce' readiness review (2026-12-15), as recorded by the maintainer.

@@ -6,7 +6,7 @@ against a declarative best-practice **policy** of 33 checks, and lets you fix hy
 place — every content change delivered as a **pull request, never a push**.
 
 The beta targets GitHub.com through a GitHub App. GitHub Enterprise Server, personal access
-tokens and Gitea are implemented too; GitHub Enterprise Cloud with data residency is deferred.
+tokens, GitHub Enterprise Cloud with data residency (`*.ghe.com`) and Gitea are implemented too.
 Every path — the GitHub App one included — is still classified **experimental**: implemented
 and tested against simulated providers, not yet run against a real one. Hangar runs as one
 container behind your own login (a forward-auth reverse proxy or OIDC) on a modest homelab
@@ -270,7 +270,7 @@ to a given repo, per repo, in version control — not a blanket global waiver.
 | **GitHub.com** via a GitHub App | experimental; the beta's included path | The built-in **Connect with GitHub** flow creates *your own* least-privilege GitHub App — no tokens to paste — or bring your own App. |
 | GitHub personal access token | experimental | Only mocked coverage. |
 | GitHub Enterprise Server | experimental | Host derivation and one mocked flow; no GHES version run. |
-| GitHub Enterprise Cloud with data residency | deferred | Not offered in the beta. |
+| GitHub Enterprise Cloud with data residency (`*.ghe.com`) | experimental | Tenant and API host detection with mocked tests; no App flow tested against a `*.ghe.com` host and no tenant run. |
 | **[Gitea](https://about.gitea.com/)** | experimental | The same 33-check catalog, scorecard and PR-first remediation apply. Signals OSS Gitea has no equivalent for (alerts, dependency graph, secret/code scanning, workflow permissions, org 2FA) report `unknown`. No conditional requests; no real Gitea version run. |
 
 "Experimental" means implemented and tested against simulated providers only. Connecting each

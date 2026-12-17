@@ -12,6 +12,12 @@ is the human-readable summary going forward.
 
 _Changes landing on `main` that have not yet been released._
 
+### Changed — GitHub Enterprise Cloud with data residency is experimental
+
+- `*.ghe.com` tenants, which the add-connection flow already detects (spec 013), are now
+  classified **experimental** like GitHub Enterprise Server, instead of deferred. No tenant has
+  been run; the ledger records the change as a new scope decision (`DEC-2026-12-17`).
+
 ### Added — a `dependency_graph` check (#110)
 
 - New Supply-chain check **Dependency graph enabled** (catalog 32 → 33). On GitHub it reads
