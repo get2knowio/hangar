@@ -3,7 +3,7 @@
 From an empty directory to a running Hangar, with no source checkout. Two small files, one
 `.env`, one command. An optional demo lets you look around before you connect anything.
 
-> **Version.** This guide is for **Hangar 0.3.11**. Read it at the tag that matches the image you
+> **Version.** This guide is for **Hangar 0.4.0**. Read it at the tag that matches the image you
 > run (`https://github.com/get2knowio/hangar/blob/v<VERSION>/docs/quickstart.md`); the files it
 > downloads, the image tag inside them and this page are released together.
 
@@ -25,14 +25,14 @@ mkdir hangar && cd hangar
 
 <!-- journey:fetch -->
 ```sh
-HANGAR_VERSION=0.3.11
+HANGAR_VERSION=0.4.0
 base="https://raw.githubusercontent.com/get2knowio/hangar/v$HANGAR_VERSION/deploy/quickstart"
 curl -fsSLO "$base/compose.yaml"
 curl -fsSLO "$base/demo.compose.yaml"
 ```
 
 `compose.yaml` is your real instance. `demo.compose.yaml` is the optional demo. Both pin the
-image `ghcr.io/get2knowio/hangar:0.3.11`; set `HANGAR_IMAGE` to override it (for example to pin a
+image `ghcr.io/get2knowio/hangar:0.4.0`; set `HANGAR_IMAGE` to override it (for example to pin a
 digest).
 
 ## Try the demo (optional)
@@ -96,7 +96,7 @@ fi
 ```
 
 No `openssl`? Generate the key with the image itself and paste it into `.env`:
-`docker run --rm --entrypoint python ghcr.io/get2knowio/hangar:0.3.11 -c "from cryptography.fernet import Fernet; print(Fernet.generate_key().decode())"`.
+`docker run --rm --entrypoint python ghcr.io/get2knowio/hangar:0.4.0 -c "from cryptography.fernet import Fernet; print(Fernet.generate_key().decode())"`.
 
 `disabled` means **no access control**, which is fine on `127.0.0.1` for a first look; the next
 section protects it.

@@ -19,7 +19,7 @@ name: hangar
 
 services:
   hangar:
-    image: ${HANGAR_IMAGE:-ghcr.io/get2knowio/hangar:0.3.11}
+    image: ${HANGAR_IMAGE:-ghcr.io/get2knowio/hangar:0.4.0}
     restart: unless-stopped
     # Loopback-only publish: reachable from this host, not the LAN. To expose Hangar, put a
     # TLS reverse proxy in front and choose forward-auth or oidc (docs/quickstart.md).
