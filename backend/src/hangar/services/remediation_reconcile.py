@@ -42,8 +42,9 @@ from hangar.domain.policy import determination
 from hangar.domain.remediation import SIMULATED, NoOpenPullRequest
 from hangar.persistence import repositories as repo_store
 from hangar.persistence.models import RemediationRow
-from hangar.providers.base import RepoProvider
+from hangar.providers.base import ProviderCredentialRejected, RepoProvider
 from hangar.services import audit
+from hangar.services.connections import record_read_verdict
 from hangar.services.verification import FreshReadError, fresh_read
 
 log = structlog.get_logger(__name__)
@@ -183,15 +184,26 @@ async def _reconcile_live(
                 check=check_id,
                 error_type=type(exc).__name__,
             )
+            refused = isinstance(exc, ProviderCredentialRejected)
+            if refused:
+                # The provider refused the credential itself: record it on the connection the
+                # way the poller does (#210). A rate limit or outage says nothing about it.
+                await record_read_verdict(
+                    connection, rejected=True, detected_by="remediation check"
+                )
             # Nothing recorded earlier changes: not the state, not the evidence.
             row.reconcile_error = "provider_unavailable"
             row.updated_at = now
             await session.commit()
             await record(
                 AuditOutcome.provider_unavailable,
-                f"Could not read PR #{row.pr_number} from the provider; nothing changed",
+                f"Could not read PR #{row.pr_number} from the provider"
+                + (": it refused this connection's credential" if refused else "")
+                + "; nothing changed",
             )
             return
+        # The provider answered with this credential: it accepts it (#210).
+        await record_read_verdict(connection, rejected=False, detected_by="remediation check")
         was_merged = row.pr_state == PrState.merged.value
         row.pr_state = status.state.value
         row.pr_checked_at = now
@@ -251,6 +263,7 @@ async def _verify(
     """Evaluate the check from a snapshot read AFTER the evidence; one bounded read if needed."""
     evaluated_at = _aware(repo.last_evaluated_at)
     snapshot: Repo | None = repo
+    refused = False
     if not (
         evaluated_at is not None
         and evidence_at is not None
@@ -259,7 +272,9 @@ async def _verify(
         and check_id in repo.evaluated
     ):
         try:
-            snapshot = await fresh_read(session, provider, connection, repo.id, repo)
+            snapshot = await fresh_read(
+                session, provider, connection, repo.id, repo, purpose="remediation check"
+            )
         except FreshReadError as err:
             log.warning(
                 "remediation.verification_unavailable",
@@ -269,6 +284,7 @@ async def _verify(
                 reason=err.code,
             )
             snapshot = None
+            refused = err.code == "credential_rejected"
     now = datetime.now(UTC)
     if snapshot is None:
         row.verification = VerificationStatus.unavailable.value
@@ -278,7 +294,12 @@ async def _verify(
         await session.commit()
         await record(
             AuditOutcome.verification_unavailable,
-            "Could not read the repository afresh; the check was not verified",
+            (
+                "Could not read the repository afresh: the provider refused this connection's "
+                "credential; the check was not verified"
+                if refused
+                else "Could not read the repository afresh; the check was not verified"
+            ),
         )
         return
     det, _reason = determination(snapshot, check_id, None)  # no overlay: only the read counts

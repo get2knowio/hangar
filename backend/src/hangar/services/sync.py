@@ -482,6 +482,7 @@ class SyncService:
                         connection_id,
                         rejected=credential_rejected,
                         credential_used=credential_used,
+                        detected_by="sync",
                     )
                 await session.commit()
         except Exception as exc:  # noqa: BLE001

@@ -36,6 +36,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from starlette.responses import HTMLResponse, JSONResponse, RedirectResponse, Response
 
 from hangar.api.deps import session_dep, settings_dep
+from hangar.auth.forward_auth import current_actor
 from hangar.config import Settings
 from hangar.persistence import repositories as repo_store
 from hangar.persistence.crypto import decrypt, encrypt
@@ -367,6 +368,7 @@ async def app_installed(
             app_id=reg.app_id,
             installation_id=int(installation_id),
             write_capabilities=write_caps,
+            actor=current_actor(request),
         )
         log.info("github_app.reconnected", connection=conn.id, base_url=web, owner=owner)
         return RedirectResponse(

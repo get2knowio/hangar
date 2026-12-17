@@ -44,7 +44,7 @@ from hangar.domain.models import Determination, ProviderConnection, Repo, Unknow
 from hangar.domain.policy import determination, enabled_checks
 from hangar.persistence import repositories as repo_store
 from hangar.persistence.models import AgentVerificationRow, ConnectionRow, RepoRow
-from hangar.providers.base import RepoProvider
+from hangar.providers.base import ProviderCredentialRejected, RepoProvider
 from hangar.services.agent_findings import load_repo_context
 
 log = structlog.get_logger(__name__)
@@ -248,7 +248,8 @@ async def _finish_failed(session: AsyncSession, row: AgentVerificationRow, code:
 
 
 class FreshReadError(Exception):
-    """The bounded fresh read did not complete; ``code`` is ``timed_out`` or
+    """The bounded fresh read did not complete; ``code`` is ``timed_out``,
+    ``credential_rejected`` (the provider refused the connection's credential itself) or
     ``provider_unavailable``. The cached snapshot is left untouched."""
 
     def __init__(self, code: str, error_type: str) -> None:
@@ -263,6 +264,8 @@ async def fresh_read(
     connection: ProviderConnection,
     repo_id: str,
     previous: Repo | None,
+    *,
+    purpose: str = "a fresh read",
 ) -> Repo | None:
     """ONE bounded provider read of one repository, stored through the poller's own upsert.
 
@@ -271,8 +274,14 @@ async def fresh_read(
     the stored snapshot, or None when the adapter had nothing fresh to report. Raises
     :class:`FreshReadError` on a timeout or provider error (no retry; snapshot untouched).
     The caller attaches the credential and resolves the provider first (fail closed).
+
+    What the provider said about the credential is recorded on the connection exactly as the
+    poller records it (#210): a refusal marks it ``rejected``, a read the provider answered
+    clears a recorded refusal, and a timeout, rate limit or outage changes nothing.
+    ``purpose`` names this read in the audit entry a change of state writes.
     """
     from hangar.persistence.db import get_sessionmaker
+    from hangar.services.connections import record_read_verdict
     from hangar.services.sync import SyncService
 
     try:
@@ -282,12 +291,17 @@ async def fresh_read(
         )
     except TimeoutError as exc:
         raise FreshReadError("timed_out", type(exc).__name__) from exc
+    except ProviderCredentialRejected as exc:
+        await record_read_verdict(connection, rejected=True, detected_by=purpose)
+        raise FreshReadError("credential_rejected", type(exc).__name__) from exc
     except Exception as exc:  # noqa: BLE001 - provider outage boundary
         raise FreshReadError("provider_unavailable", type(exc).__name__) from exc
     if snapshot is None or snapshot.id != repo_id or snapshot.connection_id != connection.id:
         return None
     await SyncService(get_sessionmaker())._upsert_repo(session, snapshot)
     await session.commit()
+    # The provider answered this read with the credential: it accepts it.
+    await record_read_verdict(connection, rejected=False, detected_by=purpose)
     fresh_row = await session.get(RepoRow, (repo_id, connection.id))
     return fresh_row.to_domain() if fresh_row is not None else snapshot
 
@@ -321,7 +335,14 @@ async def run_verification(verification_id: str) -> None:
                 await _finish_failed(session, row, "credential_unavailable")
                 return
             try:
-                fresh = await fresh_read(session, provider, connection, row.repo_id, previous)
+                fresh = await fresh_read(
+                    session,
+                    provider,
+                    connection,
+                    row.repo_id,
+                    previous,
+                    purpose="agent verification read",
+                )
             except FreshReadError as err:
                 log.warning(
                     "agent.verification_provider_error",
@@ -586,6 +607,9 @@ def _guidance(row: AgentVerificationRow, status: VerifyStatus, simulated: bool) 
             "snapshot. Try again after the cooldown; if it persists, tell the operator.",
             "credential_unavailable": "Hangar has no usable credential for this connection; "
             "the operator must replace it. Nothing was read.",
+            "credential_rejected": "The provider refused this connection's credential "
+            "(expired, revoked or uninstalled), so nothing was verified; Hangar kept its last "
+            "snapshot. Tell the operator to replace the credential or reconnect.",
             "timed_out": "The read did not finish in time; Hangar kept its last snapshot. Try "
             "again after the cooldown.",
             "repo_gone": "The repository or its connection is no longer in Hangar.",

@@ -10,7 +10,7 @@
 # result at the current candidate revision. Nothing in this file is verified yet.
 
 schema_version = 1
-updated = 2026-12-16
+updated = 2026-12-17
 
 # --- current release candidate (output of `compare`, observed values only) ---
 
@@ -2945,6 +2945,37 @@ class = "mocked"
 [[claim.tests]]
 path = "frontend/tests/unit/first-connection.test.tsx"
 names = []
+class = "mocked"
+
+[[claim]]
+id = "CONNECT-CREDENTIAL-STATE-READS"
+title = "Every provider read records a refused credential, agents see it, and changes are audited"
+claim = "An agent verification read (hangar_verify_fix) or a remediation check (Check with provider: the PR read or its fresh verification read) that the provider answers by refusing the connection's credential marks the connection rejected through the same service path and replaced-in-flight guard as sync; the verification fails with error_code credential_rejected and the remediation records verification_unavailable or provider_unavailable, so nothing is verified. A read the provider answers clears a recorded refusal; a rate limit, timeout or outage changes nothing. GET /api/v1/agent/whoami reports each in-scope connection's credential_status and credential_rejected_at. Entering or leaving rejected writes one audit entry: actor system when a read detected it, the operator when a replace or reconnect cleared it. No response or audit entry carries the credential or the provider's error body."
+source = "#210 follow-ups (after #252)"
+sc = ["SC-004"]
+journey = "An agent's verification hits a revoked token: the verification says credential_rejected, whoami and the card show the connection rejected, the audit log names the system detection; the operator replaces the credential and the audit log names them."
+owner = "@pofallon"
+role = "security"
+implementation = [
+  "backend/src/hangar/services/connections.py",
+  "backend/src/hangar/services/verification.py",
+  "backend/src/hangar/services/remediation_reconcile.py",
+  "backend/src/hangar/providers/github/adapter.py",
+  "backend/src/hangar/api/agent.py",
+  "backend/src/hangar/agent_contract.py",
+]
+missing_proof = "A real run per path (#239) in which a real token is revoked (and an App uninstalled) while an agent verifies and an operator checks a remediation, showing the rejected state, the verification outcome and the audit entries. Only respx and scripted providers stand in for the providers here."
+status = "unverified"
+follow_up = ["#239"]
+
+[[claim.tests]]
+path = "backend/tests/integration/test_credential_state_followups.py"
+names = []
+class = "mocked"
+
+[[claim.tests]]
+path = "backend/tests/unit/test_agent_contract_sync.py"
+names = ["test_agent_schemas_in_the_contract_match_the_server_models"]
 class = "mocked"
 
 [[matrix]]
