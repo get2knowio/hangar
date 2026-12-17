@@ -9,10 +9,10 @@ Ledger updated 2026-12-16 · schema 1
 | Status | Claims |
 |---|---|
 | verified | 0 |
-| unverified | 76 |
+| unverified | 81 |
 | failed | 1 |
 | contradicted | 3 |
-| total | 80 |
+| total | 85 |
 
 ### Current candidate
 
@@ -46,7 +46,7 @@ Ledger updated 2026-12-16 · schema 1
 |---|---|---|---|---|
 | `REL-TAGS` | Moving image tags resolve to the latest release | @pofallon | Spec 005 replaces the workflow: one trigger (tag push), promotion serialized across the repository, and a convergent highest-wins alias rule recomputed from the registry on every promotion (mocked tests cover the #202 burst in any order). The live tags are still stale. The claim stays failed until `compare` shows latest, 0 and 0.3 matching the newest release, after the owner runs `promotion.py realign --apply` or cuts the next release (#216). | spec 08, #202, #216 |
 
-### Unverified (76)
+### Unverified (81)
 
 | Claim | Title | Owner | Missing proof | Follow-up |
 |---|---|---|---|---|
@@ -126,6 +126,11 @@ Ledger updated 2026-12-16 · schema 1
 | `DOCS-LINKS` | Published links and anchors resolve for an unauthenticated reader | @pofallon | A passing anonymous run of the Docs links workflow on main after merge (the PR #241 run passed on its head), and re-observation at the next candidate revision (#216). From the spec 015 sandbox 38 of 55 absolute links could not be fetched (egress limits), which is not evidence either way. | #216 |
 | `REPO-CONTROLS-62` | Hangar's own repository controls are reviewed with evidence | @pofallon | Owner actions in #237: enable secret scanning and push protection, add topics, read and set the default GITHUB_TOKEN permission, read and require organization 2FA, decide release-please versus a recorded suppression. Rows marked 'not visible' stay unverified until the owner records them. | #237, #62 |
 | `CONNECT-CREDENTIAL-STATE` | A credential the provider rejected is a connection state until it is replaced | @pofallon | A real run per path (#239) in which a real token is revoked (and an App uninstalled), the card and GET /api/v1/access show rejected, and replacing or reconnecting clears it. Only respx and a scripted provider stand in for the providers here. | #239 |
+| `GNG-REHEARSAL` | A frozen candidate is rehearsed end to end on every claimed platform before any decision | @pofallon | The rehearsal against the final release digest (workflow_dispatch with the pushed digest) together with the same ten steps on an authorized real fleet behind a real proxy or OIDC provider (#251). Pull-request runs rehearse a local build, which is not a release digest, and a Gitea fleet on the runner, not GitHub.com. | #251 |
+| `GNG-DECISION-RECORD` | Publication needs a signed decision record with separate promote and announce approvals | @pofallon | No decision record has been signed: owner sign-off with both approvals is #251. | #251 |
+| `GNG-PUBLIC-VERIFY` | After promotion and before posting, the public digest and quickstart are the rehearsed ones | @pofallon | It has run only against a fake registry and fake file fetcher; no release has been promoted through the spec 005 pipeline yet (#216), and the post-promotion check of the first one is #251. | #251, #216 |
+| `GNG-COVERAGE` | Launch coverage is assigned and the pause, warn, withdraw and recovery triggers are defined | @pofallon | The triggers and areas are written; nobody is assigned yet. Assignees for all eight area-and-window slots are the owner's (#251). | #251 |
+| `GNG-PROMISES` | The announcement makes no promise the ledger does not verify | @pofallon | Today all 12 claim-marked promises in the draft name unverified claims; each must be proven or removed before announcing (#251). | #251 |
 
 ## Verified (0)
 
@@ -1869,3 +1874,74 @@ _None._
   - `frontend/tests/unit/first-connection.test.tsx` [mocked]
 - Missing proof: A real run per path (#239) in which a real token is revoked (and an App uninstalled), the card and GET /api/v1/access show rejected, and replacing or reconnecting clears it. Only respx and a scripted provider stand in for the providers here.
 - Follow-up: #239
+
+### GNG-REHEARSAL — A frozen candidate is rehearsed end to end on every claimed platform before any decision
+
+- Status: **unverified** · Owner: @pofallon · Role: release
+- Source: spec 017 FR-001..FR-006, FR-013, SC-001, SC-002, SC-005
+- Claim: One run freezes the candidate image with the docs, quickstart, announcement draft and ledger revisions, then rehearses on that image, per claimed platform: clean install from the quickstart, protected access, scoped sync, stale-data recovery, score explanation, one reviewed PR, a verified pass, an audit review, backup restore and upgrade. The operator steps run against a disposable real Gitea fleet the run creates. Timings, failures and sanitized artifacts are recorded, and the recommendation is no-go, hold or ready-for-owner-decision, never go.
+- Journey: A maintainer freezes a candidate and gets one rehearsed record of what a first-time self-hoster and an upgrading operator would hit, with a recommendation they can act on.
+- Implementation: `.github/workflows/go-no-go.yml`, `scripts/release/go_no_go.py`, `scripts/release/operator_rehearsal.py`, `scripts/quickstart/run_journey.py`, `scripts/ops/rehearse.py`
+- Existing tests:
+  - `backend/tests/unit/test_go_no_go.py` [mocked]: test_a_passing_pull_request_build_is_hold_never_go, test_a_failed_step_is_no_go_and_named, test_a_missing_platform_leg_report_or_step_is_no_go, test_a_report_for_another_candidate_is_refused, test_the_workflow_cannot_publish_anything
+  - `backend/tests/unit/test_operator_rehearsal.py` [mocked]
+  - `scripts/release/operator_rehearsal.py` [packaged]
+- Missing proof: The rehearsal against the final release digest (workflow_dispatch with the pushed digest) together with the same ten steps on an authorized real fleet behind a real proxy or OIDC provider (#251). Pull-request runs rehearse a local build, which is not a release digest, and a Gitea fleet on the runner, not GitHub.com.
+- Follow-up: #251
+- Evidence 1: 2026-12-17 [packaged] revision `0958269a49e89aa8ec94443e8e0067b433b3f509` digest `sha256:90c98b82c4fe6934ee486dcc7e2efffe853908de5784bb9f965834cd376a18bf`
+  - Environment: GitHub-hosted ubuntu-24.04 (amd64) and ubuntu-24.04-arm (arm64) runners, Go/no-go rehearsal workflow on PR #254; PR image hangar:rehearsal built from the merge ref 0958269 and loaded locally (never pushed); disposable Gitea 1.24.6 fleet on the runner, not GitHub.com. digest = the amd64 PR image's local image ID (arm64: sha256:ad7aa8bc342a0a5ec6295bca1f88995c24ab935e3ca4703b555236193297e1c2).
+  - Expected: Every step of the journey, operator and recovery rehearsals passes on both platforms against the frozen image, and the record recommends hold for a local build, never go.
+  - Observed: Both platforms passed every step: the 11 journey steps, the 9 operator steps (verified pass after the reviewer's merge in 2.1 s, stale-data recovery in about 21 s) and the recovery scenarios. The record recommended hold: local builds, not a release digest; 14 gating claims not verified; 12 unsupported promises; 4 owner-held items open. This is not the final digest or the authorized real fleet (#251).
+  - Steps:
+
+    ~~~text
+    go_no_go.py freeze; scripts/quickstart/run_journey.py; scripts/release/operator_rehearsal.py; scripts/ops/rehearse.py; go_no_go.py record; run https://github.com/get2knowio/hangar/actions/runs/49938535771, PR head a6a4d2d08a82eac61695a622e94f1e5fb9a26046
+    ~~~
+
+### GNG-DECISION-RECORD — Publication needs a signed decision record with separate promote and announce approvals
+
+- Status: **unverified** · Owner: @pofallon · Role: release
+- Source: spec 017 FR-008, FR-009, SC-003
+- Claim: The owner's decision record names the owner, scope, unresolved risks with who accepts them, public links, a rollback drill, tester feedback and coverage. check-decision refuses a promote approval for another digest, against a no-go, without a passing rollback drill, without tester feedback or with a blocking report or an unaccepted risk, and refuses an announce approval without the promote approval for the same digest, a verified post-promotion check, every coverage slot assigned, zero unsupported promises and every public link.
+- Journey: The owner reads the record, fills the decision, approves promotion and, only after the public check, approves the announcement.
+- Implementation: `docs/release/decision-record.template.toml`, `scripts/release/go_no_go.py`, `docs/release/go-no-go.md`
+- Existing tests:
+  - `backend/tests/unit/test_go_no_go.py` [mocked]: test_the_template_is_valid_and_approves_nothing, test_a_complete_record_approves_both, test_each_decision_rule_refuses, test_promote_can_be_approved_without_announce
+- Missing proof: No decision record has been signed: owner sign-off with both approvals is #251.
+- Follow-up: #251
+
+### GNG-PUBLIC-VERIFY — After promotion and before posting, the public digest and quickstart are the rehearsed ones
+
+- Status: **unverified** · Owner: @pofallon · Role: release
+- Source: spec 017 FR-010, SC-004
+- Claim: verify-public, anonymously and read-only, confirms the version tag resolves to the approved digest, the index lists every claimed platform, and docs/quickstart.md and both quickstart Compose files at the release tag are byte-identical to the frozen ones and pin the version.
+- Journey: Right after the owner promotes, a maintainer checks what a stranger would pull and read before anyone posts the announcement.
+- Implementation: `scripts/release/go_no_go.py`, `scripts/release/promotion.py`
+- Existing tests:
+  - `backend/tests/unit/test_go_no_go.py` [mocked]: test_verify_public_passes_when_everything_matches, test_verify_public_reports_each_mismatch, test_verify_public_network_error_exits_3
+- Missing proof: It has run only against a fake registry and fake file fetcher; no release has been promoted through the spec 005 pipeline yet (#216), and the post-promotion check of the first one is #251.
+- Follow-up: #251, #216
+
+### GNG-COVERAGE — Launch coverage is assigned and the pause, warn, withdraw and recovery triggers are defined
+
+- Status: **unverified** · Owner: @pofallon · Role: launch
+- Source: spec 017 FR-011, US5
+- Claim: Install failures, provider errors, incorrect writes and security reports each have a first-day and a first-week assignee, channel and response window, and docs/release/go-no-go.md defines when to pause outreach, warn operators, withdraw a release or publish recovery guidance and what each action is.
+- Journey: In the first day and week after the announcement, every report lands with a named person who knows which trigger it may pull.
+- Implementation: `docs/release/go-no-go.md`, `docs/release/decision-record.template.toml`
+- Existing tests:
+  - `backend/tests/unit/test_go_no_go.py` [mocked]: test_the_runbook_covers_every_area_window_and_action
+- Missing proof: The triggers and areas are written; nobody is assigned yet. Assignees for all eight area-and-window slots are the owner's (#251).
+- Follow-up: #251
+
+### GNG-PROMISES — The announcement makes no promise the ledger does not verify
+
+- Status: **unverified** · Owner: @pofallon · Role: launch
+- Source: spec 017 FR-007
+- Claim: Every promise in docs/release/announcement-draft.md names its ledger claim, and before an announce approval `go_no_go.py promises` lists none: each listed promise is proven or deleted.
+- Journey: A reader of the announcement can trust each sentence because each one points at verified evidence.
+- Implementation: `docs/release/announcement-draft.md`, `scripts/release/go_no_go.py`
+- Existing tests:
+  - `backend/tests/unit/test_go_no_go.py` [mocked]: test_promises_lists_unverified_and_unknown_claims_only, test_every_promise_in_the_draft_names_a_real_claim
+- Missing proof: Today all 12 claim-marked promises in the draft name unverified claims; each must be proven or removed before announcing (#251).
+- Follow-up: #251

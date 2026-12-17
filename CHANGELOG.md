@@ -14,6 +14,12 @@ _Changes landing on `main` that have not yet been released._
 
 ## 0.4.0 - 2026-12-16
 
+### Security — the image applies Debian security updates (#253)
+
+- The runtime stage runs `apt-get upgrade` on top of the digest-pinned `python:3.14-slim`, so
+  OS fixes Debian has published since the base image was built are in the release. The release
+  scan gate (fixable HIGH/CRITICAL findings block a release) failed without it.
+
 ### Fixed — a credential the provider rejected is a connection state (#210)
 
 - A connection whose token or App key still decrypts but which GitHub or Gitea refuses (401,
@@ -28,6 +34,21 @@ _Changes landing on `main` that have not yet been released._
   as a generic error.
 - **Migration `d4c1e8a7f3b6`** adds the nullable `connections.credential_rejected_at`
   (no backfill: nothing is inferred from earlier attempts).
+
+### Added — go/no-go rehearsal of a frozen candidate (spec 017)
+
+- **Go/no-go rehearsal** workflow (`.github/workflows/go-no-go.yml`): per claimed platform, freezes the
+  candidate (image, revision, docs, quickstart, announcement draft, ledger) and rehearses clean install,
+  protected access, scoped sync, stale-data recovery, score explanation, one reviewed PR, a verified
+  pass, the audit review, backup restore and upgrade on that image. The operator steps run against a
+  disposable real Gitea fleet the run creates (`scripts/release/operator_rehearsal.py`). It publishes
+  nothing; `workflow_dispatch` with a pushed digest rehearses a candidate unchanged.
+- **`scripts/release/go_no_go.py`**: `freeze`, `record` (recommendation `no-go`, `hold` or
+  `ready-for-owner-decision`, never `go`), `promises`, `check-decision` (separate promote and announce
+  approvals) and `verify-public` (read-only check of the public digest and quickstart after promotion).
+- **`docs/release/go-no-go.md`**: the procedure, launch coverage and the pause, warn, withdraw and
+  recovery-guidance triggers; a decision-record template, an announcement draft and a tester-feedback
+  template. The final-digest real-fleet rehearsal, testers and sign-off are the owner's (#251).
 
 ### Added — agents can open the fix PR Hangar previewed (spec 012)
 
@@ -279,7 +300,7 @@ every problem at startup and exits; fix the listed variables and restart.
 
 ## Released
 
-- **0.4.0** – 2026-12-16 – access boundary, agent access over MCP at `/mcp`, verified remediation, least-privilege first connection, first-run journey, operator docs (specs 003–016)
+- **0.4.0** – 2026-12-16 – access boundary, agent access over MCP at `/mcp`, verified remediation, least-privilege first connection, first-run journey, operator docs, go/no-go rehearsal (specs 003–017)
 - **0.3.11** – 2026-07-07
 - **0.3.10** – 2026-07-07 – auto-refresh a connection after connect / repo-select
 - **0.3.9** – 2026-07-07 – reconcile missing DB columns on startup
