@@ -181,9 +181,13 @@ def test_agent_findings_agree_with_the_ui_for_the_same_evaluation(app, repo_id) 
     token, _ = issue(app, ["gh-main", "gitea"])
     ui = app.get(f"/api/v1/repos/gh-main/{repo_id}").json()
     agent = _findings(app, token, "gh-main", repo_id, determinations=ALL, limit=100).json()
-    ui_checks = {c["id"]: c for g in ui["check_groups"] for c in g["checks"]}
+    # The agent surface carries the checks scored for the repo. Preview checks (#263) are shown
+    # on Repo Detail, labelled not scored, and are not agent findings until accepted.
+    ui_checks = {c["id"]: c for g in ui["check_groups"] for c in g["checks"] if c["scored"]}
+    preview = {c["id"] for g in ui["check_groups"] for c in g["checks"] if not c["scored"]}
     agent_checks = {f["check_id"]: f for f in agent["findings"]}
     assert set(ui_checks) == set(agent_checks)
+    assert preview and not preview & set(agent_checks)
     for cid, u in ui_checks.items():
         a = agent_checks[cid]
         assert (a["determination"], a["unknown_reason"], a["kind"], a["status"]) == (

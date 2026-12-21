@@ -25,6 +25,7 @@ from hangar.persistence.models import (
     PolicyRow,
     RemediationRow,
     RepoRow,
+    ScoreSetEventRow,
 )
 
 
@@ -225,22 +226,134 @@ async def get_policy(session: AsyncSession) -> Policy:
             row = await session.get(PolicyRow, "default")
             if row is None:
                 raise
+    return _policy_from_row(row)
+
+
+def _policy_from_row(row: PolicyRow) -> Policy:
+    # A policy stored before catalog versions existed (NULL) was reviewed against version 1.
     return Policy(
         id=row.id,
         name=row.name,
         entries=[PolicyEntry(**e) for e in (row.entries or [])],
+        catalog_version=row.catalog_version if row.catalog_version is not None else 1,
     )
 
 
-async def save_policy(session: AsyncSession, policy: Policy) -> None:
+async def get_policy_by_id(session: AsyncSession, policy_id: str) -> Policy | None:
+    """A stored policy by id, or None. The default policy is created on first read."""
+    if policy_id == "default":
+        return await get_policy(session)
+    row = await session.get(PolicyRow, policy_id)
+    return _policy_from_row(row) if row is not None else None
+
+
+async def list_policies(session: AsyncSession) -> list[Policy]:
+    """Every stored policy (the default one created on first read), default first."""
+    default = await get_policy(session)
+    rows = (
+        (await session.execute(select(PolicyRow).where(PolicyRow.id != "default"))).scalars().all()
+    )
+    return [default, *(_policy_from_row(r) for r in sorted(rows, key=lambda r: r.id))]
+
+
+async def save_policy(session: AsyncSession, policy: Policy, *, commit: bool = True) -> None:
     row = await session.get(PolicyRow, policy.id)
     entries = [e.model_dump() for e in policy.entries]
     if row is None:
-        session.add(PolicyRow(id=policy.id, name=policy.name, entries=entries))
+        session.add(
+            PolicyRow(
+                id=policy.id,
+                name=policy.name,
+                entries=entries,
+                catalog_version=policy.catalog_version,
+            )
+        )
     else:
         row.name = policy.name
         row.entries = entries
-    await session.commit()
+        row.catalog_version = policy.catalog_version
+    if commit:
+        await session.commit()
+
+
+# ------------------------------------------------------- per-repo acceptance (#263)
+async def set_repo_acceptance(
+    session: AsyncSession,
+    connection_id: str,
+    repo_id: str,
+    *,
+    accept: list[str],
+    withdraw: list[str],
+    actor: str,
+    at: datetime,
+) -> tuple[list[str], list[str]] | None:
+    """Add/remove preview-check acceptances on one repo, keyed by (id, connection_id).
+
+    Returns the ids actually added and actually removed (an id already in that state is a
+    no-op), or None when the repo is not cached on that connection. Does not commit.
+    """
+    row = await session.get(RepoRow, (repo_id, connection_id))
+    if row is None:
+        return None
+    current: dict = dict(row.accepted_checks or {})
+    added = [c for c in accept if c not in current]
+    removed = [c for c in withdraw if c in current]
+    for cid in added:
+        current[cid] = {"by": actor, "at": at.isoformat()}
+    for cid in removed:
+        current.pop(cid, None)
+    if added or removed:
+        row.accepted_checks = current or None
+    return added, removed
+
+
+# ------------------------------------------------------ score-set history (#263)
+async def append_score_set_event(session: AsyncSession, event: dict) -> dict:
+    """Append one scored-check-set change. Does not commit; returns the stored shape."""
+    row = ScoreSetEventRow(**event)
+    session.add(row)
+    await session.flush()
+    return score_set_event_dict(row)
+
+
+def score_set_event_dict(row: ScoreSetEventRow) -> dict:
+    return {
+        "id": row.id,
+        "timestamp": row.timestamp.isoformat(),
+        "actor": row.actor,
+        "scope": row.scope,
+        "policy_id": row.policy_id,
+        "connection_id": row.connection_id,
+        "repo_id": row.repo_id,
+        "added": list(row.added or []),
+        "removed": list(row.removed or []),
+        "catalog_version_before": row.catalog_version_before,
+        "catalog_version_after": row.catalog_version_after,
+        "annotation": row.annotation,
+    }
+
+
+async def list_score_set_events(
+    session: AsyncSession,
+    *,
+    connection_id: str | None = None,
+    repo_id: str | None = None,
+    limit: int = 100,
+) -> list[dict]:
+    """Newest first. With a repo, the events that changed THAT repo's scored set: its own
+    repo-scope events plus every install/policy-scope event (which applies to all repos)."""
+    stmt = select(ScoreSetEventRow)
+    if connection_id is not None and repo_id is not None:
+        stmt = stmt.where(
+            (ScoreSetEventRow.repo_id.is_(None))
+            | (
+                (ScoreSetEventRow.connection_id == connection_id)
+                & (ScoreSetEventRow.repo_id == repo_id)
+            )
+        )
+    stmt = stmt.order_by(ScoreSetEventRow.id.desc()).limit(limit)
+    rows = (await session.execute(stmt)).scalars().all()
+    return [score_set_event_dict(r) for r in rows]
 
 
 # --------------------------------------------------------------- remediations

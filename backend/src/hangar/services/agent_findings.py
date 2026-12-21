@@ -300,7 +300,11 @@ class RepoContext:
 
     @property
     def checks(self) -> list[dict[str, Any]]:
-        return [c for g in self.detail["check_groups"] for c in g["checks"]]
+        # The checks scored for this repo. Preview checks (issue #263) are shown on Repo Detail
+        # but are not part of the agent surface until an operator accepts them into the score.
+        return [
+            c for g in self.detail["check_groups"] for c in g["checks"] if c.get("scored", True)
+        ]
 
 
 def repo_not_found() -> Exception:

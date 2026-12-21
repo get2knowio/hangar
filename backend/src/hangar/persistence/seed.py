@@ -252,6 +252,7 @@ REPOS: list[_Repo] = [
             "signed_releases",
             "signed_commits",
             "ci_tests_on_pr",
+            "readme_badges",
         ],
         unknowns=["code_scanning", "secret_scanning"],
     ),
@@ -276,7 +277,7 @@ REPOS: list[_Repo] = [
         ci="none",
         alerts=dict(c=0, h=0, m=0, l=0),
         rel=None,
-        fails=["license", "readme", "description"],
+        fails=["license", "readme", "description", "readme_badges"],
         unknowns=[],
     ),
     dict(
@@ -295,6 +296,7 @@ REPOS: list[_Repo] = [
             "branch_protection",
             "binary_artifacts",
             "dangerous_workflow",
+            "readme_badges",
         ],
         unknowns=["two_fa"],
     ),
@@ -319,7 +321,7 @@ REPOS: list[_Repo] = [
         ci="pass",
         alerts=dict(c=0, h=0, m=0, l=1),
         rel=None,
-        fails=["license", "description", "templates", "contributing", "sbom"],
+        fails=["license", "description", "templates", "contributing", "sbom", "readme_badges"],
         unknowns=[],
     ),
     dict(
@@ -461,7 +463,14 @@ async def seed_if_empty(session: AsyncSession) -> bool:
         )
     if await session.get(PolicyRow, "default") is None:
         p = default_policy()
-        session.add(PolicyRow(id=p.id, name=p.name, entries=[e.model_dump() for e in p.entries]))
+        session.add(
+            PolicyRow(
+                id=p.id,
+                name=p.name,
+                entries=[e.model_dump() for e in p.entries],
+                catalog_version=p.catalog_version,
+            )
+        )
 
     await session.commit()
     return True

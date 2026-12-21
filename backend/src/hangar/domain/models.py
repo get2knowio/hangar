@@ -259,6 +259,30 @@ class UnmeasuredReason(StrEnum):
     no_measured_repos = "no_measured_repos"
 
 
+class CheckState(StrEnum):
+    """Where a catalog check stands in a policy (issue #263).
+
+    ``enabled`` checks are scored; ``disabled`` checks are neither evaluated into a score nor
+    shown as findings; ``preview`` checks are evaluated and their findings shown — failures
+    included (Constitution VIII) — but are in neither the numerator nor the denominator until
+    an operator accepts them into the score at some scope (Constitution II). A catalog check
+    with no entry in the stored policy is ``preview``: it was added to the catalog after the
+    policy was last reviewed, so it is neither silently scored nor silently hidden.
+    """
+
+    enabled = "enabled"
+    disabled = "disabled"
+    preview = "preview"
+
+
+class AcceptanceScope(StrEnum):
+    """Where a preview check is accepted into the score (issue #263)."""
+
+    install = "install"  # every policy; moves the policy's catalog version forward
+    policy = "policy"  # one named policy
+    repo = "repo"  # individual repos, e.g. to pilot a check before the rest of the fleet
+
+
 class CIStatus(StrEnum):
     passing = "pass"
     fail = "fail"
@@ -299,6 +323,9 @@ class Check(BaseModel):
     # Hangar-specific concept). This is the single source of truth — the README mirrors it, and
     # a test (tests/unit/test_catalog_doc_urls.py) fails if the two drift.
     doc_url: str | None = None
+    # The catalog version this check was introduced in (issue #263). A policy reviewed against
+    # an older catalog version has no entry for it, so the check starts in ``preview`` there.
+    introduced_in: int = 1
 
     def tier_for(self, granted: set[Capability]) -> RemediationTier:
         """Resolve the effective tier for a connection's granted capabilities (FR-010).
@@ -327,13 +354,23 @@ class Policy(BaseModel):
     id: str = "default"
     name: str = "Fleet baseline"
     entries: list[PolicyEntry] = Field(default_factory=list)
+    # The catalog version this policy was last reviewed/accepted against (issue #263). A policy
+    # stored before the field existed reads as 1, the first versioned catalog.
+    catalog_version: int = 1
 
     def entry(self, check_id: str) -> PolicyEntry | None:
         return next((e for e in self.entries if e.check_id == check_id), None)
 
-    def is_enabled(self, check_id: str) -> bool:
+    def state(self, check_id: str) -> CheckState:
+        """``enabled`` / ``disabled`` from the stored entry; no entry → ``preview`` (#263)."""
         e = self.entry(check_id)
-        return e.enabled if e else False
+        if e is None:
+            return CheckState.preview
+        return CheckState.enabled if e.enabled else CheckState.disabled
+
+    def is_enabled(self, check_id: str) -> bool:
+        """Whether the check is SCORED by this policy. A preview check (no entry) is not."""
+        return self.state(check_id) is CheckState.enabled
 
     def target(self, check_id: str) -> int | None:
         e = self.entry(check_id)
@@ -514,6 +551,13 @@ class Repo(BaseModel):
     # True when a webhook delivery changed a determination after the last full read, which
     # therefore no longer names one evaluated revision (``observed_revision`` was cleared).
     revision_superseded: bool = False
+    # Preview checks this repo opted into its own score (issue #263, per-repo acceptance).
+    # Only a check the policy leaves in ``preview`` is affected: an enabled check is scored
+    # anyway and a disabled one stays out. Written by the acceptance endpoints, never by sync.
+    accepted_checks: list[str] = Field(default_factory=list)
+    # check_id -> what the detector found, for checks whose evidence is specific to the repo
+    # (e.g. which badge is out of order). Shown as the finding's evidence; empty when none.
+    check_details: dict[str, str] = Field(default_factory=dict)
 
 
 # ---------------------------------------------------------------------- scores
@@ -536,6 +580,14 @@ class ScoreBreakdown(BaseModel):
     unmeasured_reason: UnmeasuredReason | None = None
     score_pct: int | None = None
     stale: bool = False
+    # Preview checks (issue #263): evaluated and shown, but in neither the numerator nor the
+    # denominator. ``preview`` counts them; ``preview_fail`` counts those that failed — never
+    # reported as passes.
+    preview: int = 0
+    preview_fail: int = 0
+    # Preview checks THIS repo accepted into its score, beyond the policy's scored set — so a
+    # repo scored against a different set of checks than the install baseline says so.
+    repo_accepted: list[str] = Field(default_factory=list)
 
 
 # -------------------------------------------------------------------- findings

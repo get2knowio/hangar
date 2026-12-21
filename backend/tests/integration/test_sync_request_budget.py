@@ -375,6 +375,10 @@ def _gitea(
         "topics": mock.get(f"{GITEA_API}/repos/acme/hangar/topics").mock(
             return_value=httpx.Response(200, json={"topics": ["homelab"]})
         ),
+        # readme_badges (#263) reads the README's text, remembered by blob SHA like the rest.
+        "readme": mock.get(f"{GITEA_API}/repos/acme/hangar/contents/README.md").mock(
+            return_value=httpx.Response(200, json=_b64("# hangar\n"))
+        ),
     }
     mock.route().mock(return_value=httpx.Response(404, json={"message": "Not Found"}))
     return routes
@@ -397,9 +401,11 @@ async def test_gitea_an_unchanged_repository_reads_no_tree_and_no_file(respx_moc
     assert second.observed_revision == HEAD
     assert "ci_tests_on_pr" not in second.fails  # still evaluated from the remembered text
     assert routes["tree"].call_count == 1 and routes["workflow"].call_count == 1
+    assert routes["readme"].call_count == 1  # an unchanged README is not read again
     assert not routes["topics"].called  # the repository body carried them
-    # repo, branch, tree, protection, releases, pulls, CI status + the workflow file …
-    assert first_meter.count == 8
+    # repo, branch, tree, protection, releases, pulls, CI status + the workflow file and the
+    # README (readme_badges) …
+    assert first_meter.count == 9
     # … and, unchanged: repo, branch, protection, releases, pulls, CI status.
     assert second_meter.count == 6
 

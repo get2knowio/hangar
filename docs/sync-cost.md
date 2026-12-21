@@ -13,7 +13,7 @@ to print them.
 
 | Repository shape | Before #226 | After #229 (first / unchanged) | Now: first read | Now: unchanged repo, next cycle |
 |---|---|---|---|---|
-| Typical (README, LICENSE, CONTRIBUTING, a lockfile, Dependabot config, one workflow, source; protected branch) | 50 requests, every cycle | 16 / 13 (2 quota-consuming) | 16 requests (15, plus the dependency-graph read from #110) | 13 requests, of which 12 are `304 Not Modified`; **1 quota-consuming** (was 49) |
+| Typical (README, LICENSE, CONTRIBUTING, a lockfile, Dependabot config, one workflow, source; protected branch) | 50 requests, every cycle | 16 / 13 (2 quota-consuming) | 17 requests (15, plus the dependency-graph read from #110 and the README blob `readme_badges` reads, #263) | 13 requests, of which 12 are `304 Not Modified`; **1 quota-consuming** (was 49) |
 | No readable head commit, unprotected branch (every endpoint but a few 404s) | 65 | 65 / 65 | 13 | 13 |
 
 Figures include the organization read (`/orgs/{org}`, for the 2FA check) each repository's
@@ -29,7 +29,7 @@ fails by name):
 | `GET /repos/{o}/{r}` | 1 × 200 | 1 × 304 |
 | `GET …/commits/{branch}` (head commit) | 1 × 200 | 1 × 304 |
 | `GET …/git/trees/{sha}?recursive=1` | 1 × 200 | — (same head SHA) |
-| `GET …/git/blobs/{sha}` (workflow, Dependabot config) | 2 × 200 | — (same blob SHAs) |
+| `GET …/git/blobs/{sha}` (workflow, Dependabot config, README for `readme_badges`) | 3 × 200 | — (same blob SHAs) |
 | `GET …/branches/{branch}/protection` (also answers signed commits) | 1 × 200 | 1 × 304 |
 | `GET …/actions/permissions/workflow` | 1 × 200 | 1 × 304 |
 | `GET …/code-scanning/analyses` | 1 × 200 | 1 × 304 |
@@ -41,7 +41,7 @@ fails by name):
 | `GET …/automated-security-fixes` | 1 × 200 | 1 × 304 |
 | `GET …/dependency-graph/compare/{head}...{head}` (#110) | 1 × 200 | 1 × 304 |
 | `GET /orgs/{org}` | 1 × 200 | 1 × 304 |
-| **Total** | **16** | **13 (1 quota-consuming)** |
+| **Total** | **17** | **13 (1 quota-consuming)** |
 
 A read that answers 404 has no body to revalidate, so it is sent unconditionally and costs
 quota on every cycle. On a real repository each absent resource adds one: an unprotected
@@ -56,7 +56,7 @@ Where the saving comes from:
    `SECURITY.md`, Dependabot/Renovate configs, lockfiles, …), the workflow list and the
    binary-artifact scan come from that one tree instead of one contents probe per path.
    Files whose *content* is evaluated (workflows, Dependabot config, Dockerfile, the
-   suppressions file) are read as blobs by object id and cached per connection, so an
+   suppressions file, the README for `readme_badges`) are read as blobs by object id and cached per connection, so an
    unchanged file is never read twice.
 2. **Unchanged commit, unchanged tree.** The tree is cached by `(connection, repository)`
    against the head SHA; when the head has not moved, no tree or blob is re-read.
@@ -130,7 +130,7 @@ existing `HANGAR_SYNC_REPOS_PER_CYCLE` (default 100) still applies on top.
 | Per-cycle allowance | 5,000 × 0.8 × 300 ÷ 3600 ≈ **333** quota-consuming requests |
 | Poller spend per hour | 12 cycles × 333 ≈ 4,000, plus at most one repository's overshoot per cycle |
 | Reserve never spent by the poller | 5,000 − 4,000 = **1,000** per hour |
-| Cold start, typical repositories (17 each) | ~20 repositories per cycle → 50 repositories in ~3 cycles (15 min), 100 in ~5 (25 min) |
+| Cold start, typical repositories (18 each) | ~18 repositories per cycle → 50 repositories in ~3 cycles (15 min), 100 in ~6 (30 min) |
 | Steady state, unchanged typical repositories (2 each) | the 100-repository cap (~200 requests) binds before the allowance: a fleet of up to 100 repositories per connection is refreshed every cycle |
 
 A connection with more than 100 repositories is rotated: at the default cap it is fully
@@ -166,7 +166,7 @@ target (a few reads each) and is bounded the same way: a target at the floor is 
 ## Gitea
 
 Gitea reports no rate-limit headers, so only `HANGAR_SYNC_REPOS_PER_CYCLE` bounds it (at the
-default, at most ~100 × 8 = 800 requests per cycle, ~600 when nothing changed). File checks
+default, at most ~100 × 9 = 900 requests per cycle, ~600 when nothing changed). File checks
 use the same approach: one branch read for the head commit, one
 `git/trees/{sha}?recursive=true` read, and per-file reads pinned to `?ref={sha}`. A tree that
 is truncated, or whose `total_count` exceeds the entries returned, is treated as partial:
@@ -181,14 +181,16 @@ root-directory read as on GitHub.
 
 | Gitea repository (mocked, `test_sync_request_budget.py`; the "Now" figures are 1 higher when the body carries no `topics`) | Before | Now: first read | Now: unchanged |
 |---|---|---|---|
-| Typical (README, one workflow; topics in the body) | 9, every cycle | 8: repo, branch, tree, protection, latest release, pulls, CI status, the workflow | 6: repo, branch, protection, latest release, pulls, CI status |
+| Typical (README, one workflow; topics in the body) | 9, every cycle | 9: repo, branch, tree, protection, latest release, pulls, CI status, the workflow, the README text (`readme_badges`, #263) | 6: repo, branch, protection, latest release, pulls, CI status |
 | Empty (branch 404, root 404) | 68, every cycle | 7: repo, branch, root, protection, latest release, pulls, CI status | 7 |
 
 The same counts were measured against a real Gitea 1.24.6 server by the `gitea-live` CI job
 ([`scripts/qualify/gitea_request_cost.py`](../scripts/qualify/gitea_request_cost.py), which
 fails if an unchanged repository re-reads its tree or files, reaches different
 determinations, or if an empty repository is probed path by path): a typical repository cost
-8 requests, then 6 unchanged; an empty one 7, its root directory answering 404. That job
+8 requests, then 6 unchanged; an empty one 7, its root directory answering 404. That
+measurement predates `readme_badges` (#263), which adds one README text read to a first read
+(9 in the mocked table above); an unchanged README is still not read again. That job
 runs on every pull request against a fresh container, not an operator's instance.
 
 ## The evaluated revision (#222)

@@ -1,17 +1,41 @@
 /* Check catalog & policy (/catalog) — grouped checks, enable toggles, tier badges,
    cooldown target, per-check pass-rate bar. Edits recompute the scorecard live
-   (Constitution IV, SC-005). */
+   (Constitution IV, SC-005). Checks added since the policy was last reviewed are preview
+   (issue #263): listed in a "new checks" notice, labelled, never scored until an operator
+   accepts them — with the impact previewed before the confirm. */
 
-import { useEffect } from "react";
+import { useEffect, useState } from "react";
 import { useLocation } from "react-router-dom";
+import {
+  AcceptanceDialog,
+  type AcceptancePlan,
+  PreviewChip,
+  ScoreHistory,
+  acceptanceButtonStyle,
+} from "../components/CheckAcceptance";
 import { ErrorState } from "../components/ErrorState";
 import { hygColor } from "../lib/status";
-import { useCatalog, usePolicyPatch } from "../lib/api";
+import { useCatalog, usePolicyPatch, useScoreHistory } from "../lib/api";
+
+const ACCEPT_BTN = {
+  ...acceptanceButtonStyle,
+  padding: "4px 10px",
+  fontSize: 11,
+  background: "var(--surface-2)",
+  color: "var(--fg)",
+  border: "1px solid var(--border)",
+} as const;
+
+function installPlan(checkIds: string[]): AcceptancePlan {
+  return { body: { scope: "install", check_ids: checkIds } };
+}
 
 export function Catalog() {
   const { data, isLoading, isError, error, refetch } = useCatalog();
   const patch = usePolicyPatch();
+  const history = useScoreHistory();
   const { hash } = useLocation();
+  const [accepting, setAccepting] = useState<{ title: string; plan: AcceptancePlan } | null>(null);
 
   // Repo Detail links each finding to `/catalog#check-<id>`; land on that row once it renders.
   useEffect(() => {
@@ -38,6 +62,75 @@ export function Catalog() {
         The catalog is data, not UI. Toggle a check into the fleet-wide policy or set its target — the
         scorecard recomputes live.
       </p>
+
+      {data.preview_count > 0 && (
+        <section
+          aria-labelledby="new-checks-heading"
+          data-testid="new-checks-notice"
+          style={{
+            border: "1px solid var(--warn)",
+            background: "var(--warn-bg)",
+            borderRadius: 8,
+            padding: "12px 16px",
+            marginBottom: 22,
+          }}
+        >
+          <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 12 }}>
+            <h2 id="new-checks-heading" style={{ margin: 0, fontSize: 14, fontWeight: 700 }}>
+              {data.preview_count} new check{data.preview_count === 1 ? "" : "s"} since your policy
+            </h2>
+            {data.preview_count > 1 && (
+              <button
+                type="button"
+                style={ACCEPT_BTN}
+                onClick={() =>
+                  setAccepting({
+                    title: `Accept ${data.preview_count} new checks`,
+                    plan: installPlan(data.new_checks.map((c) => c.id)),
+                  })
+                }
+              >
+                Accept all…
+              </button>
+            )}
+          </div>
+          <p style={{ margin: "4px 0 10px", fontSize: 12, color: "var(--fg-2)" }}>
+            Your policy covers catalog version {data.policy_catalog_version}; the catalog is at version{" "}
+            {data.catalog_version}. These checks are evaluated and shown on every repo, but no score
+            counts them until you accept them — fleet-wide here, or for one repo from its page.
+          </p>
+          <ul style={{ margin: 0, padding: 0, listStyle: "none" }}>
+            {data.new_checks.map((c) => (
+              <li
+                key={c.id}
+                data-testid={`new-check-${c.id}`}
+                style={{ display: "flex", alignItems: "center", gap: 10, padding: "5px 0", fontSize: 12 }}
+              >
+                <span style={{ fontWeight: 600 }}>{c.label}</span>
+                <span style={{ color: "var(--muted)" }}>{c.group}</span>
+                <span
+                  className="mono"
+                  style={{ fontSize: 9, color: "var(--muted)", border: "1px solid var(--border)", borderRadius: 3, padding: "1px 6px", textTransform: "uppercase" }}
+                >
+                  {c.tier_label}
+                </span>
+                <span style={{ color: "var(--muted)", fontSize: 11 }}>
+                  catalog v{c.introduced_in}
+                  {c.repo_accepted_count ? ` · accepted by ${c.repo_accepted_count} repo${c.repo_accepted_count === 1 ? "" : "s"}` : ""}
+                </span>
+                <button
+                  type="button"
+                  style={{ ...ACCEPT_BTN, marginLeft: "auto" }}
+                  aria-label={`Accept ${c.label} into the score`}
+                  onClick={() => setAccepting({ title: `Accept “${c.label}” fleet-wide`, plan: installPlan([c.id]) })}
+                >
+                  Accept…
+                </button>
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
 
       {(data.groups ?? []).map((grp) => (
         <div key={grp.group} style={{ marginBottom: 22 }}>
@@ -72,6 +165,16 @@ export function Catalog() {
                     borderBottom: "1px solid var(--border-2)",
                   }}
                 >
+                  {c.state === "preview" ? (
+                    <button
+                      type="button"
+                      style={{ ...ACCEPT_BTN, flex: "none", width: 64, padding: "3px 0" }}
+                      aria-label={`Accept ${c.label} into the score`}
+                      onClick={() => setAccepting({ title: `Accept “${c.label}” fleet-wide`, plan: installPlan([c.id!]) })}
+                    >
+                      Accept…
+                    </button>
+                  ) : (
                   <button
                     type="button"
                     role="switch"
@@ -95,7 +198,8 @@ export function Catalog() {
                   >
                     <div style={{ width: 15, height: 15, borderRadius: "50%", background: "#fff", boxShadow: "0 1px 2px rgba(0,0,0,.3)" }} />
                   </button>
-                  <div style={{ flex: 1, minWidth: 0, opacity: c.enabled ? 1 : 0.45 }}>
+                  )}
+                  <div style={{ flex: 1, minWidth: 0, opacity: c.enabled || c.state === "preview" ? 1 : 0.45 }}>
                     <div style={{ display: "flex", alignItems: "center", gap: 9 }}>
                       <span style={{ fontWeight: 600, fontSize: 13 }}>{c.label}</span>
                       {c.doc_url && (
@@ -132,9 +236,18 @@ export function Catalog() {
                       >
                         {c.tier_label}
                       </span>
+                      {c.state === "preview" && <PreviewChip />}
                     </div>
                     <div className="mono" style={{ fontSize: 11, color: "var(--muted)", marginTop: 2 }}>
                       {c.id}
+                      {c.state === "preview" && (
+                        <span style={{ fontFamily: "inherit" }}>
+                          {" "}
+                          · new in catalog v{c.introduced_in} · fails on {c.fail_count ?? 0} repo
+                          {c.fail_count === 1 ? "" : "s"}
+                          {c.repo_accepted_count ? ` · accepted by ${c.repo_accepted_count}` : ""}
+                        </span>
+                      )}
                     </div>
                     {observations.length > 0 && (
                       <details style={{ marginTop: 4, fontSize: 11, color: "var(--muted)" }}>
@@ -194,6 +307,23 @@ export function Catalog() {
           </div>
         </div>
       ))}
+
+      <section aria-labelledby="score-history-heading" style={{ marginTop: 10 }}>
+        <h2
+          id="score-history-heading"
+          style={{ fontSize: 11, fontWeight: 700, textTransform: "uppercase", letterSpacing: "0.06em", color: "var(--muted)", margin: "0 0 8px" }}
+        >
+          Score history
+        </h2>
+        <ScoreHistory
+          events={history.data?.events ?? []}
+          empty="No change to the scored check set yet."
+        />
+      </section>
+
+      {accepting && (
+        <AcceptanceDialog title={accepting.title} plan={accepting.plan} onClose={() => setAccepting(null)} />
+      )}
     </div>
   );
 }

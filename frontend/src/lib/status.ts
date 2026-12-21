@@ -138,6 +138,9 @@ export function scoreExplanation(score: ScoreBreakdown | null | undefined): stri
   const parts = [`${score.numerator} ÷ ${score.denominator} scored`];
   if (score.coverage_pct != null) parts.push(`coverage ${score.coverage_pct}%`);
   if (score.suppressed) parts.push(`${score.suppressed} suppressed`);
+  if (score.repo_accepted?.length) parts.push(`${score.repo_accepted.length} accepted for this repo`);
+  // Preview checks (issue #263) are evaluated but in neither side of the fraction.
+  if (score.preview) parts.push(`${score.preview} preview, not scored`);
   if (score.stale) parts.push("stale");
   return parts.join(" · ");
 }

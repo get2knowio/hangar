@@ -34,6 +34,7 @@ from hangar.domain.models import (
     UnknownReason,
 )
 from hangar.domain.repo_config import HangarRepoConfig
+from hangar.providers import readme_badges
 from hangar.providers.base import CheckObservation
 from hangar.providers.tree import TreeIndex, build_tree_index, object_id
 
@@ -182,7 +183,7 @@ _TREE_PATHS = frozenset(
     [p for paths in _FILE_CHECKS.values() for p in paths]
     + _SBOM_FILE_CANDIDATES
     + list(_CONVENTIONAL_CONFIGS)
-    + [_DOCKERFILE, _SUPPRESSIONS_FILE]
+    + [_DOCKERFILE, _SUPPRESSIONS_FILE, readme_badges.RUST_MARKER]
 )
 
 
@@ -393,6 +394,26 @@ async def interrogate_repo(
     # evaluated — freshly, or carried forward from the snapshot a 304 revalidated). A catalog
     # check outside this set is `unknown`/`not_evaluated`, never a pass by omission (#204).
     evaluated = set(_METADATA_CHECKS) | dyn_evaluated
+
+    # readme_badges (catalog v2, #263) cross-checks the README's badges against this same
+    # interrogation's findings, so it runs last. The README is read from the head commit's
+    # tree and blob cache (#226): an unchanged README costs no request.
+    details: dict[str, str] = {}
+    outcome, reason, detail = await readme_badges.detect(
+        files,
+        can_files=Capability.read_files in granted,
+        fails=set(fails),
+        unknowns=set(unknowns),
+        evaluated=evaluated,
+        license_spdx=license_spdx,
+    )
+    evaluated.add(readme_badges.CHECK_ID)
+    if outcome == "fail":
+        fails.append(readme_badges.CHECK_ID)
+    elif outcome == "unknown":
+        unknowns[readme_badges.CHECK_ID] = reason or UnknownReason.undeterminable
+    if detail:
+        details[readme_badges.CHECK_ID] = detail
     return Repo(
         id=repo_ref,
         connection_id=connection.id,
@@ -417,6 +438,7 @@ async def interrogate_repo(
             else (previous.provider_repo_id if previous is not None else None)
         ),
         observed_revision=head.sha,
+        check_details=details,
     )
 
 
@@ -1715,5 +1737,10 @@ OBSERVATIONS: dict[str, CheckObservation] = {
         "Default-branch tree (one read at the head commit): `CONTRIBUTING.md` at the root, `.github/` or `docs/`",
         _FILES,
         _NO_FILES,
+    ),
+    "readme_badges": CheckObservation(
+        "README text (blob at the head commit, remembered by SHA): a `<!-- Badges -->` block under the title, badges in order (release, CI, CodeQL, coverage, security policy, license, then MSRV for a `Cargo.toml` crate), cross-checked against `.github/workflows/*`, `code_scanning`, `security_md` and the detected license; vanity or hard-coded status badges fail",
+        _FILES,
+        "unknown (missing_permission) without file reads or on a 403; undeterminable when a cross-check cannot be settled (e.g. any coverage badge, whose gating Hangar cannot observe)",
     ),
 }

@@ -10,7 +10,7 @@ from __future__ import annotations
 
 from datetime import UTC, datetime
 
-from hangar.domain.checks import GROUPS
+from hangar.domain.checks import GROUPS, all_checks
 from hangar.domain.models import (
     Determination,
     FindingStatus,
@@ -30,8 +30,10 @@ from hangar.domain.policy import (
     RemediationMap,
     breakdown_from,
     determination,
-    enabled_checks,
     evidence_for,
+    repo_accepted_beyond_policy,
+    repo_preview_checks,
+    repo_scored_checks,
 )
 from hangar.persistence.models import RemediationRow
 from hangar.providers.base import provider_name
@@ -209,16 +211,23 @@ def build_repo_detail(
     rem_pr_numbers: dict[tuple[str, str, str], int | None],
     records: dict[str, RemediationRow] | None = None,
 ) -> dict:
-    checks = enabled_checks(policy)
+    # Scored checks (the policy's enabled ones plus any preview check this repo accepted) and
+    # the repo's remaining preview checks: shown, labelled, never scored (issue #263).
+    scored_ids = {c.id for c in repo_scored_checks(repo, policy)}
+    preview_ids = {c.id for c in repo_preview_checks(repo, policy)}
+    accepted_here = set(repo_accepted_beyond_policy(repo, policy))
+    checks = [c for c in all_checks() if c.id in scored_ids or c.id in preview_ids]
     read_only = not connection.writes
 
     groups = []
     dets: list[tuple[Determination, UnknownReason | None]] = []
+    preview_dets: list[tuple[Determination, UnknownReason | None]] = []
     for g in GROUPS:
         group_checks = []
         for c in (x for x in checks if x.group == g):
             det, reason = determination(repo, c.id, remediations)
-            dets.append((det, reason))
+            scored = c.id in scored_ids
+            (dets if scored else preview_dets).append((det, reason))
             status = status_for(det)
             tier = c.tier_for(connection.granted_capabilities)
             row = (records or {}).get(c.id)
@@ -258,6 +267,12 @@ def build_repo_detail(
                     "primary_action": primary,
                     "secondary_action": secondary,
                     "remediation": record,
+                    # Issue #263: where the check stands in the policy, whether it counts in
+                    # this repo's score, and at which scope a preview check was accepted.
+                    "policy_state": policy.state(c.id).value,
+                    "scored": scored,
+                    "accepted_scope": "repo" if c.id in accepted_here else None,
+                    "introduced_in": c.introduced_in,
                 }
             )
         if group_checks:
@@ -268,6 +283,8 @@ def build_repo_detail(
         dets,
         stale=is_stale(repo.last_evaluated_at),
         awaiting_evaluation=repo.evaluated is None,
+        preview=preview_dets,
+        repo_accepted=repo_accepted_beyond_policy(repo, policy),
     )
     suppressed_count = score.suppressed
 
