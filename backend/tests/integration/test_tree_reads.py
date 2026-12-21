@@ -364,13 +364,16 @@ async def test_gitea_reads_the_head_tree_and_records_the_revision(respx_mock, pa
     contents = _contents_calls(respx_mock)
     assert all(r.url.params.get("ref") == HEAD for r in contents)
     probed = {r.url.path.split("/contents/", 1)[1] for r in contents}
-    assert "README.md" not in probed
+    # README.md's presence is answered by the tree; its one contents read is for its TEXT
+    # (readme_badges, #263), pinned to the head commit like every other read.
+    assert sum(1 for r in contents if r.url.path.endswith("/contents/README.md")) == 1
     assert "readme" not in repo.fails and "ci_tests_on_pr" not in repo.fails
     assert {"security_md", "lockfile"} <= set(repo.fails)
     if partial:
         # A tree shorter than its total count is partial: absences are read directly.
         assert "SECURITY.md" in probed
     else:
-        assert probed == {".gitea/workflows/ci.yml"}
-        # repo, branch, tree, topics, protection, releases, pulls, CI status + one workflow.
-        assert meter.count == 9
+        assert probed == {".gitea/workflows/ci.yml", "README.md"}
+        # repo, branch, tree, topics, protection, releases, pulls, CI status + one workflow
+        # + the README's text.
+        assert meter.count == 10

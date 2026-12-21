@@ -174,6 +174,10 @@ def observe(client: TestClient) -> dict:
                                 "unknown_reason",
                                 "evidence",
                                 "tier_label",
+                                # Preview state (issue #263): what the UI labels.
+                                "policy_state",
+                                "scored",
+                                "accepted_scope",
                             )
                         }
                         for c in g["checks"]

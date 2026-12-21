@@ -48,7 +48,8 @@ API = "https://api.github.com"
 _PER_PAGE = 100
 
 # The bounds this change establishes (asserted below; documented in docs/sync-cost.md).
-TYPICAL_FIRST_READ = 16  # was 50 before #226; 15 after #226, +1 dependency-graph read (#110)
+# was 50 before #226; 15 after #226, +1 dependency-graph read (#110), +1 README blob (#263)
+TYPICAL_FIRST_READ = 17
 TYPICAL_UNCHANGED_HTTP = 13  # was 50; 12 of the 13 are revalidations (304), incl. the #110 read
 TYPICAL_UNCHANGED_QUOTA = 1  # was 49 (2 after #229): the 204 vulnerability-alerts read
 EMPTY_FALLBACK = 13  # was 65: one root-directory read settles the ~50 per-path probes
@@ -379,7 +380,8 @@ _FIRST_TYPICAL = {
     ("/repos/{r}", 200): 1,
     ("/repos/{r}/commits/main", 200): 1,
     ("/repos/{r}/git/trees/{sha}", 200): 1,
-    ("/repos/{r}/git/blobs/{sha}", 200): 2,  # the workflow and the Dependabot config
+    # the workflow, the Dependabot config and the README (readme_badges, #263)
+    ("/repos/{r}/git/blobs/{sha}", 200): 3,
     ("/repos/{r}/branches/main/protection", 200): 1,  # also answers signed_commits
     ("/repos/{r}/actions/permissions/workflow", 200): 1,
     ("/repos/{r}/code-scanning/analyses", 200): 1,

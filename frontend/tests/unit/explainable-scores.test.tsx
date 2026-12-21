@@ -85,7 +85,8 @@ describe("explainable scores — shared hand-calculated fixture", () => {
     expect(screen.queryByText("100%")).toBeNull();
     expect(screen.getByText("84%").closest("[title]")).toHaveAttribute(
       "title",
-      "26 ÷ 31 scored · coverage 97% · 2 suppressed",
+      // readme_badges is a preview check (catalog v2, #263): named, never in the fraction.
+      "26 ÷ 31 scored · coverage 97% · 2 suppressed · 1 preview, not scored",
     );
   });
 
@@ -99,6 +100,11 @@ describe("explainable scores — shared hand-calculated fixture", () => {
     expect(within(breakdown).getByText("1 fix PR open")).toBeInTheDocument();
     expect(within(breakdown).queryByText(/simulated fix/)).toBeNull();
     expect(within(breakdown).getByText("1 unknown: 1 missing permission")).toBeInTheDocument();
+    // The preview check is shown and labelled, and counted apart from the score (#263).
+    expect(within(breakdown).getByTestId("score-preview")).toHaveTextContent("1 preview check not scored");
+    expect(within(screen.getByTestId("check-row-readme_badges")).getByTestId("preview-chip")).toHaveTextContent(
+      "Preview · not scored",
+    );
     // Each finding links to its catalog entry.
     expect(screen.getByRole("link", { name: "license" })).toHaveAttribute("href", "/catalog#check-license");
     expect(screen.getByTestId("determination-license")).toHaveTextContent("Fix PR open");

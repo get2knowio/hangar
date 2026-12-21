@@ -61,11 +61,13 @@ For one repo, with the active policy:
 
 ```
 enabled      = checks enabled in the policy
+             + preview checks this repo accepted into its own score
 suppressed   = enabled checks the repo ignores via .hangar.json
 denominator  = enabled − suppressed
 numerator    = verified_pass + remediated
 score        = round(numerator ÷ denominator × 100)
 coverage     = round((denominator − unknown) ÷ denominator × 100)
+preview      = preview checks evaluated for the repo — in neither numerator nor denominator
 ```
 
 Unknowns stay in the denominator: a check Hangar cannot see lowers the score rather than
@@ -89,6 +91,72 @@ reason and the UI shows `—` / *not measured*:
 **Fleet compliance** is the rounded mean of the measured repos' scores; unmeasured repos are
 excluded and counted separately (`measured_repo_count` vs `repo_count`). **Clear** counts
 measured repos scoring 85% or more.
+
+## Catalog versions and preview checks
+
+The check catalog is versioned (issue [#263](https://github.com/get2knowio/hangar/issues/263)).
+Each check records the catalog version it was introduced in, and the stored policy records the
+version it was last reviewed against (`catalog_version`). The 33 checks that existed when
+versioning started are **version 1**; `readme_badges` is **version 2**.
+
+### Preview
+
+A catalog check the stored policy has **no entry for** is in **preview**. That is what every
+check added after your policy was last reviewed looks like after an upgrade.
+
+- It is **evaluated** on every sync, and its findings appear on Repo Detail, labelled
+  *Preview · not scored*. Failures stay visible (the Scorecard lists preview checks and their
+  failure counts; the catalog shows a fail count per check).
+- It is in **neither the numerator nor the denominator**. The breakdown reports it separately:
+  `preview` counts the repo's preview checks and `preview_fail` how many of them failed. A
+  preview check is never counted as a pass.
+- A check the policy has an entry for keeps that entry's state: `enabled` (scored) or
+  `disabled` (not evaluated into anything).
+
+A new install's policy scores the checks of the **baseline** catalog version (1) and nothing
+later, so a fresh install and an upgraded install report the same scored set. Before
+versioning, a fresh install enabled every catalog check on first read while an older install
+silently treated a check it had no entry for as disabled — `dependency_graph` (#110) was hidden
+on every install created before it shipped. Under the new rule `dependency_graph` is in preview
+on those installs, and `readme_badges` is in preview everywhere.
+
+The catalog page shows **"N new checks since your policy"** with each preview check's group and
+tier (`GET /api/v1/catalog` → `new_checks`, `preview_count`, `catalog_version`,
+`policy_catalog_version`).
+
+### Accepting a preview check into the score
+
+Accepting is an operator action (Constitution II). Hangar never does it on upgrade. There are
+three scopes:
+
+| Scope | What changes | When to use it |
+|---|---|---|
+| `install` | Every policy gets an enabled entry for the check, and the policy's `catalog_version` moves forward once every check up to a version has an entry. | The usual case: adopt the new check fleet-wide. |
+| `policy` | One named policy (`policy_id`, default `default`). With a single policy this is the same change as `install`; the scope exists so a multi-policy model needs no new endpoint. | Once there is more than the default policy. |
+| `repo` | The named repos score the check; every other repo keeps it in preview. | Piloting a check where it is known to fit, before the rest of the fleet. |
+
+Before confirming, the UI shows the **impact**: which repos' scored sets change, each repo's
+score before and after and the difference, and the fleet compliance before and after
+(`POST /api/v1/policy/acceptance/preview`, which changes nothing). Confirming is
+`POST /api/v1/policy/acceptance` with the same body. A per-repo acceptance can be withdrawn
+(`POST /api/v1/policy/acceptance/withdraw`, with its own dry run). Toggling a preview check on
+or off in the catalog (`PATCH /api/v1/policy`) also gives it a policy entry.
+
+Wherever repos are scored against different sets of checks, the breakdown says so:
+`repo_accepted` names the preview checks a repo scores beyond the policy, and Repo Detail marks
+those findings *Accepted for this repo*. Narrower scopes are for rollout, not for leaving
+repos permanently behind: the fleet figure averages repos whose denominators may differ, and
+each repo's breakdown names its difference.
+
+### Score history annotations
+
+Every change to a scored check set is recorded with who made it and when, and an annotation
+such as `+1 check (readme_badges)` (`GET /api/v1/policy/history`; Repo Detail shows the entries
+that apply to that repo as `score_history`). A drop caused by a new rule then reads as a rule
+change, not as repos getting worse. Hangar keeps no time series of scores today, so these
+entries are the score history: each one marks the point where the scored set changed. They are
+written for an acceptance at any scope, a withdrawal, and a policy toggle that adds or removes a
+scored check (a target change writes none).
 
 ## `.hangar.json` — validation, reasons and re-evaluation
 

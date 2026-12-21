@@ -1,8 +1,17 @@
 /* Repo drill-down (/repos/:connectionId/:id) — header, activity strip, grouped policy checks with the
-   remediation control + remediation-pending overlay (Story 3; FR-005a, FR-011–FR-018). */
+   remediation control + remediation-pending overlay (Story 3; FR-005a, FR-011–FR-018). Preview
+   checks (issue #263) are shown, labelled "Preview · not scored", and can be accepted into this
+   repo's own score — or withdrawn from it — after an impact preview. */
 
-import { useEffect } from "react";
+import { useEffect, useState } from "react";
 import { Link, useLocation, useNavigate, useParams } from "react-router-dom";
+import {
+  AcceptanceDialog,
+  type AcceptancePlan,
+  PreviewChip,
+  ScoreHistory,
+  acceptanceButtonStyle,
+} from "../components/CheckAcceptance";
 import { ErrorState } from "../components/ErrorState";
 import { RemediationControl, RemediationStatus } from "../components/RemediationControl";
 import { TierBadge } from "../components/widgets";
@@ -33,6 +42,7 @@ export function RepoDetail() {
   const navigate = useNavigate();
   const { data, isLoading, isError, error, refetch } = useRepoDetail(connectionId, id);
   const { hash, key: locationKey } = useLocation();
+  const [accepting, setAccepting] = useState<{ title: string; plan: AcceptancePlan } | null>(null);
 
   // Deep link to one check (`#check-<id>`, used by the first-run guide): once the checks have
   // rendered, bring that row into view and move focus to it, so a reload or a shared link lands
@@ -223,6 +233,10 @@ export function RepoDetail() {
                       <span data-testid={`determination-${c.id}`} style={{ fontSize: 10, color: v.color }}>
                         {determinationLabel(c.determination, c.unknown_reason)}
                       </span>
+                      {c.scored === false && <PreviewChip />}
+                      {c.accepted_scope === "repo" && (
+                        <PreviewChip label="Preview · accepted for this repo" />
+                      )}
                       <Link
                         to={`/catalog#check-${c.id}`}
                         className="mono"
@@ -235,6 +249,40 @@ export function RepoDetail() {
                     <div style={{ fontSize: 11, color: "var(--muted)", marginTop: 2 }}>{c.evidence}</div>
                     <RemediationStatus check={c} />
                   </div>
+                  {c.policy_state === "preview" && (
+                    <button
+                      type="button"
+                      style={{
+                        ...acceptanceButtonStyle,
+                        padding: "4px 10px",
+                        fontSize: 11,
+                        background: "var(--surface-2)",
+                        color: "var(--fg)",
+                        border: "1px solid var(--border)",
+                      }}
+                      aria-label={
+                        c.accepted_scope === "repo"
+                          ? `Withdraw ${c.label} from this repo's score`
+                          : `Accept ${c.label} into this repo's score`
+                      }
+                      onClick={() => {
+                        const repos = [{ connection_id: connectionId!, repo_id: data.id! }];
+                        setAccepting(
+                          c.accepted_scope === "repo"
+                            ? {
+                                title: `Withdraw “${c.label}” from ${data.id}`,
+                                plan: { withdraw: true, body: { check_ids: [c.id!], repos } },
+                              }
+                            : {
+                                title: `Accept “${c.label}” for ${data.id}`,
+                                plan: { body: { scope: "repo", check_ids: [c.id!], repos } },
+                              },
+                        );
+                      }}
+                    >
+                      {c.accepted_scope === "repo" ? "Withdraw…" : "Accept for this repo…"}
+                    </button>
+                  )}
                   <RemediationControl connectionId={connectionId!} repoId={data.id!} check={c} />
                 </div>
               );
@@ -242,6 +290,19 @@ export function RepoDetail() {
           </div>
         </div>
       ))}
+
+      <div style={{ fontSize: 11, fontWeight: 700, textTransform: "uppercase", letterSpacing: "0.06em", color: "var(--muted)", margin: "22px 0 8px" }}>
+        Score history
+      </div>
+      <ScoreHistory
+        events={data.score_history ?? []}
+        empty="The set of checks this repo is scored on has not changed."
+        repoContext
+      />
+
+      {accepting && (
+        <AcceptanceDialog title={accepting.title} plan={accepting.plan} onClose={() => setAccepting(null)} />
+      )}
     </div>
   );
 }
@@ -272,6 +333,17 @@ function ScoreBreakdownLine({ score }: { score: RepoScore }) {
         <div>
           {score.unknown} unknown:{" "}
           {unknownBy.map(([r, n]) => `${n} ${unknownReasonLabel(r as UnknownReason).toLowerCase()}`).join(", ")}
+        </div>
+      )}
+      {(score.repo_accepted ?? []).length > 0 && (
+        <div data-testid="score-repo-accepted">
+          also scored here: {(score.repo_accepted ?? []).join(", ")} (accepted for this repo)
+        </div>
+      )}
+      {(score.preview ?? 0) > 0 && (
+        <div data-testid="score-preview">
+          {score.preview} preview check{score.preview === 1 ? "" : "s"} not scored
+          {score.preview_fail ? ` (${score.preview_fail} failing)` : ""}
         </div>
       )}
       {score.stale && <div style={{ color: "var(--warn)" }}>stale: last read is older than the sync interval</div>}

@@ -79,8 +79,16 @@ describe("explainable-score helpers (spec 004)", () => {
       enabled: 32, suppressed: 2, denominator: 30, numerator: 26, verified_pass: 25, remediated: 1,
       pending: 1, working: 0, fail: 2, unknown: 1, unknown_by_reason: {}, coverage_pct: 97,
       measured: true, unmeasured_reason: null, score_pct: 87, stale: false,
+      preview: 0, preview_fail: 0, repo_accepted: [],
     };
     expect(scoreExplanation(base)).toBe("26 ÷ 30 scored · coverage 97% · 2 suppressed");
+    // Preview checks (issue #263) are named, but never part of the fraction.
+    expect(scoreExplanation({ ...base, preview: 1, preview_fail: 1 })).toBe(
+      "26 ÷ 30 scored · coverage 97% · 2 suppressed · 1 preview, not scored",
+    );
+    expect(scoreExplanation({ ...base, repo_accepted: ["readme_badges"] })).toBe(
+      "26 ÷ 30 scored · coverage 97% · 2 suppressed · 1 accepted for this repo",
+    );
     expect(scoreExplanation({ ...base, measured: false, unmeasured_reason: "nothing_determined", score_pct: null }))
       .toBe("Not measured: nothing could be determined");
   });

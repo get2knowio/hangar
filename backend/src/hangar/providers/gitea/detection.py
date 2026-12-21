@@ -26,6 +26,7 @@ from hangar.domain.models import (
     UnknownReason,
 )
 from hangar.domain.repo_config import HangarRepoConfig
+from hangar.providers import readme_badges
 from hangar.providers.base import CheckObservation
 from hangar.providers.bots import is_bot_login, pr_kind, pr_marks_from
 from hangar.providers.gitea.client import _FORBIDDEN, _NOT_FOUND, GiteaClient
@@ -118,7 +119,7 @@ _TREE_PATHS = frozenset(
     [p for paths in _FILE_CHECKS.values() for p in paths]
     + _SBOM_FILE_CANDIDATES
     + list(_CONVENTIONAL_CONFIGS)
-    + ["Dockerfile", ".hangar.json"]
+    + ["Dockerfile", ".hangar.json", readme_badges.RUST_MARKER]
 )
 
 
@@ -362,6 +363,27 @@ async def interrogate_repo(
     fails += dyn_fails
     unknowns.update(dyn_unknowns)
     evaluated |= dyn_evaluated
+
+    # readme_badges (catalog v2, #263): last, so it cross-checks this interrogation's own
+    # findings. The README text comes from the SHA-keyed blob cache (#226). Gitea reports no
+    # SPDX id and has no code scanning, so a License or CodeQL badge cannot be confirmed here
+    # and reads as unknown rather than a guessed pass.
+    details: dict[str, str] = {}
+    outcome, reason, detail = await readme_badges.detect(
+        files,
+        can_files=Capability.read_files in granted,
+        fails=set(fails),
+        unknowns=set(unknowns),
+        evaluated=evaluated,
+        license_spdx=None,
+    )
+    evaluated.add(readme_badges.CHECK_ID)
+    if outcome == "fail":
+        fails.append(readme_badges.CHECK_ID)
+    elif outcome == "unknown":
+        unknowns[readme_badges.CHECK_ID] = reason or UnknownReason.undeterminable
+    if detail:
+        details[readme_badges.CHECK_ID] = detail
     return Repo(
         id=repo_ref,
         connection_id=connection.id,
@@ -382,6 +404,7 @@ async def interrogate_repo(
         pr_marks=pr_marks,
         provider_repo_id=str(repo_data["id"]) if repo_data.get("id") is not None else None,
         observed_revision=files.sha,
+        check_details=details,
     )
 
 
@@ -916,5 +939,10 @@ OBSERVATIONS: dict[str, CheckObservation] = {
         "Default-branch tree (one read at the head commit): `CONTRIBUTING.md` at the root, `.gitea/`, `.github/` or `docs/`",
         _FILES,
         _NO_FILES,
+    ),
+    "readme_badges": CheckObservation(
+        f"README text (at the head commit, remembered by blob SHA): a `<!-- Badges -->` block under the title, badges in order (release, CI, CodeQL, coverage, security policy, license, then MSRV for a `Cargo.toml` crate), cross-checked against {_WORKFLOWS} and `security_md`; vanity or hard-coded status badges fail",
+        _FILES,
+        "unknown (missing_permission) without file reads or on a 403; undeterminable when a cross-check cannot be settled — always for a License badge (Gitea reports no SPDX id), a CodeQL badge (no code scanning) or a coverage badge",
     ),
 }

@@ -26,12 +26,34 @@ _spec.loader.exec_module(orh)
 CONTRACT = _ROOT / "specs" / "017-go-no-go-rehearsal" / "contracts" / "operator-rehearsal.md"
 
 
+def _scored(cid: str, status: str, suppressed: str | None = None) -> dict[str, Any]:
+    return {
+        "id": cid,
+        "status": status,
+        "suppressed_reason": suppressed,
+        "scored": True,
+        "policy_state": "enabled",
+        "accepted_scope": None,
+    }
+
+
+def _preview(cid: str, status: str) -> dict[str, Any]:
+    return {
+        "id": cid,
+        "status": status,
+        "suppressed_reason": None,
+        "scored": False,
+        "policy_state": "preview",
+        "accepted_scope": None,
+    }
+
+
 def _detail() -> dict[str, Any]:
     checks = (
-        [{"id": f"p{i}", "status": "pass", "suppressed_reason": None} for i in range(3)]
-        + [{"id": f"f{i}", "status": "fail", "suppressed_reason": None} for i in range(4)]
-        + [{"id": f"u{i}", "status": "unknown", "suppressed_reason": None} for i in range(2)]
-        + [{"id": "s0", "status": "fail", "suppressed_reason": ".hangar.json"}]
+        [_scored(f"p{i}", "pass") for i in range(3)]
+        + [_scored(f"f{i}", "fail") for i in range(4)]
+        + [_scored(f"u{i}", "unknown") for i in range(2)]
+        + [_scored("s0", "fail", ".hangar.json")]
     )
     return {
         "score": {
@@ -46,12 +68,40 @@ def _detail() -> dict[str, Any]:
             "fail": 4,
             "unknown": 2,
             "unknown_by_reason": {"unavailable": 1, "not_evaluated": 1},
+            "preview": 0,
+            "preview_fail": 0,
+            "repo_accepted": [],
         },  # fmt: skip
         "check_groups": [
             {"group": "A", "checks": checks[:5]},
             {"group": "B", "checks": checks[5:]},
         ],
     }
+
+
+def _detail_with_preview() -> dict[str, Any]:
+    """Two preview checks (issue #263) — one failing, one passing — listed beside the scored
+    ones, plus a third preview check this repo accepted into its own score (a pass)."""
+    detail = _detail()
+    detail["check_groups"].append(
+        {
+            "group": "Project meta",
+            "checks": [
+                _preview("readme_badges", "fail"),
+                _preview("dependency_graph", "pass"),
+                {
+                    **_scored("accepted", "pass"),
+                    "policy_state": "preview",
+                    "accepted_scope": "repo",
+                },
+            ],
+        }
+    )
+    detail["score"].update(
+        enabled=11, denominator=10, numerator=4, verified_pass=4, preview=2, preview_fail=1,
+        repo_accepted=["accepted"],
+    )  # fmt: skip
+    return detail
 
 
 def test_the_step_list_is_the_contracts() -> None:
@@ -61,6 +111,16 @@ def test_the_step_list_is_the_contracts() -> None:
 
 def test_a_consistent_score_reconciles() -> None:
     assert orh.score_reconciles(_detail()) == []
+
+
+def test_preview_checks_are_listed_but_counted_apart() -> None:
+    # Listed, but in neither the numerator nor the denominator (issue #263): the scored
+    # checks still reproduce the denominator and the preview ones reproduce their own counts.
+    assert orh.score_reconciles(_detail_with_preview()) == []
+
+
+def _first_preview(d: dict[str, Any]) -> dict[str, Any]:
+    return d["check_groups"][-1]["checks"][0]
 
 
 @pytest.mark.parametrize(
@@ -73,10 +133,35 @@ def test_a_consistent_score_reconciles() -> None:
         (lambda d: d["check_groups"][0]["checks"][0].update(status="fail"), "checks show"),
         (lambda d: d["check_groups"][1]["checks"].append({"id": "p0", "status": "pass"}), "twice"),
         (lambda d: d["score"].pop("unknown"), "missing a count"),
+        (lambda d: d["score"].pop("preview"), "missing a count"),
+        (lambda d: d["check_groups"][0]["checks"][0].pop("scored"), "whether it is scored"),
+        # A scored check listed but left out of every count.
+        (lambda d: d["check_groups"][0]["checks"].append(_scored("x", "pass")), "checks show"),
     ],
 )
 def test_a_score_that_does_not_add_up_is_reported(mutate: Any, needle: str) -> None:
     detail = _detail()
+    mutate(detail)
+    problems = orh.score_reconciles(detail)
+    assert problems and any(needle in p for p in problems), problems
+
+
+@pytest.mark.parametrize(
+    ("mutate", "needle"),
+    [
+        (lambda d: d["score"].update(preview=3), "preview checks listed"),
+        (lambda d: d["score"].update(preview_fail=0), "preview checks show fail"),
+        (lambda d: _first_preview(d).update(status="pass"), "preview checks show fail"),
+        # A preview check counted in the denominator, or a scored one missing from it.
+        (lambda d: d["score"].update(enabled=12, denominator=11), "denominator"),
+        (lambda d: _first_preview(d).update(scored=True), "scored with policy_state"),
+        (lambda d: _first_preview(d).update(policy_state="enabled"), "unscored with policy_state"),
+        (lambda d: d["score"].update(repo_accepted=[]), "repo_accepted"),
+        (lambda d: d["check_groups"][-1]["checks"].pop(), "scored checks listed"),
+    ],
+)
+def test_preview_counts_that_do_not_add_up_are_reported(mutate: Any, needle: str) -> None:
+    detail = _detail_with_preview()
     mutate(detail)
     problems = orh.score_reconciles(detail)
     assert problems and any(needle in p for p in problems), problems

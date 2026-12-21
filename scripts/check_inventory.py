@@ -32,6 +32,13 @@ BLIND_SPOTS: list[tuple[str, str, str]] = [
         "`unknown` there rather than a guessed fail. `dep_review` (workflow presence) and "
         "`dependabot_alerts` (its own toggle) never stand in for it.",
     ),
+    (
+        "Coverage-floor gating",
+        "[#263](https://github.com/get2knowio/hangar/issues/263)",
+        "`readme_badges` allows a coverage badge only where a coverage floor is gated, and "
+        "Hangar cannot observe whether one is. A README with a coverage badge is therefore "
+        "`unknown` for that check, never a guessed pass or fail.",
+    ),
 ]
 
 
@@ -59,7 +66,13 @@ def _cell(text: str) -> str:
 
 
 def render() -> str:
-    from hangar.domain.checks import CATALOG, GROUPS, all_checks
+    from hangar.domain.checks import (
+        BASELINE_CATALOG_VERSION,
+        CATALOG,
+        CATALOG_VERSION,
+        GROUPS,
+        all_checks,
+    )
     from hangar.domain.models import tier_label
     from hangar.providers.base import provider_name
     from hangar.providers.inventory import best_tier_label, observations_by_provider
@@ -81,6 +94,21 @@ def render() -> str:
     group_counts = ", ".join(f"{g} {len(cs)}" for g, cs in per_group.items())
     out.append(
         f"Hangar's catalog has **{len(CATALOG)} checks** in {len(GROUPS)} groups ({group_counts})."
+    )
+    out.append("")
+    preview = [c for c in checks if c.introduced_in > BASELINE_CATALOG_VERSION]
+    out.append(
+        f"**Catalog version {CATALOG_VERSION}.** A new install's policy scores the checks of "
+        f"version {BASELINE_CATALOG_VERSION}; a check introduced later has no policy entry, so it "
+        "starts in **preview** — evaluated and shown, scored nowhere until an operator accepts "
+        "it (see [scoring.md](scoring.md#catalog-versions-and-preview-checks)). "
+        + (
+            "Introduced after the baseline: "
+            + ", ".join(f"`{c.id}` (v{c.introduced_in})" for c in preview)
+            + "."
+            if preview
+            else "No check has been introduced after the baseline."
+        )
     )
     out.append("")
     out.append(
@@ -124,6 +152,11 @@ def render() -> str:
             )
             if c.evidence_pass:
                 out.append(f"Passes with: _{_cell(c.evidence_pass)}_.")
+            if c.introduced_in > BASELINE_CATALOG_VERSION:
+                out.append(
+                    f"Introduced in catalog **v{c.introduced_in}**: in **preview** on any "
+                    "policy that has not accepted it — evaluated and shown, not scored."
+                )
             out.append("")
             out.append("| Provider | Observation | Grant | Fallback | Evaluated |")
             out.append("|---|---|---|---|---|")

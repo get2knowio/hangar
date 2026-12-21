@@ -12,6 +12,50 @@ is the human-readable summary going forward.
 
 _Changes landing on `main` that have not yet been released._
 
+### Added — catalog versions, preview checks and acceptance scopes (#263)
+
+- The check catalog is versioned (now version 2) and each check records the version that
+  introduced it; the stored policy records the catalog version it was reviewed at (migration
+  `e7f1a3c5b9d2`; an existing policy reads as version 1).
+- A check the policy has no entry for is **preview**: evaluated and shown on every repo, labelled
+  *Preview · not scored*, and in neither the numerator nor the denominator. Score breakdowns
+  report the preview count (and how many of them fail) separately. Upgrading never changes a
+  score.
+- The catalog shows "N new checks since your policy" with each preview check's group and tier.
+  An operator accepts a preview check into the score fleet-wide (install scope), into one
+  stored policy (policy scope), or for chosen repos (repo scope, from Repo Detail; withdrawable).
+  Every accept opens on a dry-run impact preview — which repos' scores change and by how
+  much — and applies only on confirm. API: `POST /policy/acceptance[/preview]`,
+  `POST /policy/acceptance/withdraw[/preview]`.
+- Score history annotations: every change to a scored check set (an acceptance, a withdrawal,
+  a policy toggle) is recorded with who, when, scope and an annotation such as
+  `+1 check (readme_badges)` — on the catalog (`GET /policy/history`) and on each repo's page.
+- New Project-meta check **README badge block** (`readme_badges`, report tier, catalog v2,
+  preview everywhere; catalog 33 → 34, "34 checks (1 in preview)"). It wants a
+  `<!-- Badges -->` block under the README title in a fixed order — release, CI, CodeQL,
+  coverage, security policy, license, then stack-specific — with no vanity or hard-coded status
+  badges, and cross-checks each badge against the repo's other findings (CI names an existing
+  workflow, CodeQL only with code scanning, security policy with `SECURITY.md`, license naming
+  the detected license, MSRV for a Rust crate). A coverage badge is `unknown`: Hangar cannot see
+  whether a coverage floor is gated. The README read reuses the content-addressed blob cache
+  (#226); a first read of a typical GitHub repository costs 17 requests (was 16).
+- Hangar's own README carries that badge block.
+
+### Fixed — a fresh install and an upgraded one scored different check sets (#263)
+
+- A fresh install enabled every check in the catalog while an existing install kept only the
+  checks its stored policy named, so the same repository scored differently. Both now score
+  catalog version 1 and show later checks as preview.
+- `dependency_graph` (#110) was silently disabled on installs whose policy predates it; it is
+  now listed as a preview check that can be accepted.
+
+### Fixed — two upgrades from the same backup could produce different schemas
+
+- Startup created a new table's indexes in an order that varied from one process to the next,
+  and SQLite keeps schema objects in creation order, so restoring the same backup twice and
+  upgrading it could yield two databases whose dumps differed. Indexes are now created in name
+  order.
+
 ### Changed — GitHub Enterprise Cloud with data residency is experimental
 
 - `*.ghe.com` tenants, which the add-connection flow already detects (spec 013), are now

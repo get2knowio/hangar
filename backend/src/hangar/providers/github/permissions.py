@@ -65,6 +65,7 @@ SIGNALS: tuple[SignalGrant, ...] = (
         gitea="read:repository",
         checks=(
             "readme",
+            "readme_badges",
             "security_md",
             "contributing",
             "codeowners",

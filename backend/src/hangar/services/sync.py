@@ -549,6 +549,9 @@ class SyncService:
         row.evaluated = list(snapshot.evaluated) if snapshot.evaluated is not None else None
         row.unknown_reasons = {k: v.value for k, v in snapshot.unknown_reasons.items()} or None
         row.suppressions = snapshot.suppressions or None
+        # Detector evidence is replaced on every observation. ``accepted_checks`` is NOT
+        # written here: only an operator's acceptance changes it (issue #263).
+        row.check_details = snapshot.check_details or None
         row.license_spdx = snapshot.license_spdx
         row.pull_requests = [p.model_dump() for p in snapshot.pull_requests]
         # A successful observation (fresh or revalidated): fresh, error cleared (FR-006).

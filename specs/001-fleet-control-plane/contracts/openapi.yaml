@@ -202,6 +202,12 @@ paths:
                   checks:
                     type: array
                     items: { type: object, properties: { id: { type: string }, label: { type: string }, fail_count: { type: integer } } }
+                  preview_checks:
+                    type: array
+                    description: >-
+                      checks in preview under the policy (issue #263) — evaluated and shown, never
+                      scored; not matrix columns. `fail_count` keeps their failures visible.
+                    items: { type: object, properties: { id: { type: string }, label: { type: string }, fail_count: { type: integer } } }
                   rows:
                     type: array
                     items:
@@ -231,8 +237,9 @@ paths:
             application/json:
               schema:
                 type: object
+                required: [enabled_count, total_count, groups, catalog_version, baseline_catalog_version, policy_catalog_version, preview_count, new_checks]
                 properties:
-                  enabled_count: { type: integer }
+                  enabled_count: { type: integer, description: checks the policy scores }
                   total_count: { type: integer }
                   groups:
                     type: array
@@ -243,6 +250,13 @@ paths:
                         checks:
                           type: array
                           items: { $ref: "#/components/schemas/CatalogCheck" }
+                  catalog_version: { type: integer, description: "the running catalog's version (issue #263)" }
+                  baseline_catalog_version: { type: integer, description: the version a new install's policy is created at }
+                  policy_catalog_version: { type: integer, description: the catalog version the policy was last reviewed against }
+                  preview_count: { type: integer, description: "\"N new checks since your policy\" — checks in preview" }
+                  new_checks:
+                    type: array
+                    items: { $ref: "#/components/schemas/NewCheck" }
 
   /policy:
     get:
@@ -265,6 +279,77 @@ paths:
                 params: { type: object, additionalProperties: true, example: { target: 7 } }
       responses:
         "200": { description: OK, content: { application/json: { schema: { $ref: "#/components/schemas/Policy" } } } }
+
+  /policy/acceptance/preview:
+    post:
+      tags: [catalog]
+      summary: >
+        Dry run of accepting preview checks into the score (issue #263): which repos' scores
+        change and by how much, at install, policy or repo scope. Changes nothing.
+      requestBody:
+        required: true
+        content: { application/json: { schema: { $ref: "#/components/schemas/AcceptanceRequest" } } }
+      responses:
+        "200": { description: The impact, content: { application/json: { schema: { $ref: "#/components/schemas/AcceptanceImpact" } } } }
+        "404": { description: Unknown check, policy or repo }
+        "409": { description: A named check is not in preview under the policy }
+        "422": { description: Malformed request (no check, or repo scope without repos) }
+
+  /policy/acceptance:
+    post:
+      tags: [catalog]
+      summary: >
+        Accept preview checks into the score (issue #263) — an operator action, never automatic
+        on upgrade. `install` changes every policy and moves its catalog version forward;
+        `policy` changes one named policy; `repo` opts individual repos in. Each change is
+        recorded in the score history.
+      requestBody:
+        required: true
+        content: { application/json: { schema: { $ref: "#/components/schemas/AcceptanceRequest" } } }
+      responses:
+        "200": { description: Applied, content: { application/json: { schema: { $ref: "#/components/schemas/AcceptanceResult" } } } }
+        "404": { description: Unknown check, policy or repo }
+        "409": { description: A named check is not in preview under the policy }
+        "422": { description: Malformed request (no check, or repo scope without repos) }
+
+  /policy/acceptance/withdraw/preview:
+    post:
+      tags: [catalog]
+      summary: "Dry run of withdrawing per-repo acceptances (issue #263). Changes nothing."
+      requestBody:
+        required: true
+        content: { application/json: { schema: { $ref: "#/components/schemas/WithdrawRequest" } } }
+      responses:
+        "200": { description: The impact, content: { application/json: { schema: { $ref: "#/components/schemas/AcceptanceImpact" } } } }
+        "404": { description: Unknown check or repo }
+
+  /policy/acceptance/withdraw:
+    post:
+      tags: [catalog]
+      summary: "Withdraw preview checks from individual repos' scores (issue #263); recorded in the score history."
+      requestBody:
+        required: true
+        content: { application/json: { schema: { $ref: "#/components/schemas/WithdrawRequest" } } }
+      responses:
+        "200": { description: Applied, content: { application/json: { schema: { $ref: "#/components/schemas/AcceptanceResult" } } } }
+        "404": { description: Unknown check or repo }
+
+  /policy/history:
+    get:
+      tags: [catalog]
+      summary: >
+        The score history's annotations (issue #263): every change to a scored check set —
+        acceptances, withdrawals and policy toggles — newest first, e.g. `+1 check (readme_badges)`.
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [events]
+                properties:
+                  events: { type: array, items: { $ref: "#/components/schemas/ScoreSetEvent" } }
 
   /providers:
     get:
@@ -1184,7 +1269,7 @@ components:
     ScoreBreakdown:
       type: object
       description: how a repo's figure is made — numerator ÷ denominator, plus coverage (spec 004)
-      required: [enabled, suppressed, denominator, numerator, verified_pass, remediated, pending, working, fail, unknown, unknown_by_reason, coverage_pct, measured, unmeasured_reason, score_pct, stale]
+      required: [enabled, suppressed, denominator, numerator, verified_pass, remediated, pending, working, fail, unknown, unknown_by_reason, coverage_pct, measured, unmeasured_reason, score_pct, stale, preview, preview_fail, repo_accepted]
       properties:
         enabled: { type: integer, description: checks the policy enables }
         suppressed: { type: integer, description: enabled checks opted out via .hangar.json }
@@ -1202,6 +1287,12 @@ components:
         unmeasured_reason: { allOf: [{ $ref: "#/components/schemas/UnmeasuredReason" }], nullable: true }
         score_pct: { type: integer, nullable: true }
         stale: { type: boolean, description: the snapshot is older than the stale threshold (or never evaluated) }
+        preview: { type: integer, description: "preview checks evaluated for this repo — in neither the numerator nor the denominator (issue #263)" }
+        preview_fail: { type: integer, description: preview checks that failed — shown, never counted as passes }
+        repo_accepted:
+          type: array
+          items: { type: string }
+          description: preview checks this repo accepted into its own score, beyond the policy's scored set (the repo is scored on a different set than the install baseline)
     CheckObservation:
       type: object
       description: what one provider adapter observes for a check (inventory data, spec 004)
@@ -1244,7 +1335,12 @@ components:
         label: { type: string }
         tier: { type: string, enum: [patch, pr, link, report] }
         tier_label: { type: string, example: "API · PR" }
-        enabled: { type: boolean }
+        enabled: { type: boolean, description: whether the policy scores it }
+        group: { type: string }
+        state: { $ref: "#/components/schemas/CheckState" }
+        introduced_in: { type: integer, description: catalog version the check was introduced in }
+        fail_count: { type: integer, description: repos where it fails (preview checks included — failures stay visible) }
+        repo_accepted_count: { type: integer, description: repos that accepted this preview check into their own score }
         has_target: { type: boolean }
         target: { type: integer, nullable: true }
         pass_count: { type: integer }
@@ -1262,6 +1358,7 @@ components:
       properties:
         id: { type: string }
         name: { type: string }
+        catalog_version: { type: integer, description: "the catalog version this policy was last reviewed against (issue #263); a catalog check with no entry is in preview" }
         entries:
           type: array
           items:
@@ -1271,6 +1368,107 @@ components:
               enabled: { type: boolean }
               params: { type: object, additionalProperties: true }
               severity: { type: string, enum: [low, medium, high] }
+    CheckState:
+      type: string
+      enum: [enabled, disabled, preview]
+      description: >-
+        where a catalog check stands in a policy (issue #263). `preview` = no policy entry: the
+        check is evaluated and its findings shown, but it is in neither the numerator nor the
+        denominator until an operator accepts it.
+    AcceptanceScope:
+      type: string
+      enum: [install, policy, repo]
+    NewCheck:
+      type: object
+      description: a check in preview under the policy ("new since your policy")
+      required: [id, label, group, tier, tier_label, introduced_in]
+      properties:
+        id: { type: string }
+        label: { type: string }
+        group: { type: string }
+        tier: { type: string, enum: [patch, pr, link, report] }
+        tier_label: { type: string }
+        introduced_in: { type: integer }
+        repo_accepted_count: { type: integer, description: "repos that already accepted it into their own score (in the catalog's new_checks list)" }
+    AcceptanceRequest:
+      type: object
+      required: [scope, check_ids]
+      properties:
+        scope: { $ref: "#/components/schemas/AcceptanceScope" }
+        check_ids: { type: array, minItems: 1, items: { type: string } }
+        policy_id: { type: string, nullable: true, description: "`policy` scope: the policy to change (default `default`)" }
+        repos: { type: array, items: { $ref: "#/components/schemas/RepoRef" }, description: "`repo` scope: the repos to opt in" }
+    WithdrawRequest:
+      type: object
+      required: [check_ids, repos]
+      properties:
+        check_ids: { type: array, minItems: 1, items: { type: string } }
+        repos: { type: array, minItems: 1, items: { $ref: "#/components/schemas/RepoRef" } }
+    ScoreBrief:
+      type: object
+      required: [score_pct, measured, numerator, denominator]
+      properties:
+        score_pct: { type: integer, nullable: true }
+        measured: { type: boolean }
+        numerator: { type: integer }
+        denominator: { type: integer }
+    RepoImpact:
+      type: object
+      required: [connection_id, repo_id, added, removed, before, after, delta, score_changes]
+      properties:
+        connection_id: { type: string }
+        repo_id: { type: string }
+        added: { type: array, items: { type: string }, description: checks newly scored for this repo }
+        removed: { type: array, items: { type: string } }
+        before: { $ref: "#/components/schemas/ScoreBrief" }
+        after: { $ref: "#/components/schemas/ScoreBrief" }
+        delta: { type: integer, nullable: true, description: "after − before in points; null when either side is not measured" }
+        score_changes: { type: boolean }
+    FleetFigure:
+      type: object
+      properties:
+        compliance_pct: { type: integer, nullable: true }
+        measured_repo_count: { type: integer }
+    AcceptanceImpact:
+      type: object
+      description: "which repos' scored sets change, and how their scores move (issue #263)"
+      required: [scope, policy_id, checks, repo_count, affected_count, changed_count, repos, fleet_before, fleet_after, catalog_version_before, catalog_version_after]
+      properties:
+        scope: { $ref: "#/components/schemas/AcceptanceScope" }
+        policy_id: { type: string, nullable: true }
+        checks: { type: array, items: { $ref: "#/components/schemas/NewCheck" } }
+        repo_count: { type: integer, description: repos in scope }
+        affected_count: { type: integer, description: repos whose scored set changes }
+        changed_count: { type: integer, description: repos whose score changes }
+        repos: { type: array, items: { $ref: "#/components/schemas/RepoImpact" }, description: "affected repos, largest drop first" }
+        fleet_before: { $ref: "#/components/schemas/FleetFigure" }
+        fleet_after: { $ref: "#/components/schemas/FleetFigure" }
+        catalog_version_before: { type: integer }
+        catalog_version_after: { type: integer }
+    ScoreSetEvent:
+      type: object
+      description: "one change to a scored check set — the score history's annotation (issue #263)"
+      required: [id, timestamp, actor, scope, policy_id, connection_id, repo_id, added, removed, catalog_version_before, catalog_version_after, annotation]
+      properties:
+        id: { type: integer }
+        timestamp: { type: string, format: date-time }
+        actor: { type: string }
+        scope: { $ref: "#/components/schemas/AcceptanceScope" }
+        policy_id: { type: string, nullable: true }
+        connection_id: { type: string, nullable: true }
+        repo_id: { type: string, nullable: true }
+        added: { type: array, items: { type: string } }
+        removed: { type: array, items: { type: string } }
+        catalog_version_before: { type: integer, nullable: true }
+        catalog_version_after: { type: integer, nullable: true }
+        annotation: { type: string, example: "+1 check (readme_badges)" }
+    AcceptanceResult:
+      type: object
+      required: [impact, events, policy]
+      properties:
+        impact: { $ref: "#/components/schemas/AcceptanceImpact" }
+        events: { type: array, items: { $ref: "#/components/schemas/ScoreSetEvent" } }
+        policy: { $ref: "#/components/schemas/Policy" }
     ConnectionCard:
       type: object
       properties:
@@ -1757,6 +1955,14 @@ components:
                     primary_action: { type: string, nullable: true, description: "display label only, e.g. Open fix PR | Enable | Open in GitHub" }
                     secondary_action: { type: string, nullable: true, example: "Check with provider" }
                     remediation: { allOf: [{ $ref: "#/components/schemas/RemediationRecord" }], nullable: true, description: "the check's remediation record, if any (spec 009)" }
+                    policy_state: { $ref: "#/components/schemas/CheckState" }
+                    scored: { type: boolean, description: "false for a preview check this repo has not accepted: shown, labelled, in neither the numerator nor the denominator (issue #263)" }
+                    accepted_scope: { type: string, enum: [repo], nullable: true, description: "`repo` when this repo accepted the preview check into its own score" }
+                    introduced_in: { type: integer }
+        score_history:
+          type: array
+          description: "changes to the set of checks this repo is scored on, newest first (issue #263)"
+          items: { $ref: "#/components/schemas/ScoreSetEvent" }
     # ---- spec 008 agent surface: generated from hangar.agent_contract (kept in sync by
     # ---- backend/tests/unit/test_agent_contract_sync.py; do not hand-edit)
     AgentError:

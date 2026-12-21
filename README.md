@@ -1,8 +1,16 @@
 # Hangar
 
+<!-- Badges -->
+[![Latest release](https://img.shields.io/github/v/release/get2knowio/hangar)](https://github.com/get2knowio/hangar/releases/latest)
+[![CI](https://github.com/get2knowio/hangar/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/get2knowio/hangar/actions/workflows/ci.yml)
+[![CodeQL](https://github.com/get2knowio/hangar/actions/workflows/codeql.yml/badge.svg?branch=main)](https://github.com/get2knowio/hangar/actions/workflows/codeql.yml)
+[![Security policy](https://img.shields.io/badge/security-policy-blue)](SECURITY.md)
+[![License: AGPL-3.0](https://img.shields.io/badge/license-AGPL--3.0-blue)](LICENSE)
+<!-- /Badges -->
+
 **Hangar** is a self-hosted, single-operator *fleet control plane* for your repositories. It
 gathers every repository from one or more provider connections into one dashboard, scores each
-against a declarative best-practice **policy** of 33 checks, and lets you fix hygiene drift in
+against a declarative best-practice **policy** of 34 checks, and lets you fix hygiene drift in
 place — every content change delivered as a **pull request, never a push**.
 
 The beta targets GitHub.com through a GitHub App. GitHub Enterprise Server, personal access
@@ -116,7 +124,7 @@ one-shot into a standing control plane** — continuous visibility, a declarativ
 
 ```
  connect a provider ──▶ poll & interrogate ──▶ score against policy ──▶ remediate (PR-first)
- (GitHub App / token)   (background, cached,    (33-check catalog,       (operator-triggered,
+ (GitHub App / token)   (background, cached,    (34-check catalog,       (operator-triggered,
                          rate-limit budgeted)    pass/fail/unknown)        audit-logged)
 ```
 
@@ -148,7 +156,7 @@ action that resolves it. How a score is computed, with worked examples:
 
 ## What Hangar validates — the check catalog
 
-Hangar evaluates a fleet-wide **policy** of **33 checks**, grouped into five areas. Each check
+Hangar evaluates a fleet-wide **policy** of **34 checks** (1 in preview), grouped into five areas. Each check
 declares a **remediation tier** — how far Hangar can go toward fixing it — evaluated *per
 connection*, since a provider may support auto-correction on one platform and only a deep-link
 on another:
@@ -216,6 +224,13 @@ platform without that setting).
 | **Description & topics set** | `Deep-link` | The repo has a description and topics. |
 | **Issue / PR templates** | `API · PR` | [`.github/ISSUE_TEMPLATE`](https://docs.github.com/en/communities/using-templates-to-encourage-useful-issues-and-pull-requests) (and/or PR template) exists. |
 | **CONTRIBUTING present** | `API · PR` | A [CONTRIBUTING](https://docs.github.com/en/communities/setting-up-your-project-for-healthy-contributions/setting-guidelines-for-repository-contributors) guide exists (root, `.github/`, or `docs/`). |
+| **README badge block** | `Report` | *Preview (catalog v2).* The README has a `<!-- Badges -->` block under the title with [badges](https://shields.io/) in order — latest release, CI, CodeQL, coverage, security policy, license, then stack-specific (MSRV for Rust) — each agreeing with Hangar's own findings for the repo. No vanity or hard-coded status badges. |
+
+> **New checks start in preview.** The catalog is versioned. A check added after your policy
+> was last reviewed is evaluated and its findings are shown, failures included, but it counts
+> toward no score until you accept it. You can accept it for the whole install, for one policy,
+> or for individual repos, and you see which scores move before you confirm. Upgrading Hangar
+> never changes a score by itself. See [`docs/scoring.md`](docs/scoring.md#catalog-versions-and-preview-checks).
 
 > **Checks are data.** The catalog lives in `backend/src/hangar/domain/checks/` — adding or
 > changing a rule is a data edit there, never dashboard code. **Detection** (which repos
@@ -271,7 +286,7 @@ to a given repo, per repo, in version control — not a blanket global waiver.
 | GitHub personal access token | experimental | Only mocked coverage. |
 | GitHub Enterprise Server | experimental | Host derivation and one mocked flow; no GHES version run. |
 | GitHub Enterprise Cloud with data residency (`*.ghe.com`) | experimental | Tenant and API host detection with mocked tests; no App flow tested against a `*.ghe.com` host and no tenant run. |
-| **[Gitea](https://about.gitea.com/)** | experimental | The same 33-check catalog, scorecard and PR-first remediation apply. Signals OSS Gitea has no equivalent for (alerts, dependency graph, secret/code scanning, workflow permissions, org 2FA) report `unknown`. No conditional requests; no real Gitea version run. |
+| **[Gitea](https://about.gitea.com/)** | experimental | The same 34-check catalog, scorecard and PR-first remediation apply. Signals OSS Gitea has no equivalent for (alerts, dependency graph, secret/code scanning, workflow permissions, org 2FA) report `unknown`. No conditional requests; no real Gitea version run. |
 
 "Experimental" means implemented and tested against simulated providers only. Connecting each
 provider, the permissions each check needs, webhooks and Enterprise hosts:

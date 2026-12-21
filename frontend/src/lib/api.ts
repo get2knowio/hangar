@@ -208,11 +208,67 @@ export function usePolicyPatch() {
       send<Policy>("PATCH", "/policy", patch),
     onSuccess: () => {
       qc.invalidateQueries({ queryKey: ["catalog"] });
+      qc.invalidateQueries({ queryKey: ["score-history"] });
+      qc.invalidateQueries({ queryKey: ["repo"] });
       qc.invalidateQueries({ queryKey: ["scorecard"] });
       qc.invalidateQueries({ queryKey: ["overview"] });
     },
   });
 }
+
+// ---- Catalog versions & preview checks (issue #263) ----
+// A check added to the catalog after the policy was last reviewed is "preview": shown,
+// never scored until an operator accepts it — fleet-wide (install / policy scope) or for
+// chosen repos (repo scope). Every accept is previewed first: the dry run changes nothing.
+export type AcceptanceScope = components["schemas"]["AcceptanceScope"];
+export type AcceptanceRequest = components["schemas"]["AcceptanceRequest"];
+export type WithdrawRequest = components["schemas"]["WithdrawRequest"];
+export type AcceptanceImpact = components["schemas"]["AcceptanceImpact"];
+export type AcceptanceResult = components["schemas"]["AcceptanceResult"];
+export type ScoreSetEvent = components["schemas"]["ScoreSetEvent"];
+export type NewCheck = components["schemas"]["NewCheck"];
+
+/** Dry run of an accept (or, with `withdraw`, of withdrawing per-repo acceptances). */
+export function useAcceptancePreview() {
+  return useMutation({
+    mutationFn: async (vars: { withdraw?: boolean; body: AcceptanceRequest | WithdrawRequest }) =>
+      (
+        await send<AcceptanceImpact>(
+          "POST",
+          vars.withdraw ? "/policy/acceptance/withdraw/preview" : "/policy/acceptance/preview",
+          vars.body,
+        )
+      ).data,
+  });
+}
+
+/** Apply an accept or a withdrawal the operator confirmed after its preview. */
+export function useAcceptance() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: async (vars: { withdraw?: boolean; body: AcceptanceRequest | WithdrawRequest }) =>
+      (
+        await send<AcceptanceResult>(
+          "POST",
+          vars.withdraw ? "/policy/acceptance/withdraw" : "/policy/acceptance",
+          vars.body,
+        )
+      ).data,
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: ["catalog"] });
+      qc.invalidateQueries({ queryKey: ["scorecard"] });
+      qc.invalidateQueries({ queryKey: ["overview"] });
+      qc.invalidateQueries({ queryKey: ["repo"] });
+      qc.invalidateQueries({ queryKey: ["score-history"] });
+    },
+  });
+}
+
+export const useScoreHistory = () =>
+  useQuery({
+    queryKey: ["score-history"],
+    queryFn: () => get<{ events: ScoreSetEvent[] }>("/policy/history"),
+  });
 
 export function useRemediate(connectionId: string, repoId: string) {
   const qc = useQueryClient();

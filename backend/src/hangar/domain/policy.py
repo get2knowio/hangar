@@ -9,13 +9,19 @@ applied correction shows ``pass`` with the determination ``remediated`` (FR-005a
 Every figure is explainable (spec 004): :func:`determination` says what each finding rests
 on, :func:`breakdown_from` turns a repo's determinations into numerator, denominator and
 coverage, and :func:`fleet_score` averages only measured repos. See ``docs/scoring.md``.
+
+Catalog versions and preview (issue #263): a catalog check the stored policy has no entry for
+is in **preview** — evaluated and shown, but in neither the numerator nor the denominator.
+:func:`accept_into_policy` and a repo's ``accepted_checks`` are the only ways a preview check
+starts counting, and both are operator actions (Constitution II).
 """
 
 from __future__ import annotations
 
-from hangar.domain.checks import CATALOG, all_checks
+from hangar.domain.checks import BASELINE_CATALOG_VERSION, CATALOG, CATALOG_VERSION, all_checks
 from hangar.domain.models import (
     Check,
+    CheckState,
     Determination,
     FindingStatus,
     Policy,
@@ -45,31 +51,116 @@ class FilteredRemediationMap(dict[tuple[str, str, str], RemediationState]):
     """
 
 
-def default_policy() -> Policy:
-    """All catalog checks enabled; targets seeded from each check's default (prototype ``buildPolicy``)."""
-    entries = [
-        PolicyEntry(
-            check_id=c.id,
-            enabled=True,
-            params={"target": c.default_target} if c.default_target is not None else {},
-        )
-        for c in all_checks()
-    ]
-    return Policy(id="default", name="Fleet baseline", entries=entries)
+def new_entry(check: Check, *, enabled: bool = True) -> PolicyEntry:
+    """A policy entry for ``check`` with its target seeded from the check's default."""
+    return PolicyEntry(
+        check_id=check.id,
+        enabled=enabled,
+        params={"target": check.default_target} if check.default_target is not None else {},
+    )
+
+
+def default_policy(catalog_version: int = BASELINE_CATALOG_VERSION) -> Policy:
+    """A new install's policy: the checks of ``catalog_version`` enabled (prototype ``buildPolicy``).
+
+    Only checks introduced at or before that version get an entry; every later check has none
+    and so starts in ``preview`` — a fresh install scores exactly what an upgraded one does
+    (issue #263). The default is :data:`BASELINE_CATALOG_VERSION`, not the running catalog's.
+    """
+    entries = [new_entry(c) for c in all_checks() if c.introduced_in <= catalog_version]
+    return Policy(
+        id="default", name="Fleet baseline", entries=entries, catalog_version=catalog_version
+    )
 
 
 def enabled_checks(policy: Policy) -> list[Check]:
+    """The checks the policy SCORES for every repo (preview and disabled checks excluded)."""
     return [c for c in all_checks() if policy.is_enabled(c.id)]
 
 
+def preview_checks(policy: Policy) -> list[Check]:
+    """Catalog checks in preview under ``policy``: no entry, so evaluated and shown, not scored."""
+    return [c for c in all_checks() if policy.state(c.id) is CheckState.preview]
+
+
+def repo_scored_checks(repo: Repo, policy: Policy) -> list[Check]:
+    """The checks ``repo`` is scored on: the policy's enabled checks plus any preview check the
+    repo accepted into its own score (issue #263), in catalog order."""
+    accepted = set(repo.accepted_checks)
+    return [
+        c
+        for c in all_checks()
+        if policy.is_enabled(c.id)
+        or (c.id in accepted and policy.state(c.id) is CheckState.preview)
+    ]
+
+
+def repo_preview_checks(repo: Repo, policy: Policy) -> list[Check]:
+    """Preview checks shown for ``repo`` but not scored for it (it has not accepted them)."""
+    accepted = set(repo.accepted_checks)
+    return [c for c in preview_checks(policy) if c.id not in accepted]
+
+
+def repo_accepted_beyond_policy(repo: Repo, policy: Policy) -> list[str]:
+    """Preview check ids this repo scores that the policy does not — the repo's difference from
+    the install baseline, named in its breakdown."""
+    accepted = set(repo.accepted_checks)
+    return [c.id for c in preview_checks(policy) if c.id in accepted]
+
+
+def reviewed_catalog_version(policy: Policy) -> int:
+    """The highest catalog version every one of whose checks has a policy entry (0 if none)."""
+    reviewed = 0
+    for version in range(1, CATALOG_VERSION + 1):
+        if any(policy.entry(c.id) is None for c in all_checks() if c.introduced_in == version):
+            break
+        reviewed = version
+    return reviewed
+
+
+def advance_catalog_version(policy: Policy) -> None:
+    """Move the policy's recorded catalog version forward when its entries now cover a newer
+    version. Never moves it back: a version, once reviewed, stays reviewed."""
+    policy.catalog_version = max(policy.catalog_version, reviewed_catalog_version(policy))
+
+
+class NotInPreview(ValueError):
+    """Accepting a check that is not in preview under the policy (or is not a catalog check)."""
+
+    def __init__(self, check_id: str, state: str) -> None:
+        super().__init__(f"check '{check_id}' is {state}, not in preview")
+        self.check_id = check_id
+        self.state = state
+
+
+def accept_into_policy(policy: Policy, check_ids: list[str]) -> list[str]:
+    """Accept preview checks into ``policy``'s score (an operator action, Constitution II).
+
+    Every id must be a catalog check in preview under the policy, or nothing changes
+    (:class:`NotInPreview`). Returns the ids accepted, in catalog order, and moves the policy's
+    catalog version forward when the acceptance completes a version.
+    """
+    wanted = set(check_ids)
+    for cid in check_ids:
+        if cid not in CATALOG:
+            raise NotInPreview(cid, "not a catalog check")
+        state = policy.state(cid)
+        if state is not CheckState.preview:
+            raise NotInPreview(cid, state.value)
+    accepted = [c for c in all_checks() if c.id in wanted]
+    policy.entries.extend(new_entry(c) for c in accepted)
+    advance_catalog_version(policy)
+    return [c.id for c in accepted]
+
+
 def scored_checks(repo: Repo, policy: Policy) -> list[Check]:
-    """Enabled checks that this repo actually participates in — its suppressions removed.
+    """Scored checks that this repo actually participates in — its suppressions removed.
 
     This is the score *denominator* for the repo: a check opted out via ``.hangar.json`` is
     neither counted as a pass nor a fail. Single-sourced so hygiene/pass_count and the
     scorecard roll-up agree.
     """
-    return [c for c in enabled_checks(policy) if c.id not in repo.suppressions]
+    return [c for c in repo_scored_checks(repo, policy) if c.id not in repo.suppressions]
 
 
 def determination(
@@ -118,14 +209,23 @@ def breakdown_from(
     *,
     stale: bool = False,
     awaiting_evaluation: bool = False,
+    preview: list[tuple[Determination, UnknownReason | None]] | None = None,
+    repo_accepted: list[str] | None = None,
 ) -> ScoreBreakdown:
-    """The score breakdown for one repo from its enabled checks' determinations (FR-007/8).
+    """The score breakdown for one repo from its scored checks' determinations (FR-007/8).
 
     numerator = verified passes + remediated; denominator = enabled − suppressed; unknowns
     stay in the denominator. A repo is *measured* only when at least one scored check holds a
     determination — otherwise its score is ``None`` with a reason, never 100 or 0.
+
+    ``preview`` are the determinations of the repo's preview checks (issue #263): counted
+    separately (``preview`` / ``preview_fail``) and in neither the numerator nor the
+    denominator. ``repo_accepted`` names the preview checks this repo accepted into its score.
     """
     b = ScoreBreakdown(enabled=len(determinations), stale=stale)
+    b.preview = len(preview or [])
+    b.preview_fail = sum(1 for det, _ in (preview or []) if det is Determination.fail)
+    b.repo_accepted = list(repo_accepted or [])
     by_reason: dict[str, int] = {}
     for det, reason in determinations:
         if det is Determination.suppressed:
@@ -176,9 +276,13 @@ def score_breakdown(
     stale: bool = False,
 ) -> ScoreBreakdown:
     return breakdown_from(
-        [determination(repo, c.id, remediations) for c in enabled_checks(policy)],
+        [determination(repo, c.id, remediations) for c in repo_scored_checks(repo, policy)],
         stale=stale,
         awaiting_evaluation=repo.evaluated is None,
+        preview=[
+            determination(repo, c.id, remediations) for c in repo_preview_checks(repo, policy)
+        ],
+        repo_accepted=repo_accepted_beyond_policy(repo, policy),
     )
 
 
@@ -237,13 +341,18 @@ def evidence_for(
     """Human evidence string for a finding, by determination and unknown reason (FR-004)."""
     if det is Determination.suppressed:
         return repo.suppressions.get(check_id) or "Suppressed by .hangar.json"
+    detail = repo.check_details.get(check_id)
     if det is Determination.unknown:
         r = reason or UnknownReason.undeterminable
         if r is UnknownReason.not_evaluated and repo.evaluated is None:
             return _AWAITING_REEVALUATION
+        if r is UnknownReason.undeterminable and detail:
+            return detail  # what the detector could not decide, specific to this repo
         return _UNKNOWN_EVIDENCE[r]
     check = CATALOG.get(check_id)
     if det is Determination.fail:
+        if detail:
+            return detail
         return check.evidence_fail if check else "Not detected"
     if det is Determination.working:
         return "Submitting correction…"
@@ -256,6 +365,8 @@ def evidence_for(
     # verified pass. Enrich the license finding with the detected SPDX id (e.g. "MIT").
     if check_id == "license" and repo.license_spdx:
         return repo.license_spdx
+    if detail:
+        return detail
     if check and check.evidence_pass:
         return check.evidence_pass
     return "Detected"

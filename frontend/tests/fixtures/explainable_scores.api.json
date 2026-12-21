@@ -37,7 +37,10 @@
      "measured": true,
      "unmeasured_reason": null,
      "score_pct": 84,
-     "stale": false
+     "stale": false,
+     "preview": 1,
+     "preview_fail": 0,
+     "repo_accepted": []
     }
    },
    {
@@ -65,7 +68,10 @@
      "measured": true,
      "unmeasured_reason": null,
      "score_pct": 79,
-     "stale": false
+     "stale": false,
+     "preview": 1,
+     "preview_fail": 0,
+     "repo_accepted": []
     }
    },
    {
@@ -93,7 +99,10 @@
      "measured": true,
      "unmeasured_reason": null,
      "score_pct": 58,
-     "stale": false
+     "stale": false,
+     "preview": 1,
+     "preview_fail": 0,
+     "repo_accepted": []
     }
    },
    {
@@ -117,7 +126,10 @@
      "measured": false,
      "unmeasured_reason": "all_suppressed",
      "score_pct": null,
-     "stale": false
+     "stale": false,
+     "preview": 1,
+     "preview_fail": 0,
+     "repo_accepted": []
     }
    },
    {
@@ -143,7 +155,10 @@
      "measured": false,
      "unmeasured_reason": "nothing_determined",
      "score_pct": null,
-     "stale": false
+     "stale": false,
+     "preview": 1,
+     "preview_fail": 0,
+     "repo_accepted": []
     }
    }
   ]
@@ -384,7 +399,10 @@
      "measured": true,
      "unmeasured_reason": null,
      "score_pct": 84,
-     "stale": false
+     "stale": false,
+     "preview": 1,
+     "preview_fail": 0,
+     "repo_accepted": []
     },
     "connection_badge": "gh",
     "cells": [
@@ -447,7 +465,10 @@
      "measured": true,
      "unmeasured_reason": null,
      "score_pct": 79,
-     "stale": false
+     "stale": false,
+     "preview": 1,
+     "preview_fail": 0,
+     "repo_accepted": []
     },
     "connection_badge": "gh",
     "cells": [
@@ -510,7 +531,10 @@
      "measured": true,
      "unmeasured_reason": null,
      "score_pct": 58,
-     "stale": false
+     "stale": false,
+     "preview": 1,
+     "preview_fail": 0,
+     "repo_accepted": []
     },
     "connection_badge": "gitea",
     "cells": [
@@ -569,7 +593,10 @@
      "measured": false,
      "unmeasured_reason": "all_suppressed",
      "score_pct": null,
-     "stale": false
+     "stale": false,
+     "preview": 1,
+     "preview_fail": 0,
+     "repo_accepted": []
     },
     "connection_badge": "gitea",
     "cells": [
@@ -630,7 +657,10 @@
      "measured": false,
      "unmeasured_reason": "nothing_determined",
      "score_pct": null,
-     "stale": false
+     "stale": false,
+     "preview": 1,
+     "preview_fail": 0,
+     "repo_accepted": []
     },
     "connection_badge": "gh",
     "cells": [
@@ -695,7 +725,10 @@
     "measured": true,
     "unmeasured_reason": null,
     "score_pct": 84,
-    "stale": false
+    "stale": false,
+    "preview": 1,
+    "preview_fail": 0,
+    "repo_accepted": []
    },
    "check_groups": [
     {
@@ -708,7 +741,10 @@
        "determination": "verified_pass",
        "unknown_reason": null,
        "evidence": "Detected",
-       "tier_label": "API"
+       "tier_label": "API",
+       "policy_state": "enabled",
+       "scored": true,
+       "accepted_scope": null
       },
       {
        "id": "dependabot_security_updates",
@@ -717,7 +753,10 @@
        "determination": "verified_pass",
        "unknown_reason": null,
        "evidence": "Detected",
-       "tier_label": "API"
+       "tier_label": "API",
+       "policy_state": "enabled",
+       "scored": true,
+       "accepted_scope": null
       },
       {
        "id": "dependabot_updates",
@@ -726,7 +765,10 @@
        "determination": "verified_pass",
        "unknown_reason": null,
        "evidence": "Detected",
-       "tier_label": "API · PR"
+       "tier_label": "API · PR",
+       "policy_state": "enabled",
+       "scored": true,
+       "accepted_scope": null
       },
       {
        "id": "cooldown",
@@ -735,7 +777,10 @@
        "determination": "fail",
        "unknown_reason": null,
        "evidence": "No update cooldown configured (Dependabot cooldown / Renovate minimumReleaseAge)",
-       "tier_label": "API · PR"
+       "tier_label": "API · PR",
+       "policy_state": "enabled",
+       "scored": true,
+       "accepted_scope": null
       },
       {
        "id": "lockfile",
@@ -744,7 +789,10 @@
        "determination": "verified_pass",
        "unknown_reason": null,
        "evidence": "Detected",
-       "tier_label": "Report"
+       "tier_label": "Report",
+       "policy_state": "enabled",
+       "scored": true,
+       "accepted_scope": null
       },
       {
        "id": "dep_review",
@@ -753,7 +801,10 @@
        "determination": "verified_pass",
        "unknown_reason": null,
        "evidence": "Dependency-review action found in a workflow; whether the dependency graph it needs is enabled is the separate \"Dependency graph enabled\" check",
-       "tier_label": "Deep-link"
+       "tier_label": "Deep-link",
+       "policy_state": "enabled",
+       "scored": true,
+       "accepted_scope": null
       },
       {
        "id": "dependency_graph",
@@ -762,7 +813,10 @@
        "determination": "verified_pass",
        "unknown_reason": null,
        "evidence": "The dependency graph answered a dependency-review comparison",
-       "tier_label": "Deep-link"
+       "tier_label": "Deep-link",
+       "policy_state": "enabled",
+       "scored": true,
+       "accepted_scope": null
       },
       {
        "id": "actions_pinned_sha",
@@ -771,7 +825,10 @@
        "determination": "verified_pass",
        "unknown_reason": null,
        "evidence": "Detected",
-       "tier_label": "Deep-link"
+       "tier_label": "Deep-link",
+       "policy_state": "enabled",
+       "scored": true,
+       "accepted_scope": null
       },
       {
        "id": "sbom",
@@ -780,7 +837,10 @@
        "determination": "fail",
        "unknown_reason": null,
        "evidence": "No SBOM file committed and no SBOM-generating workflow",
-       "tier_label": "Report"
+       "tier_label": "Report",
+       "policy_state": "enabled",
+       "scored": true,
+       "accepted_scope": null
       },
       {
        "id": "binary_artifacts",
@@ -789,7 +849,10 @@
        "determination": "suppressed",
        "unknown_reason": null,
        "evidence": "Suppressed by .hangar.json",
-       "tier_label": "Report"
+       "tier_label": "Report",
+       "policy_state": "enabled",
+       "scored": true,
+       "accepted_scope": null
       },
       {
        "id": "pinned_deps",
@@ -798,7 +861,10 @@
        "determination": "verified_pass",
        "unknown_reason": null,
        "evidence": "Detected",
-       "tier_label": "Report"
+       "tier_label": "Report",
+       "policy_state": "enabled",
+       "scored": true,
+       "accepted_scope": null
       }
      ]
     },
@@ -812,7 +878,10 @@
        "determination": "verified_pass",
        "unknown_reason": null,
        "evidence": "Detected",
-       "tier_label": "API · PR"
+       "tier_label": "API · PR",
+       "policy_state": "enabled",
+       "scored": true,
+       "accepted_scope": null
       },
       {
        "id": "conventional",
@@ -821,7 +890,10 @@
        "determination": "verified_pass",
        "unknown_reason": null,
        "evidence": "Detected",
-       "tier_label": "Deep-link"
+       "tier_label": "Deep-link",
+       "policy_state": "enabled",
+       "scored": true,
+       "accepted_scope": null
       },
       {
        "id": "changelog",
@@ -830,7 +902,10 @@
        "determination": "verified_pass",
        "unknown_reason": null,
        "evidence": "Detected",
-       "tier_label": "Report"
+       "tier_label": "Report",
+       "policy_state": "enabled",
+       "scored": true,
+       "accepted_scope": null
       },
       {
        "id": "release_health",
@@ -839,7 +914,10 @@
        "determination": "verified_pass",
        "unknown_reason": null,
        "evidence": "Detected",
-       "tier_label": "Report"
+       "tier_label": "Report",
+       "policy_state": "enabled",
+       "scored": true,
+       "accepted_scope": null
       },
       {
        "id": "ci_workflow_green",
@@ -848,7 +926,10 @@
        "determination": "verified_pass",
        "unknown_reason": null,
        "evidence": "Detected",
-       "tier_label": "Report"
+       "tier_label": "Report",
+       "policy_state": "enabled",
+       "scored": true,
+       "accepted_scope": null
       },
       {
        "id": "ci_tests_on_pr",
@@ -857,7 +938,10 @@
        "determination": "verified_pass",
        "unknown_reason": null,
        "evidence": "Detected",
-       "tier_label": "Report"
+       "tier_label": "Report",
+       "policy_state": "enabled",
+       "scored": true,
+       "accepted_scope": null
       },
       {
        "id": "signed_releases",
@@ -866,7 +950,10 @@
        "determination": "suppressed",
        "unknown_reason": null,
        "evidence": "Internal tool, nothing is released",
-       "tier_label": "Report"
+       "tier_label": "Report",
+       "policy_state": "enabled",
+       "scored": true,
+       "accepted_scope": null
       }
      ]
     },
@@ -880,7 +967,10 @@
        "determination": "fail",
        "unknown_reason": null,
        "evidence": "No ruleset on `main`",
-       "tier_label": "Deep-link"
+       "tier_label": "Deep-link",
+       "policy_state": "enabled",
+       "scored": true,
+       "accepted_scope": null
       },
       {
        "id": "codeowners",
@@ -889,7 +979,10 @@
        "determination": "verified_pass",
        "unknown_reason": null,
        "evidence": "Detected",
-       "tier_label": "API · PR"
+       "tier_label": "API · PR",
+       "policy_state": "enabled",
+       "scored": true,
+       "accepted_scope": null
       },
       {
        "id": "default_branch",
@@ -898,7 +991,10 @@
        "determination": "verified_pass",
        "unknown_reason": null,
        "evidence": "Detected",
-       "tier_label": "Report"
+       "tier_label": "Report",
+       "policy_state": "enabled",
+       "scored": true,
+       "accepted_scope": null
       },
       {
        "id": "signed_commits",
@@ -907,7 +1003,10 @@
        "determination": "verified_pass",
        "unknown_reason": null,
        "evidence": "Detected",
-       "tier_label": "Deep-link"
+       "tier_label": "Deep-link",
+       "policy_state": "enabled",
+       "scored": true,
+       "accepted_scope": null
       }
      ]
     },
@@ -921,7 +1020,10 @@
        "determination": "verified_pass",
        "unknown_reason": null,
        "evidence": "Detected",
-       "tier_label": "API · PR"
+       "tier_label": "API · PR",
+       "policy_state": "enabled",
+       "scored": true,
+       "accepted_scope": null
       },
       {
        "id": "secret_scanning",
@@ -930,7 +1032,10 @@
        "determination": "verified_pass",
        "unknown_reason": null,
        "evidence": "Detected",
-       "tier_label": "Deep-link"
+       "tier_label": "Deep-link",
+       "policy_state": "enabled",
+       "scored": true,
+       "accepted_scope": null
       },
       {
        "id": "code_scanning",
@@ -939,7 +1044,10 @@
        "determination": "verified_pass",
        "unknown_reason": null,
        "evidence": "Detected",
-       "tier_label": "Deep-link"
+       "tier_label": "Deep-link",
+       "policy_state": "enabled",
+       "scored": true,
+       "accepted_scope": null
       },
       {
        "id": "two_fa",
@@ -948,7 +1056,10 @@
        "determination": "unknown",
        "unknown_reason": "missing_permission",
        "evidence": "Insufficient scope on this connection",
-       "tier_label": "Deep-link"
+       "tier_label": "Deep-link",
+       "policy_state": "enabled",
+       "scored": true,
+       "accepted_scope": null
       },
       {
        "id": "workflow_permissions",
@@ -957,7 +1068,10 @@
        "determination": "verified_pass",
        "unknown_reason": null,
        "evidence": "Detected",
-       "tier_label": "Deep-link"
+       "tier_label": "Deep-link",
+       "policy_state": "enabled",
+       "scored": true,
+       "accepted_scope": null
       },
       {
        "id": "dangerous_workflow",
@@ -966,7 +1080,10 @@
        "determination": "verified_pass",
        "unknown_reason": null,
        "evidence": "Detected",
-       "tier_label": "Report"
+       "tier_label": "Report",
+       "policy_state": "enabled",
+       "scored": true,
+       "accepted_scope": null
       }
      ]
     },
@@ -980,7 +1097,10 @@
        "determination": "pending",
        "unknown_reason": null,
        "evidence": "Correction opened as a pull request",
-       "tier_label": "API · PR"
+       "tier_label": "API · PR",
+       "policy_state": "enabled",
+       "scored": true,
+       "accepted_scope": null
       },
       {
        "id": "readme",
@@ -989,7 +1109,10 @@
        "determination": "verified_pass",
        "unknown_reason": null,
        "evidence": "Detected",
-       "tier_label": "Report"
+       "tier_label": "Report",
+       "policy_state": "enabled",
+       "scored": true,
+       "accepted_scope": null
       },
       {
        "id": "description",
@@ -998,7 +1121,10 @@
        "determination": "verified_pass",
        "unknown_reason": null,
        "evidence": "Detected",
-       "tier_label": "Deep-link"
+       "tier_label": "Deep-link",
+       "policy_state": "enabled",
+       "scored": true,
+       "accepted_scope": null
       },
       {
        "id": "templates",
@@ -1007,7 +1133,10 @@
        "determination": "verified_pass",
        "unknown_reason": null,
        "evidence": "Detected",
-       "tier_label": "API · PR"
+       "tier_label": "API · PR",
+       "policy_state": "enabled",
+       "scored": true,
+       "accepted_scope": null
       },
       {
        "id": "contributing",
@@ -1016,7 +1145,22 @@
        "determination": "verified_pass",
        "unknown_reason": null,
        "evidence": "Detected",
-       "tier_label": "API · PR"
+       "tier_label": "API · PR",
+       "policy_state": "enabled",
+       "scored": true,
+       "accepted_scope": null
+      },
+      {
+       "id": "readme_badges",
+       "label": "README badge block",
+       "status": "unknown",
+       "determination": "unknown",
+       "unknown_reason": "not_evaluated",
+       "evidence": "Not evaluated: no detector on this provider reports this check",
+       "tier_label": "Report",
+       "policy_state": "preview",
+       "scored": false,
+       "accepted_scope": null
       }
      ]
     }
@@ -1047,7 +1191,10 @@
     "measured": true,
     "unmeasured_reason": null,
     "score_pct": 79,
-    "stale": false
+    "stale": false,
+    "preview": 1,
+    "preview_fail": 0,
+    "repo_accepted": []
    },
    "check_groups": [
     {
@@ -1060,7 +1207,10 @@
        "determination": "verified_pass",
        "unknown_reason": null,
        "evidence": "Detected",
-       "tier_label": "Deep-link"
+       "tier_label": "Deep-link",
+       "policy_state": "enabled",
+       "scored": true,
+       "accepted_scope": null
       },
       {
        "id": "dependabot_security_updates",
@@ -1069,7 +1219,10 @@
        "determination": "verified_pass",
        "unknown_reason": null,
        "evidence": "Detected",
-       "tier_label": "Deep-link"
+       "tier_label": "Deep-link",
+       "policy_state": "enabled",
+       "scored": true,
+       "accepted_scope": null
       },
       {
        "id": "dependabot_updates",
@@ -1078,7 +1231,10 @@
        "determination": "verified_pass",
        "unknown_reason": null,
        "evidence": "Detected",
-       "tier_label": "Deep-link"
+       "tier_label": "Deep-link",
+       "policy_state": "enabled",
+       "scored": true,
+       "accepted_scope": null
       },
       {
        "id": "cooldown",
@@ -1087,7 +1243,10 @@
        "determination": "verified_pass",
        "unknown_reason": null,
        "evidence": "Detected",
-       "tier_label": "Deep-link"
+       "tier_label": "Deep-link",
+       "policy_state": "enabled",
+       "scored": true,
+       "accepted_scope": null
       },
       {
        "id": "lockfile",
@@ -1096,7 +1255,10 @@
        "determination": "verified_pass",
        "unknown_reason": null,
        "evidence": "Detected",
-       "tier_label": "Report"
+       "tier_label": "Report",
+       "policy_state": "enabled",
+       "scored": true,
+       "accepted_scope": null
       },
       {
        "id": "dep_review",
@@ -1105,7 +1267,10 @@
        "determination": "verified_pass",
        "unknown_reason": null,
        "evidence": "Dependency-review action found in a workflow; whether the dependency graph it needs is enabled is the separate \"Dependency graph enabled\" check",
-       "tier_label": "Deep-link"
+       "tier_label": "Deep-link",
+       "policy_state": "enabled",
+       "scored": true,
+       "accepted_scope": null
       },
       {
        "id": "dependency_graph",
@@ -1114,7 +1279,10 @@
        "determination": "fail",
        "unknown_reason": null,
        "evidence": "Dependency graph disabled — dependency review cannot run",
-       "tier_label": "Deep-link"
+       "tier_label": "Deep-link",
+       "policy_state": "enabled",
+       "scored": true,
+       "accepted_scope": null
       },
       {
        "id": "actions_pinned_sha",
@@ -1123,7 +1291,10 @@
        "determination": "verified_pass",
        "unknown_reason": null,
        "evidence": "Detected",
-       "tier_label": "Deep-link"
+       "tier_label": "Deep-link",
+       "policy_state": "enabled",
+       "scored": true,
+       "accepted_scope": null
       },
       {
        "id": "sbom",
@@ -1132,7 +1303,10 @@
        "determination": "verified_pass",
        "unknown_reason": null,
        "evidence": "Detected",
-       "tier_label": "Report"
+       "tier_label": "Report",
+       "policy_state": "enabled",
+       "scored": true,
+       "accepted_scope": null
       },
       {
        "id": "binary_artifacts",
@@ -1141,7 +1315,10 @@
        "determination": "unknown",
        "unknown_reason": "undeterminable",
        "evidence": "Could not be determined from the provider's response",
-       "tier_label": "Report"
+       "tier_label": "Report",
+       "policy_state": "enabled",
+       "scored": true,
+       "accepted_scope": null
       },
       {
        "id": "pinned_deps",
@@ -1150,7 +1327,10 @@
        "determination": "unknown",
        "unknown_reason": "not_evaluated",
        "evidence": "Not evaluated: no detector on this provider reports this check",
-       "tier_label": "Report"
+       "tier_label": "Report",
+       "policy_state": "enabled",
+       "scored": true,
+       "accepted_scope": null
       }
      ]
     },
@@ -1164,7 +1344,10 @@
        "determination": "verified_pass",
        "unknown_reason": null,
        "evidence": "Detected",
-       "tier_label": "Deep-link"
+       "tier_label": "Deep-link",
+       "policy_state": "enabled",
+       "scored": true,
+       "accepted_scope": null
       },
       {
        "id": "conventional",
@@ -1173,7 +1356,10 @@
        "determination": "verified_pass",
        "unknown_reason": null,
        "evidence": "Detected",
-       "tier_label": "Deep-link"
+       "tier_label": "Deep-link",
+       "policy_state": "enabled",
+       "scored": true,
+       "accepted_scope": null
       },
       {
        "id": "changelog",
@@ -1182,7 +1368,10 @@
        "determination": "verified_pass",
        "unknown_reason": null,
        "evidence": "Detected",
-       "tier_label": "Report"
+       "tier_label": "Report",
+       "policy_state": "enabled",
+       "scored": true,
+       "accepted_scope": null
       },
       {
        "id": "release_health",
@@ -1191,7 +1380,10 @@
        "determination": "verified_pass",
        "unknown_reason": null,
        "evidence": "Detected",
-       "tier_label": "Report"
+       "tier_label": "Report",
+       "policy_state": "enabled",
+       "scored": true,
+       "accepted_scope": null
       },
       {
        "id": "ci_workflow_green",
@@ -1200,7 +1392,10 @@
        "determination": "verified_pass",
        "unknown_reason": null,
        "evidence": "Detected",
-       "tier_label": "Report"
+       "tier_label": "Report",
+       "policy_state": "enabled",
+       "scored": true,
+       "accepted_scope": null
       },
       {
        "id": "ci_tests_on_pr",
@@ -1209,7 +1404,10 @@
        "determination": "verified_pass",
        "unknown_reason": null,
        "evidence": "Detected",
-       "tier_label": "Report"
+       "tier_label": "Report",
+       "policy_state": "enabled",
+       "scored": true,
+       "accepted_scope": null
       },
       {
        "id": "signed_releases",
@@ -1218,7 +1416,10 @@
        "determination": "verified_pass",
        "unknown_reason": null,
        "evidence": "Detected",
-       "tier_label": "Report"
+       "tier_label": "Report",
+       "policy_state": "enabled",
+       "scored": true,
+       "accepted_scope": null
       }
      ]
     },
@@ -1232,7 +1433,10 @@
        "determination": "verified_pass",
        "unknown_reason": null,
        "evidence": "Detected",
-       "tier_label": "Deep-link"
+       "tier_label": "Deep-link",
+       "policy_state": "enabled",
+       "scored": true,
+       "accepted_scope": null
       },
       {
        "id": "codeowners",
@@ -1241,7 +1445,10 @@
        "determination": "verified_pass",
        "unknown_reason": null,
        "evidence": "Detected",
-       "tier_label": "Deep-link"
+       "tier_label": "Deep-link",
+       "policy_state": "enabled",
+       "scored": true,
+       "accepted_scope": null
       },
       {
        "id": "default_branch",
@@ -1250,7 +1457,10 @@
        "determination": "verified_pass",
        "unknown_reason": null,
        "evidence": "Detected",
-       "tier_label": "Report"
+       "tier_label": "Report",
+       "policy_state": "enabled",
+       "scored": true,
+       "accepted_scope": null
       },
       {
        "id": "signed_commits",
@@ -1259,7 +1469,10 @@
        "determination": "verified_pass",
        "unknown_reason": null,
        "evidence": "Detected",
-       "tier_label": "Deep-link"
+       "tier_label": "Deep-link",
+       "policy_state": "enabled",
+       "scored": true,
+       "accepted_scope": null
       }
      ]
     },
@@ -1273,7 +1486,10 @@
        "determination": "verified_pass",
        "unknown_reason": null,
        "evidence": "Detected",
-       "tier_label": "Deep-link"
+       "tier_label": "Deep-link",
+       "policy_state": "enabled",
+       "scored": true,
+       "accepted_scope": null
       },
       {
        "id": "secret_scanning",
@@ -1282,7 +1498,10 @@
        "determination": "verified_pass",
        "unknown_reason": null,
        "evidence": "Detected",
-       "tier_label": "Deep-link"
+       "tier_label": "Deep-link",
+       "policy_state": "enabled",
+       "scored": true,
+       "accepted_scope": null
       },
       {
        "id": "code_scanning",
@@ -1291,7 +1510,10 @@
        "determination": "unknown",
        "unknown_reason": "missing_permission",
        "evidence": "Insufficient scope on this connection",
-       "tier_label": "Deep-link"
+       "tier_label": "Deep-link",
+       "policy_state": "enabled",
+       "scored": true,
+       "accepted_scope": null
       },
       {
        "id": "two_fa",
@@ -1300,7 +1522,10 @@
        "determination": "fail",
        "unknown_reason": null,
        "evidence": "Org 2FA enforcement not on",
-       "tier_label": "Deep-link"
+       "tier_label": "Deep-link",
+       "policy_state": "enabled",
+       "scored": true,
+       "accepted_scope": null
       },
       {
        "id": "workflow_permissions",
@@ -1309,7 +1534,10 @@
        "determination": "verified_pass",
        "unknown_reason": null,
        "evidence": "Detected",
-       "tier_label": "Deep-link"
+       "tier_label": "Deep-link",
+       "policy_state": "enabled",
+       "scored": true,
+       "accepted_scope": null
       },
       {
        "id": "dangerous_workflow",
@@ -1318,7 +1546,10 @@
        "determination": "verified_pass",
        "unknown_reason": null,
        "evidence": "Detected",
-       "tier_label": "Report"
+       "tier_label": "Report",
+       "policy_state": "enabled",
+       "scored": true,
+       "accepted_scope": null
       }
      ]
     },
@@ -1332,7 +1563,10 @@
        "determination": "verified_pass",
        "unknown_reason": null,
        "evidence": "Detected",
-       "tier_label": "Deep-link"
+       "tier_label": "Deep-link",
+       "policy_state": "enabled",
+       "scored": true,
+       "accepted_scope": null
       },
       {
        "id": "readme",
@@ -1341,7 +1575,10 @@
        "determination": "fail",
        "unknown_reason": null,
        "evidence": "README.md missing",
-       "tier_label": "Report"
+       "tier_label": "Report",
+       "policy_state": "enabled",
+       "scored": true,
+       "accepted_scope": null
       },
       {
        "id": "description",
@@ -1350,7 +1587,10 @@
        "determination": "verified_pass",
        "unknown_reason": null,
        "evidence": "Detected",
-       "tier_label": "Deep-link"
+       "tier_label": "Deep-link",
+       "policy_state": "enabled",
+       "scored": true,
+       "accepted_scope": null
       },
       {
        "id": "templates",
@@ -1359,7 +1599,10 @@
        "determination": "fail",
        "unknown_reason": null,
        "evidence": ".github/ISSUE_TEMPLATE absent",
-       "tier_label": "Deep-link"
+       "tier_label": "Deep-link",
+       "policy_state": "enabled",
+       "scored": true,
+       "accepted_scope": null
       },
       {
        "id": "contributing",
@@ -1368,7 +1611,22 @@
        "determination": "verified_pass",
        "unknown_reason": null,
        "evidence": "Detected",
-       "tier_label": "Deep-link"
+       "tier_label": "Deep-link",
+       "policy_state": "enabled",
+       "scored": true,
+       "accepted_scope": null
+      },
+      {
+       "id": "readme_badges",
+       "label": "README badge block",
+       "status": "unknown",
+       "determination": "unknown",
+       "unknown_reason": "not_evaluated",
+       "evidence": "Not evaluated: no detector on this provider reports this check",
+       "tier_label": "Report",
+       "policy_state": "preview",
+       "scored": false,
+       "accepted_scope": null
       }
      ]
     }
@@ -1399,7 +1657,10 @@
     "measured": true,
     "unmeasured_reason": null,
     "score_pct": 58,
-    "stale": false
+    "stale": false,
+    "preview": 1,
+    "preview_fail": 0,
+    "repo_accepted": []
    },
    "check_groups": [
     {
@@ -1412,7 +1673,10 @@
        "determination": "unknown",
        "unknown_reason": "unavailable",
        "evidence": "Not available on this provider",
-       "tier_label": "Deep-link"
+       "tier_label": "Deep-link",
+       "policy_state": "enabled",
+       "scored": true,
+       "accepted_scope": null
       },
       {
        "id": "dependabot_security_updates",
@@ -1421,7 +1685,10 @@
        "determination": "unknown",
        "unknown_reason": "unavailable",
        "evidence": "Not available on this provider",
-       "tier_label": "Deep-link"
+       "tier_label": "Deep-link",
+       "policy_state": "enabled",
+       "scored": true,
+       "accepted_scope": null
       },
       {
        "id": "dependabot_updates",
@@ -1430,7 +1697,10 @@
        "determination": "verified_pass",
        "unknown_reason": null,
        "evidence": "Detected",
-       "tier_label": "Deep-link"
+       "tier_label": "Deep-link",
+       "policy_state": "enabled",
+       "scored": true,
+       "accepted_scope": null
       },
       {
        "id": "cooldown",
@@ -1439,7 +1709,10 @@
        "determination": "verified_pass",
        "unknown_reason": null,
        "evidence": "Detected",
-       "tier_label": "Deep-link"
+       "tier_label": "Deep-link",
+       "policy_state": "enabled",
+       "scored": true,
+       "accepted_scope": null
       },
       {
        "id": "lockfile",
@@ -1448,7 +1721,10 @@
        "determination": "verified_pass",
        "unknown_reason": null,
        "evidence": "Detected",
-       "tier_label": "Report"
+       "tier_label": "Report",
+       "policy_state": "enabled",
+       "scored": true,
+       "accepted_scope": null
       },
       {
        "id": "dep_review",
@@ -1457,7 +1733,10 @@
        "determination": "verified_pass",
        "unknown_reason": null,
        "evidence": "Dependency-review action found in a workflow; whether the dependency graph it needs is enabled is the separate \"Dependency graph enabled\" check",
-       "tier_label": "Deep-link"
+       "tier_label": "Deep-link",
+       "policy_state": "enabled",
+       "scored": true,
+       "accepted_scope": null
       },
       {
        "id": "dependency_graph",
@@ -1466,7 +1745,10 @@
        "determination": "unknown",
        "unknown_reason": "unavailable",
        "evidence": "Not available on this provider",
-       "tier_label": "Deep-link"
+       "tier_label": "Deep-link",
+       "policy_state": "enabled",
+       "scored": true,
+       "accepted_scope": null
       },
       {
        "id": "actions_pinned_sha",
@@ -1475,7 +1757,10 @@
        "determination": "verified_pass",
        "unknown_reason": null,
        "evidence": "Detected",
-       "tier_label": "Deep-link"
+       "tier_label": "Deep-link",
+       "policy_state": "enabled",
+       "scored": true,
+       "accepted_scope": null
       },
       {
        "id": "sbom",
@@ -1484,7 +1769,10 @@
        "determination": "fail",
        "unknown_reason": null,
        "evidence": "No SBOM file committed and no SBOM-generating workflow",
-       "tier_label": "Report"
+       "tier_label": "Report",
+       "policy_state": "enabled",
+       "scored": true,
+       "accepted_scope": null
       },
       {
        "id": "binary_artifacts",
@@ -1493,7 +1781,10 @@
        "determination": "unknown",
        "unknown_reason": "not_evaluated",
        "evidence": "Not evaluated: no detector on this provider reports this check",
-       "tier_label": "Report"
+       "tier_label": "Report",
+       "policy_state": "enabled",
+       "scored": true,
+       "accepted_scope": null
       },
       {
        "id": "pinned_deps",
@@ -1502,7 +1793,10 @@
        "determination": "verified_pass",
        "unknown_reason": null,
        "evidence": "Detected",
-       "tier_label": "Report"
+       "tier_label": "Report",
+       "policy_state": "enabled",
+       "scored": true,
+       "accepted_scope": null
       }
      ]
     },
@@ -1516,7 +1810,10 @@
        "determination": "verified_pass",
        "unknown_reason": null,
        "evidence": "Detected",
-       "tier_label": "Deep-link"
+       "tier_label": "Deep-link",
+       "policy_state": "enabled",
+       "scored": true,
+       "accepted_scope": null
       },
       {
        "id": "conventional",
@@ -1525,7 +1822,10 @@
        "determination": "verified_pass",
        "unknown_reason": null,
        "evidence": "Detected",
-       "tier_label": "Deep-link"
+       "tier_label": "Deep-link",
+       "policy_state": "enabled",
+       "scored": true,
+       "accepted_scope": null
       },
       {
        "id": "changelog",
@@ -1534,7 +1834,10 @@
        "determination": "fail",
        "unknown_reason": null,
        "evidence": "No CHANGELOG.md / release notes",
-       "tier_label": "Report"
+       "tier_label": "Report",
+       "policy_state": "enabled",
+       "scored": true,
+       "accepted_scope": null
       },
       {
        "id": "release_health",
@@ -1543,7 +1846,10 @@
        "determination": "verified_pass",
        "unknown_reason": null,
        "evidence": "Detected",
-       "tier_label": "Report"
+       "tier_label": "Report",
+       "policy_state": "enabled",
+       "scored": true,
+       "accepted_scope": null
       },
       {
        "id": "ci_workflow_green",
@@ -1552,7 +1858,10 @@
        "determination": "unknown",
        "unknown_reason": "undeterminable",
        "evidence": "Could not be determined from the provider's response",
-       "tier_label": "Report"
+       "tier_label": "Report",
+       "policy_state": "enabled",
+       "scored": true,
+       "accepted_scope": null
       },
       {
        "id": "ci_tests_on_pr",
@@ -1561,7 +1870,10 @@
        "determination": "verified_pass",
        "unknown_reason": null,
        "evidence": "Detected",
-       "tier_label": "Report"
+       "tier_label": "Report",
+       "policy_state": "enabled",
+       "scored": true,
+       "accepted_scope": null
       },
       {
        "id": "signed_releases",
@@ -1570,7 +1882,10 @@
        "determination": "verified_pass",
        "unknown_reason": null,
        "evidence": "Detected",
-       "tier_label": "Report"
+       "tier_label": "Report",
+       "policy_state": "enabled",
+       "scored": true,
+       "accepted_scope": null
       }
      ]
     },
@@ -1584,7 +1899,10 @@
        "determination": "verified_pass",
        "unknown_reason": null,
        "evidence": "Detected",
-       "tier_label": "Deep-link"
+       "tier_label": "Deep-link",
+       "policy_state": "enabled",
+       "scored": true,
+       "accepted_scope": null
       },
       {
        "id": "codeowners",
@@ -1593,7 +1911,10 @@
        "determination": "verified_pass",
        "unknown_reason": null,
        "evidence": "Detected",
-       "tier_label": "Deep-link"
+       "tier_label": "Deep-link",
+       "policy_state": "enabled",
+       "scored": true,
+       "accepted_scope": null
       },
       {
        "id": "default_branch",
@@ -1602,7 +1923,10 @@
        "determination": "verified_pass",
        "unknown_reason": null,
        "evidence": "Detected",
-       "tier_label": "Report"
+       "tier_label": "Report",
+       "policy_state": "enabled",
+       "scored": true,
+       "accepted_scope": null
       },
       {
        "id": "signed_commits",
@@ -1611,7 +1935,10 @@
        "determination": "unknown",
        "unknown_reason": "not_evaluated",
        "evidence": "Not evaluated: no detector on this provider reports this check",
-       "tier_label": "Deep-link"
+       "tier_label": "Deep-link",
+       "policy_state": "enabled",
+       "scored": true,
+       "accepted_scope": null
       }
      ]
     },
@@ -1625,7 +1952,10 @@
        "determination": "verified_pass",
        "unknown_reason": null,
        "evidence": "Detected",
-       "tier_label": "Deep-link"
+       "tier_label": "Deep-link",
+       "policy_state": "enabled",
+       "scored": true,
+       "accepted_scope": null
       },
       {
        "id": "secret_scanning",
@@ -1634,7 +1964,10 @@
        "determination": "unknown",
        "unknown_reason": "unavailable",
        "evidence": "Not available on this provider",
-       "tier_label": "Deep-link"
+       "tier_label": "Deep-link",
+       "policy_state": "enabled",
+       "scored": true,
+       "accepted_scope": null
       },
       {
        "id": "code_scanning",
@@ -1643,7 +1976,10 @@
        "determination": "unknown",
        "unknown_reason": "unavailable",
        "evidence": "Not available on this provider",
-       "tier_label": "Deep-link"
+       "tier_label": "Deep-link",
+       "policy_state": "enabled",
+       "scored": true,
+       "accepted_scope": null
       },
       {
        "id": "two_fa",
@@ -1652,7 +1988,10 @@
        "determination": "unknown",
        "unknown_reason": "unavailable",
        "evidence": "Not available on this provider",
-       "tier_label": "Deep-link"
+       "tier_label": "Deep-link",
+       "policy_state": "enabled",
+       "scored": true,
+       "accepted_scope": null
       },
       {
        "id": "workflow_permissions",
@@ -1661,7 +2000,10 @@
        "determination": "unknown",
        "unknown_reason": "unavailable",
        "evidence": "Not available on this provider",
-       "tier_label": "Deep-link"
+       "tier_label": "Deep-link",
+       "policy_state": "enabled",
+       "scored": true,
+       "accepted_scope": null
       },
       {
        "id": "dangerous_workflow",
@@ -1670,7 +2012,10 @@
        "determination": "verified_pass",
        "unknown_reason": null,
        "evidence": "Detected",
-       "tier_label": "Report"
+       "tier_label": "Report",
+       "policy_state": "enabled",
+       "scored": true,
+       "accepted_scope": null
       }
      ]
     },
@@ -1684,7 +2029,10 @@
        "determination": "fail",
        "unknown_reason": null,
        "evidence": "No LICENSE file at repo root",
-       "tier_label": "Deep-link"
+       "tier_label": "Deep-link",
+       "policy_state": "enabled",
+       "scored": true,
+       "accepted_scope": null
       },
       {
        "id": "readme",
@@ -1693,7 +2041,10 @@
        "determination": "verified_pass",
        "unknown_reason": null,
        "evidence": "Detected",
-       "tier_label": "Report"
+       "tier_label": "Report",
+       "policy_state": "enabled",
+       "scored": true,
+       "accepted_scope": null
       },
       {
        "id": "description",
@@ -1702,7 +2053,10 @@
        "determination": "verified_pass",
        "unknown_reason": null,
        "evidence": "Detected",
-       "tier_label": "Deep-link"
+       "tier_label": "Deep-link",
+       "policy_state": "enabled",
+       "scored": true,
+       "accepted_scope": null
       },
       {
        "id": "templates",
@@ -1711,7 +2065,10 @@
        "determination": "verified_pass",
        "unknown_reason": null,
        "evidence": "Detected",
-       "tier_label": "Deep-link"
+       "tier_label": "Deep-link",
+       "policy_state": "enabled",
+       "scored": true,
+       "accepted_scope": null
       },
       {
        "id": "contributing",
@@ -1720,7 +2077,22 @@
        "determination": "fail",
        "unknown_reason": null,
        "evidence": "CONTRIBUTING.md missing",
-       "tier_label": "Deep-link"
+       "tier_label": "Deep-link",
+       "policy_state": "enabled",
+       "scored": true,
+       "accepted_scope": null
+      },
+      {
+       "id": "readme_badges",
+       "label": "README badge block",
+       "status": "unknown",
+       "determination": "unknown",
+       "unknown_reason": "not_evaluated",
+       "evidence": "Not evaluated: no detector on this provider reports this check",
+       "tier_label": "Report",
+       "policy_state": "preview",
+       "scored": false,
+       "accepted_scope": null
       }
      ]
     }
@@ -1747,7 +2119,10 @@
     "measured": false,
     "unmeasured_reason": "all_suppressed",
     "score_pct": null,
-    "stale": false
+    "stale": false,
+    "preview": 1,
+    "preview_fail": 0,
+    "repo_accepted": []
    },
    "check_groups": [
     {
@@ -1760,7 +2135,10 @@
        "determination": "suppressed",
        "unknown_reason": null,
        "evidence": "Scratch repo, not scored",
-       "tier_label": "Deep-link"
+       "tier_label": "Deep-link",
+       "policy_state": "enabled",
+       "scored": true,
+       "accepted_scope": null
       },
       {
        "id": "dependabot_security_updates",
@@ -1769,7 +2147,10 @@
        "determination": "suppressed",
        "unknown_reason": null,
        "evidence": "Scratch repo, not scored",
-       "tier_label": "Deep-link"
+       "tier_label": "Deep-link",
+       "policy_state": "enabled",
+       "scored": true,
+       "accepted_scope": null
       },
       {
        "id": "dependabot_updates",
@@ -1778,7 +2159,10 @@
        "determination": "suppressed",
        "unknown_reason": null,
        "evidence": "Scratch repo, not scored",
-       "tier_label": "Deep-link"
+       "tier_label": "Deep-link",
+       "policy_state": "enabled",
+       "scored": true,
+       "accepted_scope": null
       },
       {
        "id": "cooldown",
@@ -1787,7 +2171,10 @@
        "determination": "suppressed",
        "unknown_reason": null,
        "evidence": "Scratch repo, not scored",
-       "tier_label": "Deep-link"
+       "tier_label": "Deep-link",
+       "policy_state": "enabled",
+       "scored": true,
+       "accepted_scope": null
       },
       {
        "id": "lockfile",
@@ -1796,7 +2183,10 @@
        "determination": "suppressed",
        "unknown_reason": null,
        "evidence": "Scratch repo, not scored",
-       "tier_label": "Report"
+       "tier_label": "Report",
+       "policy_state": "enabled",
+       "scored": true,
+       "accepted_scope": null
       },
       {
        "id": "dep_review",
@@ -1805,7 +2195,10 @@
        "determination": "suppressed",
        "unknown_reason": null,
        "evidence": "Scratch repo, not scored",
-       "tier_label": "Deep-link"
+       "tier_label": "Deep-link",
+       "policy_state": "enabled",
+       "scored": true,
+       "accepted_scope": null
       },
       {
        "id": "dependency_graph",
@@ -1814,7 +2207,10 @@
        "determination": "suppressed",
        "unknown_reason": null,
        "evidence": "Scratch repo, not scored",
-       "tier_label": "Deep-link"
+       "tier_label": "Deep-link",
+       "policy_state": "enabled",
+       "scored": true,
+       "accepted_scope": null
       },
       {
        "id": "actions_pinned_sha",
@@ -1823,7 +2219,10 @@
        "determination": "suppressed",
        "unknown_reason": null,
        "evidence": "Scratch repo, not scored",
-       "tier_label": "Deep-link"
+       "tier_label": "Deep-link",
+       "policy_state": "enabled",
+       "scored": true,
+       "accepted_scope": null
       },
       {
        "id": "sbom",
@@ -1832,7 +2231,10 @@
        "determination": "suppressed",
        "unknown_reason": null,
        "evidence": "Scratch repo, not scored",
-       "tier_label": "Report"
+       "tier_label": "Report",
+       "policy_state": "enabled",
+       "scored": true,
+       "accepted_scope": null
       },
       {
        "id": "binary_artifacts",
@@ -1841,7 +2243,10 @@
        "determination": "suppressed",
        "unknown_reason": null,
        "evidence": "Scratch repo, not scored",
-       "tier_label": "Report"
+       "tier_label": "Report",
+       "policy_state": "enabled",
+       "scored": true,
+       "accepted_scope": null
       },
       {
        "id": "pinned_deps",
@@ -1850,7 +2255,10 @@
        "determination": "suppressed",
        "unknown_reason": null,
        "evidence": "Scratch repo, not scored",
-       "tier_label": "Report"
+       "tier_label": "Report",
+       "policy_state": "enabled",
+       "scored": true,
+       "accepted_scope": null
       }
      ]
     },
@@ -1864,7 +2272,10 @@
        "determination": "suppressed",
        "unknown_reason": null,
        "evidence": "Scratch repo, not scored",
-       "tier_label": "Deep-link"
+       "tier_label": "Deep-link",
+       "policy_state": "enabled",
+       "scored": true,
+       "accepted_scope": null
       },
       {
        "id": "conventional",
@@ -1873,7 +2284,10 @@
        "determination": "suppressed",
        "unknown_reason": null,
        "evidence": "Scratch repo, not scored",
-       "tier_label": "Deep-link"
+       "tier_label": "Deep-link",
+       "policy_state": "enabled",
+       "scored": true,
+       "accepted_scope": null
       },
       {
        "id": "changelog",
@@ -1882,7 +2296,10 @@
        "determination": "suppressed",
        "unknown_reason": null,
        "evidence": "Scratch repo, not scored",
-       "tier_label": "Report"
+       "tier_label": "Report",
+       "policy_state": "enabled",
+       "scored": true,
+       "accepted_scope": null
       },
       {
        "id": "release_health",
@@ -1891,7 +2308,10 @@
        "determination": "suppressed",
        "unknown_reason": null,
        "evidence": "Scratch repo, not scored",
-       "tier_label": "Report"
+       "tier_label": "Report",
+       "policy_state": "enabled",
+       "scored": true,
+       "accepted_scope": null
       },
       {
        "id": "ci_workflow_green",
@@ -1900,7 +2320,10 @@
        "determination": "suppressed",
        "unknown_reason": null,
        "evidence": "Scratch repo, not scored",
-       "tier_label": "Report"
+       "tier_label": "Report",
+       "policy_state": "enabled",
+       "scored": true,
+       "accepted_scope": null
       },
       {
        "id": "ci_tests_on_pr",
@@ -1909,7 +2332,10 @@
        "determination": "suppressed",
        "unknown_reason": null,
        "evidence": "Scratch repo, not scored",
-       "tier_label": "Report"
+       "tier_label": "Report",
+       "policy_state": "enabled",
+       "scored": true,
+       "accepted_scope": null
       },
       {
        "id": "signed_releases",
@@ -1918,7 +2344,10 @@
        "determination": "suppressed",
        "unknown_reason": null,
        "evidence": "Scratch repo, not scored",
-       "tier_label": "Report"
+       "tier_label": "Report",
+       "policy_state": "enabled",
+       "scored": true,
+       "accepted_scope": null
       }
      ]
     },
@@ -1932,7 +2361,10 @@
        "determination": "suppressed",
        "unknown_reason": null,
        "evidence": "Scratch repo, not scored",
-       "tier_label": "Deep-link"
+       "tier_label": "Deep-link",
+       "policy_state": "enabled",
+       "scored": true,
+       "accepted_scope": null
       },
       {
        "id": "codeowners",
@@ -1941,7 +2373,10 @@
        "determination": "suppressed",
        "unknown_reason": null,
        "evidence": "Scratch repo, not scored",
-       "tier_label": "Deep-link"
+       "tier_label": "Deep-link",
+       "policy_state": "enabled",
+       "scored": true,
+       "accepted_scope": null
       },
       {
        "id": "default_branch",
@@ -1950,7 +2385,10 @@
        "determination": "suppressed",
        "unknown_reason": null,
        "evidence": "Scratch repo, not scored",
-       "tier_label": "Report"
+       "tier_label": "Report",
+       "policy_state": "enabled",
+       "scored": true,
+       "accepted_scope": null
       },
       {
        "id": "signed_commits",
@@ -1959,7 +2397,10 @@
        "determination": "suppressed",
        "unknown_reason": null,
        "evidence": "Scratch repo, not scored",
-       "tier_label": "Deep-link"
+       "tier_label": "Deep-link",
+       "policy_state": "enabled",
+       "scored": true,
+       "accepted_scope": null
       }
      ]
     },
@@ -1973,7 +2414,10 @@
        "determination": "suppressed",
        "unknown_reason": null,
        "evidence": "Scratch repo, not scored",
-       "tier_label": "Deep-link"
+       "tier_label": "Deep-link",
+       "policy_state": "enabled",
+       "scored": true,
+       "accepted_scope": null
       },
       {
        "id": "secret_scanning",
@@ -1982,7 +2426,10 @@
        "determination": "suppressed",
        "unknown_reason": null,
        "evidence": "Scratch repo, not scored",
-       "tier_label": "Deep-link"
+       "tier_label": "Deep-link",
+       "policy_state": "enabled",
+       "scored": true,
+       "accepted_scope": null
       },
       {
        "id": "code_scanning",
@@ -1991,7 +2438,10 @@
        "determination": "suppressed",
        "unknown_reason": null,
        "evidence": "Scratch repo, not scored",
-       "tier_label": "Deep-link"
+       "tier_label": "Deep-link",
+       "policy_state": "enabled",
+       "scored": true,
+       "accepted_scope": null
       },
       {
        "id": "two_fa",
@@ -2000,7 +2450,10 @@
        "determination": "suppressed",
        "unknown_reason": null,
        "evidence": "Scratch repo, not scored",
-       "tier_label": "Deep-link"
+       "tier_label": "Deep-link",
+       "policy_state": "enabled",
+       "scored": true,
+       "accepted_scope": null
       },
       {
        "id": "workflow_permissions",
@@ -2009,7 +2462,10 @@
        "determination": "suppressed",
        "unknown_reason": null,
        "evidence": "Scratch repo, not scored",
-       "tier_label": "Deep-link"
+       "tier_label": "Deep-link",
+       "policy_state": "enabled",
+       "scored": true,
+       "accepted_scope": null
       },
       {
        "id": "dangerous_workflow",
@@ -2018,7 +2474,10 @@
        "determination": "suppressed",
        "unknown_reason": null,
        "evidence": "Scratch repo, not scored",
-       "tier_label": "Report"
+       "tier_label": "Report",
+       "policy_state": "enabled",
+       "scored": true,
+       "accepted_scope": null
       }
      ]
     },
@@ -2032,7 +2491,10 @@
        "determination": "suppressed",
        "unknown_reason": null,
        "evidence": "Scratch repo, not scored",
-       "tier_label": "Deep-link"
+       "tier_label": "Deep-link",
+       "policy_state": "enabled",
+       "scored": true,
+       "accepted_scope": null
       },
       {
        "id": "readme",
@@ -2041,7 +2503,10 @@
        "determination": "suppressed",
        "unknown_reason": null,
        "evidence": "Scratch repo, not scored",
-       "tier_label": "Report"
+       "tier_label": "Report",
+       "policy_state": "enabled",
+       "scored": true,
+       "accepted_scope": null
       },
       {
        "id": "description",
@@ -2050,7 +2515,10 @@
        "determination": "suppressed",
        "unknown_reason": null,
        "evidence": "Scratch repo, not scored",
-       "tier_label": "Deep-link"
+       "tier_label": "Deep-link",
+       "policy_state": "enabled",
+       "scored": true,
+       "accepted_scope": null
       },
       {
        "id": "templates",
@@ -2059,7 +2527,10 @@
        "determination": "suppressed",
        "unknown_reason": null,
        "evidence": "Scratch repo, not scored",
-       "tier_label": "Deep-link"
+       "tier_label": "Deep-link",
+       "policy_state": "enabled",
+       "scored": true,
+       "accepted_scope": null
       },
       {
        "id": "contributing",
@@ -2068,7 +2539,22 @@
        "determination": "suppressed",
        "unknown_reason": null,
        "evidence": "Scratch repo, not scored",
-       "tier_label": "Deep-link"
+       "tier_label": "Deep-link",
+       "policy_state": "enabled",
+       "scored": true,
+       "accepted_scope": null
+      },
+      {
+       "id": "readme_badges",
+       "label": "README badge block",
+       "status": "unknown",
+       "determination": "unknown",
+       "unknown_reason": "not_evaluated",
+       "evidence": "Not evaluated: no detector on this provider reports this check",
+       "tier_label": "Report",
+       "policy_state": "preview",
+       "scored": false,
+       "accepted_scope": null
       }
      ]
     }
@@ -2097,7 +2583,10 @@
     "measured": false,
     "unmeasured_reason": "nothing_determined",
     "score_pct": null,
-    "stale": false
+    "stale": false,
+    "preview": 1,
+    "preview_fail": 0,
+    "repo_accepted": []
    },
    "check_groups": [
     {
@@ -2110,7 +2599,10 @@
        "determination": "unknown",
        "unknown_reason": "missing_permission",
        "evidence": "Insufficient scope on this connection",
-       "tier_label": "Deep-link"
+       "tier_label": "Deep-link",
+       "policy_state": "enabled",
+       "scored": true,
+       "accepted_scope": null
       },
       {
        "id": "dependabot_security_updates",
@@ -2119,7 +2611,10 @@
        "determination": "unknown",
        "unknown_reason": "missing_permission",
        "evidence": "Insufficient scope on this connection",
-       "tier_label": "Deep-link"
+       "tier_label": "Deep-link",
+       "policy_state": "enabled",
+       "scored": true,
+       "accepted_scope": null
       },
       {
        "id": "dependabot_updates",
@@ -2128,7 +2623,10 @@
        "determination": "unknown",
        "unknown_reason": "missing_permission",
        "evidence": "Insufficient scope on this connection",
-       "tier_label": "Deep-link"
+       "tier_label": "Deep-link",
+       "policy_state": "enabled",
+       "scored": true,
+       "accepted_scope": null
       },
       {
        "id": "cooldown",
@@ -2137,7 +2635,10 @@
        "determination": "unknown",
        "unknown_reason": "missing_permission",
        "evidence": "Insufficient scope on this connection",
-       "tier_label": "Deep-link"
+       "tier_label": "Deep-link",
+       "policy_state": "enabled",
+       "scored": true,
+       "accepted_scope": null
       },
       {
        "id": "lockfile",
@@ -2146,7 +2647,10 @@
        "determination": "unknown",
        "unknown_reason": "missing_permission",
        "evidence": "Insufficient scope on this connection",
-       "tier_label": "Report"
+       "tier_label": "Report",
+       "policy_state": "enabled",
+       "scored": true,
+       "accepted_scope": null
       },
       {
        "id": "dep_review",
@@ -2155,7 +2659,10 @@
        "determination": "unknown",
        "unknown_reason": "missing_permission",
        "evidence": "Insufficient scope on this connection",
-       "tier_label": "Deep-link"
+       "tier_label": "Deep-link",
+       "policy_state": "enabled",
+       "scored": true,
+       "accepted_scope": null
       },
       {
        "id": "dependency_graph",
@@ -2164,7 +2671,10 @@
        "determination": "unknown",
        "unknown_reason": "missing_permission",
        "evidence": "Insufficient scope on this connection",
-       "tier_label": "Deep-link"
+       "tier_label": "Deep-link",
+       "policy_state": "enabled",
+       "scored": true,
+       "accepted_scope": null
       },
       {
        "id": "actions_pinned_sha",
@@ -2173,7 +2683,10 @@
        "determination": "unknown",
        "unknown_reason": "missing_permission",
        "evidence": "Insufficient scope on this connection",
-       "tier_label": "Deep-link"
+       "tier_label": "Deep-link",
+       "policy_state": "enabled",
+       "scored": true,
+       "accepted_scope": null
       },
       {
        "id": "sbom",
@@ -2182,7 +2695,10 @@
        "determination": "unknown",
        "unknown_reason": "missing_permission",
        "evidence": "Insufficient scope on this connection",
-       "tier_label": "Report"
+       "tier_label": "Report",
+       "policy_state": "enabled",
+       "scored": true,
+       "accepted_scope": null
       },
       {
        "id": "binary_artifacts",
@@ -2191,7 +2707,10 @@
        "determination": "unknown",
        "unknown_reason": "missing_permission",
        "evidence": "Insufficient scope on this connection",
-       "tier_label": "Report"
+       "tier_label": "Report",
+       "policy_state": "enabled",
+       "scored": true,
+       "accepted_scope": null
       },
       {
        "id": "pinned_deps",
@@ -2200,7 +2719,10 @@
        "determination": "unknown",
        "unknown_reason": "missing_permission",
        "evidence": "Insufficient scope on this connection",
-       "tier_label": "Report"
+       "tier_label": "Report",
+       "policy_state": "enabled",
+       "scored": true,
+       "accepted_scope": null
       }
      ]
     },
@@ -2214,7 +2736,10 @@
        "determination": "unknown",
        "unknown_reason": "missing_permission",
        "evidence": "Insufficient scope on this connection",
-       "tier_label": "Deep-link"
+       "tier_label": "Deep-link",
+       "policy_state": "enabled",
+       "scored": true,
+       "accepted_scope": null
       },
       {
        "id": "conventional",
@@ -2223,7 +2748,10 @@
        "determination": "unknown",
        "unknown_reason": "missing_permission",
        "evidence": "Insufficient scope on this connection",
-       "tier_label": "Deep-link"
+       "tier_label": "Deep-link",
+       "policy_state": "enabled",
+       "scored": true,
+       "accepted_scope": null
       },
       {
        "id": "changelog",
@@ -2232,7 +2760,10 @@
        "determination": "unknown",
        "unknown_reason": "missing_permission",
        "evidence": "Insufficient scope on this connection",
-       "tier_label": "Report"
+       "tier_label": "Report",
+       "policy_state": "enabled",
+       "scored": true,
+       "accepted_scope": null
       },
       {
        "id": "release_health",
@@ -2241,7 +2772,10 @@
        "determination": "unknown",
        "unknown_reason": "missing_permission",
        "evidence": "Insufficient scope on this connection",
-       "tier_label": "Report"
+       "tier_label": "Report",
+       "policy_state": "enabled",
+       "scored": true,
+       "accepted_scope": null
       },
       {
        "id": "ci_workflow_green",
@@ -2250,7 +2784,10 @@
        "determination": "unknown",
        "unknown_reason": "missing_permission",
        "evidence": "Insufficient scope on this connection",
-       "tier_label": "Report"
+       "tier_label": "Report",
+       "policy_state": "enabled",
+       "scored": true,
+       "accepted_scope": null
       },
       {
        "id": "ci_tests_on_pr",
@@ -2259,7 +2796,10 @@
        "determination": "unknown",
        "unknown_reason": "missing_permission",
        "evidence": "Insufficient scope on this connection",
-       "tier_label": "Report"
+       "tier_label": "Report",
+       "policy_state": "enabled",
+       "scored": true,
+       "accepted_scope": null
       },
       {
        "id": "signed_releases",
@@ -2268,7 +2808,10 @@
        "determination": "unknown",
        "unknown_reason": "missing_permission",
        "evidence": "Insufficient scope on this connection",
-       "tier_label": "Report"
+       "tier_label": "Report",
+       "policy_state": "enabled",
+       "scored": true,
+       "accepted_scope": null
       }
      ]
     },
@@ -2282,7 +2825,10 @@
        "determination": "unknown",
        "unknown_reason": "missing_permission",
        "evidence": "Insufficient scope on this connection",
-       "tier_label": "Deep-link"
+       "tier_label": "Deep-link",
+       "policy_state": "enabled",
+       "scored": true,
+       "accepted_scope": null
       },
       {
        "id": "codeowners",
@@ -2291,7 +2837,10 @@
        "determination": "unknown",
        "unknown_reason": "missing_permission",
        "evidence": "Insufficient scope on this connection",
-       "tier_label": "Deep-link"
+       "tier_label": "Deep-link",
+       "policy_state": "enabled",
+       "scored": true,
+       "accepted_scope": null
       },
       {
        "id": "default_branch",
@@ -2300,7 +2849,10 @@
        "determination": "unknown",
        "unknown_reason": "missing_permission",
        "evidence": "Insufficient scope on this connection",
-       "tier_label": "Report"
+       "tier_label": "Report",
+       "policy_state": "enabled",
+       "scored": true,
+       "accepted_scope": null
       },
       {
        "id": "signed_commits",
@@ -2309,7 +2861,10 @@
        "determination": "unknown",
        "unknown_reason": "missing_permission",
        "evidence": "Insufficient scope on this connection",
-       "tier_label": "Deep-link"
+       "tier_label": "Deep-link",
+       "policy_state": "enabled",
+       "scored": true,
+       "accepted_scope": null
       }
      ]
     },
@@ -2323,7 +2878,10 @@
        "determination": "unknown",
        "unknown_reason": "missing_permission",
        "evidence": "Insufficient scope on this connection",
-       "tier_label": "Deep-link"
+       "tier_label": "Deep-link",
+       "policy_state": "enabled",
+       "scored": true,
+       "accepted_scope": null
       },
       {
        "id": "secret_scanning",
@@ -2332,7 +2890,10 @@
        "determination": "unknown",
        "unknown_reason": "missing_permission",
        "evidence": "Insufficient scope on this connection",
-       "tier_label": "Deep-link"
+       "tier_label": "Deep-link",
+       "policy_state": "enabled",
+       "scored": true,
+       "accepted_scope": null
       },
       {
        "id": "code_scanning",
@@ -2341,7 +2902,10 @@
        "determination": "unknown",
        "unknown_reason": "missing_permission",
        "evidence": "Insufficient scope on this connection",
-       "tier_label": "Deep-link"
+       "tier_label": "Deep-link",
+       "policy_state": "enabled",
+       "scored": true,
+       "accepted_scope": null
       },
       {
        "id": "two_fa",
@@ -2350,7 +2914,10 @@
        "determination": "unknown",
        "unknown_reason": "missing_permission",
        "evidence": "Insufficient scope on this connection",
-       "tier_label": "Deep-link"
+       "tier_label": "Deep-link",
+       "policy_state": "enabled",
+       "scored": true,
+       "accepted_scope": null
       },
       {
        "id": "workflow_permissions",
@@ -2359,7 +2926,10 @@
        "determination": "unknown",
        "unknown_reason": "missing_permission",
        "evidence": "Insufficient scope on this connection",
-       "tier_label": "Deep-link"
+       "tier_label": "Deep-link",
+       "policy_state": "enabled",
+       "scored": true,
+       "accepted_scope": null
       },
       {
        "id": "dangerous_workflow",
@@ -2368,7 +2938,10 @@
        "determination": "unknown",
        "unknown_reason": "missing_permission",
        "evidence": "Insufficient scope on this connection",
-       "tier_label": "Report"
+       "tier_label": "Report",
+       "policy_state": "enabled",
+       "scored": true,
+       "accepted_scope": null
       }
      ]
     },
@@ -2382,7 +2955,10 @@
        "determination": "unknown",
        "unknown_reason": "missing_permission",
        "evidence": "Insufficient scope on this connection",
-       "tier_label": "Deep-link"
+       "tier_label": "Deep-link",
+       "policy_state": "enabled",
+       "scored": true,
+       "accepted_scope": null
       },
       {
        "id": "readme",
@@ -2391,7 +2967,10 @@
        "determination": "unknown",
        "unknown_reason": "missing_permission",
        "evidence": "Insufficient scope on this connection",
-       "tier_label": "Report"
+       "tier_label": "Report",
+       "policy_state": "enabled",
+       "scored": true,
+       "accepted_scope": null
       },
       {
        "id": "description",
@@ -2400,7 +2979,10 @@
        "determination": "unknown",
        "unknown_reason": "missing_permission",
        "evidence": "Insufficient scope on this connection",
-       "tier_label": "Deep-link"
+       "tier_label": "Deep-link",
+       "policy_state": "enabled",
+       "scored": true,
+       "accepted_scope": null
       },
       {
        "id": "templates",
@@ -2409,7 +2991,10 @@
        "determination": "unknown",
        "unknown_reason": "missing_permission",
        "evidence": "Insufficient scope on this connection",
-       "tier_label": "Deep-link"
+       "tier_label": "Deep-link",
+       "policy_state": "enabled",
+       "scored": true,
+       "accepted_scope": null
       },
       {
        "id": "contributing",
@@ -2418,7 +3003,22 @@
        "determination": "unknown",
        "unknown_reason": "missing_permission",
        "evidence": "Insufficient scope on this connection",
-       "tier_label": "Deep-link"
+       "tier_label": "Deep-link",
+       "policy_state": "enabled",
+       "scored": true,
+       "accepted_scope": null
+      },
+      {
+       "id": "readme_badges",
+       "label": "README badge block",
+       "status": "unknown",
+       "determination": "unknown",
+       "unknown_reason": "not_evaluated",
+       "evidence": "Not evaluated: no detector on this provider reports this check",
+       "tier_label": "Report",
+       "policy_state": "preview",
+       "scored": false,
+       "accepted_scope": null
       }
      ]
     }
@@ -2458,6 +3058,7 @@
   "readme": 2,
   "description": 3,
   "templates": 2,
-  "contributing": 2
+  "contributing": 2,
+  "readme_badges": 0
  }
 }

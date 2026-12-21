@@ -404,6 +404,12 @@ export interface paths {
                                 label?: string;
                                 fail_count?: number;
                             }[];
+                            /** @description checks in preview under the policy (issue #263) — evaluated and shown, never scored; not matrix columns. `fail_count` keeps their failures visible. */
+                            preview_checks?: {
+                                id?: string;
+                                label?: string;
+                                fail_count?: number;
+                            }[];
                             rows: {
                                 repo_id?: string;
                                 /** @description owning connection — for connection-scoped drill-in */
@@ -456,12 +462,22 @@ export interface paths {
                     };
                     content: {
                         "application/json": {
-                            enabled_count?: number;
-                            total_count?: number;
-                            groups?: {
+                            /** @description checks the policy scores */
+                            enabled_count: number;
+                            total_count: number;
+                            groups: {
                                 group?: string;
                                 checks?: components["schemas"]["CatalogCheck"][];
                             }[];
+                            /** @description the running catalog's version (issue #263) */
+                            catalog_version: number;
+                            /** @description the version a new install's policy is created at */
+                            baseline_catalog_version: number;
+                            /** @description the catalog version the policy was last reviewed against */
+                            policy_catalog_version: number;
+                            /** @description "N new checks since your policy" — checks in preview */
+                            preview_count: number;
+                            new_checks: components["schemas"]["NewCheck"][];
                         };
                     };
                 };
@@ -544,6 +560,260 @@ export interface paths {
                 };
             };
         };
+        trace?: never;
+    };
+    "/policy/acceptance/preview": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Dry run of accepting preview checks into the score (issue #263): which repos' scores change and by how much, at install, policy or repo scope. Changes nothing. */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["AcceptanceRequest"];
+                };
+            };
+            responses: {
+                /** @description The impact */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["AcceptanceImpact"];
+                    };
+                };
+                /** @description Unknown check */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description A named check is not in preview under the policy */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description Malformed request (no check */
+                422: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/policy/acceptance": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Accept preview checks into the score (issue #263) — an operator action, never automatic on upgrade. `install` changes every policy and moves its catalog version forward; `policy` changes one named policy; `repo` opts individual repos in. Each change is recorded in the score history. */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["AcceptanceRequest"];
+                };
+            };
+            responses: {
+                /** @description Applied */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["AcceptanceResult"];
+                    };
+                };
+                /** @description Unknown check */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description A named check is not in preview under the policy */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description Malformed request (no check */
+                422: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/policy/acceptance/withdraw/preview": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Dry run of withdrawing per-repo acceptances (issue #263). Changes nothing. */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["WithdrawRequest"];
+                };
+            };
+            responses: {
+                /** @description The impact */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["AcceptanceImpact"];
+                    };
+                };
+                /** @description Unknown check or repo */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/policy/acceptance/withdraw": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Withdraw preview checks from individual repos' scores (issue #263); recorded in the score history. */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["WithdrawRequest"];
+                };
+            };
+            responses: {
+                /** @description Applied */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["AcceptanceResult"];
+                    };
+                };
+                /** @description Unknown check or repo */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/policy/history": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The score history's annotations (issue #263): every change to a scored check set — acceptances, withdrawals and policy toggles — newest first, e.g. `+1 check (readme_badges)`. */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            events: components["schemas"]["ScoreSetEvent"][];
+                        };
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
         trace?: never;
     };
     "/providers": {
@@ -2432,6 +2702,12 @@ export interface components {
             score_pct: number | null;
             /** @description the snapshot is older than the stale threshold (or never evaluated) */
             stale: boolean;
+            /** @description preview checks evaluated for this repo — in neither the numerator nor the denominator (issue #263) */
+            preview: number;
+            /** @description preview checks that failed — shown */
+            preview_fail: number;
+            /** @description preview checks this repo accepted into its own score, beyond the policy's scored set (the repo is scored on a different set than the install baseline) */
+            repo_accepted: string[];
         };
         /** @description what one provider adapter observes for a check (inventory data, spec 004) */
         CheckObservation: {
@@ -2480,7 +2756,16 @@ export interface components {
             tier?: "patch" | "pr" | "link" | "report";
             /** @example API · PR */
             tier_label?: string;
+            /** @description whether the policy scores it */
             enabled?: boolean;
+            group?: string;
+            state?: components["schemas"]["CheckState"];
+            /** @description catalog version the check was introduced in */
+            introduced_in?: number;
+            /** @description repos where it fails (preview checks included — failures stay visible) */
+            fail_count?: number;
+            /** @description repos that accepted this preview check into their own score */
+            repo_accepted_count?: number;
             has_target?: boolean;
             target?: number | null;
             pass_count?: number;
@@ -2495,6 +2780,8 @@ export interface components {
         Policy: {
             id?: string;
             name?: string;
+            /** @description the catalog version this policy was last reviewed against (issue #263); a catalog check with no entry is in preview */
+            catalog_version?: number;
             entries?: {
                 check_id?: string;
                 enabled?: boolean;
@@ -2504,6 +2791,99 @@ export interface components {
                 /** @enum {string} */
                 severity?: "low" | "medium" | "high";
             }[];
+        };
+        /**
+         * @description where a catalog check stands in a policy (issue #263). `preview` = no policy entry: the check is evaluated and its findings shown, but it is in neither the numerator nor the denominator until an operator accepts it.
+         * @enum {string}
+         */
+        CheckState: "enabled" | "disabled" | "preview";
+        /** @enum {string} */
+        AcceptanceScope: "install" | "policy" | "repo";
+        /** @description a check in preview under the policy ("new since your policy") */
+        NewCheck: {
+            id: string;
+            label: string;
+            group: string;
+            /** @enum {string} */
+            tier: "patch" | "pr" | "link" | "report";
+            tier_label: string;
+            introduced_in: number;
+            /** @description repos that already accepted it into their own score (in the catalog's new_checks list) */
+            repo_accepted_count?: number;
+        };
+        AcceptanceRequest: {
+            scope: components["schemas"]["AcceptanceScope"];
+            check_ids: string[];
+            /** @description `policy` scope: the policy to change (default `default`) */
+            policy_id?: string | null;
+            /** @description `repo` scope: the repos to opt in */
+            repos?: components["schemas"]["RepoRef"][];
+        };
+        WithdrawRequest: {
+            check_ids: string[];
+            repos: components["schemas"]["RepoRef"][];
+        };
+        ScoreBrief: {
+            score_pct: number | null;
+            measured: boolean;
+            numerator: number;
+            denominator: number;
+        };
+        RepoImpact: {
+            connection_id: string;
+            repo_id: string;
+            /** @description checks newly scored for this repo */
+            added: string[];
+            removed: string[];
+            before: components["schemas"]["ScoreBrief"];
+            after: components["schemas"]["ScoreBrief"];
+            /** @description after − before in points; null when either side is not measured */
+            delta: number | null;
+            score_changes: boolean;
+        };
+        FleetFigure: {
+            compliance_pct?: number | null;
+            measured_repo_count?: number;
+        };
+        /** @description which repos' scored sets change, and how their scores move (issue #263) */
+        AcceptanceImpact: {
+            scope: components["schemas"]["AcceptanceScope"];
+            policy_id: string | null;
+            checks: components["schemas"]["NewCheck"][];
+            /** @description repos in scope */
+            repo_count: number;
+            /** @description repos whose scored set changes */
+            affected_count: number;
+            /** @description repos whose score changes */
+            changed_count: number;
+            /** @description affected repos, largest drop first */
+            repos: components["schemas"]["RepoImpact"][];
+            fleet_before: components["schemas"]["FleetFigure"];
+            fleet_after: components["schemas"]["FleetFigure"];
+            catalog_version_before: number;
+            catalog_version_after: number;
+        };
+        /** @description one change to a scored check set — the score history's annotation (issue #263) */
+        ScoreSetEvent: {
+            id: number;
+            /** Format: date-time */
+            timestamp: string;
+            actor: string;
+            scope: components["schemas"]["AcceptanceScope"];
+            policy_id: string | null;
+            connection_id: string | null;
+            repo_id: string | null;
+            added: string[];
+            removed: string[];
+            catalog_version_before: number | null;
+            catalog_version_after: number | null;
+            /** @example +1 check (readme_badges) */
+            annotation: string;
+        };
+        AcceptanceResult: {
+            impact: components["schemas"]["AcceptanceImpact"];
+            events: components["schemas"]["ScoreSetEvent"][];
+            policy: components["schemas"]["Policy"];
         };
         ConnectionCard: {
             id?: string;
@@ -2996,8 +3376,19 @@ export interface components {
                     secondary_action?: string | null;
                     /** @description the check's remediation record, if any (spec 009) */
                     remediation?: components["schemas"]["RemediationRecord"] | null;
+                    policy_state?: components["schemas"]["CheckState"];
+                    /** @description false for a preview check this repo has not accepted: shown, labelled, in neither the numerator nor the denominator (issue #263) */
+                    scored?: boolean;
+                    /**
+                     * @description `repo` when this repo accepted the preview check into its own score
+                     * @enum {string|null}
+                     */
+                    accepted_scope?: "repo" | null;
+                    introduced_in?: number;
                 }[];
             }[];
+            /** @description changes to the set of checks this repo is scored on, newest first (issue #263) */
+            score_history?: components["schemas"]["ScoreSetEvent"][];
         };
         /** @description The ``detail`` of every agent-facing error: what happened and what to do next. */
         AgentError: {

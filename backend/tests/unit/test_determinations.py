@@ -68,14 +68,15 @@ def test_data_only_catalog_check_renders_unknown_and_does_not_raise_score(monkey
     monkeypatch.setattr(policy_mod, "all_checks", lambda: ordered)
 
     policy = default_policy()
-    assert policy.is_enabled(new.id)
+    assert policy.is_enabled(new.id)  # introduced in the baseline version (1)
+    scored = [c.id for c in ordered if policy.is_enabled(c.id)]
     repo = _repo()  # an adapter that evaluated today's catalog, not the new rule
     assert determination(repo, new.id) == (Determination.unknown, UnknownReason.not_evaluated)
     b = score_breakdown(repo, policy)
-    assert b.denominator == len(ordered)
-    assert b.numerator == len(ALL)  # the new rule is not counted as a pass
+    assert b.denominator == len(scored)
+    assert b.numerator == len(scored) - 1  # the new rule is not counted as a pass
     assert b.unknown_by_reason == {"not_evaluated": 1}
-    assert b.score_pct == round(len(ALL) / len(ordered) * 100)
+    assert b.score_pct == round((len(scored) - 1) / len(scored) * 100)
 
 
 def test_legacy_snapshot_without_evaluated_set_awaits_reevaluation() -> None:

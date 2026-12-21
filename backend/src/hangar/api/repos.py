@@ -58,7 +58,13 @@ async def repo_detail(
         r.check_id: r
         for r in await repo_store.remediation_rows_for_repo(session, connection_id, repo_id)
     }
-    return build_repo_detail(repo, connection, policy, remediations, pr_urls, pr_numbers, records)
+    detail = build_repo_detail(repo, connection, policy, remediations, pr_urls, pr_numbers, records)
+    # Changes to the set of checks this repo is scored on (issue #263): install/policy-scope
+    # acceptances and toggles, plus this repo's own acceptances — newest first.
+    detail["score_history"] = await repo_store.list_score_set_events(
+        session, connection_id=connection_id, repo_id=repo_id, limit=20
+    )
+    return detail
 
 
 class RemediateBody(BaseModel):

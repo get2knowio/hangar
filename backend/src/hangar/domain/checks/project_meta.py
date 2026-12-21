@@ -54,4 +54,19 @@ CHECKS: list[Check] = [
         evidence_fail="CONTRIBUTING.md missing",
         doc_url="https://docs.github.com/en/communities/setting-up-your-project-for-healthy-contributions/setting-guidelines-for-repository-contributors",
     ),
+    Check(
+        # Catalog v2 (issue #263): ships in preview, so it is evaluated and shown but scored
+        # nowhere until an operator accepts it. Cross-checked against Hangar's own findings for
+        # the repo (code scanning, license, security policy, workflows), so a badge cannot claim
+        # what Hangar found false.
+        id="readme_badges",
+        label="README badge block",
+        group=_G,
+        tier=RemediationTier.report,
+        required_capabilities=caps_for_tier(RemediationTier.report),
+        evidence_fail="README badge block missing, out of order, or inconsistent with this repo's findings",
+        evidence_pass="Badge block under the title, in order and consistent with this repo's findings",
+        doc_url="https://shields.io/",
+        introduced_in=2,
+    ),
 ]

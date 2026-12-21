@@ -152,6 +152,13 @@ class RepoRow(Base):
     event_state: Mapped[dict | None] = mapped_column(JSON, nullable=True)
     # Default-branch head SHA the snapshot's file checks were read at (#222); NULL = unknown.
     observed_revision: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    # Preview checks this repo accepted into its own score (issue #263):
+    # {check_id: {"by": actor, "at": iso}}. Written only by the acceptance endpoints — the
+    # poller never touches it, so a sync cannot accept or drop a check. NULL = none.
+    accepted_checks: Mapped[dict | None] = mapped_column(JSON, nullable=True)
+    # {check_id: detail} — repo-specific evidence a detector recorded (e.g. which README badge
+    # is out of order). Replaced on every observation; NULL = none.
+    check_details: Mapped[dict | None] = mapped_column(JSON, nullable=True)
 
     def to_domain(self) -> Repo:
         a = self.alerts or {}
@@ -191,6 +198,10 @@ class RepoRow(Base):
             provider_repo_id=self.provider_repo_id,
             observed_revision=self.observed_revision,
             revision_superseded=bool((self.event_state or {}).get("revision_superseded")),
+            accepted_checks=sorted((self.accepted_checks or {}).keys()),
+            check_details={
+                str(k): str(v) for k, v in (self.check_details or {}).items() if isinstance(v, str)
+            },
         )
 
 
@@ -305,6 +316,36 @@ class PolicyRow(Base):
     id: Mapped[str] = mapped_column(String(64), primary_key=True, default="default")
     name: Mapped[str] = mapped_column(String(128), default="Fleet baseline")
     entries: Mapped[list] = mapped_column(JSON, default=list)
+    # The catalog version the policy was last reviewed against (issue #263). NULL = a policy
+    # stored before catalog versions existed, read as version 1.
+    catalog_version: Mapped[int | None] = mapped_column(Integer, nullable=True)
+
+
+class ScoreSetEventRow(Base):
+    """One change to a scored check set, and who made it (issue #263).
+
+    The score history's annotations: when a preview check is accepted (at install, policy or
+    repo scope), a repo's acceptance is withdrawn, or a policy toggle adds or removes a scored
+    check, one row records the checks added/removed and a short annotation such as
+    ``+1 check (readme_badges)`` — so a score drop caused by a new rule never reads as repos
+    getting worse. Append-only; no foreign keys, so history outlives a connection or repo.
+    """
+
+    __tablename__ = "score_set_events"
+    __table_args__ = (Index("ix_score_set_events_repo", "connection_id", "repo_id"),)
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    timestamp: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    actor: Mapped[str] = mapped_column(String(128))
+    scope: Mapped[str] = mapped_column(String(16))
+    policy_id: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    connection_id: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    repo_id: Mapped[str | None] = mapped_column(String(128), nullable=True)
+    added: Mapped[list] = mapped_column(JSON, default=list)
+    removed: Mapped[list] = mapped_column(JSON, default=list)
+    catalog_version_before: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    catalog_version_after: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    annotation: Mapped[str] = mapped_column(String(512))
 
 
 class GitHubAppRegistration(Base):

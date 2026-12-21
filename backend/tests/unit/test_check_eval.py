@@ -30,8 +30,8 @@ def test_catalog_size_matches_registry_count() -> None:
     # Renamed from test_catalog_has_exactly_31_checks, which asserted 32 under a stale name
     # (spec 004). The README/docstring counts are tied to len(CATALOG) in
     # test_check_inventory.py.
-    assert len(CATALOG) == 33
-    assert len(all_checks()) == 33
+    assert len(CATALOG) == 34
+    assert len(all_checks()) == 34
 
 
 def test_groups_are_five_and_cover_all_checks() -> None:
@@ -67,6 +67,7 @@ def test_remediation_overlay_changes_status() -> None:
 def test_hygiene_rollup_math() -> None:
     policy = default_policy()
     total = len(enabled_checks(policy))
+    # A new install scores the 33 checks of catalog version 1; readme_badges (v2) is preview.
     assert total == 33
 
     clean = _repo()

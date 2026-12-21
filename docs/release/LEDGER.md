@@ -9,10 +9,10 @@ Ledger updated 2026-12-16 · schema 1
 | Status | Claims |
 |---|---|
 | verified | 0 |
-| unverified | 84 |
+| unverified | 86 |
 | failed | 1 |
 | contradicted | 3 |
-| total | 88 |
+| total | 90 |
 
 ### Current candidate
 
@@ -46,7 +46,7 @@ Ledger updated 2026-12-16 · schema 1
 |---|---|---|---|---|
 | `REL-TAGS` | Moving image tags resolve to the latest release | @pofallon | Spec 005 replaces the workflow: one trigger (tag push), promotion serialized across the repository, and a convergent highest-wins alias rule recomputed from the registry on every promotion (mocked tests cover the #202 burst in any order). The live tags are still stale. The claim stays failed until `compare` shows latest, 0 and 0.3 matching the newest release, after the owner runs `promotion.py realign --apply` or cuts the next release (#216). | spec 08, #202, #216 |
 
-### Unverified (84)
+### Unverified (86)
 
 | Claim | Title | Owner | Missing proof | Follow-up |
 |---|---|---|---|---|
@@ -65,7 +65,7 @@ Ledger updated 2026-12-16 · schema 1
 | `README-ETAG-QUOTA` | Conditional requests and a bounded quota; an unchanged poll is not free | @pofallon | A real-provider run measuring rate-limit consumption across consecutive unchanged polls (#225). Since #226 the listing and every GitHub sub-resource read that returns a body are conditional, and an unchanged head commit re-reads no tree or file (mocked: 12 requests per unchanged typical repo, 11 of them 304s; signed-commit enforcement is read from the branch-protection body, so its separate 404-prone read is gone). An unchanged poll still costs quota: the vulnerability-alerts probe answers 204 with no ETag (1 per typical repo in the mocked measurement), and every read that answers 404 (an unprotected branch, no release, no code scanning) cannot be a 304. ETags and remembered answers are memory-only (a restart pays a full read), and Gitea sends no conditional requests. Whether GitHub charges 304s is unverified. | #225, #226 |
 | `README-CONNECTION-SCOPE` | Every connection is scoped and attributed | @pofallon | A packaged run with two connections holding same-named repos, including audit rows. Audit rows store connection_label, not the connection id. | spec 03, spec 07 |
 | `README-HONEST-UNKNOWN` | Undeterminable signals are `unknown` | @pofallon | A real-provider run (a token lacking a scope, and a Gitea connection) observing the reasons in Repo Detail. Mocked coverage now exists: a check the adapter never reports is `unknown` / `not_evaluated` (#204), and each unknown carries its reason (missing_permission, unavailable, undeterminable, not_evaluated) with distinct evidence. | spec 05, #204, #215, #212 |
-| `README-CATALOG-COUNT` | The README states the real catalog size | @pofallon | Re-observe at a candidate revision that includes the corrected README: README lines, the app_flow.py docstring and the test name now say 33 (32 before #110 added dependency_graph) and are tied to len(CATALOG) by a test, and docs/checks.md is generated from the registry and checked. | spec 05, spec 11, #110, #215 |
+| `README-CATALOG-COUNT` | The README states the real catalog size | @pofallon | Re-observe at a candidate revision that includes the corrected README: README lines, the app_flow.py docstring and the test name now say 34 (32 before #110 added dependency_graph, 33 before #263 added readme_badges in preview) and are tied to len(CATALOG) by a test, and docs/checks.md is generated from the registry and checked. | spec 05, spec 11, #110, #215, #263 |
 | `README-TIERS-DEGRADE` | Remediation tiers degrade gracefully | @pofallon | A matrix run per provider path confirming the tier shown and the tier executed. The raw-API path may send settings_patch to Gitea (unverified). The best action per provider is generated into docs/checks.md from each adapter's declared capabilities; a check the platform does not have (Gitea: alerts, security updates, scanning, org 2FA, workflow permissions) is now `Report`, not `Deep-link` (#213). | spec 05 |
 | `README-HANGAR-JSON` | `.hangar.json` suppressions | @pofallon | A real-provider run committing the file and observing the next sync through the poller. Mocked coverage now drives apply, removal and re-evaluation through SyncService (Gitea adapter), and a repo with every check suppressed reports `not measured` / all_suppressed instead of 100. | spec 05, #215, #212 |
 | `README-GITHUB-CONNECT` | Connect with GitHub (own least-privilege App) | @pofallon | A real-provider run of the manifest flow on a disposable account, from the packaged image. All 13 existing tests use respx. The App manifest disables webhooks and defaults to writable. | spec 03 |
@@ -134,6 +134,8 @@ Ledger updated 2026-12-16 · schema 1
 | `SYNC-REQUEST-BUDGET` | Each repository's sync costs a bounded, pinned number of provider requests | @pofallon | A real-provider measurement (#225): the per-repository cost and its per-endpoint split against a real GitHub organization and a real Gitea instance across several unchanged cycles, whether GitHub charges its 304 answers, and whether real branch-protection bodies always state required_signatures. Only respx-mocked providers stand behind the GitHub figures. The Gitea figures were also measured by the gitea-live CI job against a fresh gitea/gitea:1.24.6 container (scripts/qualify/gitea_request_cost.py; run https://github.com/get2knowio/hangar/actions/runs/49971175647 at 49b46e43feb7737650bc1834e816f8a3fa8a7025: typical 8 then 6 unchanged, empty 7, topics carried in the repository body), matching the mocked counts; like the other gitea-live runs that is not an operator's instance and carries no image digest, so it is not recorded as evidence here. ETags and remembered trees and texts are still memory-only, so a restart pays the first-read cost. | #225, #226 |
 | `CONNECT-CREDENTIAL-STATE-READS` | Every provider read records a refused credential, agents see it, and changes are audited | @pofallon | A real run per path (#239) in which a real token is revoked (and an App uninstalled) while an agent verifies and an operator checks a remediation, showing the rejected state, the verification outcome and the audit entries. Only respx and scripted providers stand in for the providers here. | #239 |
 | `CHECK-DEPENDENCY-GRAPH` | Hangar detects a GitHub repository whose dependency graph is disabled | @pofallon | A real sync against a public repository with the dependency graph disabled (fail, with the captured 403 body), the same repository after enabling it (pass, and no stale 304 pass after disabling again), get2knowio/remo, and a private repository without Advanced Security (unknown) — #255. Only respx stands in for GitHub here; the disabled-graph response has never been observed. | #255 |
+| `CATALOG-VERSIONS` | New checks enter as preview and change no score until an operator accepts them | @pofallon | An upgrade of a real install from the previous release image (stored policy without catalog_version) to a candidate that includes #263: every repo score unchanged after the upgrade, readme_badges and dependency_graph shown as preview, then an accept at install scope and one at repo scope in the packaged UI, with the impact preview matching the scores that follow. Only hermetic tests have run. | #263 |
+| `CHECK-README-BADGES` | Hangar checks a README badge block against its own findings | @pofallon | A real sync of get2knowio/hangar (expected pass) and of a repository without a badge block (expected fail) on GitHub, and one Gitea repository; only respx and in-process tests stand in for the providers. | #263 |
 
 ## Verified (0)
 
@@ -720,14 +722,14 @@ _None._
 
 - Status: **unverified** · Owner: @pofallon · Role: launch
 - Source: README § What Hangar validates
-- Claim: Hangar evaluates a fleet-wide policy of 33 checks in five areas (the README count is tied to len(CATALOG)).
+- Claim: Hangar evaluates a fleet-wide policy of 34 checks in five areas, 1 of them in preview (the README count is tied to len(CATALOG)).
 - Journey: A reader sizes the product from the README.
 - Implementation: `backend/src/hangar/domain/checks/__init__.py`, `scripts/check_inventory.py`, `docs/checks.md`
 - Existing tests:
   - `backend/tests/unit/test_check_eval.py` [mocked]: test_catalog_size_matches_registry_count
   - `backend/tests/unit/test_check_inventory.py` [mocked]: test_readme_and_docstring_check_counts_match_the_registry, test_readme_catalog_has_one_row_per_check_label, test_docs_checks_md_matches_the_registry
-- Missing proof: Re-observe at a candidate revision that includes the corrected README: README lines, the app_flow.py docstring and the test name now say 33 (32 before #110 added dependency_graph) and are tied to len(CATALOG) by a test, and docs/checks.md is generated from the registry and checked.
-- Follow-up: spec 05, spec 11, #110, #215
+- Missing proof: Re-observe at a candidate revision that includes the corrected README: README lines, the app_flow.py docstring and the test name now say 34 (32 before #110 added dependency_graph, 33 before #263 added readme_badges in preview) and are tied to len(CATALOG) by a test, and docs/checks.md is generated from the registry and checked.
+- Follow-up: spec 05, spec 11, #110, #215, #263
 - Evidence 1: 2026-12-15 [inspection] revision `5ebdb6492a7ac2906151cfc2458889e05f2990de`
   - Environment: Source checkout of main at the candidate revision (read-only inspection, no product run)
   - Expected: The README count equals len(CATALOG).
@@ -2033,3 +2035,28 @@ _None._
     ~~~text
     GET /repos/get2knowio/hangar/dependency-graph/compare/<main sha>...<main sha>, then the same with If-None-Match set to the returned ETag; GitHub REST description (github/rest-api-description) and github/docs permission data for the endpoint.
     ~~~
+
+### CATALOG-VERSIONS — New checks enter as preview and change no score until an operator accepts them
+
+- Status: **unverified** · Owner: @pofallon · Role: product
+- Source: #263
+- Claim: The check catalog is versioned and each check records the version that introduced it; a stored policy records the catalog version it was reviewed at. A check the policy has no entry for is preview: evaluated and shown, labelled, and in neither the numerator nor the denominator. A fresh install starts at catalog version 1 (33 checks), so a fresh and an upgraded install score the same set. An operator accepts a preview check into the score at install, policy or repo scope, after a dry-run impact preview, and each change to a scored set is recorded with its annotation (for example '+1 check (readme_badges)'). Sync never accepts anything.
+- Journey: An operator upgrades Hangar, sees '1 new check since your policy' on the catalog, previews which repo scores would change, and accepts it fleet-wide or for one repo; scores are unchanged until then.
+- Implementation: `backend/src/hangar/domain/policy.py`, `backend/src/hangar/domain/checks/__init__.py`, `backend/src/hangar/services/catalog_acceptance.py`, `backend/src/hangar/api/catalog.py`, `backend/src/hangar/migrations/versions/e7f1a3c5b9d2_catalog_versions.py`, `frontend/src/components/CheckAcceptance.tsx`, `frontend/src/screens/Catalog.tsx`, `frontend/src/screens/RepoDetail.tsx`
+- Existing tests:
+  - `backend/tests/integration/test_catalog_versions.py` [mocked]
+  - `frontend/tests/unit/catalog-preview.test.tsx` [mocked]
+- Missing proof: An upgrade of a real install from the previous release image (stored policy without catalog_version) to a candidate that includes #263: every repo score unchanged after the upgrade, readme_badges and dependency_graph shown as preview, then an accept at install scope and one at repo scope in the packaged UI, with the impact preview matching the scores that follow. Only hermetic tests have run.
+- Follow-up: #263
+
+### CHECK-README-BADGES — Hangar checks a README badge block against its own findings
+
+- Status: **unverified** · Owner: @pofallon · Role: product
+- Source: #263
+- Claim: The readme_badges check (Project meta, report tier, catalog v2, preview) passes only when the README has a <!-- Badges --> block under the title, in the order release, CI, CodeQL, coverage, security policy, license, then stack-specific badges, with no vanity or hard-coded status badges, and each badge agrees with Hangar's other findings for the repo: CI names an existing workflow, CodeQL only when code scanning passes, security policy iff SECURITY.md is present, license naming the detected SPDX license, MSRV for a Rust crate. A coverage badge, or any input Hangar could not determine, makes it unknown with its reason, never a pass. It reads the README through the content-addressed blob cache, so an unchanged README costs no new blob read.
+- Journey: An operator sees 'README badge block' failing on a repo whose README advertises CodeQL without code scanning, and the evidence names the mismatch.
+- Implementation: `backend/src/hangar/providers/readme_badges.py`, `backend/src/hangar/domain/checks/project_meta.py`, `backend/src/hangar/providers/github/detection.py`, `backend/src/hangar/providers/gitea/detection.py`
+- Existing tests:
+  - `backend/tests/unit/test_readme_badges.py` [mocked]
+- Missing proof: A real sync of get2knowio/hangar (expected pass) and of a repository without a badge block (expected fail) on GitHub, and one Gitea repository; only respx and in-process tests stand in for the providers.
+- Follow-up: #263

@@ -96,7 +96,15 @@ def checks_of(detail: Mapping[str, Any]) -> dict[str, dict[str, Any]]:
 
 def score_reconciles(detail: Mapping[str, Any]) -> list[str]:
     """Problems with how the score explains itself; empty when its counts add up and the
-    per-check statuses reproduce them (spec 004)."""
+    per-check statuses reproduce them (spec 004).
+
+    A repo-detail lists two kinds of check (issue #263): SCORED ones (``scored: true`` — the
+    policy's enabled checks plus any preview check this repo accepted), which make up the
+    numerator and denominator, and PREVIEW ones (``scored: false``), which are shown and
+    counted apart in ``score.preview`` / ``score.preview_fail`` and in neither figure. Both
+    sets must reproduce their counts, and each check's ``policy_state`` / ``accepted_scope``
+    must agree with which set it is in.
+    """
     score = detail.get("score") or {}
     problems: list[str] = []
     try:
@@ -105,6 +113,8 @@ def score_reconciles(detail: Mapping[str, Any]) -> list[str]:
         verified, remediated = int(score["verified_pass"]), int(score["remediated"])
         fail, unknown = int(score["fail"]), int(score["unknown"])
         pending, working = int(score["pending"]), int(score["working"])
+        preview, preview_fail = int(score["preview"]), int(score["preview_fail"])
+        repo_accepted = {str(c) for c in score["repo_accepted"]}
     except (KeyError, TypeError, ValueError) as exc:
         return [f"score is missing a count: {exc}"]
     if denominator != enabled - suppressed:
@@ -121,12 +131,35 @@ def score_reconciles(detail: Mapping[str, Any]) -> list[str]:
     by_reason = score.get("unknown_by_reason") or {}
     if sum(int(v) for v in by_reason.values()) != unknown:
         problems.append(f"unknown_by_reason {by_reason} does not sum to unknown {unknown}")
-    counted = {"verified_pass": 0, "fail": 0, "unknown": 0}
     try:
         items = checks_of(detail)
     except StepFailed as exc:
         return [*problems, str(exc)]
-    for item in items.values():
+    scored: dict[str, dict[str, Any]] = {}
+    previewed: dict[str, dict[str, Any]] = {}
+    for cid, item in items.items():
+        flag = item.get("scored")
+        if not isinstance(flag, bool):
+            problems.append(f"check {cid} does not say whether it is scored: {flag!r}")
+            continue
+        (scored if flag else previewed)[cid] = item
+        state, scope = item.get("policy_state"), item.get("accepted_scope")
+        if flag and not (state == "enabled" or (state == "preview" and scope == "repo")):
+            problems.append(
+                f"check {cid} is scored with policy_state {state!r} and accepted_scope {scope!r}"
+            )
+        if not flag and (state != "preview" or scope is not None):
+            problems.append(
+                f"check {cid} is unscored with policy_state {state!r} and accepted_scope {scope!r}"
+            )
+    accepted_here = {cid for cid, i in items.items() if i.get("accepted_scope") == "repo"}
+    if accepted_here != repo_accepted:
+        problems.append(
+            f"checks accepted at repo scope {sorted(accepted_here)} != the score's "
+            f"repo_accepted {sorted(repo_accepted)}"
+        )
+    counted = {"verified_pass": 0, "fail": 0, "unknown": 0}
+    for item in scored.values():
         if item.get("suppressed_reason"):
             continue
         field = _STATUS_FIELD.get(str(item.get("status")))
@@ -136,8 +169,14 @@ def score_reconciles(detail: Mapping[str, Any]) -> list[str]:
         want = verified if field == "verified_pass" else int(score[field])
         if n != want:
             problems.append(f"{n} checks show {field}, the score says {want}")
-    if len(items) - sum(1 for i in items.values() if i.get("suppressed_reason")) != denominator:
-        problems.append(f"{len(items)} checks listed for a denominator of {denominator}")
+    listed = len(scored) - sum(1 for i in scored.values() if i.get("suppressed_reason"))
+    if listed != denominator:
+        problems.append(f"{listed} scored checks listed for a denominator of {denominator}")
+    if len(previewed) != preview:
+        problems.append(f"{len(previewed)} preview checks listed, the score says {preview}")
+    failing = sum(1 for i in previewed.values() if i.get("status") == "fail")
+    if failing != preview_fail:
+        problems.append(f"{failing} preview checks show fail, the score says {preview_fail}")
     return problems
 
 
