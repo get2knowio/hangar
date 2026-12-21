@@ -44,7 +44,7 @@ from sqlalchemy.ext.asyncio import (
 )
 from sqlalchemy.orm import DeclarativeBase
 from sqlalchemy.pool import NullPool
-from sqlalchemy.schema import CreateColumn
+from sqlalchemy.schema import CreateColumn, CreateIndex, CreateTable
 
 from hangar.config import get_settings
 
@@ -114,7 +114,28 @@ async def create_all() -> None:
 
     engine = get_engine()
     async with engine.begin() as conn:
-        await conn.run_sync(Base.metadata.create_all)
+        await conn.run_sync(create_absent_tables)
+
+
+def create_absent_tables(sync_conn: Connection) -> None:
+    """``Base.metadata.create_all``, deterministically: every wholly-absent table in dependency
+    order, each followed by its indexes in NAME order.
+
+    ``create_all`` emits a table's indexes by iterating ``Table.indexes`` — a set of objects
+    hashed by identity, so the order changes from one process to the next — and SQLite
+    records schema objects in creation order. Two starts from the same legacy database then
+    produced different schemas (``iterdump`` lists ``agent_fix_requests``' three indexes in
+    either order), and the upgrade rehearsal's "the same backup upgrades to the same
+    content" check failed on ordering alone. Like ``create_all``, an existing table is left
+    untouched (its columns are :func:`_reconcile_columns`' job).
+    """
+    present = set(inspect(sync_conn).get_table_names())
+    for table in Base.metadata.sorted_tables:
+        if table.name in present:
+            continue
+        sync_conn.execute(CreateTable(table))
+        for index in sorted(table.indexes, key=lambda i: str(i.name)):
+            sync_conn.execute(CreateIndex(index))
 
 
 async def ensure_schema() -> None:
@@ -325,7 +346,7 @@ def _stamp_head(sync_conn: Connection) -> None:
 
 def _create_and_stamp(sync_conn: Connection) -> None:
     """Fresh database: every table plus the head stamp, as one transaction."""
-    Base.metadata.create_all(sync_conn)
+    create_absent_tables(sync_conn)
     _stamp_head(sync_conn)
 
 
@@ -337,7 +358,7 @@ def _reconcile_and_stamp(sync_conn: Connection) -> None:
     not an earlier, interrupted start already added the column (spec 007 FR-008). The
     orphan guard raises inside the transaction, so a refused database is left untouched.
     """
-    Base.metadata.create_all(sync_conn)  # any wholly-absent tables (additive)
+    create_absent_tables(sync_conn)  # any wholly-absent tables (additive)
     _reconcile_columns(sync_conn)
     _backfill_is_demo(sync_conn)
     orphans = _orphan_columns(sync_conn)

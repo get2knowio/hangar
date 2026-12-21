@@ -49,6 +49,13 @@ _Changes landing on `main` that have not yet been released._
 - `dependency_graph` (#110) was silently disabled on installs whose policy predates it; it is
   now listed as a preview check that can be accepted.
 
+### Fixed — two upgrades from the same backup could produce different schemas
+
+- Startup created a new table's indexes in an order that varied from one process to the next,
+  and SQLite keeps schema objects in creation order, so restoring the same backup twice and
+  upgrading it could yield two databases whose dumps differed. Indexes are now created in name
+  order.
+
 ### Changed — GitHub Enterprise Cloud with data residency is experimental
 
 - `*.ghe.com` tenants, which the add-connection flow already detects (spec 013), are now

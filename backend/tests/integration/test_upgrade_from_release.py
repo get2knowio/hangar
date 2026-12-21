@@ -143,6 +143,45 @@ def test_upgrade_twice_from_the_same_backup_is_identical(
     assert dumps[0] == dumps[1]
 
 
+class _IterationOrder(set):
+    """A table's index set that iterates in a chosen order — standing in for a set of objects
+    hashed by identity, whose order differs from one process to the next."""
+
+    def __init__(self, items: set, *, reverse: bool) -> None:
+        super().__init__(items)
+        self._order = sorted(items, key=lambda i: str(i.name), reverse=reverse)
+
+    def __iter__(self):  # type: ignore[no-untyped-def]
+        return iter(self._order)
+
+
+def test_upgrade_schema_does_not_depend_on_index_set_order(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The rehearsal's two upgrades run in two processes, where ``Table.indexes`` (a set
+    hashed by identity) iterates in different orders. SQLite keeps schema objects in creation
+    order, so creating a table's indexes in set order made the same backup upgrade to two
+    different dumps. Each run here sees the opposite order; the dumps must still match."""
+    from hangar.persistence.db import Base
+
+    multi = [t for t in Base.metadata.sorted_tables if len(t.indexes) > 1]
+    assert multi, "no table has more than one index; this test would prove nothing"
+    dumps = []
+    for run, reverse in (("first", False), ("second", True)):
+        for table in multi:
+            monkeypatch.setattr(
+                table, "indexes", _IterationOrder(set(table.indexes), reverse=reverse)
+            )
+        db = load_fixture(tmp_path / run / "hangar.db")
+        use_database(monkeypatch, db)
+        with _client():
+            pass
+        conn = sqlite3.connect(db)
+        dumps.append("\n".join(conn.iterdump()))
+        conn.close()
+    assert dumps[0] == dumps[1]
+
+
 async def test_restart_after_upgrade_migrates_nothing(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
