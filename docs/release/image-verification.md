@@ -128,11 +128,13 @@ once the release that used them is published; nothing points at them.
 ## Repairing the aliases from issue #202 (owner action)
 
 Before this pipeline, `latest`, `0` and `0.3` were left on `0.3.6`
-(`sha256:44449ec0…`) while the newest release is `0.3.11` (`sha256:fd57a43e…`). Either of these
-fixes it:
+(`sha256:44449ec0…`) while the newest release was `0.3.11` (`sha256:fd57a43e…`). The first
+release through the pipeline, 0.4.0 (2026-12-22), repaired them: `latest`, `0` and `0.4` now
+point at 0.4.0 and `0.3` at 0.3.11 (ledger claim `REL-TAGS`). If an alias ever drifts again,
+either of these fixes it:
 
 - **Cut the next release** through the new pipeline. Its `publish` recomputes every alias from
-  the version tags, so `latest`, `0` and `0.3` land on the highest version.
+  the version tags, so each alias lands on the highest version of its line.
 - **Realign now**, from a maintainer machine. Dry run first:
 
   ```bash
@@ -145,7 +147,7 @@ fixes it:
   ```bash
   export GHCR_PUSH_TOKEN=<token>   # never paste it into a file or an issue
   python scripts/release/promotion.py realign --apply --token-env GHCR_PUSH_TOKEN
-  python scripts/release_ledger.py compare           # latest, 0 and 0.3 now match 0.3.11
+  python scripts/release_ledger.py compare           # every alias now matches the highest version of its line
   ```
 
   The realign copies the existing manifests by digest. It builds nothing and moves no version

@@ -7,8 +7,8 @@ is not listed here or in [`deploy/.env.example`](../deploy/.env.example), and wh
 documents a setting the application does not read.
 
 For how the settings fit together — access modes, providers, backup — start with the
-[operator guide](operator-guide.md). This page describes the **next release** (`main`); the
-newest published release, 0.3.11, predates the access-mode settings
+[operator guide](operator-guide.md). This page describes `main`; the newest
+published release is 0.4.0, and 0.3.11 and earlier predate the access-mode settings
 ([README → Status and versions](../README.md#status-and-versions)).
 
 ## Variables

@@ -1,6 +1,6 @@
 # Known limitations
 
-What Hangar does not do, or has not proven, as of the next release (`main`). Each item links
+What Hangar does not do, or has not proven, as of `main` (newest release: 0.4.0). Each item links
 the issue or release-ledger claim that tracks it; when an item is resolved it is removed here
 and the change is listed in the [CHANGELOG](../CHANGELOG.md). The ledger
 ([LEDGER.md](release/LEDGER.md)) is the authority on what is proven; this page is the reader's
@@ -10,17 +10,18 @@ Last reviewed: 2026-12-16, against `main` at `1e1858d`.
 
 ## Releases and images
 
-- **No release carries the features in these docs yet.** The newest published release is
-  0.3.11 (2026-07-07); everything under `[Unreleased]` in the CHANGELOG, including the
-  access-mode settings, ships in the next release. The first release through the gated
-  pipeline is an owner action:
-  [#216](https://github.com/get2knowio/hangar/issues/216).
-- **The `latest`, `0` and `0.3` tags do not point at 0.3.11** (ledger `REL-TAGS`, failed). Pin a
-  version and digest.
+- **The newest published release is 0.4.0** (2026-12-22),
+  `ghcr.io/get2knowio/hangar:0.4.0@sha256:ed89b5668749a6893bbd0f5cb6a56c7e12e04ad53ef8d51db3515f31d3f9e4c7`. Anything under `[Unreleased]` in the
+  CHANGELOG is on `main` only.
+- **Moving tags follow the highest release of their line** — `latest`, `0` and `0.4` point at
+  0.4.0, `0.3` at 0.3.11 (ledger `REL-TAGS`) — but they move under you, so still pin a version
+  and digest. Reaching that state for 0.4.0 took three re-runs of the publish job (the alias
+  read-back raced the registry), so the promotion rule itself is not yet proven
+  (`REL-PROMOTION-RULE`).
 - **0.3.11 and earlier are unsigned** and have no provenance or release record
   ([image-verification.md](release/image-verification.md#assurances-not-provided)).
 - **The version shown in the UI** is the package version, so a build from `main` reports
-  `0.3.11` until the next release is cut.
+  the last released version (`0.4.0`) until the next release is cut.
 
 ## Evidence
 

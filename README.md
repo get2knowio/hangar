@@ -20,7 +20,7 @@ and tested against simulated providers, not yet run against a real one. Hangar r
 container behind your own login (a forward-auth reverse proxy or OIDC) on a modest homelab
 host.
 
-**Status: beta candidate, not yet released.** Read [Status and versions](#status-and-versions)
+**Status: beta, released as 0.4.0.** Read [Status and versions](#status-and-versions)
 before installing. Source: <https://github.com/get2knowio/hangar> · License: GNU AGPLv3
 ([LICENSE](LICENSE)).
 
@@ -49,11 +49,10 @@ provider as its login. What it has **not** proven yet: any run against a real pr
 
 | | |
 |---|---|
-| Newest published release | **0.3.11** (2026-07-07), `ghcr.io/get2knowio/hangar:0.3.11@sha256:fd57a43e07e796d204d5b181ac712f8260f8ebbe464522b5a62708dc512c9c77` |
-| These docs describe | the **next release** — the `main` branch, unreleased |
-| What 0.3.11 lacks | everything listed under 0.4.0 in the [CHANGELOG](CHANGELOG.md): the `HANGAR_ACCESS_MODE` selector and its startup checks, provider-verified remediation, safe bulk remediation, agent access over MCP and the agent fix workflow, backup/upgrade tooling. If you run 0.3.11, follow [its own README](https://github.com/get2knowio/hangar/blob/v0.3.11/README.md). |
-| Image tags | `latest`, `0` and `0.3` **do not** point at 0.3.11 today; 0.3.11 and earlier are unsigned. Pin a version **and** digest. |
-| Next release | through the gated, signed release pipeline; pending an owner action ([#216](https://github.com/get2knowio/hangar/issues/216)) |
+| Newest published release | **0.4.0** (2026-12-22), `ghcr.io/get2knowio/hangar:0.4.0@sha256:ed89b5668749a6893bbd0f5cb6a56c7e12e04ad53ef8d51db3515f31d3f9e4c7`, the first release through the gated, signed release pipeline; its [GitHub Release](https://github.com/get2knowio/hangar/releases/tag/v0.4.0) carries the release record and the verify commands |
+| These docs describe | the `main` branch; anything under `[Unreleased]` in the [CHANGELOG](CHANGELOG.md) is not in 0.4.0 yet |
+| Upgrading from 0.3.11 | 0.4.0 adds everything listed under 0.4.0 in the [CHANGELOG](CHANGELOG.md): the `HANGAR_ACCESS_MODE` selector and its startup checks, provider-verified remediation, safe bulk remediation, agent access over MCP and the agent fix workflow, backup/upgrade tooling. Read its **Upgrade notes** first. If you stay on 0.3.11, follow [its own README](https://github.com/get2knowio/hangar/blob/v0.3.11/README.md). |
+| Image tags | `latest`, `0` and `0.4` point at 0.4.0; `0.3` points at 0.3.11. 0.4.0 is signed ([verify it](docs/release/image-verification.md)); 0.3.11 and earlier are unsigned. Pin a version **and** digest. |
 | Beta scope and evidence | the maintainer's recorded scope decision and the per-claim evidence: [release ledger](docs/release/LEDGER.md) |
 
 The beta's **support matrix** (every path *experimental* or *deferred*; none *supported* until
