@@ -12,6 +12,17 @@ is the human-readable summary going forward.
 
 _Changes landing on `main` that have not yet been released._
 
+### Fixed — release promotion waits out a lagging registry read (#267)
+
+- After writing a tag, `scripts/release/promotion.py` reads it back for a bounded time before
+  failing. It retries up to 6 reads with exponential backoff (1, 2, 4, 8 and 16 s, about 31 s in
+  all), and only while the read returns nothing or the digest from before the write. GHCR
+  answered that way just after successful writes while 0.4.0 was published, and the publish job
+  had to be rerun three times.
+- A tag that resolves to any other digest fails at once, because another write replaced it. A tag
+  that never settles still fails closed.
+- `verify` gets the same bounded retry. A mismatch that persists is still reported.
+
 ## [0.4.0] - 2026-12-22
 
 ### Added — catalog versions, preview checks and acceptance scopes (#263)
