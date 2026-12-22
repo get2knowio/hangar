@@ -19,15 +19,20 @@ Two halves:
 
 Nothing here contacts a real provider: the live connection points at an unroutable host
 (``*.invalid``) with a fake token, so its credential can be decrypted but never used.
+
+:func:`load_starts` reads ``deploy/upgrade-starts.json``, the releases an upgrade is rehearsed
+from (v0.3.11, the last pre-Alembic release, and v0.4.0, the first Alembic-managed one).
 """
 
 from __future__ import annotations
 
 import argparse
 import json
+import re
 import sqlite3
 import sys
 from collections.abc import Callable
+from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
@@ -55,6 +60,56 @@ CAPTURED_PRS = {"connection": "gh-main", "repo": "hangar"}
 
 class SeedError(RuntimeError):
     pass
+
+
+IMAGE_PIN = re.compile(r"^ghcr\.io/get2knowio/hangar@sha256:[0-9a-f]{64}$")
+REVISION = re.compile(r"^[0-9a-f]{12}$")
+
+
+@dataclass(frozen=True)
+class Start:
+    """A published release an upgrade is rehearsed from (``deploy/upgrade-starts.json``)."""
+
+    release: str
+    image: str  # the release's multi-platform index, pinned by digest
+    revision: str | None  # the Alembic revision it stamps; None: pre-Alembic (legacy)
+    env: dict[str, str]  # what it needs on top of HANGAR_ACCESS_MODE=disabled
+    fixture: str  # the hermetic fixture generated from its source
+
+    @property
+    def legacy(self) -> bool:
+        return self.revision is None
+
+
+def starts_file() -> Path:
+    # Resolved on call: this module is also piped into a container's ``python -``.
+    return Path(__file__).resolve().parents[2] / "deploy" / "upgrade-starts.json"
+
+
+def load_starts(path: Path | None = None) -> dict[str, Start]:
+    """The rehearsed starting releases by release name, validated (refuses a malformed file)."""
+    source = path or starts_file()
+    doc = json.loads(source.read_text())
+    entries = doc.get("starts")
+    if not isinstance(entries, list) or not entries:
+        raise SeedError(f"{source}: no starting release")
+    starts: dict[str, Start] = {}
+    for e in entries:
+        if set(e) != {"release", "image", "revision", "env", "fixture"}:
+            raise SeedError(f"{source}: unexpected keys in {e}")
+        start = Start(e["release"], e["image"], e["revision"], dict(e["env"]), e["fixture"])
+        if not re.fullmatch(r"v\d+\.\d+\.\d+", start.release):
+            raise SeedError(f"{source}: release {start.release!r} is not vX.Y.Z")
+        if start.release in starts:
+            raise SeedError(f"{source}: {start.release} listed twice")
+        if not IMAGE_PIN.fullmatch(start.image):
+            raise SeedError(f"{source}: {start.release} image is not pinned by digest")
+        if start.revision is not None and not REVISION.fullmatch(start.revision):
+            raise SeedError(f"{source}: {start.release} revision {start.revision!r}")
+        if any(not k.startswith("HANGAR_") or k == "HANGAR_SECRET_KEY" for k in start.env):
+            raise SeedError(f"{source}: {start.release} env may only add non-secret HANGAR_*")
+        starts[start.release] = start
+    return starts
 
 
 def _expect(status: int, body: Any, ok: tuple[int, ...], what: str) -> Any:

@@ -3,7 +3,10 @@
 This is the operator runbook for keeping a Hangar instance recoverable. Every procedure here
 is rehearsed on each pull request against the real images by the
 `Upgrade & recovery rehearsal` job in `.github/workflows/image.yml`
-(`scripts/ops/rehearse.py`, spec 007). The job uploads its report as the `rehearsal-<platform>` artifact.
+(`scripts/ops/rehearse.py`, spec 007), once from each starting release in
+`deploy/upgrade-starts.json` (v0.3.11, pre-Alembic, and v0.4.0, the first Alembic-managed
+release) on each platform. Each leg uploads its report as the `rehearsal-<release>-<platform>`
+artifact.
 
 | Read this | When |
 |---|---|

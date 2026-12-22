@@ -248,23 +248,52 @@ def test_dockerfile_uses_only_locked_pinned_inputs() -> None:
 
 
 def test_pr_image_workflow_rehearses_upgrade_and_recovery() -> None:
-    """Spec 007: the rehearsal runs on every pull request, per claimed platform, on the image
-    built from the PR and the last release pinned by digest, and keeps its report."""
+    """Spec 007: the rehearsal runs on every pull request, per claimed platform AND per starting
+    release in deploy/upgrade-starts.json (v0.3.11 pre-Alembic, v0.4.0 Alembic-managed), on the
+    image built from the PR and each release pinned by digest, and keeps each report."""
     image = _load(WORKFLOWS / "image.yml")
     assert "pull_request" in image["on"]
     job = image["jobs"]["rehearsal"]
     assert _needs(job) == {"platforms"}
-    assert job["strategy"]["matrix"] == "${{ fromJSON(needs.platforms.outputs.matrix) }}"
+    assert job["strategy"]["matrix"] == "${{ fromJSON(needs.platforms.outputs.rehearsal) }}"
     assert job["runs-on"] == "${{ matrix.runner }}"
-    assert re.fullmatch(
-        r"ghcr\.io/get2knowio/hangar@sha256:[0-9a-f]{64}", job["env"]["PREVIOUS_IMAGE"]
-    )
+    assert "${{ matrix.from }}" in job["name"] and "${{ matrix.platform }}" in job["name"]
+    assert job["env"] == {
+        "FROM_RELEASE": "${{ matrix.from }}",
+        "PREVIOUS_IMAGE": "${{ matrix.previous }}",
+    }
+    # The matrix is platforms x starts, read from the data files; no image is named here.
+    read = next(s for s in image["jobs"]["platforms"]["steps"] if s.get("id") == "read")["run"]
+    assert "deploy/platforms.json" in read and "deploy/upgrade-starts.json" in read
+    assert '"previous": s["image"]' in read and '"from": s["release"]' in read
+    assert "for s in starts" in read and "for p in include" in read
+    assert "sha256:" not in json.dumps(image["jobs"]["rehearsal"])
+    starts = json.loads((REPO_ROOT / "deploy" / "upgrade-starts.json").read_text())["starts"]
+    assert [s["release"] for s in starts] == ["v0.3.11", "v0.4.0"]
+    for s in starts:
+        assert re.fullmatch(r"ghcr\.io/get2knowio/hangar@sha256:[0-9a-f]{64}", s["image"])
     builds = [s for s in job["steps"] if s.get("uses", "").startswith("docker/build-push-action@")]
     assert len(builds) == 1 and builds[0]["with"]["tags"] == "hangar:rehearsal"
     # Reads the shared cache but never writes it: the smoke job owns the cache.
     assert "cache-to" not in builds[0]["with"]
     run = next(s["run"] for s in job["steps"] if "rehearse.py" in s.get("run", ""))
     assert "--image hangar:rehearsal" in run and '--previous "$PREVIOUS_IMAGE"' in run
+    assert '--from "$FROM_RELEASE"' in run
     keep = next(s for s in job["steps"] if s.get("uses", "").startswith("actions/upload-artifact@"))
     assert keep["if"] == "${{ !cancelled() }}"
+    # One artifact per (start, platform): the reports never overwrite each other.
+    assert keep["with"]["name"] == "rehearsal-${{ matrix.from }}-${{ matrix.slug }}"
     assert "if" not in next(s for s in job["steps"] if "rehearse.py" in s.get("run", ""))
+
+
+def test_go_no_go_rehearses_the_upgrade_from_every_starting_release() -> None:
+    """The go/no-go leg runs rehearse.py once per start, each into its own report directory,
+    and fails the step if any start fails (the record then requires each start's report)."""
+    gng = _load(WORKFLOWS / "go-no-go.yml")
+    step = next(s for s in gng["jobs"]["rehearse"]["steps"] if "rehearse.py" in s.get("run", ""))
+    run = step["run"]
+    assert "deploy/upgrade-starts.json" in run
+    assert '--from "$release" --previous "$previous"' in run
+    assert '--report-dir "gng/recovery-$release" < /dev/null || rc=1' in run
+    assert 'exit "$rc"' in run
+    assert "PREVIOUS_IMAGE" not in json.dumps(gng["jobs"]["rehearse"])

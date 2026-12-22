@@ -30,17 +30,21 @@ otherwise `null`, with the local `image_id` from `docker image inspect` (`releas
 ## `record --reports DIR [--platforms-file PATH] [--ledger PATH] [--surface PATH …] [--out DIR]`
 
 Reads, for each platform leg directory under `DIR`, its `frozen-inputs.json` and the
-`journey-report.json`, `operator-rehearsal.json` and `rehearsal-report.json` found beneath it.
+`journey-report.json`, `operator-rehearsal.json` and `rehearsal-report.json` files found beneath it.
+There is one recovery component per starting release in `deploy/upgrade-starts.json`,
+`recovery@<release>` (today `recovery@v0.3.11` and `recovery@v0.4.0`), read from the
+`rehearsal-report.json` whose `from` names it; a recovery report from an unlisted start, or a
+second one from the same start, is `no-go`.
 `--surface` defaults to `docs/release/announcement-draft.md`. Writes `go-no-go-record.json` and `.md` (and appends the Markdown to
 `$GITHUB_STEP_SUMMARY` when set). Exit 1 when the recommendation is `no-go`, else 0.
 
-Required per platform leg: the three component reports, each `result: pass`, each naming the
+Required per platform leg: the component reports (journey, operator, and recovery from every start), each `result: pass`, each naming the
 frozen image, and (when the report carries one) the frozen revision. Required steps: the journey's
 `fetch … verify`, the operator rehearsal's eight steps, the recovery rehearsal's `restore-clean-instance`,
 `upgrade-1`, `upgrade-2` and `rollback`. Every claimed platform in `deploy/platforms.json` must
 have a leg.
 
-The ten named rehearsal steps map to components:
+The ten named rehearsal steps map to components (a `recovery` entry is required from every start):
 
 | Step | Component : step(s) |
 |---|---|

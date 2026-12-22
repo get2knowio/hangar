@@ -21,6 +21,7 @@ from tests.recovery_helpers import (
     app_counts,
     backup_tool,
     load_fixture,
+    ops_module,
     revision,
     table_counts,
     use_database,
@@ -259,21 +260,7 @@ def test_rollback_restores_the_pre_upgrade_state(
 
 
 def _rehearsal_module():  # noqa: ANN202 - operator script loaded by path
-    import importlib.util
-    import sys
-
-    from tests.recovery_helpers import REPO_ROOT
-
-    ops = REPO_ROOT / "scripts" / "ops"
-    sys.path.insert(0, str(ops))
-    try:
-        spec = importlib.util.spec_from_file_location("hangar_rehearse", ops / "rehearse.py")
-        assert spec and spec.loader
-        module = importlib.util.module_from_spec(spec)
-        spec.loader.exec_module(module)
-        return module
-    finally:
-        sys.path.remove(str(ops))
+    return ops_module("rehearse")
 
 
 def test_the_ci_rehearsal_assertions_hold_on_the_upgraded_fixture(
@@ -289,7 +276,8 @@ def test_the_ci_rehearsal_assertions_hold_on_the_upgraded_fixture(
     expected = app_counts(db)
     use_database(monkeypatch, db)
     rehearse = _rehearsal_module()
-    driver = rehearse.Rehearsal("unused", "unused", "linux/amd64", 0, tmp_path / "report")
+    start = rehearse.seeding.load_starts()["v0.3.11"]
+    driver = rehearse.Rehearsal("unused", "unused", "linux/amd64", 0, tmp_path / "report", start)
     driver.baseline = expected
     driver.pending_pr_number = 143
 

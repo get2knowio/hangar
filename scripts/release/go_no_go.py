@@ -47,6 +47,7 @@ import release_ledger  # noqa: E402
 
 LEDGER = ROOT / "docs" / "release" / "ledger.toml"
 PLATFORMS = ROOT / "deploy" / "platforms.json"
+UPGRADE_STARTS = ROOT / "deploy" / "upgrade-starts.json"
 ANNOUNCEMENT = ROOT / "docs" / "release" / "announcement-draft.md"
 IMAGE_REPO = "ghcr.io/get2knowio/hangar"
 SOURCE_REPO = "get2knowio/hangar"
@@ -78,7 +79,9 @@ SHA_RE = re.compile(r"^[0-9a-f]{40}$")
 CLAIM_MARKER = re.compile(r"<!--\s*claim:\s*([A-Z][A-Z0-9]*(?:-[A-Z0-9]+)+)\s*-->")
 
 # The ten rehearsal steps the prompt names, and the component steps that prove each
-# (contracts/go-no-go-cli.md). Every component step listed here is REQUIRED in every leg.
+# (contracts/go-no-go-cli.md). Every component step listed here is REQUIRED in every leg. A
+# "recovery" step is required from EVERY starting release in deploy/upgrade-starts.json: each
+# start is its own component, ``recovery@<release>``, read from the report whose ``from`` names it.
 REHEARSAL: tuple[tuple[str, tuple[tuple[str, str], ...]], ...] = (
     (
         "clean install",
@@ -118,6 +121,27 @@ COMPONENT_FILES = {
     "operator": "operator-rehearsal.json",
     "recovery": "rehearsal-report.json",
 }
+
+
+def upgrade_starts(path: Path = UPGRADE_STARTS) -> tuple[str, ...]:
+    """The starting releases the recovery rehearsal must run from (deploy/upgrade-starts.json)."""
+    try:
+        doc = json.loads(path.read_text())
+        releases = tuple(str(s["release"]) for s in doc["starts"])
+    except (OSError, ValueError, KeyError, TypeError) as exc:
+        raise InputError(f"{path}: unreadable starting releases ({exc})") from exc
+    if not releases or len(set(releases)) != len(releases):
+        raise InputError(f"{path}: starting releases must be non-empty and unique: {releases}")
+    return releases
+
+
+def recovery_component(release: str) -> str:
+    return f"recovery@{release}"
+
+
+def _components(component: str, starts: Sequence[str]) -> list[str]:
+    return [recovery_component(r) for r in starts] if component == "recovery" else [component]
+
 
 # What no automated run can supply (spec 017 scope rule). Always listed until the owner's decision
 # record carries the evidence; the recommendation is therefore at most `hold` from CI.
@@ -326,6 +350,7 @@ class Leg:
     frozen: dict[str, Any]
     reports: dict[str, dict[str, Any] | None] = field(default_factory=dict)
     report_paths: dict[str, str] = field(default_factory=dict)
+    problems: list[str] = field(default_factory=list)
 
 
 def _load_json(path: Path) -> dict[str, Any]:
@@ -338,18 +363,42 @@ def _load_json(path: Path) -> dict[str, Any]:
     return data
 
 
-def discover_legs(reports: Path) -> list[Leg]:
+def discover_legs(reports: Path, starts: Sequence[str] | None = None) -> list[Leg]:
     """One leg per ``frozen-inputs.json`` under ``reports``; the component reports are found
-    anywhere beneath that leg's directory (first match by path order)."""
+    anywhere beneath that leg's directory (first match by path order). Recovery reports are
+    matched to their starting release by the ``from`` they record: one per start, and a report
+    for an unlisted start or a second one for the same start is a problem, never ignored."""
+    starts = tuple(starts) if starts is not None else upgrade_starts()
     legs = []
     for frozen_path in sorted(reports.rglob("frozen-inputs.json")):
         frozen = _load_json(frozen_path)
         leg = Leg(str(frozen.get("platform", "?")), frozen_path.parent, frozen)
         for component, name in COMPONENT_FILES.items():
             found = sorted(frozen_path.parent.rglob(name))
-            leg.reports[component] = _load_json(found[0]) if found else None
-            if found:
-                leg.report_paths[component] = str(found[0].relative_to(reports))
+            if component != "recovery":
+                leg.reports[component] = _load_json(found[0]) if found else None
+                if found:
+                    leg.report_paths[component] = str(found[0].relative_to(reports))
+                continue
+            for release in starts:
+                leg.reports[recovery_component(release)] = None
+            for path in found:
+                report = _load_json(path)
+                rel = str(path.relative_to(reports))
+                start = report.get("from")
+                key = recovery_component(str(start))
+                if start not in starts:
+                    leg.problems.append(
+                        f"{leg.platform}: recovery report {rel} is from {start!r}, "
+                        f"not a rehearsed start {list(starts)}"
+                    )
+                elif leg.reports[key] is not None:
+                    leg.problems.append(
+                        f"{leg.platform}: more than one recovery report from {start}"
+                    )
+                else:
+                    leg.reports[key] = report
+                    leg.report_paths[key] = rel
         legs.append(leg)
     return legs
 
@@ -411,7 +460,9 @@ def build_record(
     ledger: Mapping[str, Any] | None,
     claimed_platforms: Sequence[str],
     surfaces: Sequence[Path],
+    starts: Sequence[str] | None = None,
 ) -> dict[str, Any]:
+    starts = tuple(starts) if starts is not None else upgrade_starts()
     reasons_no_go: list[str] = []
     reasons_hold: list[str] = []
     steps: list[Step] = []
@@ -438,7 +489,8 @@ def build_record(
                 f"{leg.platform}: local build {leg.frozen.get('image')} "
                 f"(image ID {str(leg.frozen.get('image_id'))[:19]}), not a release digest"
             )
-        for component in COMPONENT_FILES:
+        reasons_no_go.extend(leg.problems)
+        for component in [c for k in COMPONENT_FILES for c in _components(k, starts)]:
             report = leg.reports.get(component)
             if report is None:
                 reasons_no_go.append(f"{leg.platform}: the {component} report is missing")
@@ -446,7 +498,8 @@ def build_record(
             reasons_no_go.extend(_binding_problems(leg, component, report))
             if report.get("result") != "pass":
                 reasons_no_go.append(f"{leg.platform}: the {component} rehearsal did not pass")
-            for name, outcome, seconds, error in _component_steps(component, report):
+            kind = "recovery" if component.startswith("recovery@") else component
+            for name, outcome, seconds, error in _component_steps(kind, report):
                 steps.append(
                     Step(
                         component,
@@ -463,7 +516,8 @@ def build_record(
 
     by_key = {(s.platform, s.component, s.step): s for s in steps}
     rehearsal = []
-    for name, parts in REHEARSAL:
+    for name, base_parts in REHEARSAL:
+        parts = tuple((c, step) for k, step in base_parts for c in _components(k, starts))
         for leg in legs:
             outcomes = []
             seconds = 0.0
