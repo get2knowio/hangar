@@ -502,9 +502,11 @@ class Rehearsal:
             f"pre-upgrade backup is at revision {manifest['schema_revision']!r}, "
             f"expected {self.start.revision!r}",
         )
-        check(
-            manifest["counts"] == self.baseline, f"backup counts {manifest['counts']} != baseline"
-        )
+        # The baseline leaves out Alembic's own bookkeeping table (app_counts); the manifest
+        # counts every table, so compare like with like. A pre-Alembic start has no such table,
+        # which is why comparing the raw counts only ever held for v0.3.11.
+        backed_up = self.app_counts(manifest)
+        check(backed_up == self.baseline, f"backup counts {backed_up} != baseline")
         self.pre_upgrade_backup = path
         record["details"].update(
             backup_seconds=round(seconds, 1),

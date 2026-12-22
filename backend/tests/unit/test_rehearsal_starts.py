@@ -154,3 +154,42 @@ def test_the_report_names_its_start(tmp_path: Path) -> None:
     md = (driver.report / "rehearsal-report.md").read_text()
     assert md.startswith("# Upgrade & recovery rehearsal from v0.4.0 — PASS")
     driver.tmp.rmdir()
+
+
+@pytest.mark.parametrize("release", ["v0.3.11", "v0.4.0"])
+def test_the_pre_upgrade_backup_is_compared_without_alembic_bookkeeping(
+    tmp_path: Path, release: str, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The baseline leaves out ``alembic_version``; a managed start's backup manifest counts
+    it. The first packaged run from v0.4.0 failed on exactly this, so pin it: the same data
+    passes, and a lost row still fails."""
+    driver = _driver(tmp_path, release)
+    managed = driver.start.revision is not None
+    counts = {"repos": 14, "audit_log": 4}
+    driver.baseline = dict(counts)
+    manifest = {
+        "schema_revision": driver.start.revision,
+        "counts": {**counts, **({"alembic_version": 1} if managed else {})},
+        "bytes": 1,
+        "sha256": "x",
+    }
+    backup = tmp_path / "b.db"
+    Path(f"{backup}.json").write_text(json.dumps(manifest))
+    for name, fn in {
+        "run": lambda *a, **k: "c",
+        "wait_healthy": lambda *a, **k: 0.0,
+        "backup": lambda *a, **k: (backup, 0.1),
+        "stop": lambda *a, **k: None,
+        "previous_env": lambda *a, **k: {},
+    }.items():
+        monkeypatch.setattr(driver, name, fn)
+    driver.prod = "vol"
+
+    record: dict = {"details": {}}
+    driver.backup_pre_upgrade(record)
+    assert record["details"]["backup"] == backup.name
+
+    manifest["counts"]["repos"] = 13
+    Path(f"{backup}.json").write_text(json.dumps(manifest))
+    with pytest.raises(Exception, match="backup counts"):
+        driver.backup_pre_upgrade({"details": {}})
