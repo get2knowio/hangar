@@ -1463,7 +1463,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Preview a correction before consent (spec 009 FR-006): the exact file diff or the settings change, the review branch, and every side effect. An explicit operator action: it reads the provider and writes and records nothing. The returned `plan_digest` is sent back with the remediate call to bind consent to exactly this change. */
+        /** Preview a correction before consent (spec 009 FR-006): the exact file diff or the settings change, the review branch, and every side effect. An explicit operator action: it reads the provider and writes nothing; it records only what the provider said about the connection's credential (#256). The returned `plan_digest` is sent back with the remediate call to bind consent to exactly this change. */
         get: {
             parameters: {
                 query?: {
@@ -1506,7 +1506,7 @@ export interface paths {
                         };
                     };
                 };
-                /** @description `provider_unavailable`: the provider could not be read, so no change was proposed */
+                /** @description `provider_unavailable`: the provider could not be read, so no change was proposed; `credential_rejected`: the provider refused the connection's credential, which is now marked rejected on the connection (the one thing a preview records) */
                 502: {
                     headers: {
                         [name: string]: unknown;
@@ -1609,7 +1609,7 @@ export interface paths {
                         };
                     };
                 };
-                /** @description `correction_failed`: the provider refused or failed the write; the failure is audited */
+                /** @description `correction_failed`: the provider refused or failed the write; the failure is audited. `credential_rejected`: the provider refused the connection's credential itself; the attempt is audited as failed and the connection is marked rejected */
                 502: {
                     headers: {
                         [name: string]: unknown;
@@ -3134,7 +3134,7 @@ export interface components {
         AuditOutcome: "pr_opened" | "pr_reused" | "settings_applied" | "partial" | "failed" | "pr_open" | "pr_merged" | "pr_closed" | "verified" | "not_verified" | "verification_unavailable" | "provider_unavailable" | "deep_link" | "reported" | "simulated";
         RemediationError: {
             /** @enum {string} */
-            code?: "plan_changed" | "content_unsafe" | "correction_failed" | "provider_unavailable";
+            code?: "plan_changed" | "content_unsafe" | "correction_failed" | "credential_rejected" | "provider_unavailable";
             message?: string;
             /** @description the new plan */
             plan?: components["schemas"]["CorrectionPlan"] | null;
@@ -3189,12 +3189,12 @@ export interface components {
         /** @enum {string} */
         BulkTargetState: "excluded" | "pending" | "running" | "succeeded" | "skipped" | "failed" | "cancelled";
         /** @enum {string} */
-        BulkExclusionReason: "suppressed" | "not_failing" | "in_flight" | "read_only" | "pr_already_open" | "credential_unavailable" | "preview_failed" | "quota_reserve" | "not_found" | "over_limit";
+        BulkExclusionReason: "suppressed" | "not_failing" | "in_flight" | "read_only" | "pr_already_open" | "credential_unavailable" | "credential_rejected" | "preview_failed" | "quota_reserve" | "not_found" | "over_limit";
         /**
-         * @description a target's last result. `settings_applied` and `pr_opened` are writes awaiting verification, never a pass. `timeout` means the provider did not answer: the change may have been accepted, and a retry surfaces it rather than writing twice.
+         * @description a target's last result. `settings_applied` and `pr_opened` are writes awaiting verification, never a pass. `timeout` means the provider did not answer: the change may have been accepted, and a retry surfaces it rather than writing twice. `credential_rejected` means the provider refused the connection's credential itself (the connection is marked rejected); that connection's remaining targets are deferred with the same outcome, unsent.
          * @enum {string}
          */
-        BulkOutcome: "pr_opened" | "pr_reused" | "pr_already_open" | "in_flight" | "settings_applied" | "simulated" | "partial" | "plan_changed" | "content_unsafe" | "read_only" | "permission_revoked" | "permission_denied" | "finding_resolved" | "suppressed" | "connection_removed" | "repo_removed" | "credential_unavailable" | "rate_limited" | "quota_reserve" | "timeout" | "provider_error" | "interrupted" | "cancelled" | "error";
+        BulkOutcome: "pr_opened" | "pr_reused" | "pr_already_open" | "in_flight" | "settings_applied" | "simulated" | "partial" | "plan_changed" | "content_unsafe" | "read_only" | "permission_revoked" | "permission_denied" | "finding_resolved" | "suppressed" | "connection_removed" | "repo_removed" | "credential_unavailable" | "credential_rejected" | "rate_limited" | "quota_reserve" | "timeout" | "provider_error" | "interrupted" | "cancelled" | "error";
         BulkError: {
             /** @enum {string} */
             code: "not_found" | "not_bulk_eligible" | "check_disabled" | "bulk_run_active" | "invalid_state" | "plan_expired" | "nothing_to_do" | "bulk_writes_disabled";
@@ -3405,7 +3405,7 @@ export interface components {
             candidates: components["schemas"]["RepoCandidate"][] | null;
         };
         /** @enum {string} */
-        AgentErrorCode: "invalid_token" | "agent_access_disabled" | "untrusted_peer" | "identity_mismatch" | "missing_scope" | "repo_not_found" | "check_not_in_policy" | "verification_not_found" | "ambiguous_remote" | "stale_evaluation" | "verification_in_progress" | "invalid_remote" | "credentials_in_remote" | "invalid_check" | "invalid_cursor" | "invalid_determination" | "rate_limited" | "agent_writes_disabled" | "invalid_plan" | "plan_expired" | "policy_changed" | "revision_changed" | "not_fixable" | "plan_changed" | "fix_in_progress" | "fix_pr_limit" | "content_unsafe" | "credential_unavailable" | "correction_failed" | "hangar_unreachable" | "invalid_arguments" | "unknown_tool" | "response_too_large" | "unexpected_response";
+        AgentErrorCode: "invalid_token" | "agent_access_disabled" | "untrusted_peer" | "identity_mismatch" | "missing_scope" | "repo_not_found" | "check_not_in_policy" | "verification_not_found" | "ambiguous_remote" | "stale_evaluation" | "verification_in_progress" | "invalid_remote" | "credentials_in_remote" | "invalid_check" | "invalid_cursor" | "invalid_determination" | "rate_limited" | "agent_writes_disabled" | "invalid_plan" | "plan_expired" | "policy_changed" | "revision_changed" | "not_fixable" | "plan_changed" | "fix_in_progress" | "fix_pr_limit" | "content_unsafe" | "credential_unavailable" | "credential_rejected" | "correction_failed" | "hangar_unreachable" | "invalid_arguments" | "unknown_tool" | "response_too_large" | "unexpected_response";
         AgentFinding: {
             check_id: string;
             label: string;

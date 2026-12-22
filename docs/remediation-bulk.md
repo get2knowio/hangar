@@ -21,6 +21,7 @@ GitHub API, not yet against a real provider (#235).
    | `pr_already_open` | the preview found an open Hangar PR for the check |
    | `read_only` | the connection cannot write; the row carries the provider deep link |
    | `credential_unavailable` | the connection's credential is missing, unreadable or isolated |
+   | `credential_rejected` | the provider refused the connection's credential (expired, revoked or uninstalled); the connection is marked rejected and its other targets are not previewed |
    | `preview_failed` | the provider could not be read to compute the change |
    | `quota_reserve` | the provider's quota is at the bulk floor (below) |
    | `not_found` | an explicitly requested repository is not tracked |
@@ -45,8 +46,13 @@ GitHub API, not yet against a real provider (#235).
 
 Each target ends `succeeded`, `skipped`, `failed` or `cancelled` with a typed outcome
 (`pr_opened`, `pr_already_open`, `settings_applied`, `simulated`, `plan_changed`,
-`permission_revoked`, `permission_denied`, `finding_resolved`, `timeout`, `rate_limited`,
-`quota_reserve`, …). `pr_opened` and `settings_applied` are writes awaiting verification —
+`permission_revoked`, `permission_denied`, `credential_rejected`, `finding_resolved`,
+`timeout`, `rate_limited`, `quota_reserve`, …). `permission_denied` is a write the provider
+refused for this repository (a withdrawn grant); `credential_rejected` is the provider
+refusing the connection's credential itself (401, or an App that can no longer mint a token):
+the target fails, the connection is marked rejected on its card and in the audit log exactly
+as a sync would mark it, and nothing is reported as written. `pr_opened` and
+`settings_applied` are writes awaiting verification —
 never a pass; verification is still "Check with provider" on the repository page. Every
 attempt records who started it, and every write attempt has its spec 009 audit entry. Details
 are redacted (tokens, credentials in URLs) and bounded before they are stored.
@@ -62,8 +68,11 @@ are redacted (tokens, credentials in URLs) and bounded before they are stored.
   target fails with `timeout`. Retrying reuses spec 009's branch and PR lookup: the existing PR
   is surfaced (`pr_already_open`) and recorded in the audit — no second PR is opened.
 - **Retry failed** re-runs failed targets only; succeeded, skipped, excluded and cancelled
-  targets are never re-run. A provider rate limit or the quota floor defers the remaining
-  targets of that connection as failed (`rate_limited` / `quota_reserve`) for a later retry.
+  targets are never re-run. A provider rate limit, the quota floor or a refused credential
+  defers the remaining targets of that connection as failed (`rate_limited` /
+  `quota_reserve` / `credential_rejected`), unsent, for a later retry. Replace the credential
+  or reconnect before retrying a `credential_rejected` run; a write the provider then accepts
+  clears the connection's rejected state.
 
 ## History
 

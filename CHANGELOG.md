@@ -12,6 +12,44 @@ is the human-readable summary going forward.
 
 _Changes landing on `main` that have not yet been released._
 
+### Fixed — a fix the provider refuses for the credential marks the connection rejected (#256)
+
+- A remediation preview or write (settings patch or config PR), a bulk plan preview or bulk
+  target write, and an agent fix-PR preview or write that GitHub or Gitea answers by refusing
+  the connection's credential (401, or a GitHub App that can no longer mint a token) now mark
+  the connection `rejected`, as sync and the other reads do: same race guard (a credential
+  replaced while the call was in flight is not marked), same `system` audit entry. A preview or
+  write the provider accepts clears it; a rate limit, an outage or a 403 on one repository
+  changes nothing.
+- Each path says so instead of a generic failure, and never reports a fix as written: the
+  operator API answers `502` with code `credential_rejected` (the attempt is audited as
+  failed); a bulk target fails `credential_rejected` (or is excluded `credential_rejected` at
+  planning) and that connection's remaining targets are deferred unsent; the agent's plan
+  reason and `hangar_open_fix_pr` error code are `credential_rejected`. Contract: new
+  `credential_rejected` in `BulkOutcome`, `BulkExclusionReason`, `RemediationError.code` and
+  `AgentErrorCode`.
+- A settings-patch preview no longer shows a setting as "unreadable" when the provider refused
+  the credential; it fails as above. A withdrawn repository grant (403) on a bulk write stays
+  `permission_denied`.
+
+### Changed — CI rehearses the upgrade from v0.4.0 as well as v0.3.11
+
+- The upgrade, backup and recovery rehearsal now starts from two releases, listed with their
+  pinned images in `deploy/upgrade-starts.json`: v0.3.11, the last pre-Alembic release (the
+  legacy reconcile, unchanged), and v0.4.0, the first Alembic-managed one. The Image workflow
+  runs one `Upgrade & recovery rehearsal from <release>` job per start and platform; the go/no-go
+  rehearsal runs both and its record requires a passing report from each (`recovery@v0.3.11`,
+  `recovery@v0.4.0`).
+- `scripts/ops/rehearse.py` takes `--from <release>` and checks what that start must see: from
+  v0.3.11, `legacy_reconcile` and a `pre-alembic` backup; from an older managed revision,
+  `schema.migrate.upgrade` and a backup named for that revision; at the same head (v0.4.0 today),
+  `schema.migrate.current`, no migration signal and no backup. The read-only interrupted
+  migration has nothing to interrupt at the same head and is reported `not-applicable`, never as
+  a pass.
+- A v0.4.0 seeded fixture, generated from the v0.4.0 source by
+  `scripts/ops/make_legacy_fixture.py --release v0.4.0`, backs hermetic tests of the upgrade, a
+  repeat upgrade, a restart and the rollback from v0.4.0.
+
 ### Fixed — release promotion waits out a lagging registry read (#267)
 
 - After writing a tag, `scripts/release/promotion.py` reads it back for a bounded time before

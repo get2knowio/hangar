@@ -3,7 +3,8 @@
 ``fixtures/v0_3_11_seeded.sql`` is a real v0.3.11 database (generated from the v0.3.11 source
 by ``scripts/ops/make_legacy_fixture.py``): pre-Alembic, with demo and live connections, a
 repo selection, cached findings, suppressions, captured and pending pull requests, a policy
-change and audit entries.
+change and audit entries. ``fixtures/v0_4_0_seeded.sql`` is the same state written by the real
+v0.4.0 code, the first Alembic-managed release (generated the same way, ``--release v0.4.0``).
 """
 
 from __future__ import annotations
@@ -21,6 +22,7 @@ from hangar.config import Settings, set_settings
 from hangar.persistence.db import reset_engine
 
 FIXTURE = Path(__file__).resolve().parent / "fixtures" / "v0_3_11_seeded.sql"
+FIXTURE_V0_4_0 = Path(__file__).resolve().parent / "fixtures" / "v0_4_0_seeded.sql"
 # The fixture's credentials are encrypted under this passphrase (folded into a Fernet key).
 FIXTURE_KEY = "rehearsal-fixture-passphrase-not-a-secret-0001"
 LIVE_ID = "gh-rehearsal-org"
@@ -28,10 +30,10 @@ DEMO_IDS = ("gh-main", "gh-labs", "gitea")
 REPO_ROOT = Path(__file__).resolve().parents[2]
 
 
-def load_fixture(path: Path) -> Path:
+def load_fixture(path: Path, fixture: Path = FIXTURE) -> Path:
     path.parent.mkdir(parents=True, exist_ok=True)
     conn = sqlite3.connect(path)
-    conn.executescript(FIXTURE.read_text())
+    conn.executescript(fixture.read_text())
     conn.close()
     return path
 
@@ -95,6 +97,31 @@ def columns(path: Path, table: str) -> set[str]:
         return {r[1] for r in conn.execute(f'PRAGMA table_info("{table}")')}
     finally:
         conn.close()
+
+
+def ops_module(name: str) -> ModuleType:
+    """Load ``scripts/ops/<name>.py`` (operator scripts are not a package) with its siblings
+    importable."""
+    import sys
+
+    qualified = f"hangar_ops_{name}"
+    if qualified in sys.modules:  # one copy, so its exception classes are the same everywhere
+        return sys.modules[qualified]
+    ops = REPO_ROOT / "scripts" / "ops"
+    sys.path.insert(0, str(ops))
+    try:
+        spec = importlib.util.spec_from_file_location(qualified, ops / f"{name}.py")
+        assert spec and spec.loader
+        module = importlib.util.module_from_spec(spec)
+        sys.modules[qualified] = module  # dataclasses resolve their module while defining
+        try:
+            spec.loader.exec_module(module)
+        except BaseException:
+            del sys.modules[qualified]
+            raise
+        return module
+    finally:
+        sys.path.remove(str(ops))
 
 
 def backup_tool() -> ModuleType:

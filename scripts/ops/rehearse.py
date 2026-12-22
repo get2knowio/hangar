@@ -1,9 +1,15 @@
 #!/usr/bin/env python3
 """Upgrade, backup and recovery rehearsal against the REAL images (spec 007).
 
-    python3 scripts/ops/rehearse.py --image hangar:rehearsal \\
-        --previous ghcr.io/get2knowio/hangar@sha256:<v0.3.11 index digest> \\
+    python3 scripts/ops/rehearse.py --image hangar:rehearsal --from v0.4.0 \\
+        --previous ghcr.io/get2knowio/hangar@sha256:<v0.4.0 index digest> \\
         --platform linux/amd64 --report-dir rehearsal-report
+
+``--from`` names a starting release in ``deploy/upgrade-starts.json`` and ``--previous`` must be
+that release's pinned image. Each start is rehearsed separately: v0.3.11 is the pre-Alembic
+(legacy) path, v0.4.0 the first Alembic-managed one. What the upgrade must log, and which
+pre-migration backup it must write, follow from the start's revision and the image's head
+(:func:`expected_upgrade`).
 
 Requires Docker. Standard library only. Every container publishes on 127.0.0.1 only and every
 container and volume it creates is removed at the end. Writes ``rehearsal-report.json``,
@@ -30,6 +36,7 @@ import time
 import urllib.error
 import urllib.request
 from collections.abc import Callable
+from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
@@ -48,6 +55,56 @@ class ScenarioFailed(AssertionError):
     pass
 
 
+class NotApplicable(Exception):  # noqa: N818 - a recorded outcome, not an error
+    """The scenario's subject does not exist for this start; recorded, never counted a pass."""
+
+
+MIGRATION_SIGNALS = (
+    "schema.migrate.backup",
+    "schema.migrate.legacy_reconcile",
+    "schema.migrate.upgrade",
+    "schema.migrate.fresh",
+    "schema.migrate.complete",
+)
+
+
+@dataclass(frozen=True)
+class UpgradePlan:
+    """What starting the image on a start's volume must do (backend persistence/db.py)."""
+
+    migrates: bool
+    signals: tuple[str, ...]  # must be logged
+    absent: tuple[str, ...]  # must not be logged
+    backup_prefix: str | None  # the one pre-migration backup's name prefix; None: no backup
+
+
+def expected_upgrade(start_revision: str | None, head: str) -> UpgradePlan:
+    """Pure: the upgrade a database at ``start_revision`` (None: pre-Alembic) must get from an
+    image whose packaged head is ``head``."""
+    if not head:
+        raise ScenarioFailed("the image's packaged head is unknown")
+    if start_revision is None:
+        step = "schema.migrate.legacy_reconcile"
+        prefix = "hangar-pre-migration-pre-alembic-"
+    elif start_revision != head:
+        step = "schema.migrate.upgrade"
+        prefix = f"hangar-pre-migration-{start_revision}-"
+    else:
+        return UpgradePlan(
+            migrates=False,
+            signals=("schema.migrate.current",),
+            absent=MIGRATION_SIGNALS,
+            backup_prefix=None,
+        )
+    signals = ("schema.migrate.backup", step, "schema.migrate.complete")
+    return UpgradePlan(
+        migrates=True,
+        signals=signals,
+        absent=tuple(x for x in MIGRATION_SIGNALS if x not in signals),
+        backup_prefix=prefix,
+    )
+
+
 def check(condition: bool, message: str) -> None:
     if not condition:
         raise ScenarioFailed(message)
@@ -58,9 +115,20 @@ def utc() -> str:
 
 
 class Rehearsal:
-    def __init__(self, image: str, previous: str, platform: str, port: int, report: Path) -> None:
+    def __init__(
+        self,
+        image: str,
+        previous: str,
+        platform: str,
+        port: int,
+        report: Path,
+        start: seeding.Start,
+    ) -> None:
         self.image = image
         self.previous = previous
+        self.start = start
+        self.release = start.release
+        self.plan: UpgradePlan | None = None
         self.platform = platform
         self.port = port
         self.report = report
@@ -122,9 +190,10 @@ class Rehearsal:
         return env
 
     def previous_env(self, **extra: str) -> dict[str, str]:
-        # v0.3.11 reads the legacy selector; the canonical one is harmless to it.
-        env = self.new_env(HANGAR_FORWARD_AUTH="disabled", **extra)
-        return env
+        # The canonical selector plus what the starting release itself reads: v0.3.11 reads only
+        # the legacy HANGAR_FORWARD_AUTH (the canonical one is harmless to it); v0.4.0 reads the
+        # canonical one and would refuse a disagreeing legacy one (deploy/upgrade-starts.json).
+        return self.new_env(**{**self.start.env, **extra})
 
     def run(self, suffix: str, image: str, volume: str, env: dict[str, str]) -> str:
         name = self.name(suffix)
@@ -342,6 +411,9 @@ class Rehearsal:
         try:
             fn(record)
             record["result"] = "pass" if gating else "observed"
+        except NotApplicable as why:
+            record["result"] = "not-applicable"
+            record["details"]["not_applicable"] = str(why)
         except Exception as exc:  # noqa: BLE001 - every scenario reports, the run continues
             record["result"] = "fail" if gating else "observed"
             record["error"] = f"{type(exc).__name__}: {exc}"[:3000]
@@ -349,6 +421,8 @@ class Rehearsal:
         print(f"{name}: {record['result']} ({record['elapsed_seconds']}s)", flush=True)
         if "error" in record:
             print(record["error"], flush=True)
+        if "not_applicable" in record["details"]:
+            print(record["details"]["not_applicable"], flush=True)
         print("::endgroup::", flush=True)
         self.scenarios.append(record)
         return record["result"] != "fail"
@@ -357,6 +431,15 @@ class Rehearsal:
         for name in names:
             check(f'"{name}"' in logs, f"log signal {name!r} not emitted")
             record["signals"].append(name)
+
+    def no_signals(self, logs: str, *names: str) -> None:
+        for name in names:
+            check(f'"{name}"' not in logs, f"log signal {name!r} emitted, but must not be")
+
+    def upgrade_plan(self) -> UpgradePlan:
+        check(self.plan is not None, "the upgrade plan was not derived (setup failed)")
+        assert self.plan is not None
+        return self.plan
 
     # --- scenarios -------------------------------------------------------------------------
 
@@ -376,6 +459,14 @@ class Rehearsal:
             "print(_script_directory().get_current_head())",
         )
         record["details"]["packaged_head"] = self.head
+        record["details"]["from"] = self.release
+        record["details"]["start_revision"] = self.start.revision
+        self.plan = expected_upgrade(self.start.revision, self.head)
+        record["details"]["expected_upgrade"] = (
+            "migrates: " + " → ".join(self.plan.signals)
+            if self.plan.migrates
+            else "no migration pending (the start is at the packaged head)"
+        )
         # The image IDs the evidence is bound to (the PR image is loaded, never pushed).
         for key, ref in (("image_id", self.image), ("previous_image_id", self.previous)):
             out = self.docker("image", "inspect", "-f", "{{.Id}}", ref).stdout.strip()
@@ -391,7 +482,11 @@ class Rehearsal:
         self.stop(name)
         self.py(self.previous, vol, SEEDING, "enrich", "--db", "/data/hangar.db")
         info = self.inspect(vol)
-        check(info["schema_revision"] is None, "v0.3.11 database is unexpectedly Alembic-stamped")
+        check(
+            info["schema_revision"] == self.start.revision,
+            f"the seeded {self.release} database is at revision {info['schema_revision']!r}, "
+            f"expected {self.start.revision!r}",
+        )
         self.baseline = self.app_counts(info)
         record["details"]["baseline_counts"] = self.baseline
         record["details"]["pending_pr"] = pr_url
@@ -402,10 +497,16 @@ class Rehearsal:
         path, seconds = self.backup(name)
         self.stop(name)
         manifest = json.loads(Path(f"{path}.json").read_text())
-        check(manifest["schema_revision"] is None, "pre-upgrade backup is not pre-Alembic")
         check(
-            manifest["counts"] == self.baseline, f"backup counts {manifest['counts']} != baseline"
+            manifest["schema_revision"] == self.start.revision,
+            f"pre-upgrade backup is at revision {manifest['schema_revision']!r}, "
+            f"expected {self.start.revision!r}",
         )
+        # The baseline leaves out Alembic's own bookkeeping table (app_counts); the manifest
+        # counts every table, so compare like with like. A pre-Alembic start has no such table,
+        # which is why comparing the raw counts only ever held for v0.3.11.
+        backed_up = self.app_counts(manifest)
+        check(backed_up == self.baseline, f"backup counts {backed_up} != baseline")
         self.pre_upgrade_backup = path
         record["details"].update(
             backup_seconds=round(seconds, 1),
@@ -469,20 +570,23 @@ class Rehearsal:
             f"revision {info['schema_revision']} != {self.head}",
         )
         check(self.same_rows(info), f"counts {self.app_counts(info)} != baseline")
+        plan = self.upgrade_plan()
         backups = self.pre_migration_backups(self.prod)
-        check(len(backups) == 1 and "pre-alembic" in backups[0], f"pre-migration backups {backups}")
-        self.signals(
-            record,
-            self.logs(name),
-            "schema.migrate.backup",
-            "schema.migrate.legacy_reconcile",
-            "schema.migrate.complete",
-        )
+        if plan.backup_prefix is None:
+            check(backups == [], f"no migration was pending, yet pre-migration backups {backups}")
+        else:
+            check(
+                len(backups) == 1 and backups[0].startswith(plan.backup_prefix),
+                f"pre-migration backups {backups}, expected one {plan.backup_prefix}*",
+            )
+        logs = self.logs(name)
+        self.signals(record, logs, *plan.signals)
+        self.no_signals(logs, *plan.absent)
         self.verify_api_state(record)
         self.upgraded = info
         record["details"].update(
             upgrade_to_healthy_seconds=round(seconds, 1),
-            pre_migration_backup=backups[0],
+            pre_migration_backup=backups[0] if backups else None,
             revision=info["schema_revision"],
         )
 
@@ -492,7 +596,10 @@ class Rehearsal:
         seconds = self.wait_healthy(name)
         info = self.inspect(self.prod)
         check(info["schema_revision"] == self.head, "revision changed on restart")
-        check(len(self.pre_migration_backups(self.prod)) == 1, "a restart took another backup")
+        expected = 0 if self.upgrade_plan().backup_prefix is None else 1
+        check(
+            len(self.pre_migration_backups(self.prod)) == expected, "a restart took another backup"
+        )
         logs = self.logs(name)
         self.signals(record, logs, "schema.migrate.current")
         self.stop(name)
@@ -518,6 +625,11 @@ class Rehearsal:
         )
 
     def interrupted_readonly(self, record: dict[str, Any]) -> None:
+        if not self.upgrade_plan().migrates:
+            raise NotApplicable(
+                f"{self.release} is at the packaged head ({self.head}): no migration to fail. "
+                "A start that migrates (v0.3.11, or this start once the head moves) gates it."
+            )
         vol = self.volume("ro")
         self.restore(self.pre_upgrade_backup, vol)
         self.py_inline(
@@ -528,7 +640,10 @@ class Rehearsal:
         check(code != 0, "a failed migration exited 0")
         self.signals(record, logs, "startup.migration_failed")
         info = self.inspect(vol)
-        check(info["schema_revision"] is None, "a failed migration left a stamp")
+        check(
+            info["schema_revision"] == self.start.revision,
+            f"a failed migration left revision {info['schema_revision']!r}",
+        )
         check(self.app_counts(info) == self.baseline, "a failed migration changed data")
         self.remove(name)
         self.py_inline(
@@ -561,14 +676,21 @@ class Rehearsal:
         self.remove(name)
         phase = (
             "after"
-            if '"schema.migrate.complete"' in logs
+            if '"schema.migrate.complete"' in logs or '"schema.migrate.current"' in logs
             else "during"
-            if '"schema.migrate.legacy_reconcile"' in logs or '"schema.migrate.backup"' in logs
+            if any(
+                f'"{x}"' in logs
+                for x in (
+                    "schema.migrate.legacy_reconcile",
+                    "schema.migrate.upgrade",
+                    "schema.migrate.backup",
+                )
+            )
             else "before"
         )
         info = self.inspect(vol)
         check(
-            info["schema_revision"] in (None, self.head),
+            info["schema_revision"] in (self.start.revision, self.head),
             f"kill at {delay}s left revision {info['schema_revision']}",
         )
         check(self.same_rows(info), f"kill at {delay}s changed data")
@@ -768,27 +890,39 @@ class Rehearsal:
         name = self.run("rollback", self.previous, vol, self.previous_env())
         seconds = self.wait_healthy(name)
         status, providers = self.http("GET", "/api/v1/providers")
-        check(status == 200, f"v0.3.11 providers → {status}")
+        check(status == 200, f"{self.release} providers → {status}")
         self.stop(name)
         info = self.inspect(vol)
-        check(info["schema_revision"] is None, "rollback volume is stamped")
+        check(
+            info["schema_revision"] == self.start.revision,
+            f"rollback volume is at revision {info['schema_revision']!r}, "
+            f"expected {self.start.revision!r}",
+        )
         check(self.app_counts(info) == self.baseline, "rollback lost or gained rows")
         record["details"].update(
             restore_seconds=round(restore_s, 1), previous_to_healthy_seconds=round(seconds, 1)
         )
 
     def image_only_downgrade(self, record: dict[str, Any]) -> None:
-        """Observation, not an assertion: what v0.3.11 does on an upgraded volume."""
+        """Observation, not an assertion: what the starting release does on an upgraded volume."""
         name = self.run("downgrade", self.previous, self.prod, self.previous_env())
+        if self.start.legacy:
+            why = (
+                "it cannot see the Alembic stamp or the newer columns, so it neither refuses "
+                "nor migrates"
+            )
+        elif self.upgrade_plan().migrates:
+            why = f"the volume is at {self.head}, a revision {self.release} does not know"
+        else:
+            why = f"the volume is still at {self.head}, the revision {self.release} stamps"
         try:
             seconds = self.wait_healthy(name)
             record["details"]["observed"] = (
-                f"v0.3.11 started on the upgraded volume in {seconds:.1f}s: it cannot see the "
-                "Alembic stamp or the newer columns, so it neither refuses nor migrates. "
+                f"{self.release} started on the upgraded volume in {seconds:.1f}s ({why}). "
                 "Unsupported (docs/operations/upgrade-rollback.md)."
             )
         except ScenarioFailed as exc:
-            record["details"]["observed"] = f"v0.3.11 did not start: {exc}"[:500]
+            record["details"]["observed"] = f"{self.release} did not start ({why}): {exc}"[:500]
         self.remove(name)
 
     # --- driver ----------------------------------------------------------------------------
@@ -819,9 +953,25 @@ class Rehearsal:
         # Container logs and backups are uploaded as an artifact: no generated secret may be
         # in any of them (the backups hold ciphertext only; the key never leaves the env files).
         self.scenario("artifacts-secret-free", self.artifacts_secret_free)
-        passed = all(s["result"] != "fail" for s in self.scenarios) and len(self.scenarios) >= 14
+        passed = self.verdict()
         self.write_report(started, passed)
         return 0 if passed else 1
+
+    def verdict(self) -> bool:
+        """The run passes when no scenario failed and all ran. A not-applicable scenario is
+        listed, never counted as a pass; only the read-only interrupted migration may be one,
+        and only when the start is already at the image's head (nothing to migrate)."""
+        not_applicable = {s["name"] for s in self.scenarios if s["result"] == "not-applicable"}
+        allowed = (
+            {"interrupted-migration-readonly"}
+            if self.plan is not None and not self.plan.migrates
+            else set()
+        )
+        return (
+            all(s["result"] != "fail" for s in self.scenarios)
+            and len(self.scenarios) >= 14
+            and not_applicable <= allowed
+        )
 
     def artifacts_secret_free(self, record: dict[str, Any]) -> None:
         secrets_ = [x.encode() for x in (self.key, self.wrong_key, self.proxy_secret) if x]
@@ -849,6 +999,8 @@ class Rehearsal:
             "result": "pass" if passed else "fail",
             "image": self.image,
             "previous": self.previous,
+            "from": self.release,
+            "start_revision": self.start.revision,
             "platform": self.platform,
             "revision": os.environ.get("GITHUB_SHA"),  # the tree the image was built from
             "head": os.environ.get("HEAD_SHA"),  # the pull request's head commit
@@ -869,9 +1021,11 @@ class Rehearsal:
         (self.report / "rehearsal-report.json").write_text(text + "\n")
         ids = self.scenarios[0]["details"] if self.scenarios else {}
         lines = [
-            f"# Upgrade & recovery rehearsal — {doc['result'].upper()}",
+            f"# Upgrade & recovery rehearsal from {self.release} — {doc['result'].upper()}",
             "",
-            f"- image: `{self.image}` · previous: `{self.previous}` · platform: `{self.platform}`",
+            f"- image: `{self.image}` · previous ({self.release}, revision "
+            f"`{self.start.revision or 'pre-Alembic'}`): `{self.previous}` · platform: "
+            f"`{self.platform}`",
             f"- revision: `{doc['revision']}` · head: `{doc['head']}` · run: {doc['run']}",
             f"- image ID: `{ids.get('image_id')}` · previous image ID: "
             f"`{ids.get('previous_image_id')}` · packaged head: `{ids.get('packaged_head')}`",
@@ -892,6 +1046,13 @@ class Rehearsal:
                 lines += ["", f"## {s['name']} failed", "", "```", s["error"], "```"]
             if s["details"].get("observed"):
                 lines += ["", f"## {s['name']}", "", s["details"]["observed"]]
+            if s["details"].get("not_applicable"):
+                lines += [
+                    "",
+                    f"## {s['name']} (not applicable)",
+                    "",
+                    s["details"]["not_applicable"],
+                ]
         kills = next(
             (
                 s["details"].get("kills")
@@ -927,14 +1088,22 @@ class Rehearsal:
 
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+    starts = seeding.load_starts()
     parser.add_argument("--image", required=True)
-    parser.add_argument("--previous", required=True)
+    parser.add_argument(
+        "--from", dest="start", required=True, choices=sorted(starts), help="starting release"
+    )
+    parser.add_argument("--previous", required=True, help="the starting release's pinned image")
     parser.add_argument("--platform", required=True, choices=["linux/amd64", "linux/arm64"])
     parser.add_argument("--port", type=int, default=18090)
     parser.add_argument("--report-dir", type=Path, default=Path("rehearsal-report"))
     args = parser.parse_args()
+    start = starts[args.start]
+    if args.previous != start.image:
+        # The report names the start; evidence bound to another image would be mislabelled.
+        parser.error(f"--previous must be {args.start}'s pinned image {start.image}")
     return Rehearsal(
-        args.image, args.previous, args.platform, args.port, args.report_dir.resolve()
+        args.image, args.previous, args.platform, args.port, args.report_dir.resolve(), start
     ).execute()
 
 

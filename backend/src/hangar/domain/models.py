@@ -160,6 +160,7 @@ class ExclusionReason(StrEnum):
     read_only = "read_only"
     pr_already_open = "pr_already_open"
     credential_unavailable = "credential_unavailable"
+    credential_rejected = "credential_rejected"  # the provider refused the credential (#256)
     preview_failed = "preview_failed"
     quota_reserve = "quota_reserve"
     not_found = "not_found"
@@ -186,6 +187,7 @@ class BulkOutcome(StrEnum):
     connection_removed = "connection_removed"
     repo_removed = "repo_removed"
     credential_unavailable = "credential_unavailable"
+    credential_rejected = "credential_rejected"  # the provider refused the credential (#256)
     rate_limited = "rate_limited"
     quota_reserve = "quota_reserve"
     timeout = "timeout"

@@ -6,7 +6,8 @@ Two phases, both explicit operator actions:
    check, preview each eligible one through spec 009's single-repo
    :meth:`~hangar.domain.remediation.RemediationService.preview` (exact PR or settings change,
    side effects, ``plan_digest``), and record every other target as an exclusion with a
-   structured reason. Nothing is written to any provider and nothing is audited.
+   structured reason. Nothing is written to any provider and nothing is audited, except a
+   change in a connection's credential state that a preview observed (#256).
 2. **Execute** (:func:`confirm`, :func:`resume`, :func:`retry`): act on exactly the frozen,
    included targets — never re-enumerating the filter — revalidating each one and delivering it
    through :meth:`RemediationService.remediate` with its frozen digest, so every spec 009
@@ -16,8 +17,8 @@ Two phases, both explicit operator actions:
 Bounds: one run executes per instance; a connection's targets run strictly one at a time; at
 most ``HANGAR_BULK_CONCURRENCY`` connections in parallel; a connection whose provider-reported
 quota is at the bulk floor (half the poller's reserve, #229) is deferred, as is one that answers
-with a rate limit. History is durable (``bulk_runs`` / ``bulk_targets``) and every count is
-computed from it on read.
+with a rate limit or refuses the connection's credential (#256). History is durable
+(``bulk_runs`` / ``bulk_targets``) and every count is computed from it on read.
 """
 
 from __future__ import annotations
@@ -50,6 +51,7 @@ from hangar.domain.models import (
 )
 from hangar.domain.policy import determination
 from hangar.domain.remediation import (
+    CREDENTIAL_REJECTED_REASON,
     CorrectionFailed,
     PlanChanged,
     ReadOnlyCollapse,
@@ -65,6 +67,7 @@ from hangar.persistence.models import BulkRunRow, BulkTargetRow, ConnectionRow
 from hangar.providers.base import (
     ContentUnsafe,
     CorrectionPlan,
+    ProviderCredentialRejected,
     ProviderRateLimited,
     QuotaState,
     RepoProvider,
@@ -95,6 +98,13 @@ _FAILED_ATTEMPT = frozenset(
         BulkOutcome.error.value,
         BulkOutcome.rate_limited.value,
     }
+)
+# A target the provider refused for the connection's credential (#256), and one of the same
+# connection deferred after it. Neither carries a status code or the provider's error body.
+_CREDENTIAL_DETAIL = CREDENTIAL_REJECTED_REASON
+_CREDENTIAL_DEFERRED_DETAIL = (
+    "deferred: not attempted; the provider refused this connection's credential on an earlier "
+    "target. Replace the credential or reconnect, then retry"
 )
 _TIMEOUT_DETAIL = (
     "The provider did not answer in time; it may have accepted the change. A retry reuses "
@@ -323,9 +333,16 @@ async def create_plan(
         if provider is None:  # pragma: no cover - only credentialed connections are queued
             return
         service = RemediationService(provider)
+        refused = False
         async with get_sessionmaker()() as s:
             for seq in seqs:
                 row = by_seq[seq]
+                if refused:
+                    # The provider refused this connection's credential on an earlier preview:
+                    # every read through it would be refused too, so none is sent (#256).
+                    row.exclusion_reason = ExclusionReason.credential_rejected.value
+                    row.detail = _CREDENTIAL_DETAIL
+                    continue
                 if quota_floor_reached(provider, connection):
                     row.exclusion_reason = ExclusionReason.quota_reserve.value
                     row.detail = "the provider's request quota is at the bulk floor"
@@ -334,6 +351,12 @@ async def create_plan(
                     plan = await service.preview(
                         s, connection=connection, repo=repos[seq], check_id=check_id, kind=kind
                     )
+                except ProviderCredentialRejected:
+                    # Recorded on the connection by spec 009's service, as reads are (#256).
+                    refused = True
+                    row.exclusion_reason = ExclusionReason.credential_rejected.value
+                    row.detail = _CREDENTIAL_DETAIL
+                    continue
                 except Exception as exc:  # noqa: BLE001 - one target's failure is its own
                     row.exclusion_reason = ExclusionReason.preview_failed.value
                     row.detail = (
@@ -665,10 +688,19 @@ async def _execute(run_id: str, actor: str) -> None:
 
 
 async def _defer_rest(run_id: str, seqs: list[int], cause: _Result, actor: str) -> None:
-    why = "rate-limited" if cause.outcome is BulkOutcome.rate_limited else "at its quota floor"
+    detail: dict[str, str] = {}
+    if cause.outcome is BulkOutcome.credential_rejected:
+        # The connection's credential is the cause, not the target: every remaining write
+        # through it would be refused too, so none is sent (#256).
+        why = "credential rejected"
+        detail["detail"] = _CREDENTIAL_DEFERRED_DETAIL
+    elif cause.outcome is BulkOutcome.rate_limited:
+        why = "rate-limited"
+    else:
+        why = "at its quota floor"
     async with get_sessionmaker()() as s:
         for seq in seqs:
-            if await bulk_store.defer_target(s, run_id, seq, cause.outcome.value):
+            if await bulk_store.defer_target(s, run_id, seq, cause.outcome.value, **detail):
                 log.info("bulk.target_deferred", run=run_id, seq=seq, reason=why, actor=actor)
 
 
@@ -895,6 +927,16 @@ def _classify_failure(failed: CorrectionFailed) -> _Result:
             BulkOutcome.content_unsafe,
             audit_id=failed.audit_id,
             detail=detail,
+        )
+    if failed.credential_rejected:
+        # The connection's credential, not this target: recorded on the connection by spec
+        # 009's service (#256); the connection's remaining targets are deferred unsent.
+        return _Result(
+            BulkTargetState.failed,
+            BulkOutcome.credential_rejected,
+            defer=True,
+            audit_id=failed.audit_id,
+            detail=_CREDENTIAL_DETAIL,
         )
     if any(isinstance(e, ProviderRateLimited) for e in chain):
         return _Result(

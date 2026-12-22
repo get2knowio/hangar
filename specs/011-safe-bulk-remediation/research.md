@@ -45,7 +45,8 @@ the provider read is the last gate before the write.
 | `ReadOnlyCollapse` | skipped / `read_only` |
 | `CorrectionFailed` cause `ProviderRateLimited` | failed / `rate_limited` (defers the connection) |
 | cause timeout (`httpx.TimeoutException`, `TimeoutError`) | failed / `timeout` |
-| cause HTTP 401/403 | failed / `permission_denied` |
+| `credential_rejected` (the provider refused the credential itself: 401 or a refused App token mint; #256) | failed / `credential_rejected` (connection marked rejected; defers the connection) |
+| cause HTTP 403 (401 before #256) | failed / `permission_denied` |
 | `unsafe` | skipped / `content_unsafe` |
 | other | failed / `provider_error` |
 

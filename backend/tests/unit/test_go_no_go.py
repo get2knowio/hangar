@@ -167,12 +167,13 @@ OPERATOR_STEPS = ["setup", "protected-access", "scoped-sync", "score-explanation
 RECOVERY_STEPS = ["setup", "seed-previous", "backup-pre-upgrade", "upgrade-1", "restart-noop",
                   "upgrade-2", "restore-clean-instance", "rollback", "image-only-downgrade",
                   "artifacts-secret-free"]  # fmt: skip
+STARTS = gng.upgrade_starts()  # deploy/upgrade-starts.json: every start is rehearsed
 
 
 def _leg(root: Path, platform: str, image: str = "hangar:rehearsal", digest: str | None = None,
          objects: dict[str, str] | None = None) -> Path:  # fmt: skip
     leg = root / f"gng-{platform.replace('/', '_')}"
-    for sub in ("journey", "operator", "recovery"):
+    for sub in ("journey", "operator", *(f"recovery-{r}" for r in STARTS)):
         (leg / sub).mkdir(parents=True)
     frozen = {
         "image": image,
@@ -193,14 +194,16 @@ def _leg(root: Path, platform: str, image: str = "hangar:rehearsal", digest: str
         "result": "pass", "image": image, "platform": platform, "revision": REV,
         "steps": [{"name": s, "result": "pass", "elapsed_seconds": 2.0} for s in OPERATOR_STEPS],
     }))  # fmt: skip
-    (leg / "recovery" / "rehearsal-report.json").write_text(json.dumps({
-        "result": "pass", "image": image, "platform": platform, "revision": REV,
-        "scenarios": [
-            {"name": s, "result": "observed" if s == "image-only-downgrade" else "pass",
-             "elapsed_seconds": 3.0}
-            for s in RECOVERY_STEPS
-        ],
-    }))  # fmt: skip
+    for start in STARTS:
+        (leg / f"recovery-{start}" / "rehearsal-report.json").write_text(json.dumps({
+            "result": "pass", "image": image, "platform": platform, "revision": REV,
+            "from": start,
+            "scenarios": [
+                {"name": s, "result": "observed" if s == "image-only-downgrade" else "pass",
+                 "elapsed_seconds": 3.0}
+                for s in RECOVERY_STEPS
+            ],
+        }))  # fmt: skip
     return leg
 
 
@@ -282,8 +285,8 @@ def test_a_missing_platform_leg_report_or_step_is_no_go(tmp_path: Path) -> None:
     assert "claimed platform linux/arm64 has no rehearsal leg" in record["reasons"]
 
     leg = _leg(tmp_path, "linux/arm64")
-    (leg / "recovery" / "rehearsal-report.json").unlink()
-    assert "linux/arm64: the recovery report is missing" in _record(tmp_path)["reasons"]
+    (leg / "recovery-v0.4.0" / "rehearsal-report.json").unlink()
+    assert "linux/arm64: the recovery@v0.4.0 report is missing" in _record(tmp_path)["reasons"]
 
     _leg(tmp_path / "b", "linux/amd64")
     leg = _leg(tmp_path / "b", "linux/arm64")
@@ -298,9 +301,67 @@ def test_a_report_for_another_candidate_is_refused(tmp_path: Path) -> None:
         _leg(tmp_path, p)
     leg = tmp_path / "gng-linux_amd64"
     _edit(leg / "journey" / "journey-report.json", lambda d: d.update(image="hangar:other"))
-    _edit(leg / "recovery" / "rehearsal-report.json", lambda d: d.update(revision="e" * 40))
+    _edit(leg / "recovery-v0.3.11" / "rehearsal-report.json", lambda d: d.update(revision="e" * 40))
     reasons = _record(tmp_path)["reasons"]
     assert sum("not for the frozen candidate" in r for r in reasons) == 2
+
+
+def test_every_starting_release_is_a_required_recovery_component(tmp_path: Path) -> None:
+    """The upgrade is rehearsed from each start in deploy/upgrade-starts.json. A start without
+    its report, a failing start, a report for an unlisted start and two reports from one start
+    are each no-go; none is passed by omission."""
+    assert STARTS[:2] == ("v0.3.11", "v0.4.0")  # the legacy and the first managed release
+    for p in PLATFORMS:
+        _leg(tmp_path, p)
+    record = _record(tmp_path)
+    upgrade = [r for r in record["rehearsal"] if r["step"] == "upgrade"]
+    assert all(r["outcome"] == "pass" for r in upgrade) and len(upgrade) == len(PLATFORMS)
+    for start in STARTS:
+        assert f"recovery@{start}:upgrade-1" in upgrade[0]["evidence"]
+    backup = next(r for r in record["rehearsal"] if r["step"] == "backup restore")
+    assert f"recovery@{STARTS[1]}:rollback" in backup["evidence"]
+
+    leg = tmp_path / "gng-linux_amd64"
+
+    def fail_upgrade(d: dict[str, Any]) -> None:
+        d["result"] = "fail"
+        d["scenarios"][3] = {"name": "upgrade-1", "result": "fail", "elapsed_seconds": 1,
+                             "error": "schema.migrate.upgrade not emitted"}  # fmt: skip
+
+    _edit(leg / "recovery-v0.4.0" / "rehearsal-report.json", fail_upgrade)
+    reasons = _record(tmp_path)["reasons"]
+    assert "linux/amd64: the recovery@v0.4.0 rehearsal did not pass" in reasons
+    assert any("recovery@v0.4.0 step 'upgrade-1' failed (upgrade)" in r for r in reasons)
+
+    for p in PLATFORMS:
+        _leg(tmp_path / "b", p)
+    leg = tmp_path / "b" / "gng-linux_amd64"
+    _edit(leg / "recovery-v0.4.0" / "rehearsal-report.json", lambda d: d.pop("from"))
+    reasons = _record(tmp_path / "b")["reasons"]
+    assert "linux/amd64: the recovery@v0.4.0 report is missing" in reasons
+    assert any("is from None, not a rehearsed start" in r for r in reasons)
+
+    for p in PLATFORMS:
+        _leg(tmp_path / "c", p)
+    leg = tmp_path / "c" / "gng-linux_arm64"
+    _edit(
+        leg / "recovery-v0.4.0" / "rehearsal-report.json", lambda d: d.update({"from": "v0.3.11"})
+    )
+    reasons = _record(tmp_path / "c")["reasons"]
+    assert "linux/arm64: more than one recovery report from v0.3.11" in reasons
+    assert _record(tmp_path / "c")["recommendation"] == "no-go"
+
+
+def test_the_starting_releases_file_is_read_strictly(tmp_path: Path) -> None:
+    bad = tmp_path / "starts.json"
+    for text in (
+        "{",
+        '{"starts": []}',
+        '{"starts": [{"release": "v1.0.0"}, {"release": "v1.0.0"}]}',
+    ):
+        bad.write_text(text)
+        with pytest.raises(gng.InputError):
+            gng.upgrade_starts(bad)
 
 
 def test_legs_that_froze_different_documents_are_no_go(tmp_path: Path) -> None:

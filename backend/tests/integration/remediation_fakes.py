@@ -129,9 +129,15 @@ class FakeGitHub(_Repo):
         self.security_updates_on = False
         self.fail_enable_security_updates = False
         self.pr_read_status: int | None = None  # force an error status on PR reads
-        # Spec 011 switches. ``revoked``: the grant was withdrawn — every request answers 401.
-        # ``timeout_after_pr``: the next PR creation is ACCEPTED, then the reply never arrives.
+        # Spec 011 switches. ``revoked``: the grant was withdrawn — every request answers 403
+        # (the token still authenticates; it may no longer act on this repository).
+        # ``credential_refused``: the credential itself was revoked or expired — every request
+        # answers 401 (#256). ``timeout_after_pr``: the next PR creation is ACCEPTED, then the
+        # reply never arrives.
         self.revoked = False
+        self.credential_refused = False
+        # #256: reads are answered, the first WRITE answers 401 (revoked mid-correction).
+        self.refuse_writes = False
         self.timeout_after_pr = False
 
     def install(self, mock: respx.MockRouter) -> None:
@@ -144,8 +150,10 @@ class FakeGitHub(_Repo):
         q = request.url.params
         body = json.loads(request.content) if request.content else {}
         self.requests.append((method, path))
-        if self.revoked:
+        if self.credential_refused or (self.refuse_writes and method != "GET"):
             return httpx.Response(401, json={"message": "Bad credentials"})
+        if self.revoked:
+            return httpx.Response(403, json={"message": "Resource not accessible by integration"})
         if body.get("force"):
             self.violations.append(f"force flag on {method} {path}")
         if method in ("PATCH", "DELETE") and "/git/refs" in path:
@@ -234,6 +242,10 @@ class FakeGitea(_Repo):
     def __init__(self, owner: str = "acme", name: str = "hangar", **kw) -> None:
         super().__init__(**kw)
         self.owner, self.name = owner, name
+        # #256: ``credential_refused`` answers every request 401 (the token was revoked);
+        # ``refuse_writes`` answers reads and refuses the first write with 401.
+        self.credential_refused = False
+        self.refuse_writes = False
 
     def install(self, mock: respx.MockRouter) -> None:
         base = rf"{re.escape(GITEA_API)}/repos/{self.owner}/{self.name}"
@@ -244,6 +256,9 @@ class FakeGitea(_Repo):
         path = request.url.path.split(f"/repos/{self.owner}/{self.name}", 1)[1]
         q = request.url.params
         body = json.loads(request.content) if request.content else {}
+        self.requests.append((method, path))
+        if self.credential_refused or (self.refuse_writes and method != "GET"):
+            return httpx.Response(401, json={"message": "token is required"})
         if method in ("PATCH", "DELETE"):
             self.violations.append(f"{method} {path}")
             return httpx.Response(422)
