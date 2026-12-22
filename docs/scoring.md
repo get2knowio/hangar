@@ -113,7 +113,7 @@ counts only where the rule holds. Every other check applies to every repository.
 | `pinned_deps` | `has_dockerfile` — a Dockerfile at the repository root |
 | `actions_pinned_sha`, `dangerous_workflow` | `has_workflows` — at least one workflow file |
 | `release_health`, `signed_releases` | `publishes_releases` — the provider reports a published release (`releases/latest`; a repo with only prereleases or drafts reads *no*, since that read answers 404 for them) |
-| `lockfile` | `package_manifest` — a root `package.json`, `pyproject.toml` or `Cargo.toml` |
+| `lockfile` | `package_manifest` — a root `package.json`, `pyproject.toml`, `Cargo.toml`, `go.mod`, `Gemfile`, `composer.json` or `Pipfile`: the manifests of the ecosystems whose lockfile Hangar recognises (npm, yarn, pnpm, bun, poetry, uv, Cargo, `go.sum`, `Gemfile.lock`, `composer.lock`, `Pipfile.lock`; one of the last four counts alongside its own manifest) |
 | `two_fa` | `org_owned` — the owner is an organization, not a user account |
 
 `changelog`, `release_please`, `sbom`, `dependabot_updates`, `cooldown` and `dep_review` stay

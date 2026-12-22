@@ -710,3 +710,147 @@ async def test_gitea_refused_reads_and_an_applies_override_never_pass(respx_mock
         Determination.unknown,
         UnknownReason.override_without_subject,
     )
+
+
+# ------------------------------------- #274: Go, Ruby, PHP and Pipenv manifests and lockfiles
+ECOSYSTEMS = [
+    ("go.mod", "go.sum"),
+    ("Gemfile", "Gemfile.lock"),
+    ("composer.json", "composer.lock"),
+    ("Pipfile", "Pipfile.lock"),
+]
+_NEW_PATHS = {p for pair in ECOSYSTEMS for p in pair}
+
+
+@pytest.mark.parametrize(("manifest", "lock"), ECOSYSTEMS)
+@pytest.mark.parametrize("locked", [False, True])
+@respx.mock(base_url=API, assert_all_called=False)
+async def test_github_reads_each_newer_ecosystem_from_the_tree(
+    respx_mock, manifest: str, lock: str, locked: bool
+) -> None:
+    """A repository whose only manifest is go.mod / Gemfile / composer.json / Pipfile has a
+    package manifest, so ``lockfile`` applies: it fails without the lockfile and passes with
+    it — answered from the one tree, with no probe for any of these paths."""
+    _github(respx_mock, tree=["README.md", manifest] + ([lock] if locked else []))
+    _fallback(respx_mock)
+
+    repo = await GitHubAdapter().interrogate(_conn(), "hangar")
+
+    assert repo is not None and repo.traits is not None
+    fact = repo.traits[RepoTrait.package_manifest]
+    assert fact.value is True and manifest in fact.evidence
+    expected = Determination.verified_pass if locked else Determination.fail
+    assert _det(repo, "lockfile") == (expected, None)
+    assert not _NEW_PATHS & _contents_paths(respx_mock)
+
+
+@pytest.mark.parametrize(("manifest", "lock"), ECOSYSTEMS)
+@pytest.mark.parametrize("locked", [False, True])
+@respx.mock(assert_all_called=False)
+async def test_gitea_reads_each_newer_ecosystem_from_the_tree(
+    respx_mock, manifest: str, lock: str, locked: bool
+) -> None:
+    _gitea(respx_mock, tree=["README.md", manifest] + ([lock] if locked else []))
+
+    repo = await GiteaAdapter().interrogate(_gitea_conn(), "hangar")
+
+    assert repo is not None and repo.traits is not None
+    fact = repo.traits[RepoTrait.package_manifest]
+    assert fact.value is True and manifest in fact.evidence
+    expected = Determination.verified_pass if locked else Determination.fail
+    assert _det(repo, "lockfile") == (expected, None)
+    assert not _NEW_PATHS & _contents_paths(respx_mock)
+
+
+@respx.mock(base_url=API, assert_all_called=False)
+async def test_a_truncated_tree_leaves_the_newer_manifests_undetermined(respx_mock) -> None:
+    """A truncated tree that does not list go.mod & co. never reads as "no manifest": the fact
+    is undetermined and names the paths it could not settle (Constitution VIII)."""
+    _github(respx_mock, tree=["README.md"], truncated=True)
+    _fallback(respx_mock)
+
+    repo = await GitHubAdapter().interrogate(_conn(), "hangar")
+
+    assert repo is not None and repo.traits is not None
+    fact = repo.traits[RepoTrait.package_manifest]
+    assert fact.value is None and fact.reason is UnknownReason.undeterminable
+    for manifest, _lock in ECOSYSTEMS:
+        assert manifest in fact.evidence, manifest
+    assert _det(repo, "lockfile")[0] is not Determination.not_applicable
+
+
+@respx.mock(base_url=API, assert_all_called=False)
+async def test_a_complete_tree_without_any_manifest_names_every_ecosystem(respx_mock) -> None:
+    _github(respx_mock, tree=["README.md"])
+    _fallback(respx_mock)
+
+    repo = await GitHubAdapter().interrogate(_conn(), "hangar")
+
+    assert repo is not None and repo.traits is not None
+    fact = repo.traits[RepoTrait.package_manifest]
+    assert fact.value is False
+    for manifest, _lock in ECOSYSTEMS:
+        assert manifest in fact.evidence, manifest
+    assert _det(repo, "lockfile") == (Determination.not_applicable, None)
+
+
+@respx.mock(base_url=API, assert_all_called=False)
+async def test_a_stray_go_sum_without_go_mod_locks_nothing(respx_mock) -> None:
+    _github(respx_mock, tree=["README.md", "package.json", "go.sum"])
+    _fallback(respx_mock)
+
+    repo = await GitHubAdapter().interrogate(_conn(), "hangar")
+
+    assert repo is not None
+    assert _det(repo, "lockfile") == (Determination.fail, None)
+
+
+@respx.mock(base_url=API, assert_all_called=False)
+async def test_without_a_tree_the_newer_lockfiles_add_no_probe(respx_mock) -> None:
+    """No tree (head refused); the root listing names only package.json. The four lockfiles
+    #274 added are not probed — their manifests are settled absent — so the fallback makes
+    exactly the requests it made before (docs/sync-cost.md)."""
+    _github(respx_mock, head=httpx.Response(403, json={"message": "Forbidden"}))
+    respx_mock.get(f"{API}/repos/acme/hangar/contents").mock(
+        return_value=httpx.Response(
+            200, json=[{"type": "file", "name": "package.json", "path": "package.json"}]
+        )
+    )
+    _fallback(respx_mock)
+
+    repo = await GitHubAdapter().interrogate(_conn(), "hangar")
+
+    assert repo is not None and repo.traits is not None
+    assert repo.traits[RepoTrait.package_manifest].value is True
+    assert not _NEW_PATHS & _contents_paths(respx_mock)
+    assert _det(repo, "lockfile") == (Determination.fail, None)
+
+
+@respx.mock(base_url=API, assert_all_called=False)
+async def test_without_a_tree_a_go_module_has_its_go_sum_probed(respx_mock) -> None:
+    _github(respx_mock, head=httpx.Response(403, json={"message": "Forbidden"}))
+    respx_mock.get(f"{API}/repos/acme/hangar/contents").mock(
+        return_value=httpx.Response(
+            200, json=[{"type": "file", "name": "go.mod", "path": "go.mod"}]
+        )
+    )
+    respx_mock.get(f"{API}/repos/acme/hangar/contents/go.sum").mock(
+        return_value=httpx.Response(200, json=_b64("h1:x\n"))
+    )
+    _fallback(respx_mock)
+
+    repo = await GitHubAdapter().interrogate(_conn(), "hangar")
+
+    assert repo is not None and repo.traits is not None
+    assert repo.traits[RepoTrait.package_manifest].value is True
+    assert _det(repo, "lockfile") == (Determination.verified_pass, None)
+
+
+@respx.mock(assert_all_called=False)
+async def test_gitea_a_stray_go_sum_without_go_mod_locks_nothing(respx_mock) -> None:
+    _gitea(respx_mock, tree=["README.md", "package.json", "go.sum"])
+
+    repo = await GiteaAdapter().interrogate(_gitea_conn(), "hangar")
+
+    assert repo is not None
+    assert _det(repo, "lockfile") == (Determination.fail, None)

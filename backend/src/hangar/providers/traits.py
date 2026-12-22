@@ -17,7 +17,27 @@ from __future__ import annotations
 
 from hangar.domain.models import RepoTrait, TraitObservation, UnknownReason
 
-MANIFEST_PATHS = ("package.json", "pyproject.toml", "Cargo.toml")
+# Root manifests of the ecosystems whose lockfile ``lockfile`` recognises: npm/yarn/pnpm/bun,
+# Python (poetry/uv), Cargo, and Go, Ruby, PHP and Pipenv (#274).
+MANIFEST_PATHS = (
+    "package.json",
+    "pyproject.toml",
+    "Cargo.toml",
+    "go.mod",
+    "Gemfile",
+    "composer.json",
+    "Pipfile",
+)
+# The lockfiles #274 added, each with the manifest it locks. ``lockfile`` looks one of these up
+# only while its manifest is not known to be absent: with a complete tree that is a lookup like
+# any other, and without one it keeps the fallback probes to what they were before #274 for a
+# repository of another ecosystem (a stray ``go.sum`` with no ``go.mod`` locks nothing).
+MANIFEST_OF_LOCKFILE = {
+    "go.sum": "go.mod",
+    "Gemfile.lock": "Gemfile",
+    "composer.lock": "composer.json",
+    "Pipfile.lock": "Pipfile",
+}
 DOCKERFILE = "Dockerfile"
 
 _NO_GRANT = "This connection has no file-read grant, so the repository's files were not read"
@@ -89,8 +109,9 @@ def package_manifest(
     return TraitObservation(
         value=False,
         evidence=(
-            f"No package.json, pyproject.toml or Cargo.toml at the root{_at(revision)} (no package "
-            "manifest of an ecosystem whose lockfile Hangar recognises)"
+            f"No {', '.join(MANIFEST_PATHS[:-1])} or {MANIFEST_PATHS[-1]} at the root"
+            f"{_at(revision)} (no package manifest of an ecosystem whose lockfile Hangar "
+            "recognises)"
         ),
     )
 

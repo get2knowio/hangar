@@ -61,7 +61,10 @@ CHECKS: list[Check] = [
         evidence_fail="No lockfile committed",
         applies_when=ApplicabilityRule(
             any_of=[RepoTrait.package_manifest],
-            description="Repositories with a package.json, pyproject.toml or Cargo.toml",
+            description=(
+                "Repositories with a package.json, pyproject.toml, Cargo.toml, go.mod, Gemfile, "
+                "composer.json or Pipfile"
+            ),
         ),
     ),
     Check(

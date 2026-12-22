@@ -96,6 +96,12 @@ whose only manifest is another ecosystem's reads `lockfile` *not applicable* (be
 false fail, and stated in the evidence: "no package manifest of an ecosystem whose lockfile Hangar
 recognises"). Follow-up issue: extend lockfile detection and the fact together.
 
+**Resolved by #274**: lockfile detection and the fact were extended together to Go (`go.mod` →
+`go.sum`), Ruby (`Gemfile` → `Gemfile.lock`), PHP (`composer.json` → `composer.lock`) and Pipenv
+(`Pipfile` → `Pipfile.lock`), still from the tree index with no new request. One of those four
+lockfiles counts only while its manifest is not known absent (`traits.MANIFEST_OF_LOCKFILE`), so
+the no-tree fallback probes nothing new for a repository of another ecosystem.
+
 ## R5 — Determination & precedence
 
 `domain.policy.determination(repo, check_id, remediations)` gains two steps and keeps its signature,

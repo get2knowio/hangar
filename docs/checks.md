@@ -18,7 +18,7 @@ Each check below lists, per provider, what the adapter observes, the grant (capa
 | `dependabot_security_updates` | Dependabot security updates enabled | Supply chain | every repository | API (`write_settings`) → Deep-link (`deep_link`) → Report (no grant) | `API` | `Report` | [docs](https://docs.github.com/en/code-security/dependabot/dependabot-security-updates) |
 | `dependabot_updates` | Version updates configured | Supply chain | every repository | API · PR (`open_pull_request`, `read_files`) → Deep-link (`deep_link`) → Report (no grant) | `API · PR` | `API · PR` | [docs](https://docs.github.com/en/code-security/dependabot/dependabot-version-updates) |
 | `cooldown` | Update cooldown ≥ target | Supply chain | every repository | API · PR (`open_pull_request`, `read_files`) → Deep-link (`deep_link`) → Report (no grant) | `API · PR` | `API · PR` | — |
-| `lockfile` | Lockfile present | Supply chain | Repositories with a package.json, pyproject.toml or Cargo.toml — `package_manifest` (Has a package manifest) | Report (no grant) | `Report` | `Report` | — |
+| `lockfile` | Lockfile present | Supply chain | Repositories with a package.json, pyproject.toml, Cargo.toml, go.mod, Gemfile, composer.json or Pipfile — `package_manifest` (Has a package manifest) | Report (no grant) | `Report` | `Report` | — |
 | `dep_review` | Dependency review workflow present | Supply chain | every repository | Deep-link (`deep_link`) → Report (no grant) | `Deep-link` | `Deep-link` | [docs](https://github.com/actions/dependency-review-action) |
 | `dependency_graph` | Dependency graph enabled | Supply chain | every repository | Deep-link (`deep_link`) → Report (no grant) | `Deep-link` | `Report` | [docs](https://docs.github.com/en/code-security/supply-chain-security/understanding-your-software-supply-chain/about-the-dependency-graph) |
 | `actions_pinned_sha` | Actions pinned to SHA | Supply chain | Repositories with CI workflows — `has_workflows` (Has CI workflows) | Deep-link (`deep_link`) → Report (no grant) | `Deep-link` | `Deep-link` | [docs](https://docs.github.com/en/actions/security-for-github-actions/security-guides/security-hardening-for-github-actions) |
@@ -90,12 +90,12 @@ Native tier **API · PR**. Fails with: _No update cooldown configured (Dependabo
 ### `lockfile` — Lockfile present
 
 Native tier **Report**. Fails with: _No lockfile committed_.
-Applies to: **Repositories with a package.json, pyproject.toml or Cargo.toml — `package_manifest` (Has a package manifest)**; not applicable elsewhere.
+Applies to: **Repositories with a package.json, pyproject.toml, Cargo.toml, go.mod, Gemfile, composer.json or Pipfile — `package_manifest` (Has a package manifest)**; not applicable elsewhere.
 
 | Provider | Observation | Grant | Fallback | Evaluated |
 |---|---|---|---|---|
-| GitHub | Default-branch tree (one read at the head commit): a known lockfile exists (poetry, npm, yarn, pnpm, bun, uv, Cargo). Not applicable without a root `package.json`, `pyproject.toml` or `Cargo.toml` (from the same tree) | `read_files` | unknown (missing_permission) without file reads or on a 403 | yes |
-| Gitea | Default-branch tree (one read at the head commit): a known lockfile exists (poetry, npm, yarn, pnpm, bun, uv, Cargo). Not applicable without a root `package.json`, `pyproject.toml` or `Cargo.toml` (from the same tree) | `read_files` | unknown (missing_permission) without file reads or on a 403 | yes |
+| GitHub | Default-branch tree (one read at the head commit): a known lockfile exists (poetry, npm, yarn, pnpm, bun, uv, Cargo, Go `go.sum`, Ruby `Gemfile.lock`, PHP `composer.lock`, Pipenv `Pipfile.lock`, each alongside its manifest). Not applicable without a root package manifest — `package.json`, `pyproject.toml`, `Cargo.toml`, `go.mod`, `Gemfile`, `composer.json` or `Pipfile` (from the same tree) | `read_files` | unknown (missing_permission) without file reads or on a 403 | yes |
+| Gitea | Default-branch tree (one read at the head commit): a known lockfile exists (poetry, npm, yarn, pnpm, bun, uv, Cargo, Go `go.sum`, Ruby `Gemfile.lock`, PHP `composer.lock`, Pipenv `Pipfile.lock`, each alongside its manifest). Not applicable without a root package manifest — `package.json`, `pyproject.toml`, `Cargo.toml`, `go.mod`, `Gemfile`, `composer.json` or `Pipfile` (from the same tree) | `read_files` | unknown (missing_permission) without file reads or on a 403 | yes |
 
 ### `dep_review` — Dependency review workflow present
 
