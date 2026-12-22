@@ -43,9 +43,11 @@ async def test_github_evaluated_set_matches_declared_inventory(respx_mock) -> No
     repo = await GitHubAdapter().interrogate(_conn(), "hangar")
     assert repo is not None
     assert set(repo.evaluated or []) == _declared(github_detection.OBSERVATIONS)
-    # Every unknown carries a reason; no-runs CI is undeterminable, not a scope problem.
+    # Every unknown carries a reason. No workflows and no runs is no CI configured: a
+    # determinable fail with its own evidence, not an unknown (#275).
     assert set(repo.unknown_reasons) == set(repo.unknowns)
-    assert repo.unknown_reasons["ci_workflow_green"] is UnknownReason.undeterminable
+    assert "ci_workflow_green" in repo.fails and "ci_workflow_green" not in repo.unknown_reasons
+    assert repo.check_details["ci_workflow_green"].startswith("No workflows in .github/workflows")
 
 
 @respx.mock(base_url=GH, assert_all_called=False)

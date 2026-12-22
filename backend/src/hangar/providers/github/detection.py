@@ -185,6 +185,8 @@ _BINARY_EXTENSIONS = (
 _FROM_RE = re.compile(r"^\s*FROM\s+(\S+)(?:\s+AS\s+(\S+))?", re.IGNORECASE)
 
 _WORKFLOW_DIR = ".github/workflows"
+# ci_workflow_green's evidence when no CI is configured (#275).
+_NO_CI_CONFIGURED = f"No workflows in {_WORKFLOW_DIR} and no Actions run on the default branch"
 _SUPPRESSIONS_FILE = ".hangar.json"
 _DOCKERFILE = "Dockerfile"
 # Every path detection looks up by name; the tree index keeps only these (issue #226).
@@ -372,6 +374,8 @@ async def interrogate_repo(
         await files.load_tree()
 
     signals = _FactSignals()
+    # Repo-specific evidence a detector recorded (e.g. why CI fails, why a badge fails).
+    details: dict[str, str] = {}
     (
         dyn_fails,
         dyn_unknowns,
@@ -395,6 +399,7 @@ async def interrogate_repo(
         head,
         public_source,
         signals,
+        details,
     )
 
     # The repo's committed .hangar.json opt-outs. Gated on file reads; unreadable → {}.
@@ -412,7 +417,6 @@ async def interrogate_repo(
     # readme_badges (catalog v2, #263) cross-checks the README's badges against this same
     # interrogation's findings, so it runs last. The README is read from the head commit's
     # tree and blob cache (#226): an unchanged README costs no request.
-    details: dict[str, str] = {}
     outcome, reason, detail = await readme_badges.detect(
         files,
         can_files=Capability.read_files in granted,
@@ -594,6 +598,7 @@ async def _dynamic_checks(
     head: _Head,
     public_source: bool | None = None,
     signals: _FactSignals | None = None,
+    details: dict[str, str] | None = None,
 ) -> tuple[
     list[str],
     dict[str, UnknownReason],
@@ -641,6 +646,7 @@ async def _dynamic_checks(
     pull_details: list[dict] = []
     pr_marks: dict[str, PrMark] = {}
     ci = CIStatus.none
+    no_runs = False  # the runs read answered, and listed no run on the default branch
     alerts = AlertCounts()
     release_pending: int | None = None
     # Signals for checks whose outcome combines a workflow read with a file/release read
@@ -946,13 +952,12 @@ async def _dynamic_checks(
         )
 
     async def _ci_group() -> None:
-        nonlocal ci
+        nonlocal ci, no_runs
         evaluated.add("ci_workflow_green")
-        ci = await _ci_status(cached, gh, connection.id, owner, repo_ref, default_branch)
+        ci, no_runs = await _ci_status(cached, gh, connection.id, owner, repo_ref, default_branch)
         if ci is CIStatus.fail:
             fails.append("ci_workflow_green")
-        elif ci is CIStatus.none:  # no runs on the default branch to judge
-            _unknown(UnknownReason.undeterminable, "ci_workflow_green")
+        # No run to judge is decided after the gather, against the workflow listing (#275).
 
     async def _alerts_group() -> None:
         nonlocal alerts
@@ -1079,6 +1084,19 @@ async def _dynamic_checks(
         _unknown(release_unread, "signed_releases")  # its signature assets went unread
     else:
         fails.append("signed_releases")
+
+    # ci_workflow_green with no run to judge (#275): a repository whose workflow directory was
+    # read and holds no workflow has no CI configured — the catalog counts that as a fail. Only
+    # when both reads answered: an unreadable listing or runs read, a run still in progress, or
+    # workflows that have not run yet leave it honestly unknown (never a fail for what went
+    # unread). Both reads were already made; this costs no request.
+    if ci is CIStatus.none:
+        if no_runs and files.workflows_state == "absent":
+            fails.append("ci_workflow_green")
+            if details is not None:
+                details["ci_workflow_green"] = _NO_CI_CONFIGURED
+        else:
+            _unknown(UnknownReason.undeterminable, "ci_workflow_green")
 
     return (
         fails,
@@ -1718,8 +1736,9 @@ async def _pull_data(
 
 async def _ci_status(
     cget: Any, gh: GitHub, cid: str, owner: str, repo: str, branch: str
-) -> CIStatus:
-
+) -> tuple[CIStatus, bool]:
+    """The latest default-branch Actions run's status, and whether the read answered with no
+    run at all (as opposed to being unreadable, or a run that has not concluded)."""
     data = await cget(
         gh,
         cid,
@@ -1728,16 +1747,18 @@ async def _ci_status(
         project=_project_runs,
     )
     if not isinstance(data, dict):
-        return CIStatus.none
-    runs = data.get("workflow_runs") or []
+        return CIStatus.none, False
+    runs = data.get("workflow_runs")
+    if not isinstance(runs, list):
+        return CIStatus.none, False  # an unusable body is not "no runs"
     if not runs:
-        return CIStatus.none
+        return CIStatus.none, True
     conclusion = runs[0].get("conclusion")
     if conclusion == "success":
-        return CIStatus.passing
+        return CIStatus.passing, False
     if conclusion in ("failure", "timed_out", "cancelled"):
-        return CIStatus.fail
-    return CIStatus.none
+        return CIStatus.fail, False
+    return CIStatus.none, False
 
 
 async def _alert_counts(
@@ -1859,9 +1880,9 @@ OBSERVATIONS: dict[str, CheckObservation] = {
         "pass when no commit is unreleased; unknown (missing_permission) when the latest-release read is refused, (undeterminable) when it or the head commit has no usable date",
     ),
     "ci_workflow_green": CheckObservation(
-        "The latest Actions run on the default branch: success → pass; failure, timed-out or cancelled → fail",
+        "The latest Actions run on the default branch: success → pass; failure, timed-out or cancelled → fail. No run and no workflow in `.github/workflows` (no CI configured) → fail",
         None,
-        "unknown (undeterminable) when there is no run, it is still in progress, or the runs are unreadable",
+        "unknown (undeterminable) when workflows exist but have not run yet, the run is still in progress, the runs or the workflow directory cannot be read, or without file reads",
     ),
     "ci_tests_on_pr": CheckObservation(
         "`.github/workflows/*`: at least one workflow triggers `on: pull_request`",

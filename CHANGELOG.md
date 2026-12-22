@@ -72,6 +72,20 @@ _Changes landing on `main` that have not yet been released._
   *awaiting the next sync*: nothing is assumed about facts that were never read. Downgrading
   drops the facts and any overrides.
 
+### Fixed — a repository with no CI reports `ci_workflow_green` as a fail, not unknown (#275)
+
+- A repository whose workflow directory holds no workflow and whose default branch has no CI
+  result now **fails** `ci_workflow_green` ("Default-branch CI is failing or not configured"),
+  with the evidence *No workflows in .github/workflows and no Actions run on the default
+  branch* on GitHub, and *No workflows in .gitea/workflows or .github/workflows and no commit
+  status on the default branch* on Gitea. Before, it was `unknown` and lowered coverage.
+- It stays `unknown` whenever a read could not settle it: the workflow directory or the runs
+  (status) could not be read, a run is still in progress, workflows exist but have not run yet,
+  or the connection has no file reads. The check still applies to every repository. Both reads
+  were already made: **no new provider requests**.
+
+Closes #275.
+
 ### Fixed — `lockfile` covers Go, Ruby, PHP and Pipenv repositories (#274)
 
 - `lockfile` now recognises `go.sum`, `Gemfile.lock`, `composer.lock` and `Pipfile.lock`, and the

@@ -162,6 +162,26 @@ async def test_ci_out_of_order_keeps_the_newest_and_updates_the_determination() 
     assert row is not None and "ci_workflow_green" not in row.fails
 
 
+async def test_a_delivered_run_drops_the_no_ci_configured_evidence() -> None:
+    """#275: a poll that found no CI records why the check fails; a delivered run disproves
+    it, so its evidence must not outlive the determination it explained."""
+    cid = await add_live_connection()
+    await _seed(
+        cid,
+        ci_status="none",
+        fails=["ci_workflow_green"],
+        evaluated=["description", "ci_workflow_green"],
+        check_details={
+            "ci_workflow_green": "No workflows in .github/workflows",
+            "readme_badges": "kept",
+        },
+    )
+    assert await _apply(cid, WebhookEvent("api", ci_status="pass", event_at=_t(1))) is True
+    row = await repo_row(cid, "api")
+    assert row is not None and "ci_workflow_green" not in row.fails
+    assert row.check_details == {"readme_badges": "kept"}
+
+
 async def test_ci_determination_is_not_invented_when_never_evaluated() -> None:
     cid = await add_live_connection()
     await _seed(cid, ci_status="none", evaluated=["description"])

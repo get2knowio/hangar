@@ -122,6 +122,10 @@ _FILE_CHECKS = {
 
 # Gitea Actions reads workflows from .gitea/workflows; many repos mirror GitHub's location.
 _WORKFLOW_DIRS = (".gitea/workflows", ".github/workflows")
+# ci_workflow_green's evidence when no CI is configured (#275).
+_NO_CI_CONFIGURED = (
+    f"No workflows in {' or '.join(_WORKFLOW_DIRS)} and no commit status on the default branch"
+)
 
 # Every path detection looks up by name; the tree index keeps only these (issue #226).
 _TREE_PATHS = frozenset(
@@ -388,6 +392,8 @@ async def interrogate_repo(
         await files.load_tree()
 
     signals = _FactSignals()
+    # Repo-specific evidence a detector recorded (e.g. why CI fails, why a badge fails).
+    details: dict[str, str] = {}
     (
         dyn_fails,
         dyn_unknowns,
@@ -400,7 +406,15 @@ async def interrogate_repo(
         has_topics,
         pr_marks,
     ) = await _dynamic_checks(
-        client, owner, repo_ref, default_branch, granted, files, _body_topics(repo_data), signals
+        client,
+        owner,
+        repo_ref,
+        default_branch,
+        granted,
+        files,
+        _body_topics(repo_data),
+        signals,
+        details,
     )
     # "Description & topics set" — both are required (matches the catalog evidence string).
     if not (description and has_topics):
@@ -419,7 +433,6 @@ async def interrogate_repo(
     # findings. The README text comes from the SHA-keyed blob cache (#226). Gitea reports no
     # SPDX id and has no code scanning, so a License or CodeQL badge cannot be confirmed here
     # and reads as unknown rather than a guessed pass.
-    details: dict[str, str] = {}
     outcome, reason, detail = await readme_badges.detect(
         files,
         can_files=Capability.read_files in granted,
@@ -518,6 +531,7 @@ async def _dynamic_checks(
     files: _Files,
     body_topics: list | None = None,
     signals: _FactSignals | None = None,
+    details: dict[str, str] | None = None,
 ) -> tuple[
     list[str],
     dict[str, UnknownReason],
@@ -548,6 +562,7 @@ async def _dynamic_checks(
     pull_details: list[dict] = []
     pr_marks: dict[str, PrMark] = {}
     ci = CIStatus.none
+    no_status = False  # the status read answered, and no status was ever reported on the head
     release_pending: int | None = None
     has_topics = False
     # Workflow/file signals for the multi-read checks, combined once after the gather.
@@ -705,13 +720,12 @@ async def _dynamic_checks(
         open_prs, bot_prs, pull_details, pr_marks = await _pull_data(client, owner, repo_ref)
 
     async def _ci_group() -> None:
-        nonlocal ci
+        nonlocal ci, no_status
         evaluated.add("ci_workflow_green")
-        ci = await _ci_status(client, owner, repo_ref, default_branch)
+        ci, no_status = await _ci_status(client, owner, repo_ref, default_branch)
         if ci is CIStatus.fail:
             fails.append("ci_workflow_green")
-        elif ci is CIStatus.none:  # no runs on the default branch to judge
-            _unknown(UnknownReason.undeterminable, "ci_workflow_green")
+        # No status to judge is decided after the gather, against the workflow listing (#275).
 
     await asyncio.gather(
         _files_group(),
@@ -741,6 +755,19 @@ async def _dynamic_checks(
             fails.append("signed_releases")
     else:
         _unknown(UnknownReason.missing_permission, "sbom", "signed_releases")
+
+    # ci_workflow_green with no status to judge (#275): no workflow in any workflow directory
+    # and no commit status ever reported on the head means no CI is configured — the catalog
+    # counts that as a fail. Only when both reads answered: an unreadable listing or status, a
+    # pending status, or workflows that have not reported yet leave it honestly unknown (never
+    # a fail for what went unread). Both reads were already made; this costs no request.
+    if ci is CIStatus.none:
+        if no_status and files.workflows_state == "absent":
+            fails.append("ci_workflow_green")
+            if details is not None:
+                details["ci_workflow_green"] = _NO_CI_CONFIGURED
+        else:
+            _unknown(UnknownReason.undeterminable, "ci_workflow_green")
 
     return (
         fails,
@@ -906,17 +933,23 @@ async def _pull_data(
     return len(data), bot, details, pr_marks_from(data)
 
 
-async def _ci_status(client: GiteaClient, owner: str, repo: str, branch: str) -> CIStatus:
-    """Default-branch CI from Gitea's combined commit status (``state`` field)."""
+async def _ci_status(
+    client: GiteaClient, owner: str, repo: str, branch: str
+) -> tuple[CIStatus, bool]:
+    """Default-branch CI from Gitea's combined commit status (``state`` field), and whether
+    the read answered that no status was ever reported (Gitea answers an empty combined status:
+    no ``state`` and no ``statuses``) — as opposed to unreadable, or pending."""
     data = await client.get(f"/repos/{owner}/{repo}/commits/{branch}/status")
     if not isinstance(data, dict):
-        return CIStatus.none
+        return CIStatus.none, False
     state = data.get("state")
     if state == "success":
-        return CIStatus.passing
+        return CIStatus.passing, False
     if state in ("failure", "error"):
-        return CIStatus.fail
-    return CIStatus.none
+        return CIStatus.fail, False
+    statuses = data.get("statuses")
+    no_status = not state and (statuses is None or statuses == []) and not data.get("total_count")
+    return CIStatus.none, no_status
 
 
 # --------------------------------------------------------------------------- inventory
@@ -1020,9 +1053,9 @@ OBSERVATIONS: dict[str, CheckObservation] = {
         "pass when no commit is unreleased; unknown (missing_permission) when the latest-release read is refused, (undeterminable) when it or the head commit has no usable date",
     ),
     "ci_workflow_green": CheckObservation(
-        "Combined commit status of the default branch: `success` → pass; `failure`/`error` → fail",
+        "Combined commit status of the default branch: `success` → pass; `failure`/`error` → fail. No status and no workflow in `.gitea/workflows` or `.github/workflows` (no CI configured) → fail",
         None,
-        "unknown (undeterminable) when there is no status, it is pending, or it is unreadable",
+        "unknown (undeterminable) when workflows exist but have reported no status yet, it is pending, the status or a workflow directory cannot be read, or without file reads",
     ),
     "ci_tests_on_pr": CheckObservation(
         f"{_WORKFLOWS}: at least one workflow triggers `on: pull_request`", _FILES, _NO_WORKFLOWS
