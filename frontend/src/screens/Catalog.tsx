@@ -158,8 +158,12 @@ export function Catalog() {
           </div>
           <div style={{ border: "1px solid var(--border)", borderRadius: 8, overflow: "hidden", background: "var(--surface)" }}>
             {(grp.checks ?? []).map((c) => {
-              // No repos → nothing measured: a muted empty bar, never a 100% (spec 004).
-              const pct = c.repo_count ? Math.round(((c.pass_count ?? 0) / c.repo_count) * 100) : null;
+              // Out of the repos the check applies to (spec 018): one it does not apply to is
+              // neither a pass nor a miss, so it leaves the denominator too. No such repo →
+              // nothing measured: a muted empty bar, never a 100% (spec 004).
+              const notApplicable = c.not_applicable_count ?? 0;
+              const applicable = Math.max(0, (c.repo_count ?? 0) - notApplicable);
+              const pct = applicable ? Math.round(((c.pass_count ?? 0) / applicable) * 100) : null;
               const observations = c.observations ?? [];
               return (
                 <div
@@ -317,12 +321,22 @@ export function Catalog() {
                   <div style={{ flex: "none", width: 120, textAlign: "right" }}>
                     <div style={{ display: "flex", alignItems: "center", gap: 7, justifyContent: "flex-end" }}>
                       <div style={{ width: 44, height: 5, background: "var(--border)", borderRadius: 3, overflow: "hidden" }}>
-                        <div style={{ width: `${pct ?? 0}%`, height: "100%", background: hygColor(pct) }} />
+                        <div data-testid={`pass-bar-${c.id}`} style={{ width: `${pct ?? 0}%`, height: "100%", background: hygColor(pct) }} />
                       </div>
-                      <span className="mono" style={{ fontSize: 11, color: "var(--fg-2)", width: 42, textAlign: "right" }}>
-                        {c.pass_count}/{c.repo_count}
+                      <span
+                        className="mono"
+                        data-testid={`pass-count-${c.id}`}
+                        title={`passes on ${c.pass_count ?? 0} of the ${applicable} repo${applicable === 1 ? "" : "s"} it applies to`}
+                        style={{ fontSize: 11, color: "var(--fg-2)", width: 42, textAlign: "right" }}
+                      >
+                        {c.pass_count ?? 0}/{applicable}
                       </span>
                     </div>
+                    {notApplicable > 0 && (
+                      <div data-testid={`not-applicable-${c.id}`} style={{ fontSize: 10, color: "var(--muted)", marginTop: 2 }}>
+                        {notApplicable} n/a
+                      </div>
+                    )}
                   </div>
                 </div>
               );

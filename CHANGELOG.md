@@ -34,12 +34,36 @@ _Changes landing on `main` that have not yet been released._
   evidence, get no fix plan, and `hangar_verify_fix` reports `not_applicable`, never a pass.
 - Contract: new `not_applicable` in `Determination`, `FindingStatus`, `BulkExclusionReason`,
   `BulkOutcome`, the verification status and `RemediationError.code` (`409`); new
-  `applicability_undetermined` (`UnknownReason`) and `none_applicable` (`UnmeasuredReason`);
+  `applicability_undetermined` and `override_without_subject` (`UnknownReason`) and
+  `none_applicable` (`UnmeasuredReason`);
   `ScoreBreakdown` gains `not_applicable`, `not_applicable_ids`, `applicability_overrides` and
   `preview_not_applicable`; Repo Detail gains `traits` and per-check `applicability`.
 
+- An *applies* override decides that a check counts; it never makes a pass of evidence that was
+  not there. Where the repository's facts say the subject is absent (e.g. `pinned_deps` forced
+  on a repo with no Dockerfile) the finding is `unknown` with the new reason
+  `override_without_subject`; where they could not be read it is `unknown`
+  (`applicability_undetermined`, or the detector's own reason). A recorded fail stands.
+- The GitHub and Gitea detectors no longer read an unread input as a result: a refused or
+  unreadable Dockerfile read leaves `pinned_deps` `unknown` (`missing_permission` /
+  `undeterminable`); a refused latest-release read leaves `release_health` and, without other
+  evidence, `signed_releases` `unknown` (`missing_permission`), as does a release or head commit
+  with no usable date (`undeterminable`); a workflow directory that cannot be listed leaves
+  `dep_review`, `conventional` (unless a commitlint config exists), `actions_pinned_sha`,
+  `dangerous_workflow`, `ci_tests_on_pr`, `sbom` and `signed_releases` `unknown`
+  (`undeterminable`) instead of failing or passing them.
+- Concurrent override or acceptance changes on one repository no longer lose each other: the
+  row is locked and re-read before its JSON map is rewritten. An override request whose repo is
+  removed before its write answers `404 repo_not_found` and writes nothing, instead of reporting
+  the impact while skipping it. The agent `evaluation_id` now changes when an override does.
+- The catalog's pass bar counts passes out of the repos a check applies to and shows the
+  not-applicable count beside it.
+
 #### Upgrade notes
 
+- Demo fixtures are never synced, so on startup a demo-connection repo stored without facts
+  gets the fixture's own facts (as a fresh demo seed has); it no longer reads *awaiting the next
+  sync* forever. Live connections are untouched.
 - Migration `f3b8d2a6c4e1` adds the facts and overrides columns and, on an install with a
   stored policy, writes one install-wide score-history entry ("Applicability rules
   introduced: …") so the score change reads as a rule change. Scores of repositories that
