@@ -130,6 +130,10 @@ def _apply_ci(row: RepoRow, status: str, state: dict) -> None:
     row.unknowns = [u for u in (row.unknowns or []) if u != _CI_CHECK]
     if row.unknown_reasons:
         row.unknown_reasons = {k: v for k, v in row.unknown_reasons.items() if k != _CI_CHECK}
+    # A run's status replaces whatever the poll recorded about it — including "no CI is
+    # configured" (#275), which a delivered run disproves.
+    if row.check_details and _CI_CHECK in row.check_details:
+        row.check_details = {k: v for k, v in row.check_details.items() if k != _CI_CHECK} or None
 
 
 def _apply_pr_detail(row: RepoRow, event: WebhookEvent) -> None:
