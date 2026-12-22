@@ -200,8 +200,8 @@ Native tier **Report**. Fails with: _Default-branch CI is failing or not configu
 
 | Provider | Observation | Grant | Fallback | Evaluated |
 |---|---|---|---|---|
-| GitHub | The latest Actions run on the default branch: success → pass; failure, timed-out or cancelled → fail | — | unknown (undeterminable) when there is no run, it is still in progress, or the runs are unreadable | yes |
-| Gitea | Combined commit status of the default branch: `success` → pass; `failure`/`error` → fail | — | unknown (undeterminable) when there is no status, it is pending, or it is unreadable | yes |
+| GitHub | The latest Actions run on the default branch: success → pass; failure, timed-out or cancelled → fail. No run and no workflow in `.github/workflows` (no CI configured) → fail | — | unknown (undeterminable) when workflows exist but have not run yet, the run is still in progress, the runs or the workflow directory cannot be read, or without file reads | yes |
+| Gitea | Combined commit status of the default branch: `success` → pass; `failure`/`error` → fail. No status and no workflow in `.gitea/workflows` or `.github/workflows` (no CI configured) → fail | — | unknown (undeterminable) when workflows exist but have reported no status yet, it is pending, the status or a workflow directory cannot be read, or without file reads | yes |
 
 ### `ci_tests_on_pr` — CI runs on pull requests
 
