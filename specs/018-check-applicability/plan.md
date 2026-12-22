@@ -198,6 +198,8 @@ service, one router, one component.
 
 ## Open questions (for the owner; defaults chosen so implementation is not blocked)
 
+> **Decided 2026-12-22:** the owner accepted every default below as written.
+
 1. **Release-related checks beyond the two in v1** — should `changelog`, `release_please` and `sbom`
    also apply only to repositories that publish releases? Default: **no** (kept universal; they are
    recommendations to *start* a release practice, and SBOMs also serve deployed services).
