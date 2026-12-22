@@ -7,14 +7,55 @@
 # Procedure: docs/release/README.md
 #
 # Honest state: a claim is `verified` only when evidence recorded here meets the expected
-# result at the current candidate revision. Nothing in this file is verified yet.
+# result at the current candidate revision.
 
 schema_version = 1
-updated = 2026-12-16
+updated = 2026-12-22
 
 # --- current release candidate (output of `compare`, observed values only) ---
 
 [candidate]
+id = "cand-2026-12-22"
+observed = 2026-12-22
+release_tag = "v0.4.0"
+release_commit = "2efbd6162331c5535efa191828e1a95065478ce8"
+main_commit = "2efbd6162331c5535efa191828e1a95065478ce8"
+commits_ahead = 0
+candidate_revision = "2efbd6162331c5535efa191828e1a95065478ce8"
+candidate_digest = "sha256:ed89b5668749a6893bbd0f5cb6a56c7e12e04ad53ef8d51db3515f31d3f9e4c7"
+notes = "Observed by scripts/release_ledger.py compare using anonymous endpoints only, after v0.4.0 was published by release run https://github.com/get2knowio/hangar/actions/runs/50954376786. candidate_digest is the promoted index digest named in that run's release-record.json."
+
+[[candidate.tags]]
+tag = "latest"
+digest = "sha256:ed89b5668749a6893bbd0f5cb6a56c7e12e04ad53ef8d51db3515f31d3f9e4c7"
+platforms = ["linux/amd64", "linux/arm64"]
+matches_release = true
+platform_digests = { "linux/amd64" = "sha256:a1fdc131300b0279bc204a450fa58e66cd11ec85abfab0c02fe0076f0ab499bb", "linux/arm64" = "sha256:e7b6ae10cb6e4297abbee0e454e9ed396c758d4ef25302c38fc748771103b0a7" }
+
+[[candidate.tags]]
+tag = "0"
+digest = "sha256:ed89b5668749a6893bbd0f5cb6a56c7e12e04ad53ef8d51db3515f31d3f9e4c7"
+platforms = ["linux/amd64", "linux/arm64"]
+matches_release = true
+platform_digests = { "linux/amd64" = "sha256:a1fdc131300b0279bc204a450fa58e66cd11ec85abfab0c02fe0076f0ab499bb", "linux/arm64" = "sha256:e7b6ae10cb6e4297abbee0e454e9ed396c758d4ef25302c38fc748771103b0a7" }
+
+[[candidate.tags]]
+tag = "0.4"
+digest = "sha256:ed89b5668749a6893bbd0f5cb6a56c7e12e04ad53ef8d51db3515f31d3f9e4c7"
+platforms = ["linux/amd64", "linux/arm64"]
+matches_release = true
+platform_digests = { "linux/amd64" = "sha256:a1fdc131300b0279bc204a450fa58e66cd11ec85abfab0c02fe0076f0ab499bb", "linux/arm64" = "sha256:e7b6ae10cb6e4297abbee0e454e9ed396c758d4ef25302c38fc748771103b0a7" }
+
+[[candidate.tags]]
+tag = "0.4.0"
+digest = "sha256:ed89b5668749a6893bbd0f5cb6a56c7e12e04ad53ef8d51db3515f31d3f9e4c7"
+platforms = ["linux/amd64", "linux/arm64"]
+matches_release = true
+platform_digests = { "linux/amd64" = "sha256:a1fdc131300b0279bc204a450fa58e66cd11ec85abfab0c02fe0076f0ab499bb", "linux/arm64" = "sha256:e7b6ae10cb6e4297abbee0e454e9ed396c758d4ef25302c38fc748771103b0a7" }
+
+# --- earlier candidates, newest first ---
+
+[[candidate_history]]
 id = "cand-2026-12-15"
 observed = 2026-12-15
 release_tag = "v0.3.11"
@@ -24,28 +65,28 @@ commits_ahead = 55
 candidate_revision = "5ebdb6492a7ac2906151cfc2458889e05f2990de"
 notes = "Observed by scripts/release_ledger.py compare using anonymous endpoints only."
 
-[[candidate.tags]]
+[[candidate_history.tags]]
 tag = "latest"
 digest = "sha256:44449ec0e63c735d335c631ea7d729849dcf334185af5900998d1eacb7910cfc"
 platforms = ["linux/amd64", "linux/arm64"]
 matches_release = false
 platform_digests = { "linux/amd64" = "sha256:c4d6a7673503fdad809aeb6299d658fce73f56bef98fa4d12b131da81bd8ee0a", "linux/arm64" = "sha256:bc58ae46e36e532e6f8d9326d3a8872655207ea308003288e4d6027d762ecd5f" }
 
-[[candidate.tags]]
+[[candidate_history.tags]]
 tag = "0"
 digest = "sha256:44449ec0e63c735d335c631ea7d729849dcf334185af5900998d1eacb7910cfc"
 platforms = ["linux/amd64", "linux/arm64"]
 matches_release = false
 platform_digests = { "linux/amd64" = "sha256:c4d6a7673503fdad809aeb6299d658fce73f56bef98fa4d12b131da81bd8ee0a", "linux/arm64" = "sha256:bc58ae46e36e532e6f8d9326d3a8872655207ea308003288e4d6027d762ecd5f" }
 
-[[candidate.tags]]
+[[candidate_history.tags]]
 tag = "0.3"
 digest = "sha256:44449ec0e63c735d335c631ea7d729849dcf334185af5900998d1eacb7910cfc"
 platforms = ["linux/amd64", "linux/arm64"]
 matches_release = false
 platform_digests = { "linux/amd64" = "sha256:c4d6a7673503fdad809aeb6299d658fce73f56bef98fa4d12b131da81bd8ee0a", "linux/arm64" = "sha256:bc58ae46e36e532e6f8d9326d3a8872655207ea308003288e4d6027d762ecd5f" }
 
-[[candidate.tags]]
+[[candidate_history.tags]]
 tag = "0.3.11"
 digest = "sha256:fd57a43e07e796d204d5b181ac712f8260f8ebbe464522b5a62708dc512c9c77"
 platforms = ["linux/amd64", "linux/arm64"]
@@ -68,9 +109,9 @@ implementation = [
   "scripts/release/promotion.py",
   "scripts/release/release_record.py",
 ]
-missing_proof = "A second person repeats `compare` with no credentials and reaches the same digests; the announced revision is chosen (main is 55 commits ahead of v0.3.11, with #152 and 30 dependency PRs pending) and packaged evidence is bound to that digest. Spec 005 makes every future release identifiable (candidate tag, source SHA, index and platform digests in a release-record.json attached to the GitHub Release), but no release has gone through it yet (#216)."
+missing_proof = "A second person repeats `compare` with no credentials and reaches the same digests, and packaged evidence is bound to the announced digest. v0.4.0 is the first release through the spec 005 pipeline: its GitHub Release carries release-record.json naming the candidate tag, source SHA 2efbd61 and the index and platform digests, and `compare` on 2026-12-22 found main equal to the release commit. No second person has repeated the comparison yet, and the announced revision has not been chosen (go/no-go is #251)."
 status = "unverified"
-follow_up = ["spec 08", "#216"]
+follow_up = ["spec 08", "#216", "#251"]
 beta_gating = true
 
 [[claim.tests]]
@@ -92,6 +133,15 @@ expected = "Release, main, ahead-by and per-tag index digests are observed witho
 observed = "Observed v0.3.11 (281f15e), main 5ebdb64 (55 commits ahead), and four tag digests; recorded in [candidate]. Reproduction by a second person has not happened yet, so the claim stays unverified."
 revision = "281f15e6eb5aabc371a8b43b4a8c50d8de9ab5c2"
 
+[[claim.evidence]]
+date = 2026-12-22
+class = "inspection"
+environment = "Anonymous GitHub REST and GHCR from a development container; no token"
+steps = "python scripts/release_ledger.py compare; gh api repos/get2knowio/hangar/releases/tags/v0.4.0 and read its release-record.json asset"
+expected = "Release, main, ahead-by and per-tag index digests are observed without credentials and agree with the release record."
+observed = "Observed v0.4.0 at 2efbd61, main at the same commit (0 ahead), and latest, 0, 0.4 and 0.4.0 all at sha256:ed89b5668749a6893bbd0f5cb6a56c7e12e04ad53ef8d51db3515f31d3f9e4c7 with linux/amd64 and linux/arm64; recorded in [candidate]. The release record (run https://github.com/get2knowio/hangar/actions/runs/50954376786) names the same source SHA, index digest and platform digests. Reproduction by a second person has not happened yet, so the claim stays unverified."
+revision = "2efbd6162331c5535efa191828e1a95065478ce8"
+
 [[claim]]
 id = "REL-TAGS"
 title = "Moving image tags resolve to the latest release"
@@ -105,9 +155,9 @@ implementation = [
   "scripts/release/promotion.py",
   "docs/release/image-verification.md",
 ]
-missing_proof = "Spec 005 replaces the workflow: one trigger (tag push), promotion serialized across the repository, and a convergent highest-wins alias rule recomputed from the registry on every promotion (mocked tests cover the #202 burst in any order). The live tags are still stale. The claim stays failed until `compare` shows latest, 0 and 0.3 matching the newest release, after the owner runs `promotion.py realign --apply` or cuts the next release (#216)."
-status = "failed"
-revision = "281f15e6eb5aabc371a8b43b4a8c50d8de9ab5c2"
+missing_proof = "Verified for the registry state at v0.4.0: `compare` shows latest, 0 and 0.4 at the 0.4.0 digest, and 0.3 stays on 0.3.11. That the promotion mechanism converges on its own is REL-PROMOTION-RULE, which is not verified: the v0.4.0 publish job needed three re-runs because the alias read-back raced GHCR."
+status = "verified"
+revision = "2efbd6162331c5535efa191828e1a95065478ce8"
 follow_up = ["spec 08", "#202", "#216"]
 beta_gating = true
 
@@ -148,6 +198,15 @@ steps = "python scripts/release/promotion.py realign   # dry run: recompute ever
 expected = "The dry run names the repair for the stale aliases and writes nothing."
 observed = "The dry run plans `move` for latest, 0 and 0.3 from sha256:44449ec0e63c735d335c631ea7d729849dcf334185af5900998d1eacb7910cfc (0.3.6) to sha256:fd57a43e07e796d204d5b181ac712f8260f8ebbe464522b5a62708dc512c9c77 (0.3.11), and `noop` for 0.1 and 0.2. Nothing was written; the live tags are unchanged, so the claim stays failed."
 revision = "0f173cd31c1e9457d0891958b37c4c8f15ed9fc9"
+
+[[claim.evidence]]
+date = 2026-12-22
+class = "inspection"
+environment = "Anonymous GHCR manifest lookup (public, no credentials) from a development container, after v0.4.0 was published"
+steps = "python scripts/release_ledger.py compare; anonymous GHCR manifest lookup of the 0.3 tag; read release-record.json attached to the v0.4.0 GitHub Release"
+expected = "latest, 0 and 0.4 resolve to the same index digest as 0.4.0, the newest published release; 0.3 resolves to 0.3.11, the newest of its line."
+observed = "latest, 0, 0.4 and 0.4.0 resolve to sha256:ed89b5668749a6893bbd0f5cb6a56c7e12e04ad53ef8d51db3515f31d3f9e4c7; 0.3 resolves to sha256:fd57a43e07e796d204d5b181ac712f8260f8ebbe464522b5a62708dc512c9c77 (0.3.11). The release record lists the same alias targets (latest moved from sha256:44449ec0e63c735d335c631ea7d729849dcf334185af5900998d1eacb7910cfc). Reaching this state took three re-runs of the failed publish job in run https://github.com/get2knowio/hangar/actions/runs/50954376786: promotion read each tag back immediately after writing it and GHCR returned nothing or the previous digest, so each re-run converged one more tag."
+revision = "2efbd6162331c5535efa191828e1a95065478ce8"
 
 [[claim]]
 id = "SC-001"
@@ -672,7 +731,7 @@ implementation = [
   "deploy/platforms.json",
   "scripts/release/smoke_image.sh",
 ]
-missing_proof = "A packaged run of a released digest on native amd64 and native arm64 hardware: the release workflow's smoke (linux/amd64) and smoke (linux/arm64) jobs, each with its smoke-result.json bound to the index digest (#216). Spec 005 pins base images by digest, single-sources the version (the API reported 0.1.0) and refuses to publish a platform that did not pass the native smoke, but none of it has run yet."
+missing_proof = "A packaged run of a released digest on native amd64 and native arm64 hardware: the release workflow's smoke (linux/amd64) and smoke (linux/arm64) jobs, each with its smoke-result.json bound to the index digest (#216). Spec 005 pins base images by digest, single-sources the version (the API reported 0.1.0) and refuses to publish a platform that did not pass the native smoke, and v0.4.0 (release run https://github.com/get2knowio/hangar/actions/runs/50954376786) is the first release through it; its release record reports smoke success on both platforms, but the smoke-result.json artifacts have not yet been reviewed and recorded here as packaged evidence."
 status = "unverified"
 follow_up = ["spec 08", "#216"]
 
@@ -1527,7 +1586,7 @@ journey = "A prospective user checks the terms."
 owner = "@pofallon"
 role = "launch"
 implementation = ["README.md", "LICENSE"]
-missing_proof = "Re-observe at a candidate revision that includes the spec 015 README (the next release, #216): README § License names the GNU AGPLv3, links LICENSE and the source repository."
+missing_proof = "Re-observe at a candidate revision that includes the spec 015 README (v0.4.0 includes it; not yet re-observed, #216): README § License names the GNU AGPLv3, links LICENSE and the source repository."
 status = "unverified"
 follow_up = ["#216"]
 tests = []
@@ -2429,7 +2488,7 @@ journey = "A maintainer who has never run Hangar follows the guide from an empty
 owner = "@pofallon"
 role = "launch"
 implementation = ["docs/quickstart.md", "deploy/quickstart/compose.yaml", "deploy/quickstart/demo.compose.yaml", "scripts/quickstart/run_journey.py", ".github/workflows/first-run.yml"]
-missing_proof = "The guide's download URL at a published tag: the files first ship in the release after 0.3.11 (#216), so until then the packaged journey downloads them from the checkout (contract substitution S1) and nobody can follow the published guide end to end. A first-time person following it is #246."
+missing_proof = "A run of the guide's download URL at a published tag. The files first ship in v0.4.0 (deploy/quickstart/compose.yaml and demo.compose.yaml exist at that tag), but the packaged journey still downloads them from the checkout (contract substitution S1) and nobody has followed the published guide end to end yet. A first-time person following it is #246."
 status = "unverified"
 follow_up = ["#216", "#246"]
 
@@ -2758,13 +2817,13 @@ revision = "cfc570f697388769e0ba37988e345881cfa7cdb5"
 [[claim]]
 id = "README-VERSION-STATUS"
 title = "The README names the newest release, what it lacks and how to pin"
-claim = "The newest published release is 0.3.11 and predates everything under [Unreleased]; the docs describe main; latest, 0 and 0.3 do not point at 0.3.11; 0.3.11 and earlier are unsigned; operators pin a version and digest."
+claim = "The newest published release is 0.4.0, named with its digest; the docs describe main; latest, 0 and 0.4 point at 0.4.0 and 0.3 at 0.3.11; 0.4.0 is signed and 0.3.11 and earlier are unsigned; operators pin a version and digest."
 source = "README § Status and versions"
 journey = "An operator chooses which image to run."
 owner = "@pofallon"
 role = "release"
 implementation = ["README.md", "docs/operator-guide.md", "SECURITY.md", "CHANGELOG.md"]
-missing_proof = "Re-observe after the first gated release (#216): the README must then name that release and its digest, and the alias statement must be re-checked with compare."
+missing_proof = "Re-observe at a candidate revision that includes the post-0.4.0 README update: the README names 0.4.0 and its digest, and its alias statement matches compare (2026-12-22 observation: it does). The candidate revision (the v0.4.0 commit) still carries the pre-release text, so the claim stays unverified until the next candidate."
 status = "unverified"
 follow_up = ["#216"]
 tests = []
@@ -3017,7 +3076,7 @@ journey = "Right after the owner promotes, a maintainer checks what a stranger w
 owner = "@pofallon"
 role = "release"
 implementation = ["scripts/release/go_no_go.py", "scripts/release/promotion.py"]
-missing_proof = "It has run only against a fake registry and fake file fetcher; no release has been promoted through the spec 005 pipeline yet (#216), and the post-promotion check of the first one is #251."
+missing_proof = "It has run only against a fake registry and fake file fetcher; v0.4.0 is the first release promoted through the spec 005 pipeline, and verify-public has not yet been run against it; the post-promotion check is #251."
 status = "unverified"
 follow_up = ["#251", "#216"]
 
@@ -3533,16 +3592,16 @@ requalify = "Not assumed merged. It changes versioning (hatch-vcs), CI gates, re
 
 [[pending]]
 ref = "dependabot-backlog"
-title = "30 open dependency PRs (#147-#201), including the Python 3.15 base image (#201) and authlib (#198)"
+title = "Open dependency PRs: on 2026-12-15 thirty (#147-#201); on 2026-12-22 only the Python 3.15 base image (#201) remains open"
 state = "open"
-observed = 2026-12-15
+observed = 2026-12-22
 affects = ["README-IMAGE-MULTIARCH", "README-ACCESS-MODES", "REL-CANDIDATE"]
 requalify = "Any merge moves the candidate revision. Packaged and real-provider evidence is bound to a digest and must be re-run on the new one."
 
 [[pending]]
 ref = "release-workflow"
 title = "release.yml double trigger (push tags and release published), tracked by #202"
-state = "open"
-observed = 2026-12-15
+state = "closed"
+observed = 2026-12-22
 affects = ["REL-TAGS", "README-IMAGE-MULTIARCH", "REL-PROMOTION-RULE"]
-requalify = "Spec 005 replaces the workflow (single tag-push trigger, serialized convergent promotion). The live aliases stay stale until the owner realigns them or cuts the next release (#216); re-run `compare` then and update REL-TAGS."
+requalify = "Spec 005 replaced the workflow (single tag-push trigger, serialized convergent promotion) and #202 is closed. v0.4.0 was published through it on 2026-12-22 and `compare` then showed latest, 0 and 0.4 on 0.4.0 (REL-TAGS)."

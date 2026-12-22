@@ -5,11 +5,12 @@ connecting providers, understanding what it stores, sends and costs, keeping it 
 upgraded, removing it, and getting help. Developing Hangar is a separate guide:
 [CONTRIBUTING.md](../CONTRIBUTING.md).
 
-**Which version this describes.** This guide describes the **next release**, the current
-`main` branch. The newest published release, **0.3.11**, predates the access-mode settings and
-everything else listed under `[Unreleased]` in the [CHANGELOG](../CHANGELOG.md); if you run
-0.3.11, follow [its own README](https://github.com/get2knowio/hangar/blob/v0.3.11/README.md)
-instead. Where a section depends on the version, it says so.
+**Which version this describes.** This guide describes the current `main` branch. The newest
+published release is **0.4.0**; anything listed under `[Unreleased]` in the
+[CHANGELOG](../CHANGELOG.md) is not in it yet. 0.3.11 and earlier predate the access-mode
+settings; if you run 0.3.11, follow
+[its own README](https://github.com/get2knowio/hangar/blob/v0.3.11/README.md) instead. Where a
+section depends on the version, it says so.
 
 **What is proven.** Each statement below about what Hangar does is backed by the release
 ledger ([`docs/release/LEDGER.md`](release/LEDGER.md)), which records the evidence and its
@@ -89,18 +90,20 @@ section is what to pin and why.
 `ghcr.io/get2knowio/hangar:<version>@sha256:<index digest>` (for Compose, in `HANGAR_IMAGE`).
 The digest is the identity; the tag is for reading.
 
-- **Do not use `latest`, `0` or `0.3` today.** Those three tags point at an older build, not at
-  0.3.11 (ledger claim `REL-TAGS`, *failed*; re-observed anonymously on 2026-12-16 with
-  `python scripts/release_ledger.py compare`). The release pipeline that keeps them correct (spec 005) has not cut its first
-  release yet ([#216](https://github.com/get2knowio/hangar/issues/216)).
+- **The newest release is 0.4.0**:
+  `ghcr.io/get2knowio/hangar:0.4.0@sha256:ed89b5668749a6893bbd0f5cb6a56c7e12e04ad53ef8d51db3515f31d3f9e4c7`. It is the first release
+  through the gated, signed pipeline (spec 005).
+- **`latest`, `0` and `0.4` point at 0.4.0, and `0.3` at 0.3.11** (ledger claim `REL-TAGS`,
+  observed anonymously on 2026-12-22 with `python scripts/release_ledger.py compare`). They
+  move with each release, so pin the version and digest anyway.
 - **0.3.11 and earlier are unsigned** and carry no provenance. 0.3.11 is
   `ghcr.io/get2knowio/hangar:0.3.11@sha256:fd57a43e07e796d204d5b181ac712f8260f8ebbe464522b5a62708dc512c9c77`.
   It does not have the settings this guide describes (see the version note at the top).
-- **Releases from the spec 005 pipeline onward** publish a release record with the digest and
-  the commands to verify the signature and provenance before you run it:
+- **Releases from the spec 005 pipeline onward** (0.4.0 and later) publish a release record with
+  the digest and the commands to verify the signature and provenance before you run it:
   [image-verification.md](release/image-verification.md).
-- **Until such a release exists**, the only way to run what this guide describes is to build
-  the image from source (`deploy/docker-compose.yml` builds it; see the quickstart).
+- **To run something newer than 0.4.0** (anything under `[Unreleased]`), build the image from
+  source (`deploy/docker-compose.yml` builds it; see the quickstart).
 
 Platforms: `linux/amd64` and `linux/arm64`, each smoke-tested on native hardware in CI. arm64
 is classified experimental for the beta.
@@ -415,7 +418,7 @@ migrates in one transaction. Going back is a restore of the pre-upgrade backup w
 image; starting an old image on a newer database is refused. Step by step:
 [operations/upgrade-rollback.md](operations/upgrade-rollback.md).
 
-Read the CHANGELOG's **Upgrade notes** before moving from 0.3.11 to the next release: the
+Read the CHANGELOG's **Upgrade notes** before moving from 0.3.11 to 0.4.0: the
 access-mode settings refuse configurations 0.3.11 accepted (for example
 `HANGAR_FORWARD_AUTH=enabled` must become `HANGAR_ACCESS_MODE=forward-auth`, and forward-auth
 now needs an allowed user and proxy trust).
@@ -470,7 +473,7 @@ the relevant `docker logs hangar` lines, redacted as described in [Getting help]
 
 The current list, each linked to its tracking issue or ledger claim, is
 [known-limitations.md](known-limitations.md). The CHANGELOG's `[Unreleased]` section lists what
-changed since 0.3.11.
+changed since 0.4.0.
 
 ## Getting help
 

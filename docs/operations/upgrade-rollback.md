@@ -1,8 +1,11 @@
 # Upgrade and rollback
 
-The last supported release is **v0.3.11**
-(`ghcr.io/get2knowio/hangar@sha256:fd57a43e07e796d204d5b181ac712f8260f8ebbe464522b5a62708dc512c9c77`).
-Every pull request upgrades from it to the PR's image in CI.
+The newest release is **v0.4.0**
+(`ghcr.io/get2knowio/hangar@sha256:ed89b5668749a6893bbd0f5cb6a56c7e12e04ad53ef8d51db3515f31d3f9e4c7`).
+CI still rehearses the upgrade from **v0.3.11**
+(`ghcr.io/get2knowio/hangar@sha256:fd57a43e07e796d204d5b181ac712f8260f8ebbe464522b5a62708dc512c9c77`),
+the last release before the schema-migration tooling: every pull request upgrades from it to the
+PR's image.
 
 ## Upgrade
 

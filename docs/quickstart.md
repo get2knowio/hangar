@@ -196,7 +196,7 @@ docker compose up -d --wait
 | You see | Meaning | Fix |
 |---|---|---|
 | `Hangar refuses to start (fail-closed): No access mode is set` | `.env` has no `HANGAR_ACCESS_MODE` | Add `HANGAR_ACCESS_MODE=disabled` (local) or a protected mode, then `docker compose up -d --wait` |
-| `curl: (22) The requested URL returned error: 404` while downloading | That version's tag predates these files: they first ship in the release after 0.3.11 | Use a release that includes `deploy/quickstart/` |
+| `curl: (22) The requested URL returned error: 404` while downloading | That version's tag predates these files: they first ship in 0.4.0 | Use a release that includes `deploy/quickstart/` |
 | `env file …/.env not found` | You ran `docker compose up` before creating `.env` | Run the `.env` step first |
 | `Bind for 127.0.0.1:8000 failed: port is already allocated` | Something else uses port 8000 (or 8001 for the demo) | Stop it, or change the left-hand port in the `ports:` line of the Compose file |
 | `unknown flag: --wait` or `name` not allowed | Compose is older than 2.24 | Upgrade Docker Compose |
