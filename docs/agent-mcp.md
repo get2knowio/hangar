@@ -206,7 +206,8 @@ working when any of these happens:
   `hangar_list_findings` with `status: not_applicable` and its `applicability` (decision,
   source, evidence, rule, override). It is in neither side of the score, is never a pass, has
   no fix plan (`hangar_get_fix_plan` hands off to the operator, and an agent fix PR is refused
-  `not_fixable`), and `hangar_verify_fix` reports its verdict as `not_applicable` — the outcome
+  `not_fixable`; a plan issued before an operator's override is refused `stale_evaluation`
+  first, since an override changes the `evaluation_id`), and `hangar_verify_fix` reports its verdict as `not_applicable` — the outcome
   is then never `verified`. Applicability overrides are operator-only: no agent token reaches
   `/api/v1/applicability/overrides`.
 - On demo connections the read is simulated, and every response says `simulated: true`.

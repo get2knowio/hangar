@@ -438,6 +438,37 @@ def _ago(text: str) -> timedelta:
     }.get(unit, timedelta())
 
 
+async def backfill_demo_facts(session: AsyncSession) -> int:
+    """Record the fixture's repository facts on demo-fixture repos stored without any (spec 018).
+
+    A demo connection is never synced (``SyncService`` skips it) and the demo provider returns
+    the stored snapshot, so a demo install upgraded past the check-applicability migration —
+    whose ``traits`` column is NULL on every existing row — would read *awaiting evaluation*
+    forever. The facts are the fixture's own, the same :func:`seed_if_empty` writes on a fresh
+    install, and only for a repo that IS a fixture on a demo connection: a live connection's
+    facts come from its next sync, never from here. Idempotent. Commits when it wrote; returns
+    how many repos it filled.
+    """
+    fixtures = {(r["conn"], r["id"]): r for r in REPOS}
+    rows = (
+        await session.execute(
+            select(RepoRow, ConnectionRow.provider_type)
+            .join(ConnectionRow, ConnectionRow.id == RepoRow.connection_id)
+            .where(ConnectionRow.is_demo.is_(True))
+        )
+    ).all()
+    filled = 0
+    for row, provider_type in rows:
+        fixture = fixtures.get((row.connection_id, row.id))
+        if row.traits is not None or fixture is None:
+            continue
+        row.traits = _seed_traits(fixture, provider_type)
+        filled += 1
+    if filled:
+        await session.commit()
+    return filled
+
+
 async def seed_if_empty(session: AsyncSession) -> bool:
     """Idempotent: populate fixtures only when the connections table is empty.
 

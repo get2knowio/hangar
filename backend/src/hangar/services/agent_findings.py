@@ -364,6 +364,11 @@ def evaluation_id(ctx: RepoContext) -> str:
         "unknown_reasons": {k: v.value for k, v in sorted(r.unknown_reasons.items())},
         "evaluated": sorted(r.evaluated) if r.evaluated is not None else None,
         "suppressions": sorted(r.suppressions),
+        # An operator override flips a finding between applicable and not (spec 018) without a
+        # sync, so the id must move with it (review finding 3).
+        "applicability_overrides": {
+            k: v.decision for k, v in sorted(r.applicability_overrides.items())
+        },
         "policy": [e.model_dump(mode="json") for e in ctx.policy.entries if e.enabled],
         "overlay": overlay,
         "pr_urls": sorted([k[2], v] for k, v in ctx.pr_urls.items() if v),

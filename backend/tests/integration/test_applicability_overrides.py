@@ -7,10 +7,11 @@ check applies to them until an operator says otherwise.
 from __future__ import annotations
 
 import asyncio
+from datetime import UTC, datetime
 
 from fastapi.testclient import TestClient
 
-from hangar.domain.models import Repo
+from hangar.domain.models import ApplicabilityOverride, Repo
 from hangar.persistence import repositories as repo_store
 from hangar.persistence.db import get_sessionmaker
 from hangar.persistence.models import RepoRow
@@ -315,3 +316,153 @@ def test_the_override_endpoints_refuse_an_agent_token(monkeypatch) -> None:
     from hangar.api import agent
 
     assert not [r for r in agent.router.routes if "applicability" in getattr(r, "path", "")]
+
+
+# ------------------------------------------ review finding 2: concurrent overrides on one repo
+def _ov(reason: str) -> ApplicabilityOverride:
+    return ApplicabilityOverride(
+        decision="not_applicable", reason=reason, by="ops", at=datetime(2026, 12, 1, tzinfo=UTC)
+    )
+
+
+async def _stored_overrides(conn: str, repo: str) -> set[str]:
+    async with get_sessionmaker()() as s:
+        row = await s.get(RepoRow, (repo, conn))
+        assert row is not None
+        return set((row.applicability_overrides or {}).keys())
+
+
+def test_a_session_holding_a_stale_copy_of_the_repo_keeps_anothers_override(client) -> None:
+    """Session A loaded the repo before session B set an override on another check; A's write
+    must start from the stored row, not its identity-map copy, or B's override is lost."""
+
+    async def go() -> set[str]:
+        sm = get_sessionmaker()
+        async with sm() as a, sm() as b:
+            # A's copy, pre-B — held, so the (weak-referencing) identity map keeps it.
+            held = await a.get(RepoRow, ("hola", "gh-main"))
+            assert held is not None and held.applicability_overrides is None
+            assert await repo_store.set_applicability_override(
+                b, "gh-main", "hola", "pinned_deps", _ov("B")
+            )
+            await b.commit()
+            assert await repo_store.set_applicability_override(
+                a, "gh-main", "hola", "lockfile", _ov("A")
+            )
+            await a.commit()
+            assert set(held.applicability_overrides or {}) == {"pinned_deps", "lockfile"}
+        return await _stored_overrides("gh-main", "hola")
+
+    assert {"pinned_deps", "lockfile"} <= _run(go())
+
+
+def test_interleaved_overrides_on_one_repo_both_survive(client) -> None:
+    """A sets its override (uncommitted); B's override on another check waits for A's commit
+    and then writes on top of it — never over it."""
+
+    async def go() -> set[str]:
+        sm = get_sessionmaker()
+        async with sm() as a, sm() as b:
+            assert await repo_store.set_applicability_override(
+                a, "gh-main", "hola", "pinned_deps", _ov("A")
+            )
+
+            async def b_writes() -> None:
+                assert await repo_store.set_applicability_override(
+                    b, "gh-main", "hola", "lockfile", _ov("B")
+                )
+                await b.commit()
+
+            task = asyncio.create_task(b_writes())
+            await asyncio.sleep(0.3)  # B has read (or is waiting to); A commits after it
+            await a.commit()
+            await task
+        return await _stored_overrides("gh-main", "hola")
+
+    assert {"pinned_deps", "lockfile"} <= _run(go())
+
+
+def test_interleaved_acceptances_on_one_repo_both_survive(client) -> None:
+    async def go() -> set[str]:
+        sm = get_sessionmaker()
+        now = datetime(2026, 12, 1, tzinfo=UTC)
+        async with sm() as a, sm() as b:
+            await repo_store.set_repo_acceptance(
+                a, "gh-main", "hola", accept=["check_a"], withdraw=[], actor="A", at=now
+            )
+
+            async def b_writes() -> None:
+                await repo_store.set_repo_acceptance(
+                    b, "gh-main", "hola", accept=["check_b"], withdraw=[], actor="B", at=now
+                )
+                await b.commit()
+
+            task = asyncio.create_task(b_writes())
+            await asyncio.sleep(0.3)
+            await a.commit()
+            await task
+        async with sm() as s:
+            row = await s.get(RepoRow, ("hola", "gh-main"))
+            assert row is not None
+            return set((row.accepted_checks or {}).keys())
+
+    assert {"check_a", "check_b"} <= _run(go())
+
+
+def test_a_repo_removed_mid_apply_fails_the_request_and_writes_nothing(client, monkeypatch) -> None:
+    """The impact listed both repos; if one is gone when its write comes, the request must not
+    report the impact as applied while skipping it — nothing is written (all or nothing)."""
+    real = repo_store.set_applicability_override
+
+    async def vanishing(session, connection_id, repo_id, check_id, override):  # noqa: ANN001, ANN202
+        if repo_id == "hangar":
+            return None  # as if a sync removed the repo after the plan was made
+        return await real(session, connection_id, repo_id, check_id, override)
+
+    monkeypatch.setattr(repo_store, "set_applicability_override", vanishing)
+    events_before = len(_history(client))
+
+    resp = _set(client, "pinned_deps", "not_applicable", "Fixture image", TWO)
+
+    assert resp.status_code == 404, resp.text
+    assert resp.json()["detail"]["code"] == "repo_not_found"
+    assert "hangar" in resp.json()["detail"]["message"]
+    assert len(_history(client)) == events_before
+    assert _finding(client, "gh-main", "hola", "pinned_deps")["determination"] != "not_applicable"
+
+
+# ------------------------------------ review finding 4: demo installs upgraded past spec 018
+def test_an_upgraded_demo_repo_gets_its_fixture_facts_and_a_figure(client) -> None:
+    """A demo connection is never synced; a demo repo stored before facts existed (NULL traits)
+    must not read *awaiting evaluation* forever — startup records the fixture's own facts."""
+
+    async def null_traits() -> None:
+        async with get_sessionmaker()() as s:
+            row = await s.get(RepoRow, ("hola", "gh-main"))
+            assert row is not None and row.traits is not None
+            row.traits = None
+            await s.commit()
+
+    _run(null_traits())
+    stuck = client.get("/api/v1/repos/gh-main/hola").json()["score"]
+    assert stuck["unmeasured_reason"] == "awaiting_evaluation"
+    # A sync does not help: demo connections are skipped.
+    _run(SyncService(get_sessionmaker()).sync_connection("gh-main"))
+    assert client.get("/api/v1/repos/gh-main/hola").json()["score"]["unmeasured_reason"] == (
+        "awaiting_evaluation"
+    )
+
+    _run(SyncService(get_sessionmaker()).ensure_seed())  # what startup runs
+
+    score = client.get("/api/v1/repos/gh-main/hola").json()["score"]
+    assert score["measured"] and score["unmeasured_reason"] is None
+    detail = client.get("/api/v1/repos/gh-main/hola").json()
+    assert all(f["evidence"] != "Awaiting re-evaluation on the next sync" for f in detail["traits"])
+    # Idempotent: a second start changes nothing.
+    from hangar.persistence.seed import backfill_demo_facts
+
+    async def again() -> int:
+        async with get_sessionmaker()() as s:
+            return await backfill_demo_facts(s)
+
+    assert _run(again()) == 0

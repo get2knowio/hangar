@@ -3,10 +3,12 @@
 from __future__ import annotations
 
 from datetime import UTC, datetime
+from typing import Any
 
 from sqlalchemy import Select, delete, func, select, update
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
+from sqlalchemy.orm import InstrumentedAttribute
 
 from hangar.domain.models import (
     ApplicabilityOverride,
@@ -278,6 +280,29 @@ async def save_policy(session: AsyncSession, policy: Policy, *, commit: bool = T
 
 
 # ------------------------------------------------------- per-repo acceptance (#263)
+async def _row_for_update(
+    session: AsyncSession, repo_id: str, connection_id: str, column: InstrumentedAttribute[Any]
+) -> RepoRow | None:
+    """The repo row, locked for this transaction and read fresh — for a read-modify-write of one
+    of its JSON maps (``column``), so two concurrent writers never lose each other's keys.
+
+    A no-op UPDATE of ``column`` takes the write lock first: a row lock on Postgres, the
+    database's write lock on SQLite (whose plain SELECT takes none and which has no
+    ``FOR UPDATE``). A concurrent writer waits for this transaction to commit. The row is then
+    re-read (``populate_existing``), never served from the session's identity map, which may
+    hold the copy loaded before the lock (review finding 2).
+    """
+    await session.execute(
+        update(RepoRow)
+        .where(RepoRow.id == repo_id, RepoRow.connection_id == connection_id)
+        .values({column: column})
+        .execution_options(synchronize_session=False)
+    )
+    return await session.get(
+        RepoRow, (repo_id, connection_id), populate_existing=True, with_for_update=True
+    )
+
+
 async def set_repo_acceptance(
     session: AsyncSession,
     connection_id: str,
@@ -291,9 +316,10 @@ async def set_repo_acceptance(
     """Add/remove preview-check acceptances on one repo, keyed by (id, connection_id).
 
     Returns the ids actually added and actually removed (an id already in that state is a
-    no-op), or None when the repo is not cached on that connection. Does not commit.
+    no-op), or None when the repo is not cached on that connection. Does not commit. The row is
+    locked and re-read first, so a concurrent acceptance on the same repo is never lost.
     """
-    row = await session.get(RepoRow, (repo_id, connection_id))
+    row = await _row_for_update(session, repo_id, connection_id, RepoRow.accepted_checks)
     if row is None:
         return None
     current: dict = dict(row.accepted_checks or {})
@@ -321,9 +347,10 @@ async def set_applicability_override(
 
     Returns whether the stored override changed (setting the same decision and reason again,
     or clearing one that is not there, is a no-op), or None when the repo is not cached on that
-    connection. Does not commit. Only the override endpoints call this — never sync.
+    connection. Does not commit. Only the override endpoints call this — never sync. The row is
+    locked and re-read first, so a concurrent override on another check is never lost.
     """
-    row = await session.get(RepoRow, (repo_id, connection_id))
+    row = await _row_for_update(session, repo_id, connection_id, RepoRow.applicability_overrides)
     if row is None:
         return None
     current: dict = dict(row.applicability_overrides or {})

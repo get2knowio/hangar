@@ -439,7 +439,9 @@ def test_the_mcp_tool_opens_the_same_bound_pr_as_the_rest_route(app) -> None:
 
 def test_a_check_that_stops_applying_gets_no_plan_and_its_pr_is_refused(app) -> None:
     """Spec 018: a not-applicable check has nothing to fix — no plan_id, and a plan issued
-    before the operator's override is refused ``not_fixable`` with nothing written."""
+    before the operator's override is refused with nothing written. The override changes the
+    repository's evaluation, so the stale plan is refused ``stale_evaluation`` (review finding
+    3: the evaluation id moves with an override) before the not-fixable guard is reached."""
     token, _ = _fix_token(app)
     plan_id = _plan(app, token)["plan_id"]
     assert plan_id
@@ -461,5 +463,6 @@ def test_a_check_that_stops_applying_gets_no_plan_and_its_pr_is_refused(app) -> 
     )
     assert p["prerequisites"] == [] and p["handoff"]["to_operator"] is True
     r = _open(app, token, plan_id)
-    assert r.status_code == 409 and _code(r) == "not_fixable", r.text
+    assert r.status_code == 409 and _code(r) == "stale_evaluation", r.text
+    assert r.json()["detail"]["current_evaluation_id"] == p["evaluation_id"]
     assert run(_counts()) == (0, 0, 0)

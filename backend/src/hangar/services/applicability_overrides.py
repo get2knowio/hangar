@@ -228,7 +228,9 @@ async def apply(
 ) -> dict[str, Any]:
     """Set (or, with ``decision=None``, clear) the override on every named repo, writing one
     score-history entry per repo whose stored override changed. Returns the impact applied
-    (computed from the state the change was made against) and the entries written."""
+    (computed from the state the change was made against) and the entries written. All or
+    nothing: a named repo removed before its write fails the request (``repo_not_found``) and
+    no override or history entry is kept."""
     now = datetime.now(UTC)
     plan = await _plan(session, check_id, decision, reason, refs, actor=actor, at=now)
     result = _impact_from(plan)
@@ -238,6 +240,16 @@ async def apply(
         changed = await repo_store.set_applicability_override(
             session, before.connection_id, before.id, check_id, override
         )
+        if changed is None:
+            # The repo was removed after the impact was computed: the result would no longer be
+            # the impact shown, so nothing is written (FR-021: the preview matches the result).
+            await session.rollback()
+            raise OverrideError(
+                404,
+                "repo_not_found",
+                f"{before.connection_id}/{before.id} was removed while the override was being "
+                "applied; nothing was changed — preview again",
+            )
         if not changed:
             continue
         b_ids = counted_checks(before, plan.policy)
