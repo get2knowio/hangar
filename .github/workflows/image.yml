@@ -23,10 +23,11 @@ jobs:
       contents: read
     outputs:
       matrix: ${{ steps.read.outputs.matrix }}
+      rehearsal: ${{ steps.read.outputs.rehearsal }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
-      - name: Claimed platforms
+      - name: Claimed platforms and upgrade starting points
         id: read
         run: |
           set -euo pipefail
@@ -40,6 +41,17 @@ jobs:
               for e in entries
           ]
           print("matrix=" + json.dumps({"include": include}))
+          # The upgrade is rehearsed from every published starting release on every platform.
+          starts = json.load(open("deploy/upgrade-starts.json"))["starts"]
+          if not starts:
+              raise SystemExit("deploy/upgrade-starts.json names no starting release")
+          rehearsal = [
+              {**p, "from": s["release"], "previous": s["image"],
+               "start": "pre-Alembic" if s["revision"] is None else "Alembic-managed"}
+              for s in starts
+              for p in include
+          ]
+          print("rehearsal=" + json.dumps({"include": rehearsal}))
           PY
 
   smoke:
@@ -111,21 +123,25 @@ jobs:
 
   rehearsal:
     # Upgrade, backup and recovery rehearsal against the real images (spec 007,
-    # specs/007-upgrade-backup-recovery/contracts/rehearsal.md): seed the last release, back it
-    # up, upgrade to this image twice, interrupt a migration, make the database unavailable,
+    # specs/007-upgrade-backup-recovery/contracts/rehearsal.md): seed a published release, back
+    # it up, upgrade to this image twice, interrupt a migration, make the database unavailable,
     # start with the wrong key, restore into a clean isolated instance and roll back with the
-    # pre-upgrade backup. Every container publishes on 127.0.0.1 only and contacts no provider.
-    name: Upgrade & recovery rehearsal (${{ matrix.platform }})
+    # pre-upgrade backup. It runs once per starting release in deploy/upgrade-starts.json and
+    # per platform: v0.3.11 (pre-Alembic, the legacy reconcile) and v0.4.0 (the first
+    # Alembic-managed release). Every container publishes on 127.0.0.1 only and contacts no
+    # provider.
+    name: Upgrade & recovery rehearsal from ${{ matrix.from }} (${{ matrix.start }}, ${{ matrix.platform }})
     needs: platforms
     runs-on: ${{ matrix.runner }}
     permissions:
       contents: read
     strategy:
       fail-fast: false
-      matrix: ${{ fromJSON(needs.platforms.outputs.matrix) }}
+      matrix: ${{ fromJSON(needs.platforms.outputs.rehearsal) }}
     env:
-      # The last supported release (v0.3.11), pinned by its multi-platform index digest.
-      PREVIOUS_IMAGE: ghcr.io/get2knowio/hangar@sha256:fd57a43e07e796d204d5b181ac712f8260f8ebbe464522b5a62708dc512c9c77
+      # The starting release, pinned by its multi-platform index digest (deploy/upgrade-starts.json).
+      FROM_RELEASE: ${{ matrix.from }}
+      PREVIOUS_IMAGE: ${{ matrix.previous }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
@@ -150,13 +166,13 @@ jobs:
           HEAD_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
         run: |
           set -euo pipefail
-          python3 scripts/ops/rehearse.py --image hangar:rehearsal --previous "$PREVIOUS_IMAGE" \
-            --platform "$PLATFORM" --report-dir rehearsal-report
+          python3 scripts/ops/rehearse.py --image hangar:rehearsal --from "$FROM_RELEASE" \
+            --previous "$PREVIOUS_IMAGE" --platform "$PLATFORM" --report-dir rehearsal-report
 
       - name: Keep the report
         if: ${{ !cancelled() }}
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: rehearsal-${{ matrix.slug }}
+          name: rehearsal-${{ matrix.from }}-${{ matrix.slug }}
           path: rehearsal-report
           if-no-files-found: warn

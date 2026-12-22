@@ -12,6 +12,24 @@ is the human-readable summary going forward.
 
 _Changes landing on `main` that have not yet been released._
 
+### Changed — CI rehearses the upgrade from v0.4.0 as well as v0.3.11
+
+- The upgrade, backup and recovery rehearsal now starts from two releases, listed with their
+  pinned images in `deploy/upgrade-starts.json`: v0.3.11, the last pre-Alembic release (the
+  legacy reconcile, unchanged), and v0.4.0, the first Alembic-managed one. The Image workflow
+  runs one `Upgrade & recovery rehearsal from <release>` job per start and platform; the go/no-go
+  rehearsal runs both and its record requires a passing report from each (`recovery@v0.3.11`,
+  `recovery@v0.4.0`).
+- `scripts/ops/rehearse.py` takes `--from <release>` and checks what that start must see: from
+  v0.3.11, `legacy_reconcile` and a `pre-alembic` backup; from an older managed revision,
+  `schema.migrate.upgrade` and a backup named for that revision; at the same head (v0.4.0 today),
+  `schema.migrate.current`, no migration signal and no backup. The read-only interrupted
+  migration has nothing to interrupt at the same head and is reported `not-applicable`, never as
+  a pass.
+- A v0.4.0 seeded fixture, generated from the v0.4.0 source by
+  `scripts/ops/make_legacy_fixture.py --release v0.4.0`, backs hermetic tests of the upgrade, a
+  repeat upgrade, a restart and the rollback from v0.4.0.
+
 ### Fixed — release promotion waits out a lagging registry read (#267)
 
 - After writing a tag, `scripts/release/promotion.py` reads it back for a bounded time before

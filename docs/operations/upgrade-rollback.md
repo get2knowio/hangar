@@ -2,10 +2,17 @@
 
 The newest release is **v0.4.0**
 (`ghcr.io/get2knowio/hangar@sha256:ed89b5668749a6893bbd0f5cb6a56c7e12e04ad53ef8d51db3515f31d3f9e4c7`).
-CI still rehearses the upgrade from **v0.3.11**
-(`ghcr.io/get2knowio/hangar@sha256:fd57a43e07e796d204d5b181ac712f8260f8ebbe464522b5a62708dc512c9c77`),
-the last release before the schema-migration tooling: every pull request upgrades from it to the
-PR's image.
+CI rehearses the upgrade from **both** starting points in `deploy/upgrade-starts.json`: every
+pull request upgrades from each to the PR's image, on each platform.
+
+| Start | Image | Database | What the upgrade does |
+|---|---|---|---|
+| **v0.3.11** | `ghcr.io/get2knowio/hangar@sha256:fd57a43e07e796d204d5b181ac712f8260f8ebbe464522b5a62708dc512c9c77` | pre-Alembic (the last release before the schema-migration tooling) | pre-migration backup `hangar-pre-migration-pre-alembic-*`, then the legacy reconcile |
+| **v0.4.0** | `ghcr.io/get2knowio/hangar@sha256:ed89b5668749a6893bbd0f5cb6a56c7e12e04ad53ef8d51db3515f31d3f9e4c7` | Alembic-managed, revision `e7f1a3c5b9d2` | at the same head, nothing (`schema.migrate.current`, no backup); once a newer release adds a migration, a pre-migration backup `hangar-pre-migration-e7f1a3c5b9d2-*`, then `schema.migrate.upgrade` |
+
+While the packaged head is still v0.4.0's (`e7f1a3c5b9d2`), the v0.4.0 rehearsal has no
+migration to interrupt: its read-only interrupted-migration scenario is recorded
+`not-applicable` (never a pass), and the v0.3.11 rehearsal still gates that path.
 
 ## Upgrade
 
@@ -20,10 +27,10 @@ PR's image.
    ```
 4. Watch the start: `docker logs -f hangar`. A successful migration logs, in order:
    - `schema.migrate.backup`: the automatic pre-migration backup. The path is `/data/backups/hangar-pre-migration-<from>-<UTC>.db`, where `<from>` is the old revision or `pre-alembic`;
-   - `schema.migrate.legacy_reconcile` (from v0.3.11) or `schema.migrate.upgrade`;
+   - `schema.migrate.legacy_reconcile` (from v0.3.11) or `schema.migrate.upgrade` (from v0.4.0 or later, when the image has newer migrations);
    - `schema.migrate.complete`.
 
-   A restart at the same version logs `schema.migrate.current`, migrates nothing and takes no backup.
+   A restart at the same version logs `schema.migrate.current`, migrates nothing and takes no backup. So does an upgrade between two releases with the same schema revision (today: v0.4.0 to the current image).
 5. Verify the instance:
    - `/health` returns ok;
    - `GET /api/v1/access` shows `credentials.unreadable: 0`;
@@ -62,8 +69,8 @@ Do **not** start an older image on an upgraded volume. v0.3.11 predates the sche
 bookkeeping: it cannot see the Alembic stamp or the newer columns, so it neither refuses nor
 migrates, and its writes would not respect newer invariants. Releases from spec 007 onward
 refuse a database whose revision they do not know. Always roll back with the pre-upgrade
-backup. CI records what v0.3.11 does on an upgraded volume as a non-gating observation
-(`image-only-downgrade` in the rehearsal report).
+backup. CI records what each starting release (v0.3.11 and v0.4.0) does on an upgraded volume
+as a non-gating observation (`image-only-downgrade` in each rehearsal report).
 
 ### If a start fails during an upgrade
 

@@ -96,9 +96,9 @@ _None._
 | `REL-VULN-TRIAGE` | Vulnerabilities are triaged before promotion | @pofallon | A grype report per platform from a release run, attached to the run and summarized in the release record (#216). | spec 08, #216 |
 | `REL-VERSION-SOURCE` | The image reports the version it was released as | @pofallon | The packaged smoke on a released digest comparing /openapi.json with the tag (#216). | spec 08, #216 |
 | `REL-CONTRACT-TYPES` | The API, the OpenAPI contract and the generated types agree | @pofallon | A CI run on the pull request with the new drift step green (#216). | spec 08, #216 |
-| `OPS-BACKUP-RESTORE` | A consistent backup restores into a clean instance with state and audit intact | @pofallon | The packaged rehearsal (image.yml, restore-clean-instance) on a merged revision, and the owner drill on a real replacement host with real provider credentials (#223). | #223 |
-| `OPS-UPGRADE` | Upgrading from the last release preserves every piece of operator state | @pofallon | The packaged rehearsal (image.yml, upgrade-1/upgrade-2/restart-noop) observed passing on a merged revision with the image digest recorded. | #223 |
-| `OPS-STARTUP-FAILSAFE` | Startup fails safe on an unavailable database, a failed migration or the wrong key | @pofallon | The packaged rehearsal (image.yml, interrupted-migration-*, database-unavailable-*, wrong-key, newer-revision-refused) observed passing on a merged revision. | #223 |
+| `OPS-BACKUP-RESTORE` | A consistent backup restores into a clean instance with state and audit intact | @pofallon | The packaged rehearsal (image.yml, restore-clean-instance) on a merged revision from both starting releases (v0.3.11 and v0.4.0; the recorded evidence covers v0.3.11 only), and the owner drill on a real replacement host with real provider credentials (#223). | #223 |
+| `OPS-UPGRADE` | Upgrading from a published release preserves every piece of operator state | @pofallon | The packaged rehearsal (image.yml, upgrade-1/upgrade-2/restart-noop) observed passing on a merged revision with the image digest recorded, from both starting releases in deploy/upgrade-starts.json: v0.3.11 (the recorded evidence covers only this start) and v0.4.0 (not yet observed packaged). | #223 |
+| `OPS-STARTUP-FAILSAFE` | Startup fails safe on an unavailable database, a failed migration or the wrong key | @pofallon | The packaged rehearsal (image.yml, interrupted-migration-*, database-unavailable-*, wrong-key, newer-revision-refused) observed passing on a merged revision from both starting releases (v0.3.11 and v0.4.0; the recorded evidence covers v0.3.11 only). From v0.4.0 the read-only interrupted migration is not-applicable while the packaged head equals v0.4.0's, so that fault rests on the v0.3.11 start. | #223 |
 | `OPS-ROLLBACK` | Rollback restores the pre-upgrade backup and runs the previous image | @pofallon | The packaged rehearsal (image.yml, rollback) observed passing on a merged revision. | #223 |
 | `OPS-DRILL-ISOLATION` | A restored drill instance cannot contact production providers | @pofallon | The packaged rehearsal (image.yml, restore-clean-instance isolation checks) observed passing on a merged revision; the owner drill on a replacement host (#223). | #223 |
 | `AGENT-MCP-READONLY` | A coding agent can diagnose one repo over MCP and sees what the UI sees | @pofallon | The real-repository acceptance demo against a live provider account (#221), with a real coding agent connected to /mcp on a real deployment (#243); only demo/fixture data has been exercised, so the transcript is simulated. | #221, #243, #238 |
@@ -1419,7 +1419,7 @@ Rule: Announcement is blocked while any gating claim is not verified. Scope may 
 - Existing tests:
   - `backend/tests/unit/test_backup_tool.py` [mocked]
   - `backend/tests/integration/test_upgrade_from_release.py` [mocked]: test_backup_restore_into_a_clean_instance_keeps_state_and_audit_continuity
-- Missing proof: The packaged rehearsal (image.yml, restore-clean-instance) on a merged revision, and the owner drill on a real replacement host with real provider credentials (#223).
+- Missing proof: The packaged rehearsal (image.yml, restore-clean-instance) on a merged revision from both starting releases (v0.3.11 and v0.4.0; the recorded evidence covers v0.3.11 only), and the owner drill on a real replacement host with real provider credentials (#223).
 - Follow-up: #223
 - Evidence 1: 2026-12-15 [packaged] revision `806ddb3ebb32a896ebfb2b48e27e7f25c5a701f0` digest `sha256:befa9dc19b8a7b18f9cf23d61c3ed8d62366640c9a2b7f8f6d2307c576f32223`
   - Environment: GitHub-hosted ubuntu-24.04 (amd64) and ubuntu-24.04-arm (arm64) runners, Image workflow job 'Upgrade & recovery rehearsal' on PR #224; PR image built from the merge ref 1f7feb2 and loaded locally (never pushed); previous image ghcr.io/get2knowio/hangar@sha256:fd57a43e07e796d204d5b181ac712f8260f8ebbe464522b5a62708dc512c9c77 (v0.3.11). digest = the amd64 PR image's local image ID (arm64: sha256:357c64ae33c833948e9cf70d777f2ee66cc4fb247294eefb40baa2a94bf13395).
@@ -1431,16 +1431,18 @@ Rule: Announcement is blocked while any gating claim is not verified. Scope may 
     python3 scripts/ops/rehearse.py --image hangar:rehearsal --previous <v0.3.11 digest> --platform <platform> (scenarios: backup-pre-upgrade, upgrade-2, restore-clean-instance); run https://github.com/get2knowio/hangar/actions/runs/49676627571, PR head 806ddb3ebb32a896ebfb2b48e27e7f25c5a701f0
     ~~~
 
-### OPS-UPGRADE — Upgrading from the last release preserves every piece of operator state
+### OPS-UPGRADE — Upgrading from a published release preserves every piece of operator state
 
 - Status: **unverified** · Owner: @pofallon · Role: operator
 - Source: spec 007 FR-006..FR-008, US2
-- Claim: Starting this image on a v0.3.11 volume writes a pre-migration backup first. It then migrates in one transaction to the packaged head, keeping every seeded row, and the same backup upgraded twice yields identical content. A restart at head migrates nothing and takes no backup.
+- Claim: Starting this image on a v0.3.11 (pre-Alembic) volume writes a pre-migration backup first. It then migrates in one transaction to the packaged head, keeping every seeded row, and the same backup upgraded twice yields identical content. Starting it on a v0.4.0 (Alembic-managed, revision e7f1a3c5b9d2) volume keeps every seeded row the same way: below the packaged head it writes a pre-migration backup named for that revision and runs the Alembic upgrade; at the same head it migrates nothing and takes no backup. A restart at head migrates nothing and takes no backup.
 - Journey: An operator pulls the new image and restarts Hangar on the existing volume.
 - Implementation: `backend/src/hangar/persistence/db.py`, `backend/src/hangar/migrations/env.py`, `docs/operations/upgrade-rollback.md`
 - Existing tests:
   - `backend/tests/integration/test_upgrade_from_release.py` [mocked]
-- Missing proof: The packaged rehearsal (image.yml, upgrade-1/upgrade-2/restart-noop) observed passing on a merged revision with the image digest recorded.
+  - `backend/tests/integration/test_upgrade_from_v0_4_0.py` [mocked]
+  - `backend/tests/unit/test_rehearsal_starts.py` [mocked]
+- Missing proof: The packaged rehearsal (image.yml, upgrade-1/upgrade-2/restart-noop) observed passing on a merged revision with the image digest recorded, from both starting releases in deploy/upgrade-starts.json: v0.3.11 (the recorded evidence covers only this start) and v0.4.0 (not yet observed packaged).
 - Follow-up: #223
 - Evidence 1: 2026-12-15 [packaged] revision `806ddb3ebb32a896ebfb2b48e27e7f25c5a701f0` digest `sha256:befa9dc19b8a7b18f9cf23d61c3ed8d62366640c9a2b7f8f6d2307c576f32223`
   - Environment: GitHub-hosted ubuntu-24.04 (amd64) and ubuntu-24.04-arm (arm64) runners, Image workflow job 'Upgrade & recovery rehearsal' on PR #224; PR image built from the merge ref 1f7feb2 and loaded locally (never pushed); previous image ghcr.io/get2knowio/hangar@sha256:fd57a43e07e796d204d5b181ac712f8260f8ebbe464522b5a62708dc512c9c77 (v0.3.11). digest = the amd64 PR image's local image ID (arm64: sha256:357c64ae33c833948e9cf70d777f2ee66cc4fb247294eefb40baa2a94bf13395).
@@ -1462,7 +1464,7 @@ Rule: Announcement is blocked while any gating claim is not verified. Scope may 
 - Existing tests:
   - `backend/tests/integration/test_startup_recovery.py` [mocked]
   - `backend/tests/integration/test_container_migrations.py` [mocked]
-- Missing proof: The packaged rehearsal (image.yml, interrupted-migration-*, database-unavailable-*, wrong-key, newer-revision-refused) observed passing on a merged revision.
+- Missing proof: The packaged rehearsal (image.yml, interrupted-migration-*, database-unavailable-*, wrong-key, newer-revision-refused) observed passing on a merged revision from both starting releases (v0.3.11 and v0.4.0; the recorded evidence covers v0.3.11 only). From v0.4.0 the read-only interrupted migration is not-applicable while the packaged head equals v0.4.0's, so that fault rests on the v0.3.11 start.
 - Follow-up: #223
 - Evidence 1: 2026-12-15 [packaged] revision `806ddb3ebb32a896ebfb2b48e27e7f25c5a701f0` digest `sha256:befa9dc19b8a7b18f9cf23d61c3ed8d62366640c9a2b7f8f6d2307c576f32223`
   - Environment: GitHub-hosted ubuntu-24.04 (amd64) and ubuntu-24.04-arm (arm64) runners, Image workflow job 'Upgrade & recovery rehearsal' on PR #224; PR image built from the merge ref 1f7feb2 and loaded locally (never pushed); previous image ghcr.io/get2knowio/hangar@sha256:fd57a43e07e796d204d5b181ac712f8260f8ebbe464522b5a62708dc512c9c77 (v0.3.11). digest = the amd64 PR image's local image ID (arm64: sha256:357c64ae33c833948e9cf70d777f2ee66cc4fb247294eefb40baa2a94bf13395).

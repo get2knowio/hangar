@@ -70,8 +70,6 @@ jobs:
       fail-fast: false
       matrix: ${{ fromJSON(needs.platforms.outputs.matrix) }}
     env:
-      # The last supported release (v0.3.11) the upgrade starts from, as in image.yml.
-      PREVIOUS_IMAGE: ghcr.io/get2knowio/hangar@sha256:fd57a43e07e796d204d5b181ac712f8260f8ebbe464522b5a62708dc512c9c77
       PLATFORM: ${{ matrix.platform }}
       INPUT_IMAGE: ${{ inputs.image || '' }}
       HEAD_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
@@ -161,13 +159,24 @@ jobs:
           python3 scripts/release/operator_rehearsal.py --image "$IMAGE" --platform "$PLATFORM" \
             --report-dir gng/operator
 
-      - name: Backup restore and upgrade (spec 007)
+      - name: Backup restore and upgrade from every starting release (spec 007)
+        # Once per release in deploy/upgrade-starts.json (v0.3.11 pre-Alembic, v0.4.0
+        # Alembic-managed), as in image.yml; the record requires a passing report from each.
         if: ${{ !cancelled() }}
         env:
           IMAGE: ${{ steps.image.outputs.ref }}
         run: |
-          python3 scripts/ops/rehearse.py --image "$IMAGE" --previous "$PREVIOUS_IMAGE" \
-            --platform "$PLATFORM" --report-dir gng/recovery
+          set -uo pipefail
+          starts="$(python3 -c 'import json; [print(s["release"], s["image"]) for s in json.load(open("deploy/upgrade-starts.json"))["starts"]]')"
+          test -n "$starts" || { echo "deploy/upgrade-starts.json names no starting release" >&2; exit 2; }
+          rc=0
+          while read -r release previous; do
+            echo "rehearsal from $release ($previous)"
+            # stdin from /dev/null: nothing the rehearsal starts may read the list of starts.
+            python3 scripts/ops/rehearse.py --image "$IMAGE" --from "$release" --previous "$previous" \
+              --platform "$PLATFORM" --report-dir "gng/recovery-$release" < /dev/null || rc=1
+          done <<< "$starts"
+          exit "$rc"
 
       - name: Keep the reports
         if: ${{ !cancelled() }}

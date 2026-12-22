@@ -2114,7 +2114,7 @@ journey = "An operator loses the host and restores the last backup into a fresh 
 owner = "@pofallon"
 role = "operator"
 implementation = ["scripts/ops/hangar_backup.py", "scripts/ops/backup.sh", "scripts/ops/restore.sh", "docs/operations/backup-restore.md"]
-missing_proof = "The packaged rehearsal (image.yml, restore-clean-instance) on a merged revision, and the owner drill on a real replacement host with real provider credentials (#223)."
+missing_proof = "The packaged rehearsal (image.yml, restore-clean-instance) on a merged revision from both starting releases (v0.3.11 and v0.4.0; the recorded evidence covers v0.3.11 only), and the owner drill on a real replacement host with real provider credentials (#223)."
 status = "unverified"
 follow_up = ["#223"]
 
@@ -2140,14 +2140,14 @@ class = "mocked"
 
 [[claim]]
 id = "OPS-UPGRADE"
-title = "Upgrading from the last release preserves every piece of operator state"
-claim = "Starting this image on a v0.3.11 volume writes a pre-migration backup first. It then migrates in one transaction to the packaged head, keeping every seeded row, and the same backup upgraded twice yields identical content. A restart at head migrates nothing and takes no backup."
+title = "Upgrading from a published release preserves every piece of operator state"
+claim = "Starting this image on a v0.3.11 (pre-Alembic) volume writes a pre-migration backup first. It then migrates in one transaction to the packaged head, keeping every seeded row, and the same backup upgraded twice yields identical content. Starting it on a v0.4.0 (Alembic-managed, revision e7f1a3c5b9d2) volume keeps every seeded row the same way: below the packaged head it writes a pre-migration backup named for that revision and runs the Alembic upgrade; at the same head it migrates nothing and takes no backup. A restart at head migrates nothing and takes no backup."
 source = "spec 007 FR-006..FR-008, US2"
 journey = "An operator pulls the new image and restarts Hangar on the existing volume."
 owner = "@pofallon"
 role = "operator"
 implementation = ["backend/src/hangar/persistence/db.py", "backend/src/hangar/migrations/env.py", "docs/operations/upgrade-rollback.md"]
-missing_proof = "The packaged rehearsal (image.yml, upgrade-1/upgrade-2/restart-noop) observed passing on a merged revision with the image digest recorded."
+missing_proof = "The packaged rehearsal (image.yml, upgrade-1/upgrade-2/restart-noop) observed passing on a merged revision with the image digest recorded, from both starting releases in deploy/upgrade-starts.json: v0.3.11 (the recorded evidence covers only this start) and v0.4.0 (not yet observed packaged)."
 status = "unverified"
 follow_up = ["#223"]
 
@@ -2166,6 +2166,16 @@ path = "backend/tests/integration/test_upgrade_from_release.py"
 names = []
 class = "mocked"
 
+[[claim.tests]]
+path = "backend/tests/integration/test_upgrade_from_v0_4_0.py"
+names = []
+class = "mocked"
+
+[[claim.tests]]
+path = "backend/tests/unit/test_rehearsal_starts.py"
+names = []
+class = "mocked"
+
 [[claim]]
 id = "OPS-STARTUP-FAILSAFE"
 title = "Startup fails safe on an unavailable database, a failed migration or the wrong key"
@@ -2175,7 +2185,7 @@ journey = "An operator's start fails and the logs say what happened and whether 
 owner = "@pofallon"
 role = "operator"
 implementation = ["backend/src/hangar/persistence/db.py", "backend/src/hangar/main.py", "docs/operations/failure-signals.md"]
-missing_proof = "The packaged rehearsal (image.yml, interrupted-migration-*, database-unavailable-*, wrong-key, newer-revision-refused) observed passing on a merged revision."
+missing_proof = "The packaged rehearsal (image.yml, interrupted-migration-*, database-unavailable-*, wrong-key, newer-revision-refused) observed passing on a merged revision from both starting releases (v0.3.11 and v0.4.0; the recorded evidence covers v0.3.11 only). From v0.4.0 the read-only interrupted migration is not-applicable while the packaged head equals v0.4.0's, so that fault rests on the v0.3.11 start."
 status = "unverified"
 follow_up = ["#223"]
 
