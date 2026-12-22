@@ -116,6 +116,7 @@ def test_an_upgrade_across_spec_018_expects_exactly_one_announcement_row() -> No
 def _counting_driver(tmp_path: Path, baseline: dict[str, int], start: str | None):  # noqa: ANN202
     driver = _driver(tmp_path, "v0.4.0")
     driver.baseline = dict(baseline)
+    driver.head = HEAD
     driver.plan = rehearse.expected_upgrade(start, HEAD)
     return driver
 
@@ -140,6 +141,26 @@ def test_same_rows_allows_only_the_documented_announcement(tmp_path: Path) -> No
     same = _counting_driver(tmp_path, baseline, HEAD)
     assert same.same_rows({"counts": {**counts, "score_set_events": 0}})
     assert not same.same_rows({"counts": {**counts, "score_set_events": 1}})
+
+
+@pytest.mark.parametrize("start", ["e7f1a3c5b9d2", None])
+def test_a_database_left_at_its_starting_revision_holds_the_baseline_exactly(
+    tmp_path: Path, start: str | None
+) -> None:
+    """A kill that lands before the migration leaves the starting revision and the baseline
+    rows; the announcement belongs only to a migrated database. The first packaged run of the
+    applicability migration failed interrupted-migration-killed on exactly this."""
+    baseline = {"policy": 1, "repos": 3} | ({"score_set_events": 0} if start else {})
+    driver = _counting_driver(tmp_path, baseline, start)
+    unmigrated = {"schema_revision": start, "counts": dict(baseline)}
+    assert driver.same_rows(unmigrated)
+    assert not driver.same_rows(
+        {"schema_revision": start, "counts": {**baseline, "score_set_events": 1}}
+    )
+    assert not driver.same_rows({"schema_revision": HEAD, "counts": dict(baseline)})
+    assert driver.same_rows(
+        {"schema_revision": HEAD, "counts": {**baseline, "score_set_events": 1}}
+    )
 
 
 def test_an_unknown_head_is_refused() -> None:

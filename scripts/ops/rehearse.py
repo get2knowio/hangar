@@ -448,7 +448,10 @@ class Rehearsal:
         (plus any documented announcement row), and a table added by a later migration exists
         only empty (nothing was invented)."""
         counts = self.app_counts(info)
-        expected = self.expected_counts()
+        # Only a database the upgrade reached may hold the announcement: one a kill left at its
+        # starting revision was never migrated, so it must hold the baseline exactly.
+        migrated = info.get("schema_revision", self.head) == self.head
+        expected = self.expected_counts() if migrated else dict(self.baseline)
         kept = all(counts.get(t) == n for t, n in expected.items())
         return kept and not any(n for t, n in counts.items() if t not in expected)
 
