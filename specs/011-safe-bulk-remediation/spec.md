@@ -73,8 +73,9 @@ and a new `BULK-REMEDIATION` claim are owned by this spec.
   check needs (else `permission_revoked`, no deep-link audit noise); the current cached
   determination is still `fail` (else `finding_resolved`, `suppressed`, or — when a Hangar PR is
   now recorded open — `pr_already_open`); then spec 009 recomputes the plan against the
-  provider and compares the frozen digest (`plan_changed`). A provider 401/403 during that read
-  or the write is `permission_denied`.
+  provider and compares the frozen digest (`plan_changed`). A provider 403 during that read
+  or the write is `permission_denied`; a refused credential (401, or a refused App token mint)
+  is `credential_rejected` and marks the connection rejected (#256).
 - Q: How is concurrency bounded and provider quota respected?
   → A: One bulk run executes at a time per instance (a second confirm/resume/retry is 409
   `bulk_run_active`). Within a run, targets of one connection run strictly one at a time (GitHub

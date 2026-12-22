@@ -27,7 +27,7 @@ from hangar.domain.remediation import (
 )
 from hangar.persistence import repositories as repo_store
 from hangar.persistence.crypto import CredentialEncryptionError, CredentialMissingError
-from hangar.providers.base import ContentUnsafe, CorrectionPlan
+from hangar.providers.base import ContentUnsafe, CorrectionPlan, ProviderCredentialRejected
 from hangar.providers.registry import provider_for
 from hangar.services.connections import attach_credential
 from hangar.services.remediation_reconcile import reconcile
@@ -191,6 +191,17 @@ async def remediation_preview(
         ) from exc
     except (CredentialMissingError, CredentialEncryptionError):
         raise
+    except ProviderCredentialRejected as exc:
+        # Recorded on the connection by the service (#256); the provider's error is not echoed.
+        raise HTTPException(
+            status_code=502,
+            detail={
+                "code": "credential_rejected",
+                "message": "The provider refused this connection's credential (expired, "
+                "revoked or uninstalled), so no change was proposed. Replace the credential "
+                "or reconnect.",
+            },
+        ) from exc
     except Exception as exc:  # noqa: BLE001 - a provider outage is reported, never guessed
         raise HTTPException(
             status_code=502,
@@ -253,7 +264,13 @@ async def remediate(
             status_code=409 if failed.unsafe else 502,
             content={
                 "detail": {
-                    "code": "content_unsafe" if failed.unsafe else "correction_failed",
+                    "code": (
+                        "content_unsafe"
+                        if failed.unsafe
+                        else "credential_rejected"
+                        if failed.credential_rejected
+                        else "correction_failed"
+                    ),
                     "message": str(failed),
                     "audit": audits[0] if audits else None,
                 }

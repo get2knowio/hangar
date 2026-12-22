@@ -387,6 +387,12 @@ only when a **fresh read of the provider** passes the check; a click, a merged p
 an accepted settings write is recorded as evidence, not as a pass. Real-provider proof of this
 is pending ([#233](https://github.com/get2knowio/hangar/issues/233)).
 
+If the provider refuses the connection's credential while previewing or applying a fix (the
+token expired or was revoked, or the App was uninstalled), the fix fails with
+`credential_rejected` — never reported as applied — and the connection is marked **Credential
+rejected** with a `system` audit entry, exactly as a sync would mark it. Replace the credential
+or reconnect, then try again; a preview or write the provider accepts clears the state.
+
 - **Bulk fixes** (one check across many repositories) run from a reviewed, frozen plan and are
   **off by default** for the beta (`HANGAR_BULK_WRITES=false`; planning still works):
   [remediation-bulk.md](remediation-bulk.md).

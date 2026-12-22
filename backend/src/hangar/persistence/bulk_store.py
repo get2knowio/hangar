@@ -202,7 +202,13 @@ async def mark_running_failed(session: AsyncSession, run_id: str, outcome: str) 
     return int(result.rowcount or 0)  # type: ignore[attr-defined]
 
 
-async def defer_target(session: AsyncSession, run_id: str, seq: int, outcome: str) -> bool:
+async def defer_target(
+    session: AsyncSession,
+    run_id: str,
+    seq: int,
+    outcome: str,
+    detail: str = "deferred: not attempted; retry once the provider's quota allows",
+) -> bool:
     """Record a pending target as deferred (failed, retryable) WITHOUT attempting it."""
     result = await session.execute(
         update(BulkTargetRow)
@@ -214,7 +220,7 @@ async def defer_target(session: AsyncSession, run_id: str, seq: int, outcome: st
         .values(
             state=BulkTargetState.failed.value,
             outcome=outcome,
-            detail="deferred: not attempted; retry once the provider's quota allows",
+            detail=detail,
             finished_at=_now(),
         )
     )
