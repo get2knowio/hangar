@@ -17,7 +17,7 @@ _Changes landing on `main` that have not yet been released._
 - Seven checks now count only where they apply, decided from repository facts each sync
   records: `pinned_deps` (a root Dockerfile), `actions_pinned_sha` and `dangerous_workflow`
   (CI workflows), `release_health` and `signed_releases` (published releases), `lockfile` (a
-  root `package.json`, `pyproject.toml` or `Cargo.toml`) and `two_fa` (an organization owner).
+  root package manifest — see #274 below for the ecosystems) and `two_fa` (an organization owner).
   Elsewhere they are **not applicable**: in neither the numerator nor the denominator, never a
   pass, not remediable. Before, such a check passed vacuously or failed. Every other check is
   unchanged.
@@ -71,6 +71,17 @@ _Changes landing on `main` that have not yet been released._
   failing and **fall** where they passed vacuously. Until its next sync each repository shows
   *awaiting the next sync*: nothing is assumed about facts that were never read. Downgrading
   drops the facts and any overrides.
+
+### Fixed — `lockfile` covers Go, Ruby, PHP and Pipenv repositories (#274)
+
+- `lockfile` now recognises `go.sum`, `Gemfile.lock`, `composer.lock` and `Pipfile.lock`, and the
+  `package_manifest` fact that decides whether it applies now also counts a root `go.mod`,
+  `Gemfile`, `composer.json` or `Pipfile`. A Go, Ruby, PHP or Pipenv repository was *not
+  applicable* for `lockfile` under spec 018; it is now checked: it fails without its lockfile and
+  passes with it. Both are read from the tree Hangar already lists: **no new provider requests**.
+  One of these lockfiles counts alongside its own manifest (a stray `go.sum` with no `go.mod`
+  locks nothing), which also keeps the no-tree fallback to the probes it made before.
+  Closes #274.
 
 ### Fixed — a fix the provider refuses for the credential marks the connection rejected (#256)
 

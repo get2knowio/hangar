@@ -37,7 +37,8 @@ V1_RULES = {
     "pinned_deps": (["has_dockerfile"], "Repositories with a Dockerfile at the root"),
     "lockfile": (
         ["package_manifest"],
-        "Repositories with a package.json, pyproject.toml or Cargo.toml",
+        "Repositories with a package.json, pyproject.toml, Cargo.toml, go.mod, Gemfile, "
+        "composer.json or Pipfile",
     ),
     "actions_pinned_sha": (["has_workflows"], "Repositories with CI workflows"),
     "dangerous_workflow": (["has_workflows"], "Repositories with CI workflows"),

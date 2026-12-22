@@ -9,7 +9,7 @@
 | `has_dockerfile` | Has a Dockerfile | A `Dockerfile` at the repository root at the observed revision |
 | `has_workflows` | Has CI workflows | At least one workflow file in the provider's workflow directory(ies) |
 | `publishes_releases` | Publishes releases | The provider reports at least one published release |
-| `package_manifest` | Has a package manifest | A root `package.json`, `pyproject.toml` or `Cargo.toml` (ecosystems whose lockfile Hangar recognises) |
+| `package_manifest` | Has a package manifest | A root `package.json`, `pyproject.toml` or `Cargo.toml` (ecosystems whose lockfile Hangar recognises); `go.mod`, `Gemfile`, `composer.json`, `Pipfile` added by #274 |
 | `org_owned` | Owned by an organization | The repository's owner is an organization, not a user account |
 
 `TRAITS: dict[RepoTrait, TraitInfo]`, `TraitInfo(label: str, description: str)` — the one place
@@ -41,7 +41,7 @@ v1 data (in `domain/checks/*.py`):
 | `dangerous_workflow` | `[has_workflows]` | Repositories with CI workflows |
 | `release_health` | `[publishes_releases]` | Repositories that publish releases |
 | `signed_releases` | `[publishes_releases]` | Repositories that publish releases |
-| `lockfile` | `[package_manifest]` | Repositories with a package.json, pyproject.toml or Cargo.toml |
+| `lockfile` | `[package_manifest]` | Repositories with a package.json, pyproject.toml, Cargo.toml, go.mod, Gemfile, composer.json or Pipfile (the last four by #274) |
 | `two_fa` | `[org_owned]` | Repositories owned by an organization |
 
 ### `ApplicabilityDecision` / `ApplicabilitySource` (StrEnums, new)

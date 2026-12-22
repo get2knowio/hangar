@@ -102,6 +102,12 @@ _FILE_CHECKS = {
         "bun.lockb",
         "uv.lock",
         "Cargo.lock",
+        # Go, Ruby, PHP and Pipenv (#274) — after the older ecosystems so a repo that has one
+        # of those answers first; with a tree, every candidate is an in-memory lookup.
+        "go.sum",
+        "Gemfile.lock",
+        "composer.lock",
+        "Pipfile.lock",
     ],
     "release_please": ["release-please-config.json", ".release-please-manifest.json"],
     "templates": [
@@ -562,6 +568,9 @@ async def _dynamic_checks(
 
         async def _one(check_id: str, candidates: list[str]) -> tuple[str, str]:
             for path in candidates:
+                manifest = facts.MANIFEST_OF_LOCKFILE.get(path)
+                if manifest is not None and files.known_presence(manifest) is False:
+                    continue  # its ecosystem's manifest is absent: nothing for it to lock
                 state = await files.exists(path)
                 if state != "absent":  # "present", or "unknown" (401/403 on the read)
                     return check_id, state
@@ -961,7 +970,7 @@ OBSERVATIONS: dict[str, CheckObservation] = {
         _NO_FILES,
     ),
     "lockfile": CheckObservation(
-        "Default-branch tree (one read at the head commit): a known lockfile exists (poetry, npm, yarn, pnpm, bun, uv, Cargo). Not applicable without a root `package.json`, `pyproject.toml` or `Cargo.toml` (from the same tree)",
+        "Default-branch tree (one read at the head commit): a known lockfile exists (poetry, npm, yarn, pnpm, bun, uv, Cargo, Go `go.sum`, Ruby `Gemfile.lock`, PHP `composer.lock`, Pipenv `Pipfile.lock`, each alongside its manifest). Not applicable without a root package manifest — `package.json`, `pyproject.toml`, `Cargo.toml`, `go.mod`, `Gemfile`, `composer.json` or `Pipfile` (from the same tree)",
         _FILES,
         _NO_FILES,
     ),

@@ -362,8 +362,8 @@ TRAITS: dict[RepoTrait, TraitInfo] = {
     ),
     RepoTrait.package_manifest: TraitInfo(
         "Has a package manifest",
-        "A root package.json, pyproject.toml or Cargo.toml — the ecosystems whose lockfile "
-        "Hangar recognises",
+        "A root package.json, pyproject.toml, Cargo.toml, go.mod, Gemfile, composer.json or "
+        "Pipfile — the ecosystems whose lockfile Hangar recognises",
     ),
     RepoTrait.org_owned: TraitInfo(
         "Owned by an organization",

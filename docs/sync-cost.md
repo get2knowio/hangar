@@ -203,7 +203,7 @@ per-endpoint test still passes with the same numbers:
 |---|---|
 | `has_dockerfile` | the tree listing (and the Dockerfile read already made for `pinned_deps`) |
 | `has_workflows` | the workflows listing from the tree (Gitea: the `.gitea/workflows` / `.github/workflows` listing) |
-| `package_manifest` | the tree listing (`package.json`, `pyproject.toml`, `Cargo.toml` at the root) |
+| `package_manifest` | the tree listing (`package.json`, `pyproject.toml`, `Cargo.toml`, `go.mod`, `Gemfile`, `composer.json`, `Pipfile` at the root) |
 | `publishes_releases` | the `releases/latest` read (404 → false) |
 | `org_owned` | `owner.type` in the repository body; on a `304` the previous snapshot's value is kept |
 

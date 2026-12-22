@@ -854,7 +854,7 @@
     {
      "id": "package_manifest",
      "label": "Has a package manifest",
-     "description": "A root package.json, pyproject.toml or Cargo.toml — the ecosystems whose lockfile Hangar recognises",
+     "description": "A root package.json, pyproject.toml, Cargo.toml, go.mod, Gemfile, composer.json or Pipfile — the ecosystems whose lockfile Hangar recognises",
      "value": true,
      "evidence": "package.json in the tree",
      "reason": null
@@ -972,7 +972,7 @@
          "any_of": [
           "package_manifest"
          ],
-         "description": "Repositories with a package.json, pyproject.toml or Cargo.toml"
+         "description": "Repositories with a package.json, pyproject.toml, Cargo.toml, go.mod, Gemfile, composer.json or Pipfile"
         },
         "override": null
        }
@@ -1674,7 +1674,7 @@
     {
      "id": "package_manifest",
      "label": "Has a package manifest",
-     "description": "A root package.json, pyproject.toml or Cargo.toml — the ecosystems whose lockfile Hangar recognises",
+     "description": "A root package.json, pyproject.toml, Cargo.toml, go.mod, Gemfile, composer.json or Pipfile — the ecosystems whose lockfile Hangar recognises",
      "value": true,
      "evidence": "package.json in the tree",
      "reason": null
@@ -1792,7 +1792,7 @@
          "any_of": [
           "package_manifest"
          ],
-         "description": "Repositories with a package.json, pyproject.toml or Cargo.toml"
+         "description": "Repositories with a package.json, pyproject.toml, Cargo.toml, go.mod, Gemfile, composer.json or Pipfile"
         },
         "override": null
        }
@@ -2497,7 +2497,7 @@
     {
      "id": "package_manifest",
      "label": "Has a package manifest",
-     "description": "A root package.json, pyproject.toml or Cargo.toml — the ecosystems whose lockfile Hangar recognises",
+     "description": "A root package.json, pyproject.toml, Cargo.toml, go.mod, Gemfile, composer.json or Pipfile — the ecosystems whose lockfile Hangar recognises",
      "value": true,
      "evidence": "package.json in the tree",
      "reason": null
@@ -2615,7 +2615,7 @@
          "any_of": [
           "package_manifest"
          ],
-         "description": "Repositories with a package.json, pyproject.toml or Cargo.toml"
+         "description": "Repositories with a package.json, pyproject.toml, Cargo.toml, go.mod, Gemfile, composer.json or Pipfile"
         },
         "override": null
        }
@@ -3312,7 +3312,7 @@
     {
      "id": "package_manifest",
      "label": "Has a package manifest",
-     "description": "A root package.json, pyproject.toml or Cargo.toml — the ecosystems whose lockfile Hangar recognises",
+     "description": "A root package.json, pyproject.toml, Cargo.toml, go.mod, Gemfile, composer.json or Pipfile — the ecosystems whose lockfile Hangar recognises",
      "value": true,
      "evidence": "package.json in the tree",
      "reason": null
@@ -3430,7 +3430,7 @@
          "any_of": [
           "package_manifest"
          ],
-         "description": "Repositories with a package.json, pyproject.toml or Cargo.toml"
+         "description": "Repositories with a package.json, pyproject.toml, Cargo.toml, go.mod, Gemfile, composer.json or Pipfile"
         },
         "override": null
        }
@@ -4129,7 +4129,7 @@
     {
      "id": "package_manifest",
      "label": "Has a package manifest",
-     "description": "A root package.json, pyproject.toml or Cargo.toml — the ecosystems whose lockfile Hangar recognises",
+     "description": "A root package.json, pyproject.toml, Cargo.toml, go.mod, Gemfile, composer.json or Pipfile — the ecosystems whose lockfile Hangar recognises",
      "value": null,
      "evidence": "The repository could not be read (missing permission)",
      "reason": "missing_permission"
@@ -4247,7 +4247,7 @@
          "any_of": [
           "package_manifest"
          ],
-         "description": "Repositories with a package.json, pyproject.toml or Cargo.toml"
+         "description": "Repositories with a package.json, pyproject.toml, Cargo.toml, go.mod, Gemfile, composer.json or Pipfile"
         },
         "override": null
        }

@@ -159,11 +159,24 @@ async def test_a_complete_tree_answers_every_presence_question(respx_mock) -> No
 def test_the_manifest_paths_are_tracked_tree_paths() -> None:
     """Spec 018 SC-004: the package_manifest fact is answered from the tree index, so the paths
     it rests on are tracked like every other presence question (no new request)."""
+    from hangar.providers.gitea.detection import _TREE_PATHS as GITEA_TREE_PATHS
     from hangar.providers.github.detection import _TREE_PATHS
     from hangar.providers.traits import MANIFEST_PATHS
 
-    assert {"package.json", "pyproject.toml", "Cargo.toml"} <= set(MANIFEST_PATHS)
-    assert set(MANIFEST_PATHS) <= set(_TREE_PATHS)
+    # Deliberately widened by #274 (Go, Ruby, PHP, Pipenv): the manifests and their lockfiles
+    # are presence lookups in the one tree already read.
+    assert set(MANIFEST_PATHS) == {
+        "package.json",
+        "pyproject.toml",
+        "Cargo.toml",
+        "go.mod",
+        "Gemfile",
+        "composer.json",
+        "Pipfile",
+    }
+    lockfiles = {"go.sum", "Gemfile.lock", "composer.lock", "Pipfile.lock"}
+    for tracked in (_TREE_PATHS, GITEA_TREE_PATHS):
+        assert set(MANIFEST_PATHS) | lockfiles <= set(tracked)
 
 
 @pytest.mark.parametrize(
