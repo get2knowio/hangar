@@ -2,7 +2,9 @@
    cooldown target, per-check pass-rate bar. Edits recompute the scorecard live
    (Constitution IV, SC-005). Checks added since the policy was last reviewed are preview
    (issue #263): listed in a "new checks" notice, labelled, never scored until an operator
-   accepts them — with the impact previewed before the confirm. */
+   accepts them — with the impact previewed before the confirm. A check with an applicability
+   rule (spec 018) says which repositories it applies to and on how many it does not; the
+   operator can override applicability for chosen repos, with a reason. */
 
 import { useEffect, useState } from "react";
 import { useLocation } from "react-router-dom";
@@ -13,9 +15,10 @@ import {
   ScoreHistory,
   acceptanceButtonStyle,
 } from "../components/CheckAcceptance";
+import { OverrideDialog } from "../components/ApplicabilityOverride";
 import { ErrorState } from "../components/ErrorState";
 import { hygColor } from "../lib/status";
-import { useCatalog, usePolicyPatch, useScoreHistory } from "../lib/api";
+import { useCatalog, usePolicyPatch, useScoreHistory, useScorecard } from "../lib/api";
 
 const ACCEPT_BTN = {
   ...acceptanceButtonStyle,
@@ -36,6 +39,13 @@ export function Catalog() {
   const history = useScoreHistory();
   const { hash } = useLocation();
   const [accepting, setAccepting] = useState<{ title: string; plan: AcceptancePlan } | null>(null);
+  const [overriding, setOverriding] = useState<{ checkId: string; label: string } | null>(null);
+  // The repos an override can name: every repo on the scorecard (all connections).
+  const scorecard = useScorecard("all", false);
+  const candidates = (scorecard.data?.rows ?? []).map((r) => ({
+    connection_id: r.connection_id as string,
+    repo_id: r.repo_id as string,
+  }));
 
   // Repo Detail links each finding to `/catalog#check-<id>`; land on that row once it renders.
   useEffect(() => {
@@ -249,6 +259,11 @@ export function Catalog() {
                         </span>
                       )}
                     </div>
+                    <div data-testid={`applies-to-${c.id}`} style={{ fontSize: 11, color: "var(--muted)", marginTop: 2 }}>
+                      Applies to: {c.applies_when ? c.applies_when.description : "every repository"}
+                      {c.not_applicable_count ? ` · not applicable on ${c.not_applicable_count} repo${c.not_applicable_count === 1 ? "" : "s"}` : ""}
+                      {c.override_count ? ` · ${c.override_count} operator override${c.override_count === 1 ? "" : "s"}` : ""}
+                    </div>
                     {observations.length > 0 && (
                       <details style={{ marginTop: 4, fontSize: 11, color: "var(--muted)" }}>
                         <summary style={{ cursor: "pointer" }}>How it is observed</summary>
@@ -266,6 +281,14 @@ export function Catalog() {
                       </details>
                     )}
                   </div>
+                  <button
+                    type="button"
+                    style={{ ...ACCEPT_BTN, flex: "none" }}
+                    aria-label={`Applicability overrides for ${c.label}`}
+                    onClick={() => setOverriding({ checkId: c.id!, label: c.label ?? c.id! })}
+                  >
+                    Overrides…
+                  </button>
                   {c.has_target && (
                     <div style={{ display: "flex", alignItems: "center", gap: 7 }}>
                       <span style={{ fontSize: 11, color: "var(--muted)" }}>target</span>
@@ -323,6 +346,14 @@ export function Catalog() {
 
       {accepting && (
         <AcceptanceDialog title={accepting.title} plan={accepting.plan} onClose={() => setAccepting(null)} />
+      )}
+      {overriding && (
+        <OverrideDialog
+          checkId={overriding.checkId}
+          label={overriding.label}
+          candidates={candidates}
+          onClose={() => setOverriding(null)}
+        />
       )}
     </div>
   );

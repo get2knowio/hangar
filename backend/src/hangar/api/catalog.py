@@ -61,6 +61,16 @@ async def catalog(session: AsyncSession = Depends(session_dep)) -> dict:
                     "state": state.value,
                     "introduced_in": c.introduced_in,
                     "fail_count": sum(1 for st in statuses if st is FindingStatus.fail),
+                    # Spec 018: which repositories the check applies to (structured, None =
+                    # every repository), how many it does not apply to, and how many of those
+                    # decisions an operator override made. ``pass_count`` never counts them.
+                    "applies_when": (
+                        c.applies_when.model_dump(mode="json") if c.applies_when else None
+                    ),
+                    "not_applicable_count": sum(
+                        1 for st in statuses if st is FindingStatus.not_applicable
+                    ),
+                    "override_count": sum(1 for r in repos if c.id in r.applicability_overrides),
                     "repo_accepted_count": sum(1 for r in repos if c.id in r.accepted_checks),
                     "has_target": c.has_target,
                     "target": policy.target(c.id),

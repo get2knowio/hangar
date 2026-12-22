@@ -2,13 +2,25 @@
 
 from fastapi import APIRouter
 
-from hangar.api import agent, agent_tokens, bulk, catalog, fleet, providers, repos, system
+from hangar.api import (
+    agent,
+    agent_tokens,
+    applicability,
+    bulk,
+    catalog,
+    fleet,
+    providers,
+    repos,
+    system,
+)
 from hangar.providers.github.app_flow import router as github_app_router
 
 api_router = APIRouter(prefix="/api/v1")
 api_router.include_router(system.router)
 api_router.include_router(fleet.router)
 api_router.include_router(catalog.router)
+# Spec 018: operator applicability overrides (operator-only; not on the agent surface).
+api_router.include_router(applicability.router)
 api_router.include_router(providers.router)
 api_router.include_router(repos.router)
 # Spec 011: safe bulk remediation (plan → confirm → execute, durable history).

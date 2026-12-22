@@ -11,6 +11,7 @@ from hangar.api.deps import actor_dep, session_dep
 from hangar.domain.checks import CATALOG
 from hangar.domain.models import (
     AuditLogEntry,
+    Determination,
     ProviderConnection,
     RemediationKind,
     RemediationState,
@@ -87,6 +88,21 @@ async def _load(
     # Decrypt and attach the stored credential BEFORE any provider call (fail closed).
     attach_credential(connection, conn_row)
     return repo, connection
+
+
+def _refuse_not_applicable(repo: Repo, check_id: str) -> None:
+    """A check that does not apply to the repository offers no fix (spec 018): refuse before
+    any provider call, writing nothing and recording no audit entry."""
+    if determination(repo, check_id, None)[0] is Determination.not_applicable:
+        raise HTTPException(
+            status_code=409,
+            detail={
+                "code": "not_applicable",
+                "message": f"'{check_id}' does not apply to this repository, so there is "
+                "nothing to remediate. An operator can override its applicability with a "
+                "stated reason.",
+            },
+        )
 
 
 def _audit_dict(e: AuditLogEntry) -> dict:
@@ -176,6 +192,7 @@ async def remediation_preview(
     from the provider. It writes nothing and records nothing.
     """
     repo, connection = await _load(session, connection_id, repo_id, check_id)
+    _refuse_not_applicable(repo, check_id)
     service = RemediationService(provider_for(connection))
     try:
         plan = await service.preview(
@@ -232,6 +249,7 @@ async def remediate(
     actor: str = Depends(actor_dep),
 ) -> dict | JSONResponse:
     repo, connection = await _load(session, connection_id, repo_id, check_id)
+    _refuse_not_applicable(repo, check_id)
     kind = _kind_for_request(check_id, body.kind)
     provider = provider_for(connection)
     service = RemediationService(provider)

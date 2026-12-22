@@ -61,6 +61,17 @@ def _tier_chain(check) -> str:  # noqa: ANN001 - hangar Check, imported lazily
     return " → ".join(parts)
 
 
+def _applies_to(check) -> str:  # noqa: ANN001 - hangar Check, imported lazily
+    """The check's applicability rule in words, with the facts it names (spec 018)."""
+    from hangar.domain.models import TRAITS
+
+    rule = check.applies_when
+    if rule is None:
+        return "every repository"
+    facts = " or ".join(f"`{t.value}` ({TRAITS[t].label})" for t in rule.any_of)
+    return f"{_cell(rule.description)} — {facts}"
+
+
 def _cell(text: str) -> str:
     return text.replace("|", "\\|").replace("\n", " ")
 
@@ -119,13 +130,22 @@ def render() -> str:
     )
     out.append("")
     out.append(
+        "**Applicability.** A check with an *Applies to* rule is scored only on repositories "
+        "where one of the named repository facts is true; elsewhere it is **not applicable** — "
+        "in neither the numerator nor the denominator, never a pass. A fact that could not be "
+        "read keeps the check applicable and `unknown`. Every other check applies to every "
+        "repository. An operator can override either way with a reason (see "
+        "[scoring.md](scoring.md#applicability))."
+    )
+    out.append("")
+    out.append(
         "**Actions.** A check's native tier degrades to deep-link, then report, when a "
         "connection lacks the grant. *Best action* is the ceiling an adapter's declared "
         "capabilities allow; a connection's granted capabilities can only lower it."
     )
     out.append("")
     head = (
-        ["ID", "Check", "Group", "Tier chain (grant)"]
+        ["ID", "Check", "Group", "Applies to", "Tier chain (grant)"]
         + [f"Best action on {provider_name(p)}" for p in providers]
         + ["Reference"]
     )
@@ -134,7 +154,7 @@ def render() -> str:
     for c in checks:
         ref = f"[docs]({c.doc_url})" if c.doc_url else "—"
         row = (
-            [f"`{c.id}`", _cell(c.label), c.group, _tier_chain(c)]
+            [f"`{c.id}`", _cell(c.label), c.group, _applies_to(c), _tier_chain(c)]
             + [f"`{best_tier_label(c, p)}`" for p in providers]
             + [ref]
         )
@@ -152,6 +172,8 @@ def render() -> str:
             )
             if c.evidence_pass:
                 out.append(f"Passes with: _{_cell(c.evidence_pass)}_.")
+            if c.applies_when is not None:
+                out.append(f"Applies to: **{_applies_to(c)}**; not applicable elsewhere.")
             if c.introduced_in > BASELINE_CATALOG_VERSION:
                 out.append(
                     f"Introduced in catalog **v{c.introduced_in}**: in **preview** on any "

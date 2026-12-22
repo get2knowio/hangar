@@ -303,7 +303,15 @@ async def fresh_read(
     # The provider answered this read with the credential: it accepts it.
     await record_read_verdict(connection, rejected=False, detected_by=purpose)
     fresh_row = await session.get(RepoRow, (repo_id, connection.id))
-    return fresh_row.to_domain() if fresh_row is not None else snapshot
+    if fresh_row is not None:
+        return fresh_row.to_domain()  # carries the stored applicability overrides (spec 018)
+    # Overrides are Hangar's own, never the provider's: a fresh snapshot keeps the stored ones.
+    return snapshot.model_copy(
+        update={
+            "applicability_overrides": previous.applicability_overrides if previous else {},
+            "accepted_checks": previous.accepted_checks if previous else [],
+        }
+    )
 
 
 async def run_verification(verification_id: str) -> None:
@@ -391,6 +399,7 @@ _VERDICT: dict[Determination, CheckVerdict] = {
     Determination.fail: CheckVerdict.still_failing,
     Determination.unknown: CheckVerdict.unknown,
     Determination.suppressed: CheckVerdict.suppressed,
+    Determination.not_applicable: CheckVerdict.not_applicable,
 }
 
 
@@ -490,6 +499,11 @@ def _note(cid: str, before: dict, after: dict | None, verdict: CheckVerdict | No
         )
     if verdict is CheckVerdict.suppressed:
         return "The repository opts out of this check in .hangar.json; it is not scored."
+    if verdict is CheckVerdict.not_applicable:
+        return (
+            "This check does not apply to the repository (see its applicability evidence); "
+            "it is not scored and there is nothing to verify."
+        )
     return "No fresh snapshot was available, so this check was not verified."
 
 

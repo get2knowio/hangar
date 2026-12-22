@@ -15,7 +15,7 @@ from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from hangar.domain.checks import all_checks
-from hangar.domain.models import Capability, UnknownReason
+from hangar.domain.models import Capability, RepoTrait, UnknownReason
 from hangar.domain.policy import default_policy
 from hangar.persistence.models import AuditRow, ConnectionRow, PolicyRow, RepoRow
 
@@ -113,6 +113,44 @@ def _seed_determinations(
             reasons[cid] = UnknownReason.missing_permission.value
     evaluated = [c.id for c in all_checks() if c.id not in not_evaluated | unavailable]
     return evaluated, sorted(unknowns), dict(sorted(reasons.items()))
+
+
+# Demo repository facts (spec 018). The simulator observes nothing, so every fact says so in
+# its evidence. Fixture repos have every fact unless listed here, so the demo exercises check
+# applicability: a repo without a Dockerfile, workflows, manifest or release reads those
+# rule-bearing checks as not applicable. A Gitea repo's owner kind is undetermined
+# (``unavailable``), as the live Gitea adapter reports it.
+_DEMO_EVIDENCE = "Demo fixture (simulated; no provider was read)"
+_DEMO_ABSENT_TRAITS: dict[str, frozenset[RepoTrait]] = {
+    "lan-dns": frozenset(
+        {
+            RepoTrait.has_dockerfile,
+            RepoTrait.has_workflows,
+            RepoTrait.publishes_releases,
+            RepoTrait.package_manifest,
+        }
+    ),
+}
+
+
+def _seed_traits(r: _Repo, provider_type: str) -> dict:
+    """Stored repository facts for one fixture repo (``RepoRow.traits`` shape)."""
+    absent = _DEMO_ABSENT_TRAITS.get(r["id"], frozenset())
+    out: dict[str, dict] = {}
+    for trait in RepoTrait:
+        if trait is RepoTrait.org_owned and provider_type == "gitea":
+            out[trait.value] = {
+                "value": None,
+                "evidence": "Gitea's repository read does not say whether the owner is an organization",
+                "reason": UnknownReason.unavailable.value,
+            }
+            continue
+        out[trait.value] = {
+            "value": trait not in absent,
+            "evidence": _DEMO_EVIDENCE,
+            "reason": None,
+        }
+    return out
 
 
 CONNECTIONS: list[_Conn] = [
@@ -446,6 +484,7 @@ async def seed_if_empty(session: AsyncSession) -> bool:
                 unknowns=unknowns,
                 evaluated=evaluated,
                 unknown_reasons=reasons,
+                traits=_seed_traits(r, provider_of[r["conn"]]),
                 last_evaluated_at=now,
             )
         )

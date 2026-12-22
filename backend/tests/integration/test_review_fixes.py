@@ -15,6 +15,7 @@ from hangar.domain.policy import default_policy, effective_status
 from hangar.persistence import repositories as repo_store
 from hangar.services import connections as conn_service
 from hangar.services.scorecard import build_scorecard
+from tests.applicability_helpers import ALL_FACTS
 
 
 async def test_remediation_overlay_is_connection_scoped(session) -> None:
@@ -90,6 +91,7 @@ def test_scorecard_excludes_suppressed_from_denominator_and_fail_count() -> None
         fails=["license", "readme"],
         suppressions={"license": "internal tool"},
         evaluated=[c.id for c in enabled_checks(policy)],
+        traits=ALL_FACTS,
     )
     data = build_scorecard([repo], {"c1": conn}, policy, {})
 

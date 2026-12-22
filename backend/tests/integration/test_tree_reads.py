@@ -156,6 +156,43 @@ async def test_a_complete_tree_answers_every_presence_question(respx_mock) -> No
     assert "binary_artifacts" not in repo.fails + repo.unknowns
 
 
+def test_the_manifest_paths_are_tracked_tree_paths() -> None:
+    """Spec 018 SC-004: the package_manifest fact is answered from the tree index, so the paths
+    it rests on are tracked like every other presence question (no new request)."""
+    from hangar.providers.github.detection import _TREE_PATHS
+    from hangar.providers.traits import MANIFEST_PATHS
+
+    assert {"package.json", "pyproject.toml", "Cargo.toml"} <= set(MANIFEST_PATHS)
+    assert set(MANIFEST_PATHS) <= set(_TREE_PATHS)
+
+
+@pytest.mark.parametrize(
+    ("paths", "manifest"),
+    [(["package.json"], True), (["pyproject.toml"], True), ([], False)],
+)
+@respx.mock(base_url=API, assert_all_called=False)
+async def test_a_complete_tree_answers_the_repository_facts_without_a_probe(
+    respx_mock, paths: list[str], manifest: bool
+) -> None:
+    from hangar.domain.models import RepoTrait
+
+    _base(respx_mock)
+    tree = [{"path": "README.md", "mode": "100644", "type": "blob", "sha": "1" * 40}]
+    tree += [{"path": p, "mode": "100644", "type": "blob", "sha": "3" * 40} for p in paths]
+    respx_mock.get(url__regex=rf".*/git/trees/{HEAD}.*").mock(
+        return_value=httpx.Response(200, json={"truncated": False, "tree": tree})
+    )
+    respx_mock.route().mock(return_value=httpx.Response(404, json={"message": "Not Found"}))
+
+    repo = await GitHubAdapter().interrogate(_conn(), "hangar")
+
+    assert repo is not None and repo.traits is not None
+    assert _contents_calls(respx_mock) == []  # no per-path probe for any fact
+    assert repo.traits[RepoTrait.package_manifest].value is manifest
+    assert repo.traits[RepoTrait.has_dockerfile].value is False
+    assert HEAD[:7] in repo.traits[RepoTrait.has_dockerfile].evidence
+
+
 @respx.mock(base_url=API, assert_all_called=False)
 async def test_an_empty_repository_is_a_snapshot_without_a_revision(respx_mock) -> None:
     """GitHub answers 409 "Git Repository is empty" for its commits and trees: no files,

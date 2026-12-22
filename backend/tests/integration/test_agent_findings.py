@@ -14,6 +14,7 @@ import pytest
 from hangar.domain.checks import all_checks
 from hangar.persistence.db import get_sessionmaker
 from hangar.persistence.models import ConnectionRow, RepoRow
+from tests.applicability_helpers import all_facts_json
 from tests.integration.agent_support import agent_app, bearer, issue, run
 
 ALL = "fail,unknown,suppressed,working,pending,remediated,verified_pass"
@@ -76,6 +77,7 @@ def _repo(
         last_evaluated_at=datetime.now(UTC) - age,
         alerts={},
         pull_requests=[],
+        traits=all_facts_json(),
     )
 
 
@@ -368,3 +370,27 @@ def test_plan_refuses_stale_evaluations_and_disabled_checks(app) -> None:
     r = _plan(app, token, "gh-main", "hola", "readme", ev)
     assert r.status_code == 404 and r.json()["detail"]["code"] == "check_not_in_policy"
     assert _plan(app, token, "gh-main", "hola", "nope", ev).status_code == 404
+
+
+def test_a_check_that_does_not_apply_is_listed_as_such_with_its_reason(app) -> None:
+    """Spec 018: lan-dns has no Dockerfile, workflows, releases or package manifest."""
+    token, _ = issue(app, ["gitea"])
+    body = _findings(app, token, "gitea", "lan-dns", determinations="not_applicable").json()
+    assert body["counts"]["not_applicable"] == len(body["findings"]) > 0
+    ids = {f["check_id"] for f in body["findings"]}
+    assert {"pinned_deps", "lockfile", "release_health"} <= ids
+    for f in body["findings"]:
+        assert f["determination"] == "not_applicable" and f["status"] == "not_applicable"
+        app_ = f["applicability"]
+        assert app_["decision"] == "not_applicable" and app_["source"] == "derived"
+        assert app_["rule"]["description"] in f["evidence"]
+    # Never a pass, never in the score.
+    assert body["score"]["not_applicable"] == body["counts"]["not_applicable"]
+    default = _findings(app, token, "gitea", "lan-dns").json()
+    assert "not_applicable" not in {f["determination"] for f in default["findings"]}
+    ev = body["evaluation_id"]
+    plan = _plan(app, token, "gitea", "lan-dns", "pinned_deps", ev).json()
+    assert plan["suggested_steps"] == [next(iter(plan["suggested_steps"]))] and plan[
+        "suggested_steps"
+    ][0].startswith("This check does not apply to this repository")
+    assert plan["handoff"]["to_operator"] is True and plan["prerequisites"] == []

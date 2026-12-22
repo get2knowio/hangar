@@ -10,6 +10,11 @@ Every figure is explainable (spec 004): :func:`determination` says what each fin
 on, :func:`breakdown_from` turns a repo's determinations into numerator, denominator and
 coverage, and :func:`fleet_score` averages only measured repos. See ``docs/scoring.md``.
 
+Check applicability (spec 018): a check that does not apply to a repository — by its catalog
+rule over the repository's recorded facts, or by an operator override — is ``not_applicable``
+there: in neither the numerator nor the denominator, never a pass. A check whose applicability
+cannot be determined stays applicable and ``unknown``. See :mod:`hangar.domain.applicability`.
+
 Catalog versions and preview (issue #263): a catalog check the stored policy has no entry for
 is in **preview** — evaluated and shown, but in neither the numerator nor the denominator.
 :func:`accept_into_policy` and a repo's ``accepted_checks`` are the only ways a preview check
@@ -18,8 +23,13 @@ starts counting, and both are operator actions (Constitution II).
 
 from __future__ import annotations
 
+from typing import NamedTuple
+
+from hangar.domain.applicability import AWAITING_REEVALUATION, decide_for
 from hangar.domain.checks import BASELINE_CATALOG_VERSION, CATALOG, CATALOG_VERSION, all_checks
 from hangar.domain.models import (
+    ApplicabilityDecision,
+    ApplicabilitySource,
     Check,
     CheckState,
     Determination,
@@ -168,13 +178,28 @@ def determination(
 ) -> tuple[Determination, UnknownReason | None]:
     """What a finding rests on, and why it is unknown when it is (FR-002, FR-006).
 
-    Order: a ``.hangar.json`` suppression wins over everything; then the remediation overlay;
-    then the snapshot's recorded fail/unknown; then a pass — but ONLY when the provider's
-    detector evaluated the check. A check no detector reported is ``unknown`` /
-    ``not_evaluated``, never a pass by omission (#204, Constitution VIII).
+    Order: a ``.hangar.json`` suppression wins over everything; then applicability (an operator
+    override, else the check's rule over the repository's facts — spec 018): a check that does
+    not apply is ``not_applicable``, and one whose applicability is undetermined is ``unknown``
+    (the detector's own unknown reason when it reported one, else ``applicability_undetermined``)
+    — its pass or fail may rest on something the repository does not have, so neither is used;
+    then the remediation overlay; then the snapshot's recorded fail/unknown; then a pass — but
+    ONLY when the provider's detector evaluated the check. A check no detector reported is
+    ``unknown`` / ``not_evaluated``, never a pass by omission (#204, Constitution VIII).
     """
     if check_id in repo.suppressions:
         return Determination.suppressed, None
+    applicability = decide_for(repo, check_id)
+    if applicability.decision is ApplicabilityDecision.not_applicable:
+        return Determination.not_applicable, None
+    if applicability.decision is ApplicabilityDecision.undetermined:
+        if check_id in repo.unknowns and check_id not in repo.fails:
+            return Determination.unknown, repo.unknown_reasons.get(
+                check_id, UnknownReason.undeterminable
+            )
+        if repo.evaluated is not None and check_id not in repo.evaluated:
+            return Determination.unknown, UnknownReason.not_evaluated
+        return Determination.unknown, UnknownReason.applicability_undetermined
     # The overlay holds in-flight states only, plus a demo connection's simulated ``fixed``
     # (``repositories.overlay_state`` decides). Any other remediation state — merged, closed,
     # applied, verified — leaves the provider's own determination in charge: on a live
@@ -204,32 +229,63 @@ def effective_status(
     return status_for(determination(repo, check_id, remediations)[0])
 
 
+class CheckOutcome(NamedTuple):
+    """One check's determination for one repo, with what the breakdown needs to name it."""
+
+    check_id: str
+    det: Determination
+    reason: UnknownReason | None = None
+    # Whether an operator override decided the check's applicability (spec 018).
+    overridden: bool = False
+
+
+def outcome(repo: Repo, check_id: str, remediations: RemediationMap | None = None) -> CheckOutcome:
+    """:func:`determination` for one check, as a :class:`CheckOutcome`."""
+    det, reason = determination(repo, check_id, remediations)
+    overridden = (
+        check_id not in repo.suppressions
+        and decide_for(repo, check_id).source is ApplicabilitySource.operator
+    )
+    return CheckOutcome(check_id, det, reason, overridden)
+
+
 def breakdown_from(
-    determinations: list[tuple[Determination, UnknownReason | None]],
+    determinations: list[CheckOutcome],
     *,
     stale: bool = False,
     awaiting_evaluation: bool = False,
-    preview: list[tuple[Determination, UnknownReason | None]] | None = None,
+    preview: list[CheckOutcome] | None = None,
     repo_accepted: list[str] | None = None,
 ) -> ScoreBreakdown:
     """The score breakdown for one repo from its scored checks' determinations (FR-007/8).
 
-    numerator = verified passes + remediated; denominator = enabled − suppressed; unknowns
-    stay in the denominator. A repo is *measured* only when at least one scored check holds a
-    determination — otherwise its score is ``None`` with a reason, never 100 or 0.
+    numerator = verified passes + remediated; denominator = enabled − suppressed −
+    not_applicable; unknowns stay in the denominator. A repo is *measured* only when at least
+    one scored check holds a determination — otherwise its score is ``None`` with a reason,
+    never 100 or 0.
 
     ``preview`` are the determinations of the repo's preview checks (issue #263): counted
-    separately (``preview`` / ``preview_fail``) and in neither the numerator nor the
-    denominator. ``repo_accepted`` names the preview checks this repo accepted into its score.
+    separately (``preview`` / ``preview_fail``; one that does not apply counts in
+    ``preview_not_applicable`` instead) and in neither the numerator nor the denominator.
+    ``repo_accepted`` names the preview checks this repo accepted into its score.
     """
     b = ScoreBreakdown(enabled=len(determinations), stale=stale)
-    b.preview = len(preview or [])
-    b.preview_fail = sum(1 for det, _ in (preview or []) if det is Determination.fail)
+    pv = preview or []
+    b.preview_not_applicable = sum(1 for o in pv if o.det is Determination.not_applicable)
+    b.preview = len(pv) - b.preview_not_applicable
+    b.preview_fail = sum(1 for o in pv if o.det is Determination.fail)
     b.repo_accepted = list(repo_accepted or [])
+    b.applicability_overrides = [o.check_id for o in determinations if o.overridden] + [
+        o.check_id for o in pv if o.overridden
+    ]
     by_reason: dict[str, int] = {}
-    for det, reason in determinations:
+    for o in determinations:
+        det, reason = o.det, o.reason
         if det is Determination.suppressed:
             b.suppressed += 1
+        elif det is Determination.not_applicable:
+            b.not_applicable += 1
+            b.not_applicable_ids.append(o.check_id)
         elif det is Determination.verified_pass:
             b.verified_pass += 1
         elif det is Determination.remediated:
@@ -245,13 +301,17 @@ def breakdown_from(
             key = (reason or UnknownReason.undeterminable).value
             by_reason[key] = by_reason.get(key, 0) + 1
     b.unknown_by_reason = dict(sorted(by_reason.items()))
-    b.denominator = b.enabled - b.suppressed
+    b.denominator = b.enabled - b.suppressed - b.not_applicable
     b.numerator = b.verified_pass + b.remediated
     if b.enabled == 0:
         b.unmeasured_reason = UnmeasuredReason.no_enabled_checks
         return b
     if b.denominator == 0:
-        b.unmeasured_reason = UnmeasuredReason.all_suppressed
+        b.unmeasured_reason = (
+            UnmeasuredReason.none_applicable
+            if b.not_applicable
+            else UnmeasuredReason.all_suppressed
+        )
         return b
     determined = b.denominator - b.unknown
     b.coverage_pct = round(determined / b.denominator * 100)
@@ -259,8 +319,9 @@ def breakdown_from(
         b.unmeasured_reason = UnmeasuredReason.nothing_determined
         return b
     if awaiting_evaluation:
-        # A legacy snapshot (``evaluated`` is NULL): only its fails/unknowns are known, so a
-        # percentage would understate it. Counts and coverage stay; the figure waits a sync.
+        # A legacy snapshot (``evaluated`` is NULL, or no repository facts recorded — spec
+        # 018): only its fails/unknowns are known, or which checks apply is not, so a
+        # percentage would misstate it. Counts and coverage stay; the figure waits a sync.
         b.unmeasured_reason = UnmeasuredReason.awaiting_evaluation
         return b
     b.measured = True
@@ -276,14 +337,18 @@ def score_breakdown(
     stale: bool = False,
 ) -> ScoreBreakdown:
     return breakdown_from(
-        [determination(repo, c.id, remediations) for c in repo_scored_checks(repo, policy)],
+        [outcome(repo, c.id, remediations) for c in repo_scored_checks(repo, policy)],
         stale=stale,
-        awaiting_evaluation=repo.evaluated is None,
-        preview=[
-            determination(repo, c.id, remediations) for c in repo_preview_checks(repo, policy)
-        ],
+        awaiting_evaluation=awaiting_evaluation(repo),
+        preview=[outcome(repo, c.id, remediations) for c in repo_preview_checks(repo, policy)],
         repo_accepted=repo_accepted_beyond_policy(repo, policy),
     )
+
+
+def awaiting_evaluation(repo: Repo) -> bool:
+    """A snapshot whose figure waits for the next sync: it was stored before the detector
+    recorded what it evaluated (#204) or before repository facts were recorded (spec 018)."""
+    return repo.evaluated is None or repo.traits is None
 
 
 def fleet_score(
@@ -328,8 +393,11 @@ _UNKNOWN_EVIDENCE: dict[UnknownReason, str] = {
     UnknownReason.unavailable: "Not available on this provider",
     UnknownReason.undeterminable: "Could not be determined from the provider's response",
     UnknownReason.not_evaluated: "Not evaluated: no detector on this provider reports this check",
+    UnknownReason.applicability_undetermined: (
+        "Whether this check applies to the repository could not be determined"
+    ),
 }
-_AWAITING_REEVALUATION = "Awaiting re-evaluation on the next sync"
+_AWAITING_REEVALUATION = AWAITING_REEVALUATION
 
 
 def evidence_for(
@@ -338,9 +406,31 @@ def evidence_for(
     det: Determination,
     reason: UnknownReason | None = None,
 ) -> str:
-    """Human evidence string for a finding, by determination and unknown reason (FR-004)."""
+    """Human evidence string for a finding, by determination and unknown reason (FR-004).
+
+    A finding evaluated only because an operator override says the check applies names the
+    override, so a result that rests on it is never mistaken for a derived one (spec 018)."""
+    text = _evidence(repo, check_id, det, reason)
+    if det not in (Determination.suppressed, Determination.not_applicable):
+        app = decide_for(repo, check_id)
+        if app.source is ApplicabilitySource.operator and app.override is not None:
+            text = f"{text} · applies by operator override: {app.override.reason}"
+    return text
+
+
+def _evidence(
+    repo: Repo,
+    check_id: str,
+    det: Determination,
+    reason: UnknownReason | None = None,
+) -> str:
     if det is Determination.suppressed:
         return repo.suppressions.get(check_id) or "Suppressed by .hangar.json"
+    if det is Determination.not_applicable or (
+        det is Determination.unknown and reason is UnknownReason.applicability_undetermined
+    ):
+        # The rule, the facts it rests on and their evidence, or the override's reason.
+        return decide_for(repo, check_id).evidence
     detail = repo.check_details.get(check_id)
     if det is Determination.unknown:
         r = reason or UnknownReason.undeterminable

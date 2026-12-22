@@ -9,6 +9,7 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from hangar.domain.models import (
+    ApplicabilityOverride,
     AuditLogEntry,
     AuditOutcome,
     Policy,
@@ -305,6 +306,42 @@ async def set_repo_acceptance(
     if added or removed:
         row.accepted_checks = current or None
     return added, removed
+
+
+# ------------------------------------------- applicability overrides (spec 018)
+async def set_applicability_override(
+    session: AsyncSession,
+    connection_id: str,
+    repo_id: str,
+    check_id: str,
+    override: ApplicabilityOverride | None,
+) -> bool | None:
+    """Set (or, with ``None``, clear) one repo's applicability override for one check, keyed by
+    (id, connection_id) so a same-named repo on another connection is untouched.
+
+    Returns whether the stored override changed (setting the same decision and reason again,
+    or clearing one that is not there, is a no-op), or None when the repo is not cached on that
+    connection. Does not commit. Only the override endpoints call this — never sync.
+    """
+    row = await session.get(RepoRow, (repo_id, connection_id))
+    if row is None:
+        return None
+    current: dict = dict(row.applicability_overrides or {})
+    existing = current.get(check_id)
+    if override is None:
+        if existing is None:
+            return False
+        current.pop(check_id)
+    else:
+        stored = override.model_dump(mode="json")
+        if isinstance(existing, dict) and (
+            existing.get("decision"),
+            existing.get("reason"),
+        ) == (stored["decision"], stored["reason"]):
+            return False
+        current[check_id] = stored
+    row.applicability_overrides = current or None
+    return True
 
 
 # ------------------------------------------------------ score-set history (#263)

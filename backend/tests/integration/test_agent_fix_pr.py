@@ -435,3 +435,31 @@ def test_the_mcp_tool_opens_the_same_bound_pr_as_the_rest_route(app) -> None:
     assert "hangar_open_fix_pr" not in tools_list(app, token)
     assert err(call(app, token, "hangar_open_fix_pr", args))["code"] == "agent_writes_disabled"
     assert run(_counts()) == before
+
+
+def test_a_check_that_stops_applying_gets_no_plan_and_its_pr_is_refused(app) -> None:
+    """Spec 018: a not-applicable check has nothing to fix — no plan_id, and a plan issued
+    before the operator's override is refused ``not_fixable`` with nothing written."""
+    token, _ = _fix_token(app)
+    plan_id = _plan(app, token)["plan_id"]
+    assert plan_id
+    r = app.post(
+        "/api/v1/applicability/overrides",
+        json={
+            "check_id": "security_md",
+            "decision": "not_applicable",
+            "reason": "Policy lives in the org .github repo",
+            "repos": [{"connection_id": CID, "repo_id": RID}],
+        },
+    )
+    assert r.status_code == 200, r.text
+    p = _plan(app, token)
+    assert p["observed"]["determination"] == "not_applicable"
+    assert p["plan_id"] is None and p["plan_id_unavailable_reason"].startswith("not_applicable:")
+    assert p["suggested_steps"] and p["suggested_steps"][0].startswith(
+        "This check does not apply to this repository"
+    )
+    assert p["prerequisites"] == [] and p["handoff"]["to_operator"] is True
+    r = _open(app, token, plan_id)
+    assert r.status_code == 409 and _code(r) == "not_fixable", r.text
+    assert run(_counts()) == (0, 0, 0)

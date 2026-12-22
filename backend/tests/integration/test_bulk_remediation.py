@@ -202,3 +202,47 @@ def test_a_target_outside_the_requested_scope_refuses_the_plan(client: TestClien
     assert r.json()["detail"]["code"] == "target_out_of_scope"
     assert "gh-labs" in r.json()["detail"]["message"]
     assert client.get("/api/v1/bulk-runs").json()["runs"] == []  # nothing was planned
+
+
+# ------------------------------------------------------------------ spec 018: applicability
+def _not_applicable(client: TestClient, repo: str, check: str = "license") -> None:
+    r = client.post(
+        "/api/v1/applicability/overrides",
+        json={
+            "check_id": check,
+            "decision": "not_applicable",
+            "reason": "Vendored mirror; the upstream licence applies",
+            "repos": [{"connection_id": "gh-main", "repo_id": repo}],
+        },
+    )
+    assert r.status_code == 200, r.text
+
+
+def test_a_check_that_does_not_apply_is_excluded_from_the_plan(client: TestClient) -> None:
+    _not_applicable(client, "hangar")
+    plan = _plan(client, connection_ids=["gh-main"])
+    by = {(t["connection_id"], t["repo_id"]): t for t in plan["targets"]}
+    hangar = by[("gh-main", "hangar")]
+    assert hangar["disposition"] == "excluded"
+    assert hangar["exclusion_reason"] == "not_applicable"
+    assert hangar["plan"] is None
+    included = {r for (c, r), t in by.items() if t["disposition"] == "included"}
+    assert included == GH_MAIN_LICENSE_FAILS - {"hangar"}
+
+
+def test_a_target_that_stops_applying_before_execution_is_skipped(client: TestClient) -> None:
+    audits = _audit_count(client)
+    plan = _plan(client, connection_ids=["gh-main"])
+    assert {t["repo_id"] for t in plan["targets"] if t["disposition"] == "included"} == (
+        GH_MAIN_LICENSE_FAILS
+    )
+    _not_applicable(client, "dotfiles")  # between plan and confirm
+    r = client.post(f"/api/v1/bulk-runs/{plan['id']}/confirm")
+    assert r.status_code == 202, r.text
+    run = _wait(client, plan["id"])
+    by = {t["repo_id"]: t for t in run["targets"] if t["connection_id"] == "gh-main"}
+    assert (by["dotfiles"]["state"], by["dotfiles"]["outcome"]) == ("skipped", "not_applicable")
+    assert by["hangar"]["state"] == "succeeded"
+    # No write (and so no audit entry) for the target that stopped applying.
+    entries = client.get("/api/v1/providers/audit?limit=500").json()
+    assert not [e for e in entries[: _audit_count(client) - audits] if e["repo_id"] == "dotfiles"]

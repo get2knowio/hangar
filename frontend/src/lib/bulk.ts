@@ -12,6 +12,7 @@ import type {
 
 export const EXCLUSION_LABEL: Record<BulkExclusionReason, string> = {
   suppressed: "Suppressed in .hangar.json",
+  not_applicable: "Check does not apply to this repository",
   not_failing: "Not failing",
   in_flight: "A fix is already in flight",
   read_only: "Read-only connection — open it on the provider",
@@ -39,6 +40,7 @@ export const OUTCOME_LABEL: Record<BulkOutcome, string> = {
   permission_denied: "Provider refused the write",
   finding_resolved: "No longer failing",
   suppressed: "Suppressed since planning",
+  not_applicable: "No longer applies to this repository",
   connection_removed: "Connection removed",
   repo_removed: "Repository no longer tracked",
   credential_unavailable: "Credential unavailable",

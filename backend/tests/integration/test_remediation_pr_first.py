@@ -193,3 +193,43 @@ async def test_unhandled_settings_patch_refuses_rather_than_faking_success(respx
     with pytest.raises(ValueError, match="no settings-patch remediation"):
         await GitHubAdapter().correct(_settings_conn(), _settings_req("secret_scanning"))
     assert gh.writes == []
+
+
+def test_a_check_that_does_not_apply_offers_no_remediation(client, monkeypatch) -> None:
+    """Spec 018: remediate and remediation-preview refuse 409 ``not_applicable`` before any
+    provider call; nothing is written and no audit entry is recorded."""
+    import hangar.api.repos as repos_api
+
+    r = client.post(
+        "/api/v1/applicability/overrides",
+        json={
+            "check_id": "license",
+            "decision": "not_applicable",
+            "reason": "Vendored mirror",
+            "repos": [{"connection_id": "gh-main", "repo_id": "hangar"}],
+        },
+    )
+    assert r.status_code == 200
+    audits = len(client.get("/api/v1/providers/audit?limit=500").json())
+
+    def _no_provider(connection):  # noqa: ANN001, ANN202
+        raise AssertionError("no provider may be resolved for a not-applicable check")
+
+    monkeypatch.setattr(repos_api, "provider_for", _no_provider)
+    base = "/api/v1/repos/gh-main/hangar/checks/license"
+    preview = client.get(f"{base}/remediation-preview", params={"kind": "config_pr"})
+    assert preview.status_code == 409
+    assert preview.json()["detail"]["code"] == "not_applicable"
+    for kind in ("config_pr", "report", "deep_link"):
+        r = client.post(f"{base}/remediate", json={"kind": kind})
+        assert r.status_code == 409, kind
+        assert r.json()["detail"]["code"] == "not_applicable"
+    assert len(client.get("/api/v1/providers/audit?limit=500").json()) == audits
+    finding = next(
+        c
+        for g in client.get("/api/v1/repos/gh-main/hangar").json()["check_groups"]
+        for c in g["checks"]
+        if c["id"] == "license"
+    )
+    assert finding["remediation"] is None or finding["remediation"]["state"] != "pr_open"
+    assert finding["primary_action"] is None and finding["secondary_action"] is None

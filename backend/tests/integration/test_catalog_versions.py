@@ -21,6 +21,7 @@ from hangar.persistence import repositories as repo_store
 from hangar.persistence.db import get_sessionmaker
 from hangar.persistence.models import PolicyRow, RepoRow
 from hangar.services.sync import SyncService
+from tests.applicability_helpers import ALL_FACTS
 
 NEW = "readme_badges"
 
@@ -404,6 +405,7 @@ def test_domain_breakdown_counts_preview_apart(accepted) -> None:
         evaluated=list(CATALOG),
         fails=[NEW],
         accepted_checks=accepted,
+        traits=ALL_FACTS,
     )
     b = score_breakdown(repo, policy)
     if accepted:

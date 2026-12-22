@@ -301,6 +301,11 @@ async def create_plan(
             row.exclusion_reason = ExclusionReason.suppressed.value
             row.detail = redact_detail(repo.suppressions.get(check_id) or "suppressed")
             continue
+        if det is Determination.not_applicable:
+            # The check does not apply to this repository (spec 018): nothing to fix.
+            row.exclusion_reason = ExclusionReason.not_applicable.value
+            row.detail = "the check does not apply to this repository"
+            continue
         if det in (Determination.pending, Determination.working):
             row.exclusion_reason = ExclusionReason.in_flight.value
             existing = await repo_store.get_remediation(session, conn_id, repo_id, check_id)
@@ -813,6 +818,12 @@ async def _attempt(
             BulkTargetState.skipped,
             BulkOutcome.suppressed,
             detail="the repository now suppresses this check",
+        )
+    if det is Determination.not_applicable:
+        return _Result(
+            BulkTargetState.skipped,
+            BulkOutcome.not_applicable,
+            detail="the check no longer applies to this repository",
         )
     if det is Determination.pending:
         # A Hangar PR is recorded open (e.g. by this target's own earlier attempt): no write.

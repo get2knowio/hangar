@@ -20,10 +20,11 @@ from hangar.domain.models import (
 )
 from hangar.domain.policy import (
     RemediationMap,
+    awaiting_evaluation,
     breakdown_from,
-    determination,
     enabled_checks,
     fleet_score,
+    outcome,
     preview_checks,
     repo_accepted_beyond_policy,
     repo_preview_checks,
@@ -54,16 +55,16 @@ def build_scorecard(
     breakdowns: dict[tuple[str, str], ScoreBreakdown] = {}
     for r in repos:
         key = (r.connection_id, r.id)
-        dets = [determination(r, c.id, remediations) for c in checks]
-        matrix[key] = [status_for(d) for d, _ in dets]
+        dets = [outcome(r, c.id, remediations) for c in checks]
+        matrix[key] = [status_for(o.det) for o in dets]
         # The matrix columns are the policy's scored checks; a repo that accepted a preview
         # check into its own score is scored on it too, and its breakdown names it (#263).
         accepted = repo_accepted_beyond_policy(r, policy)
         breakdowns[key] = breakdown_from(
-            dets + [determination(r, cid, remediations) for cid in accepted],
+            dets + [outcome(r, cid, remediations) for cid in accepted],
             stale=is_stale(r.last_evaluated_at),
-            awaiting_evaluation=r.evaluated is None,
-            preview=[determination(r, c.id, remediations) for c in repo_preview_checks(r, policy)],
+            awaiting_evaluation=awaiting_evaluation(r),
+            preview=[outcome(r, c.id, remediations) for c in repo_preview_checks(r, policy)],
             repo_accepted=accepted,
         )
 
@@ -85,10 +86,15 @@ def build_scorecard(
     check_meta = []
     rollup: list[dict[str, str | int]] = []
     for i, c in enumerate(checks):
-        # fail_count is *failures only* — `unknown` (undeterminable) and pending/working
-        # (in-flight remediations) must not be conflated with a fail (honest state).
-        fails = sum(1 for r in repos if matrix[(r.connection_id, r.id)][i] is FindingStatus.fail)
-        check_meta.append({"id": c.id, "label": c.label, "fail_count": fails})
+        # fail_count is *failures only* — `unknown` (undeterminable), pending/working
+        # (in-flight remediations) and not-applicable cells (spec 018) must not be conflated
+        # with a fail (honest state).
+        column = [matrix[(r.connection_id, r.id)][i] for r in repos]
+        fails = sum(1 for st in column if st is FindingStatus.fail)
+        n_a = sum(1 for st in column if st is FindingStatus.not_applicable)
+        check_meta.append(
+            {"id": c.id, "label": c.label, "fail_count": fails, "not_applicable_count": n_a}
+        )
         if fails:
             label = c.label.lower().replace(" present", "").replace(" enabled", "")
             rollup.append({"label": label, "count": fails})
@@ -97,16 +103,17 @@ def build_scorecard(
 
     # Preview checks are evaluated and shown, never scored (#263): their failures are counted
     # here so they stay visible, apart from the scored columns and the top-drift roll-up.
-    preview_meta = [
-        {
-            "id": c.id,
-            "label": c.label,
-            "fail_count": sum(
-                1 for r in repos if determination(r, c.id, remediations)[0] is Determination.fail
-            ),
-        }
-        for c in preview_checks(policy)
-    ]
+    preview_meta = []
+    for c in preview_checks(policy):
+        pdets = [outcome(r, c.id, remediations).det for r in repos]
+        preview_meta.append(
+            {
+                "id": c.id,
+                "label": c.label,
+                "fail_count": sum(1 for d in pdets if d is Determination.fail),
+                "not_applicable_count": sum(1 for d in pdets if d is Determination.not_applicable),
+            }
+        )
 
     rows = []
     for r in repos:

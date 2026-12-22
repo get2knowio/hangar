@@ -10,8 +10,10 @@ these and convert to/from them.
 
 from __future__ import annotations
 
+from dataclasses import dataclass
 from datetime import datetime
 from enum import StrEnum
+from typing import Literal
 
 from pydantic import BaseModel, Field, model_validator
 
@@ -106,6 +108,8 @@ class VerificationStatus(StrEnum):
     unknown = "unknown"
     suppressed = "suppressed"
     unavailable = "unavailable"  # the fresh read could not be made (provider down, no snapshot)
+    # The check does not apply to the repository (spec 018): nothing to verify, never a pass.
+    not_applicable = "not_applicable"
 
 
 class AuditOutcome(StrEnum):
@@ -165,6 +169,7 @@ class ExclusionReason(StrEnum):
     quota_reserve = "quota_reserve"
     not_found = "not_found"
     over_limit = "over_limit"
+    not_applicable = "not_applicable"  # the check does not apply to the repo (spec 018)
 
 
 class BulkOutcome(StrEnum):
@@ -195,6 +200,8 @@ class BulkOutcome(StrEnum):
     interrupted = "interrupted"
     cancelled = "cancelled"
     error = "error"
+    # Execution-time revalidation found the check no longer applies to the repo (spec 018).
+    not_applicable = "not_applicable"
 
 
 class FindingStatus(StrEnum):
@@ -206,6 +213,8 @@ class FindingStatus(StrEnum):
     pending = "pending"  # a Hangar-authored PR is open for this finding
     working = "working"  # correction submitting
     suppressed = "suppressed"  # opted out for this repo via .hangar.json — not scored
+    # The check does not apply to this kind of repository (spec 018) — not scored, never a pass.
+    not_applicable = "not_applicable"
 
 
 class UnknownReason(StrEnum):
@@ -215,6 +224,9 @@ class UnknownReason(StrEnum):
     unavailable = "unavailable"  # the platform has no equivalent feature
     undeterminable = "undeterminable"  # the read succeeded but cannot decide the check
     not_evaluated = "not_evaluated"  # no detector reported this check
+    # Whether the check applies could not be determined: the repository fact its rule rests
+    # on was unreadable (spec 018). The check stays applicable and in the denominator.
+    applicability_undetermined = "applicability_undetermined"
 
 
 class Determination(StrEnum):
@@ -231,6 +243,9 @@ class Determination(StrEnum):
     fail = "fail"
     unknown = "unknown"
     suppressed = "suppressed"
+    # The check does not apply to this repository (spec 018): derived from the repository's
+    # facts or set by an operator override. In neither numerator nor denominator; never a pass.
+    not_applicable = "not_applicable"
 
 
 _DETERMINATION_STATUS: dict[Determination, FindingStatus] = {
@@ -241,6 +256,7 @@ _DETERMINATION_STATUS: dict[Determination, FindingStatus] = {
     Determination.fail: FindingStatus.fail,
     Determination.unknown: FindingStatus.unknown,
     Determination.suppressed: FindingStatus.suppressed,
+    Determination.not_applicable: FindingStatus.not_applicable,
 }
 
 
@@ -253,6 +269,8 @@ class UnmeasuredReason(StrEnum):
 
     no_enabled_checks = "no_enabled_checks"
     all_suppressed = "all_suppressed"
+    # Every scored check is suppressed or does not apply, at least one not applicable (spec 018).
+    none_applicable = "none_applicable"
     nothing_determined = "nothing_determined"
     # A snapshot stored before spec 004 recorded what it evaluated: its passes are unknown
     # until the next sync, so scoring it from its recorded fails alone would read as ~0%.
@@ -305,6 +323,102 @@ class Severity(StrEnum):
     high = "high"
 
 
+# ------------------------------------------------------------ applicability (spec 018)
+class RepoTrait(StrEnum):
+    """A provider-neutral fact about one repository, derived by the adapters from reads the
+    sync already makes (spec 018). A catalog check's applicability rule names these; the
+    domain says what each fact means, an adapter says how it was observed (Constitution I)."""
+
+    has_dockerfile = "has_dockerfile"
+    has_workflows = "has_workflows"
+    publishes_releases = "publishes_releases"
+    package_manifest = "package_manifest"
+    org_owned = "org_owned"
+
+
+@dataclass(frozen=True, slots=True)
+class TraitInfo:
+    label: str
+    description: str
+
+
+# The one place a fact's words live: the API sends them, the frontend renders them.
+TRAITS: dict[RepoTrait, TraitInfo] = {
+    RepoTrait.has_dockerfile: TraitInfo(
+        "Has a Dockerfile",
+        "A Dockerfile at the repository root at the observed revision",
+    ),
+    RepoTrait.has_workflows: TraitInfo(
+        "Has CI workflows",
+        "At least one workflow file in the provider's workflow directory",
+    ),
+    RepoTrait.publishes_releases: TraitInfo(
+        "Publishes releases",
+        "The provider reports at least one published release",
+    ),
+    RepoTrait.package_manifest: TraitInfo(
+        "Has a package manifest",
+        "A root package.json, pyproject.toml or Cargo.toml — the ecosystems whose lockfile "
+        "Hangar recognises",
+    ),
+    RepoTrait.org_owned: TraitInfo(
+        "Owned by an organization",
+        "The repository's owner is an organization, not a user account",
+    ),
+}
+
+
+class TraitObservation(BaseModel):
+    """One repository fact as observed at the last sync: yes / no / undetermined (``None``).
+
+    ``value`` is never ``False`` because a read was refused, failed or truncated: such a fact
+    is undetermined, with ``reason`` saying why (Constitution VIII)."""
+
+    value: bool | None = None
+    evidence: str = ""
+    reason: UnknownReason | None = None
+
+
+class ApplicabilityRule(BaseModel):
+    """Which repositories a catalog check applies to: any one named fact being true (data)."""
+
+    any_of: list[RepoTrait] = Field(min_length=1)
+    description: str
+
+
+class ApplicabilityDecision(StrEnum):
+    applies = "applies"
+    not_applicable = "not_applicable"
+    undetermined = "undetermined"
+
+
+class ApplicabilitySource(StrEnum):
+    universal = "universal"  # the check has no rule: it applies to every repository
+    derived = "derived"  # decided from the repository's recorded facts
+    operator = "operator"  # decided by an operator override
+
+
+class ApplicabilityOverride(BaseModel):
+    """An operator's per-(connection, repo, check) applicability decision, with its reason."""
+
+    decision: Literal["applies", "not_applicable"]
+    reason: str
+    by: str
+    at: datetime
+
+
+class Applicability(BaseModel):
+    """Whether one check applies to one repository, why, and on what evidence. Computed at
+    read time from the snapshot's facts and the stored overrides — never stored."""
+
+    decision: ApplicabilityDecision
+    source: ApplicabilitySource
+    evidence: str = ""
+    reason: UnknownReason | None = None
+    rule: ApplicabilityRule | None = None
+    override: ApplicabilityOverride | None = None
+
+
 # ---------------------------------------------------------------------- catalog
 class Check(BaseModel):
     """A declarative best-practice rule — data, not UI (Constitution IV, FR-008)."""
@@ -328,6 +442,10 @@ class Check(BaseModel):
     # The catalog version this check was introduced in (issue #263). A policy reviewed against
     # an older catalog version has no entry for it, so the check starts in ``preview`` there.
     introduced_in: int = 1
+    # Which repositories the check applies to (spec 018). ``None`` = every repository. A check
+    # that does not apply to a repo is ``not_applicable`` there: in neither the numerator nor
+    # the denominator, never a pass.
+    applies_when: ApplicabilityRule | None = None
 
     def tier_for(self, granted: set[Capability]) -> RemediationTier:
         """Resolve the effective tier for a connection's granted capabilities (FR-010).
@@ -560,6 +678,13 @@ class Repo(BaseModel):
     # check_id -> what the detector found, for checks whose evidence is specific to the repo
     # (e.g. which badge is out of order). Shown as the finding's evidence; empty when none.
     check_details: dict[str, str] = Field(default_factory=dict)
+    # Repository facts the adapter observed at this snapshot (spec 018), replaced on every full
+    # observation. ``None`` = a snapshot stored before facts were recorded: its applicability
+    # cannot be decided, so its score awaits the next sync.
+    traits: dict[RepoTrait, TraitObservation] | None = None
+    # check_id -> an operator's applicability override (spec 018). Written only by the override
+    # endpoints, never by sync; connection-scoped through the row's composite key.
+    applicability_overrides: dict[str, ApplicabilityOverride] = Field(default_factory=dict)
 
 
 # ---------------------------------------------------------------------- scores
@@ -590,6 +715,14 @@ class ScoreBreakdown(BaseModel):
     # Preview checks THIS repo accepted into its score, beyond the policy's scored set — so a
     # repo scored against a different set of checks than the install baseline says so.
     repo_accepted: list[str] = Field(default_factory=list)
+    # Check applicability (spec 018): scored-set checks that do not apply to this repo, in
+    # neither the numerator nor the denominator; their ids in catalog order; the ids whose
+    # applicability an operator override decided (either direction); and preview checks that
+    # do not apply (counted in neither ``preview`` nor ``preview_fail``).
+    not_applicable: int = 0
+    not_applicable_ids: list[str] = Field(default_factory=list)
+    applicability_overrides: list[str] = Field(default_factory=list)
+    preview_not_applicable: int = 0
 
 
 # -------------------------------------------------------------------- findings

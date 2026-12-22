@@ -10,6 +10,7 @@ from __future__ import annotations
 
 from datetime import UTC, datetime
 
+from hangar.domain.applicability import applicability_json, decide, traits_json
 from hangar.domain.checks import GROUPS, all_checks
 from hangar.domain.models import (
     Determination,
@@ -21,16 +22,17 @@ from hangar.domain.models import (
     RemediationTier,
     Repo,
     Tone,
-    UnknownReason,
     kind_for_tier,
     status_for,
     tier_label,
 )
 from hangar.domain.policy import (
+    CheckOutcome,
     RemediationMap,
+    awaiting_evaluation,
     breakdown_from,
-    determination,
     evidence_for,
+    outcome,
     repo_accepted_beyond_policy,
     repo_preview_checks,
     repo_scored_checks,
@@ -220,14 +222,15 @@ def build_repo_detail(
     read_only = not connection.writes
 
     groups = []
-    dets: list[tuple[Determination, UnknownReason | None]] = []
-    preview_dets: list[tuple[Determination, UnknownReason | None]] = []
+    dets: list[CheckOutcome] = []
+    preview_dets: list[CheckOutcome] = []
     for g in GROUPS:
         group_checks = []
         for c in (x for x in checks if x.group == g):
-            det, reason = determination(repo, c.id, remediations)
+            o = outcome(repo, c.id, remediations)
+            det, reason = o.det, o.reason
             scored = c.id in scored_ids
-            (dets if scored else preview_dets).append((det, reason))
+            (dets if scored else preview_dets).append(o)
             status = status_for(det)
             tier = c.tier_for(connection.granted_capabilities)
             row = (records or {}).get(c.id)
@@ -273,6 +276,9 @@ def build_repo_detail(
                     "scored": scored,
                     "accepted_scope": "repo" if c.id in accepted_here else None,
                     "introduced_in": c.introduced_in,
+                    # Spec 018: whether the check applies to this repo, the rule in words, the
+                    # facts behind the decision and its source (derived / operator / universal).
+                    "applicability": applicability_json(decide(repo, c)),
                 }
             )
         if group_checks:
@@ -282,7 +288,7 @@ def build_repo_detail(
     score = breakdown_from(
         dets,
         stale=is_stale(repo.last_evaluated_at),
-        awaiting_evaluation=repo.evaluated is None,
+        awaiting_evaluation=awaiting_evaluation(repo),
         preview=preview_dets,
         repo_accepted=repo_accepted_beyond_policy(repo, policy),
     )
@@ -301,13 +307,16 @@ def build_repo_detail(
         "freshness": repo_freshness(repo),
         # Display only; logic reads ``score``.
         "pass_count": f"{score.numerator}/{score.denominator} scored"
-        + (f" · {suppressed_count} suppressed" if suppressed_count else ""),
+        + (f" · {suppressed_count} suppressed" if suppressed_count else "")
+        + (f" · {score.not_applicable} not applicable" if score.not_applicable else ""),
         "suppressed_count": suppressed_count,
         "open_prs": repo.open_prs,
         "ci": ci,
         "pull_requests": _pr_list(repo, synthesize=not connection.has_credential),
         "alerts": _alerts(repo),
         "check_groups": groups,
+        # Spec 018: every repository fact recorded at the last sync, with its evidence.
+        "traits": traits_json(repo),
     }
 
 
@@ -326,8 +335,13 @@ def _actions(
     """Resolve primary/secondary action labels (display only; the UI reads ``kind`` and
     ``remediation.can_reconcile``). A live open PR is reconciled with the provider; only a
     demo connection offers the simulated merge (spec 009)."""
-    # A suppressed check opts out of scoring — it offers no remediation to run.
-    if status in (FindingStatus.passing, FindingStatus.working, FindingStatus.suppressed):
+    # A suppressed or not-applicable check opts out of scoring — it offers no remediation.
+    if status in (
+        FindingStatus.passing,
+        FindingStatus.working,
+        FindingStatus.suppressed,
+        FindingStatus.not_applicable,
+    ):
         return None, None
     if status is FindingStatus.pending:
         return None, SIMULATED_MERGE_LABEL if simulated else RECONCILE_LABEL

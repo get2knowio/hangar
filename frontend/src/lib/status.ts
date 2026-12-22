@@ -32,6 +32,9 @@ export function viz(status: FindingStatus): Viz {
     case "suppressed":
       // Opted out via .hangar.json — muted, distinct from a fail or a pass (honest state).
       return { color: "var(--muted)", glyph: "⊘", label: "Suppressed" };
+    case "not_applicable":
+      // Does not apply to this repository (spec 018): neutral, never a pass, never a fail.
+      return { color: "var(--muted)", glyph: "–", label: "Not applicable" };
   }
 }
 
@@ -79,6 +82,8 @@ export function unmeasuredLabel(reason: UnmeasuredReason | null | undefined): st
       return "no checks enabled";
     case "all_suppressed":
       return "every check suppressed";
+    case "none_applicable":
+      return "no scored check applies";
     case "nothing_determined":
       return "nothing could be determined";
     case "awaiting_evaluation":
@@ -100,6 +105,8 @@ export function unknownReasonLabel(reason: UnknownReason | null | undefined): st
       return "Unavailable on this provider";
     case "not_evaluated":
       return "Not evaluated";
+    case "applicability_undetermined":
+      return "Applicability undetermined";
     default:
       return "Undeterminable";
   }
@@ -124,6 +131,8 @@ export function determinationLabel(
       return "Failing";
     case "suppressed":
       return "Suppressed";
+    case "not_applicable":
+      return "Not applicable";
     case "unknown":
       return unknownReasonLabel(reason);
     default:
@@ -138,6 +147,8 @@ export function scoreExplanation(score: ScoreBreakdown | null | undefined): stri
   const parts = [`${score.numerator} ÷ ${score.denominator} scored`];
   if (score.coverage_pct != null) parts.push(`coverage ${score.coverage_pct}%`);
   if (score.suppressed) parts.push(`${score.suppressed} suppressed`);
+  // Checks that do not apply (spec 018) are in neither side of the fraction either.
+  if (score.not_applicable) parts.push(`${score.not_applicable} not applicable`);
   if (score.repo_accepted?.length) parts.push(`${score.repo_accepted.length} accepted for this repo`);
   // Preview checks (issue #263) are evaluated but in neither side of the fraction.
   if (score.preview) parts.push(`${score.preview} preview, not scored`);

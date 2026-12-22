@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from hangar.domain.models import Check, RemediationTier
+from hangar.domain.models import ApplicabilityRule, Check, RemediationTier, RepoTrait
 
 from ._caps import caps_for_tier
 
@@ -59,6 +59,10 @@ CHECKS: list[Check] = [
         tier=RemediationTier.report,
         required_capabilities=caps_for_tier(RemediationTier.report),
         evidence_fail="No lockfile committed",
+        applies_when=ApplicabilityRule(
+            any_of=[RepoTrait.package_manifest],
+            description="Repositories with a package.json, pyproject.toml or Cargo.toml",
+        ),
     ),
     Check(
         # Workflow presence ONLY. Whether the dependency graph the action needs is enabled is
@@ -99,6 +103,10 @@ CHECKS: list[Check] = [
         required_capabilities=caps_for_tier(RemediationTier.link),
         evidence_fail="Workflow uses mutable action tags, not pinned SHAs",
         doc_url="https://docs.github.com/en/actions/security-for-github-actions/security-guides/security-hardening-for-github-actions",
+        applies_when=ApplicabilityRule(
+            any_of=[RepoTrait.has_workflows],
+            description="Repositories with CI workflows",
+        ),
     ),
     Check(
         # Report-tier: producing/publishing an SBOM is a release-workflow change the operator
@@ -130,5 +138,9 @@ CHECKS: list[Check] = [
         required_capabilities=caps_for_tier(RemediationTier.report),
         evidence_fail="Dockerfile FROM uses a mutable tag, not a @sha256 digest",
         doc_url="https://docs.docker.com/build/building/best-practices/",
+        applies_when=ApplicabilityRule(
+            any_of=[RepoTrait.has_dockerfile],
+            description="Repositories with a Dockerfile at the root",
+        ),
     ),
 ]
