@@ -10,7 +10,7 @@ renamed, and existing enum members keep their meaning.
 |---|---|
 | `Determination` | `not_applicable` — the check does not apply to this repository (derived from repository facts or set by an operator override); in neither numerator nor denominator; never a pass |
 | `FindingStatus` | `not_applicable` |
-| `UnknownReason` | `applicability_undetermined` — whether the check applies could not be determined (the fact it rests on was unreadable); the check stays in the denominator |
+| `UnknownReason` | `applicability_undetermined` — whether the check applies could not be determined (the fact it rests on was unreadable); the check stays in the denominator. `override_without_subject` — an operator override says the check applies, but the repository's facts say it has nothing for the check to inspect; no pass is shown (review finding 1) |
 | `UnmeasuredReason` | `none_applicable` — every scored check is suppressed or not applicable, at least one not applicable |
 | `BulkExclusionReason` | `not_applicable` |
 | `BulkOutcome` | `not_applicable` (execution-time revalidation found the check no longer applies) |

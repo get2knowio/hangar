@@ -104,8 +104,8 @@ Passes with: _Dependency-review action found in a workflow; whether the dependen
 
 | Provider | Observation | Grant | Fallback | Evaluated |
 |---|---|---|---|---|
-| GitHub | `.github/workflows/*` reference `actions/dependency-review-action`. Workflow presence only: whether the dependency graph it needs is enabled is the `dependency_graph` check | `read_files` | unknown (missing_permission) without file reads or on a 403 | yes |
-| Gitea | `.gitea/workflows/*` or `.github/workflows/*` reference `actions/dependency-review-action`. Workflow presence only (Gitea has no dependency graph) | `read_files` | unknown (missing_permission) without file reads or on a 403 | yes |
+| GitHub | `.github/workflows/*` reference `actions/dependency-review-action`. Workflow presence only: whether the dependency graph it needs is enabled is the `dependency_graph` check | `read_files` | unknown (missing_permission) without file reads or on a 403; undeterminable when the workflow directory cannot be listed (never a pass by vacuity, never a fail for what went unread) | yes |
+| Gitea | `.gitea/workflows/*` or `.github/workflows/*` reference `actions/dependency-review-action`. Workflow presence only (Gitea has no dependency graph) | `read_files` | unknown (missing_permission) without file reads or on a 403; undeterminable when the workflow directory cannot be listed (never a pass by vacuity, never a fail for what went unread) | yes |
 
 ### `dependency_graph` — Dependency graph enabled
 
@@ -124,8 +124,8 @@ Applies to: **Repositories with CI workflows — `has_workflows` (Has CI workflo
 
 | Provider | Observation | Grant | Fallback | Evaluated |
 |---|---|---|---|---|
-| GitHub | `.github/workflows/*`: every `uses:` ref is pinned to a 40-hex commit SHA. Not applicable when there is no workflow file | `read_files` | unknown (missing_permission) without file reads or on a 403 | yes |
-| Gitea | `.gitea/workflows/*` or `.github/workflows/*`: every `uses:` ref is pinned to a 40-hex commit SHA. Not applicable when there is no workflow file | `read_files` | unknown (missing_permission) without file reads or on a 403 | yes |
+| GitHub | `.github/workflows/*`: every `uses:` ref is pinned to a 40-hex commit SHA. Not applicable when there is no workflow file | `read_files` | unknown (missing_permission) without file reads or on a 403; undeterminable when the workflow directory cannot be listed (never a pass by vacuity, never a fail for what went unread) | yes |
+| Gitea | `.gitea/workflows/*` or `.github/workflows/*`: every `uses:` ref is pinned to a 40-hex commit SHA. Not applicable when there is no workflow file | `read_files` | unknown (missing_permission) without file reads or on a 403; undeterminable when the workflow directory cannot be listed (never a pass by vacuity, never a fail for what went unread) | yes |
 
 ### `sbom` — SBOM generated
 
@@ -133,8 +133,8 @@ Native tier **Report**. Fails with: _No SBOM file committed and no SBOM-generati
 
 | Provider | Observation | Grant | Fallback | Evaluated |
 |---|---|---|---|---|
-| GitHub | A committed SBOM file, or a workflow that runs an SBOM generator (syft, CycloneDX, SPDX) | `read_files` | unknown (missing_permission) without file reads or on a 403 | yes |
-| Gitea | A committed SBOM file, or a workflow that runs an SBOM generator | `read_files` | unknown (missing_permission) without file reads or on a 403 | yes |
+| GitHub | A committed SBOM file, or a workflow that runs an SBOM generator (syft, CycloneDX, SPDX) | `read_files` | unknown (missing_permission) without file reads or on a 403; undeterminable when the workflow directory cannot be listed (never a pass by vacuity, never a fail for what went unread) | yes |
+| Gitea | A committed SBOM file, or a workflow that runs an SBOM generator | `read_files` | unknown (missing_permission) without file reads or on a 403; undeterminable when the workflow directory cannot be listed (never a pass by vacuity, never a fail for what went unread) | yes |
 
 ### `binary_artifacts` — No committed binaries
 
@@ -152,8 +152,8 @@ Applies to: **Repositories with a Dockerfile at the root — `has_dockerfile` (H
 
 | Provider | Observation | Grant | Fallback | Evaluated |
 |---|---|---|---|---|
-| GitHub | `Dockerfile` `FROM` lines pin by `@sha256` digest. Not applicable without a root `Dockerfile` (never a pass by vacuity) | `read_files` | unknown (missing_permission) without file reads or on a 403 | yes |
-| Gitea | `Dockerfile` `FROM` lines pin by `@sha256` digest. Not applicable without a root `Dockerfile` (never a pass by vacuity) | `read_files` | unknown (missing_permission) without file reads or on a 403 | yes |
+| GitHub | `Dockerfile` `FROM` lines pin by `@sha256` digest. Not applicable without a root `Dockerfile` (never a pass by vacuity) | `read_files` | unknown (missing_permission) without file reads or when the `Dockerfile` read is refused; undeterminable when it is there but unreadable | yes |
+| Gitea | `Dockerfile` `FROM` lines pin by `@sha256` digest. Not applicable without a root `Dockerfile` (never a pass by vacuity) | `read_files` | unknown (missing_permission) without file reads or when the `Dockerfile` read is refused; undeterminable when it is there but unreadable | yes |
 
 ## Release
 
@@ -172,8 +172,8 @@ Native tier **Deep-link**. Fails with: _No commitlint / PR-title workflow_.
 
 | Provider | Observation | Grant | Fallback | Evaluated |
 |---|---|---|---|---|
-| GitHub | A PR-title/commitlint action in `.github/workflows/*` or a commitlint config file | `read_files` | unknown (missing_permission) without file reads or on a 403 | yes |
-| Gitea | A PR-title/commitlint action in `.gitea/workflows/*` or `.github/workflows/*` or a commitlint config file | `read_files` | unknown (missing_permission) without file reads or on a 403 | yes |
+| GitHub | A PR-title/commitlint action in `.github/workflows/*` or a commitlint config file | `read_files` | unknown (missing_permission) without file reads or on a 403; undeterminable when the workflow directory cannot be listed (never a pass by vacuity, never a fail for what went unread) | yes |
+| Gitea | A PR-title/commitlint action in `.gitea/workflows/*` or `.github/workflows/*` or a commitlint config file | `read_files` | unknown (missing_permission) without file reads or on a 403; undeterminable when the workflow directory cannot be listed (never a pass by vacuity, never a fail for what went unread) | yes |
 
 ### `changelog` — CHANGELOG automated
 
@@ -191,8 +191,8 @@ Applies to: **Repositories that publish releases — `publishes_releases` (Publi
 
 | Provider | Observation | Grant | Fallback | Evaluated |
 |---|---|---|---|---|
-| GitHub | Latest release date vs the default-branch HEAD commit date; fails at ≥ 14 days unreleased. Not applicable when `releases/latest` reports no release | — | pass when no commit is unreleased; unknown (applicability_undetermined) when the latest-release read is refused | yes |
-| Gitea | Latest release date vs the default-branch HEAD commit timestamp; fails at ≥ 14 days unreleased. Not applicable when `releases/latest` reports no release | — | pass when no commit is unreleased; unknown (applicability_undetermined) when the latest-release read is refused | yes |
+| GitHub | Latest release date vs the default-branch HEAD commit date; fails at ≥ 14 days unreleased. Not applicable when `releases/latest` reports no release | — | pass when no commit is unreleased; unknown (missing_permission) when the latest-release read is refused, (undeterminable) when it or the head commit has no usable date | yes |
+| Gitea | Latest release date vs the default-branch HEAD commit timestamp; fails at ≥ 14 days unreleased. Not applicable when `releases/latest` reports no release | — | pass when no commit is unreleased; unknown (missing_permission) when the latest-release read is refused, (undeterminable) when it or the head commit has no usable date | yes |
 
 ### `ci_workflow_green` — CI workflow green on default
 
@@ -209,8 +209,8 @@ Native tier **Report**. Fails with: _No workflow is triggered on pull_request_.
 
 | Provider | Observation | Grant | Fallback | Evaluated |
 |---|---|---|---|---|
-| GitHub | `.github/workflows/*`: at least one workflow triggers `on: pull_request` | `read_files` | unknown (missing_permission) without file reads or on a 403 | yes |
-| Gitea | `.gitea/workflows/*` or `.github/workflows/*`: at least one workflow triggers `on: pull_request` | `read_files` | unknown (missing_permission) without file reads or on a 403 | yes |
+| GitHub | `.github/workflows/*`: at least one workflow triggers `on: pull_request` | `read_files` | unknown (missing_permission) without file reads or on a 403; undeterminable when the workflow directory cannot be listed (never a pass by vacuity, never a fail for what went unread) | yes |
+| Gitea | `.gitea/workflows/*` or `.github/workflows/*`: at least one workflow triggers `on: pull_request` | `read_files` | unknown (missing_permission) without file reads or on a 403; undeterminable when the workflow directory cannot be listed (never a pass by vacuity, never a fail for what went unread) | yes |
 
 ### `signed_releases` — Releases signed / provenance
 
@@ -219,8 +219,8 @@ Applies to: **Repositories that publish releases — `publishes_releases` (Publi
 
 | Provider | Observation | Grant | Fallback | Evaluated |
 |---|---|---|---|---|
-| GitHub | A signing/provenance action (cosign, sigstore, SLSA) in a workflow, or signature assets on the latest release. Not applicable when `releases/latest` reports no release | `read_files` | unknown (missing_permission) without file reads or on a 403 | yes |
-| Gitea | A signing/provenance action in `.gitea/workflows/*` or `.github/workflows/*` (Gitea exposes no release signature assets). Not applicable when `releases/latest` reports no release | `read_files` | unknown (missing_permission) without file reads or on a 403 | yes |
+| GitHub | A signing/provenance action (cosign, sigstore, SLSA) in a workflow, or signature assets on the latest release. Not applicable when `releases/latest` reports no release | `read_files` | unknown (missing_permission) without file reads or on a 403; undeterminable when the workflow directory cannot be listed (never a pass by vacuity, never a fail for what went unread) | yes |
+| Gitea | A signing/provenance action in `.gitea/workflows/*` or `.github/workflows/*` (Gitea exposes no release signature assets). Not applicable when `releases/latest` reports no release | `read_files` | unknown (missing_permission) without file reads or on a 403; undeterminable when the workflow directory cannot be listed (never a pass by vacuity, never a fail for what went unread) | yes |
 
 ## Governance
 
@@ -315,8 +315,8 @@ Applies to: **Repositories with CI workflows — `has_workflows` (Has CI workflo
 
 | Provider | Observation | Grant | Fallback | Evaluated |
 |---|---|---|---|---|
-| GitHub | `.github/workflows/*` free of script-injection and untrusted-checkout (`pull_request_target`) patterns. Not applicable when there is no workflow file | `read_files` | unknown (missing_permission) without file reads or on a 403 | yes |
-| Gitea | `.gitea/workflows/*` or `.github/workflows/*` free of script-injection and untrusted-checkout patterns. Not applicable when there is no workflow file | `read_files` | unknown (missing_permission) without file reads or on a 403 | yes |
+| GitHub | `.github/workflows/*` free of script-injection and untrusted-checkout (`pull_request_target`) patterns. Not applicable when there is no workflow file | `read_files` | unknown (missing_permission) without file reads or on a 403; undeterminable when the workflow directory cannot be listed (never a pass by vacuity, never a fail for what went unread) | yes |
+| Gitea | `.gitea/workflows/*` or `.github/workflows/*` free of script-injection and untrusted-checkout patterns. Not applicable when there is no workflow file | `read_files` | unknown (missing_permission) without file reads or on a 403; undeterminable when the workflow directory cannot be listed (never a pass by vacuity, never a fail for what went unread) | yes |
 
 ## Project meta
 

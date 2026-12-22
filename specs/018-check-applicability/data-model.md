@@ -69,7 +69,7 @@ v1 data (in `domain/checks/*.py`):
 |---|---|
 | `Determination` | `not_applicable` |
 | `FindingStatus` | `not_applicable` (`status_for(not_applicable)`) |
-| `UnknownReason` | `applicability_undetermined` |
+| `UnknownReason` | `applicability_undetermined`, `override_without_subject` (an *applies* override where the facts say the subject is absent: no pass is shown) |
 | `UnmeasuredReason` | `none_applicable` (denominator 0 because of not-applicable checks) |
 | `ExclusionReason` (bulk, plan time) | `not_applicable` |
 | `BulkOutcome` (bulk, execution revalidation) | `not_applicable` |
@@ -123,4 +123,7 @@ determination(repo, check):
  not_applicable ─► Determination.not_applicable
  undetermined   ─► unknown (detector's reason if it reported unknown, else applicability_undetermined)
  applies        ─► overlay → fail → unknown → verified_pass → unknown/not_evaluated  (unchanged)
+   └ by an operator override, a would-be verified_pass is withheld when the derived (override-
+     free) decision is not_applicable → unknown/override_without_subject, or undetermined →
+     unknown/applicability_undetermined (a vacuous pass — Constitution VIII; review finding 1)
 ```

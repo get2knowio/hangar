@@ -107,6 +107,8 @@ export function unknownReasonLabel(reason: UnknownReason | null | undefined): st
       return "Not evaluated";
     case "applicability_undetermined":
       return "Applicability undetermined";
+    case "override_without_subject":
+      return "Override: nothing to inspect";
     default:
       return "Undeterminable";
   }

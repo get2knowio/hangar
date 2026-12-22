@@ -367,7 +367,9 @@ breakdown reads `24 ÷ 29 scored · 1 not applicable`. A not-applicable check is
 If the fact cannot be read (say the tree is refused), the check stays in the denominator as
 `unknown` (*applicability undetermined*). You can override applicability either way with a
 reason — Repo Detail → *Applicability…*, or the catalog's *Overrides…* for several repos;
-see [scoring.md → Applicability](scoring.md#applicability).
+see [scoring.md → Applicability](scoring.md#applicability). An *applies* override makes the
+check count; it never makes a pass of nothing: on a repository with no Dockerfile, a forced
+`pinned_deps` reads `unknown` (*override: nothing to inspect*), not a pass.
 
 **Example 4 — nothing to measure.** A repository that suppresses every enabled check has no
 score: the UI shows `—` *not measured* with the reason `all_suppressed`, never 100%.

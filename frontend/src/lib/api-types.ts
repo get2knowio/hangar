@@ -848,7 +848,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Set an applicability override on each named repo, with a stated reason (spec 018). One score-history entry per repo whose stored override changed. Stored per (connection, repo, check); a sync never writes or drops it. */
+        /** Set an applicability override on each named repo, with a stated reason (spec 018). One score-history entry per repo whose stored override changed. Stored per (connection, repo, check); a sync never writes or drops it. All or nothing: a named repo removed after the impact was computed answers `404 repo_not_found` and nothing is written. */
         post: {
             parameters: {
                 query?: never;
@@ -2896,10 +2896,10 @@ export interface components {
          */
         Tone: "pass" | "warn" | "fail" | "unknown" | "neutral";
         /**
-         * @description why a check is `unknown` (spec 004): the connection lacks the grant or got a 403; the platform has no such feature; the read could not decide; or no detector reported the check (never a pass by omission). `applicability_undetermined` (spec 018): whether the check applies could not be determined (the repository fact it rests on was unreadable); the check stays in the denominator.
+         * @description why a check is `unknown` (spec 004): the connection lacks the grant or got a 403; the platform has no such feature; the read could not decide; or no detector reported the check (never a pass by omission). `applicability_undetermined` (spec 018): whether the check applies could not be determined (the repository fact it rests on was unreadable); the check stays in the denominator. `override_without_subject` (spec 018): an operator override says the check applies but the repository's facts say it has nothing for the check to inspect (e.g. no Dockerfile), so no pass is shown.
          * @enum {string}
          */
-        UnknownReason: "missing_permission" | "unavailable" | "undeterminable" | "not_evaluated" | "applicability_undetermined";
+        UnknownReason: "missing_permission" | "unavailable" | "undeterminable" | "not_evaluated" | "applicability_undetermined" | "override_without_subject";
         /**
          * @description what a finding's status rests on. `remediated` is a SIMULATED fix on a demo connection that no provider read has confirmed — counted in the numerator, never a verified pass. A live connection never yields `remediated` (spec 009). `not_applicable` (spec 018): the check does not apply to this repository (derived from repository facts or set by an operator override); in neither the numerator nor the denominator, never a pass.
          * @enum {string}

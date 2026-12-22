@@ -63,6 +63,16 @@ def decide(repo: Repo, check: Check) -> Applicability:
             rule=rule,
             override=override,
         )
+    return derive(repo, check)
+
+
+def derive(repo: Repo, check: Check) -> Applicability:
+    """What the repository's facts say about ``check``, ignoring any operator override.
+
+    :func:`hangar.domain.policy.determination` asks this under an *applies* override: the
+    override decides that the check counts, but it cannot supply the subject the check
+    inspects — a pass resting on a fact that says *no* or *undetermined* is vacuous."""
+    rule = check.applies_when
     if rule is None:
         return Applicability(
             decision=ApplicabilityDecision.applies,
@@ -119,6 +129,14 @@ def decide_for(repo: Repo, check_id: str) -> Applicability:
             evidence="Applies to every repository",
         )
     return decide(repo, check)
+
+
+def derive_for(repo: Repo, check_id: str) -> Applicability:
+    """:func:`derive` by check id; a non-catalog id applies (nothing to exclude it by)."""
+    check = CATALOG.get(check_id)
+    if check is None:
+        return decide_for(repo, check_id)
+    return derive(repo, check)
 
 
 def applicability_json(app: Applicability) -> dict:

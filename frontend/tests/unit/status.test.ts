@@ -86,6 +86,7 @@ describe("explainable-score helpers (spec 004)", () => {
     expect(determinationLabel("unknown", "not_evaluated")).toBe("Not evaluated");
     expect(determinationLabel("not_applicable")).toBe("Not applicable");
     expect(determinationLabel("unknown", "applicability_undetermined")).toBe("Applicability undetermined");
+    expect(determinationLabel("unknown", "override_without_subject")).toBe("Override: nothing to inspect");
     expect(unmeasuredLabel("none_applicable")).toBe("no scored check applies");
   });
 

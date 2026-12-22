@@ -46,7 +46,8 @@ coarse status; the determination says *why*.
 | `unavailable` | The provider has no such feature (e.g. Dependabot alerts on Gitea). | Nothing; it is a provider limit. |
 | `undeterminable` | The provider answered but the answer could not be interpreted (truncated tree, unexpected body, no CI runs yet). | Usually resolves on a later sync. |
 | `not_evaluated` | No detector on this provider reports the check, or the repo has not been read since Hangar learned to record what it evaluated. | Wait for the next sync, or see the provider's row in [`checks.md`](checks.md). |
-| `applicability_undetermined` | The check has an applicability rule and the repository fact it depends on could not be read, so Hangar cannot tell whether the check applies — it stays applicable and unknown. | See the fact's reason on Repo Detail (*Repository facts*); grant the read, or set an [override](#operator-overrides). |
+| `applicability_undetermined` | The check has an applicability rule and the repository fact it depends on could not be read, so Hangar cannot tell whether the check applies — it stays applicable and unknown. Under an *applies* override it also names a pass withheld because the fact the check inspects could not be read. | See the fact's reason on Repo Detail (*Repository facts*); grant the read. |
+| `override_without_subject` | An operator override says the check applies, but the repository's facts say it has nothing for the check to inspect (e.g. `pinned_deps` forced on a repo with no Dockerfile). Nothing was verified, so no pass is shown. | Add what the check inspects, or clear the override. |
 
 A check is a verified pass **only** if the last interrogation actually evaluated it. A check
 the provider adapter never reported is `unknown / not_evaluated`, not a pass (#204).
@@ -111,7 +112,7 @@ counts only where the rule holds. Every other check applies to every repository.
 |---|---|
 | `pinned_deps` | `has_dockerfile` — a Dockerfile at the repository root |
 | `actions_pinned_sha`, `dangerous_workflow` | `has_workflows` — at least one workflow file |
-| `release_health`, `signed_releases` | `publishes_releases` — the provider reports a published release |
+| `release_health`, `signed_releases` | `publishes_releases` — the provider reports a published release (`releases/latest`; a repo with only prereleases or drafts reads *no*, since that read answers 404 for them) |
 | `lockfile` | `package_manifest` — a root `package.json`, `pyproject.toml` or `Cargo.toml` |
 | `two_fa` | `org_owned` — the owner is an organization, not a user account |
 
@@ -155,6 +156,22 @@ check, the change opens on its **impact** (`POST /api/v1/applicability/overrides
 which changes nothing) and applies on confirm (`POST /api/v1/applicability/overrides`); an
 override is cleared the same way (`…/clear/preview`, `…/clear`). Overrides are stored in Hangar,
 never on the provider, survive every sync, and are not reachable with an agent token.
+
+An *applies* override decides that the check **counts**; it does not supply what the check
+inspects. A pass under one is shown only when the repository's facts say the subject is there:
+
+- facts say **no** (e.g. no Dockerfile, no workflow file, no release) → `unknown /
+  override_without_subject` — a detector that found nothing to fail found nothing at all;
+- facts **undetermined** (the read was refused or truncated) → `unknown /
+  applicability_undetermined`, unless the detector recorded its own unknown reason for the
+  unread evidence (a refused Dockerfile or latest-release read is `missing_permission`, an
+  unlistable workflow directory `undeterminable`), which stands;
+- a recorded **fail** stands either way: it is evidence, not vacuity.
+
+So an override can lower a score or leave it alone, but it never raises one by passing what was
+never read (Constitution VIII). It is accepted at preview and apply time whatever the facts say
+— they change between syncs (a Dockerfile may be added tomorrow), so the guard is in the
+determination every surface reads, not in a point-in-time refusal.
 
 A not-applicable check is not remediable: remediation preview and apply answer
 `409 not_applicable`, bulk plans exclude it (`not_applicable`), and an agent finding for it

@@ -355,7 +355,8 @@ paths:
       summary: >
         Set an applicability override on each named repo, with a stated reason (spec 018). One
         score-history entry per repo whose stored override changed. Stored per (connection,
-        repo, check); a sync never writes or drops it.
+        repo, check); a sync never writes or drops it. All or nothing: a named repo removed after
+        the impact was computed answers `404 repo_not_found` and nothing is written.
       requestBody:
         required: true
         content: { application/json: { schema: { $ref: "#/components/schemas/OverrideRequest" } } }
@@ -1317,13 +1318,15 @@ components:
       description: status-only color token (maps to --pass/--warn/--fail/--unknown)
     UnknownReason:
       type: string
-      enum: [missing_permission, unavailable, undeterminable, not_evaluated, applicability_undetermined]
+      enum: [missing_permission, unavailable, undeterminable, not_evaluated, applicability_undetermined, override_without_subject]
       description: >-
         why a check is `unknown` (spec 004): the connection lacks the grant or got a 403;
         the platform has no such feature; the read could not decide; or no detector reported
         the check (never a pass by omission). `applicability_undetermined` (spec 018): whether
         the check applies could not be determined (the repository fact it rests on was
-        unreadable); the check stays in the denominator.
+        unreadable); the check stays in the denominator. `override_without_subject` (spec 018):
+        an operator override says the check applies but the repository's facts say it has
+        nothing for the check to inspect (e.g. no Dockerfile), so no pass is shown.
     Determination:
       type: string
       enum: [verified_pass, remediated, pending, working, fail, unknown, suppressed, not_applicable]

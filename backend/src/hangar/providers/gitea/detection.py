@@ -546,6 +546,9 @@ async def _dynamic_checks(
     has_topics = False
     # Workflow/file signals for the multi-read checks, combined once after the gather.
     sbom_wf = signing_wf = sbom_file = False
+    # The workflow directories could not be listed (spec 018 review): the workflow-derived
+    # checks are unknown — never a pass by vacuity, never a fail for what went unread.
+    workflows_unread = False
 
     async def _present(path: str) -> bool:
         return await files.exists(path) == "present"
@@ -582,7 +585,13 @@ async def _dynamic_checks(
         # pinned_deps: committed Dockerfile base image(s) pinned by @sha256 digest. The same
         # read records whether there is a Dockerfile at all (the check's applicability).
         sig.dockerfile, docker = await files.read_text_state("Dockerfile")
-        if docker is not None and dockerfile_has_unpinned_base(docker):
+        if sig.dockerfile == "unknown":
+            # Whether there is a Dockerfile could not be read: nothing was inspected, so no
+            # result — even when an operator override says the check applies.
+            _unknown(UnknownReason.missing_permission, "pinned_deps")
+        elif sig.dockerfile == "present" and docker is None:
+            _unknown(UnknownReason.undeterminable, "pinned_deps")  # there, but unreadable
+        elif docker is not None and dockerfile_has_unpinned_base(docker):
             fails.append("pinned_deps")
 
         # sbom: a committed SBOM file (workflow marker is the other half, combined below).
@@ -612,7 +621,7 @@ async def _dynamic_checks(
             has_topics = bool(data.get("topics"))
 
     async def _workflows_group() -> None:
-        nonlocal sbom_wf, signing_wf
+        nonlocal sbom_wf, signing_wf, workflows_unread
         evaluated.update(
             [
                 "dep_review",
@@ -633,6 +642,22 @@ async def _dynamic_checks(
             )
             return
         texts = await files.workflow_texts()
+        if files.workflows_state == "unknown":
+            # No workflow directory could be listed: nothing to read (a refused listing is not
+            # "no workflows"). conventional can still pass on a commitlint config file.
+            workflows_unread = True
+            _unknown(
+                UnknownReason.undeterminable,
+                "dep_review",
+                "actions_pinned_sha",
+                "dangerous_workflow",
+                "ci_tests_on_pr",
+            )
+            for p in _CONVENTIONAL_CONFIGS:
+                if await _present(p):
+                    return
+            _unknown(UnknownReason.undeterminable, "conventional")
+            return
         refs = [r for t in texts for r in _extract_refs(t)]
         if not any("dependency-review-action" in r for r in refs):
             fails.append("dep_review")
@@ -656,10 +681,14 @@ async def _dynamic_checks(
     async def _release_group() -> None:
         nonlocal release_pending
         evaluated.add("release_health")
-        release_pending, sig.release = await _release_pending_days(
+        release_pending, sig.release, unread = await _release_pending_days(
             client, owner, repo_ref, files.head_at
         )
-        if release_pending is not None and release_pending >= _RELEASE_STALE_DAYS:
+        if unread is not None:
+            # The latest release (or a date to measure from) could not be read: "no answer" is
+            # not "no unreleased commits".
+            _unknown(unread, "release_health")
+        elif release_pending is not None and release_pending >= _RELEASE_STALE_DAYS:
             fails.append("release_health")
 
     async def _pulls_group() -> None:
@@ -689,9 +718,17 @@ async def _dynamic_checks(
     # signature-asset feed, so signed_releases rides on the workflow signing signal only.
     evaluated.update(["sbom", "signed_releases"])
     if can_files:
-        if not (sbom_file or sbom_wf):
+        if sbom_file or sbom_wf:
+            pass
+        elif workflows_unread:
+            _unknown(UnknownReason.undeterminable, "sbom")
+        else:
             fails.append("sbom")
-        if not signing_wf:
+        if signing_wf:
+            pass
+        elif workflows_unread:
+            _unknown(UnknownReason.undeterminable, "signed_releases")
+        else:
             fails.append("signed_releases")
     else:
         _unknown(UnknownReason.missing_permission, "sbom", "signed_releases")
@@ -796,24 +833,30 @@ async def _workflow_listing(
 
 async def _release_pending_days(
     client: GiteaClient, owner: str, repo: str, head_dt: datetime | None
-) -> tuple[int | None, str]:
-    """Days of unreleased commits = default-branch HEAD date − latest release date, and what
-    the read said about releases (``present`` | ``absent`` | ``forbidden`` | ``unread``) for
-    the ``publishes_releases`` fact (spec 018).
+) -> tuple[int | None, str, UnknownReason | None]:
+    """Days of unreleased commits = default-branch HEAD date − latest release date, what the
+    read said about releases (``present`` | ``absent`` | ``forbidden`` | ``unread``) for the
+    ``publishes_releases`` fact (spec 018), and why ``release_health`` cannot be decided (or
+    None when it can).
 
     Days are None when there is no release or HEAD is not ahead of it. ``head_dt`` is the head
-    commit's timestamp from the branch read the interrogation made first (``_Files``).
+    commit's timestamp from the branch read the interrogation made first (``_Files``). A refused
+    read is ``missing_permission``; an unusable answer, or a side with no date, is
+    ``undeterminable`` — never a pass for "nothing unreleased" (Constitution VIII).
     """
     rel = await client.get(f"/repos/{owner}/{repo}/releases/latest")
     if not isinstance(rel, dict):
-        state = "absent" if rel is _NOT_FOUND else ("forbidden" if rel is _FORBIDDEN else "unread")
-        return None, state
+        if rel is _NOT_FOUND:
+            return None, "absent", None
+        if rel is _FORBIDDEN:
+            return None, "forbidden", UnknownReason.missing_permission
+        return None, "unread", UnknownReason.undeterminable
     rel_dt = _parse_dt(rel.get("published_at"))
-    if rel_dt is None:
-        return None, "present"
-    if head_dt is None or head_dt <= rel_dt:
-        return None, "present"
-    return (head_dt - rel_dt).days, "present"
+    if rel_dt is None or head_dt is None:
+        return None, "present", UnknownReason.undeterminable
+    if head_dt <= rel_dt:
+        return None, "present", None
+    return (head_dt - rel_dt).days, "present", None
 
 
 _MAX_PAGES = 10
@@ -873,6 +916,14 @@ async def _ci_status(client: GiteaClient, owner: str, repo: str, branch: str) ->
 # when an interrogation's `evaluated` set disagrees with the `evaluated` flags below.
 _FILES = Capability.read_files
 _NO_FILES = "unknown (missing_permission) without file reads or on a 403"
+_NO_WORKFLOWS = (
+    f"{_NO_FILES}; undeterminable when the workflow directory cannot be listed (never a "
+    "pass by vacuity, never a fail for what went unread)"
+)
+_NO_DOCKERFILE = (
+    "unknown (missing_permission) without file reads or when the `Dockerfile` read is refused; "
+    "undeterminable when it is there but unreadable"
+)
 _UNAVAILABLE = "always unknown (unavailable): OSS Gitea has no equivalent"
 _NOT_WIRED = "always unknown (not_evaluated): readable on Gitea in principle, not yet wired"
 _WORKFLOWS = "`.gitea/workflows/*` or `.github/workflows/*`"
@@ -917,15 +968,15 @@ OBSERVATIONS: dict[str, CheckObservation] = {
     "dep_review": CheckObservation(
         f"{_WORKFLOWS} reference `actions/dependency-review-action`. Workflow presence only (Gitea has no dependency graph)",
         _FILES,
-        _NO_FILES,
+        _NO_WORKFLOWS,
     ),
     "actions_pinned_sha": CheckObservation(
         f"{_WORKFLOWS}: every `uses:` ref is pinned to a 40-hex commit SHA. Not applicable when there is no workflow file",
         _FILES,
-        _NO_FILES,
+        _NO_WORKFLOWS,
     ),
     "sbom": CheckObservation(
-        "A committed SBOM file, or a workflow that runs an SBOM generator", _FILES, _NO_FILES
+        "A committed SBOM file, or a workflow that runs an SBOM generator", _FILES, _NO_WORKFLOWS
     ),
     "binary_artifacts": CheckObservation(
         "Recursive git-tree scan (not yet wired for Gitea)",
@@ -937,7 +988,7 @@ OBSERVATIONS: dict[str, CheckObservation] = {
     "pinned_deps": CheckObservation(
         "`Dockerfile` `FROM` lines pin by `@sha256` digest. Not applicable without a root `Dockerfile` (never a pass by vacuity)",
         _FILES,
-        _NO_FILES,
+        _NO_DOCKERFILE,
     ),
     "release_please": CheckObservation(
         "Default-branch tree (one read at the head commit): `release-please-config.json` or `.release-please-manifest.json` exists",
@@ -947,7 +998,7 @@ OBSERVATIONS: dict[str, CheckObservation] = {
     "conventional": CheckObservation(
         f"A PR-title/commitlint action in {_WORKFLOWS} or a commitlint config file",
         _FILES,
-        _NO_FILES,
+        _NO_WORKFLOWS,
     ),
     "changelog": CheckObservation(
         "Default-branch tree (one read at the head commit): `CHANGELOG.md` or `CHANGELOG` exists",
@@ -957,7 +1008,7 @@ OBSERVATIONS: dict[str, CheckObservation] = {
     "release_health": CheckObservation(
         "Latest release date vs the default-branch HEAD commit timestamp; fails at ≥ 14 days unreleased. Not applicable when `releases/latest` reports no release",
         None,
-        "pass when no commit is unreleased; unknown (applicability_undetermined) when the latest-release read is refused",
+        "pass when no commit is unreleased; unknown (missing_permission) when the latest-release read is refused, (undeterminable) when it or the head commit has no usable date",
     ),
     "ci_workflow_green": CheckObservation(
         "Combined commit status of the default branch: `success` → pass; `failure`/`error` → fail",
@@ -965,12 +1016,12 @@ OBSERVATIONS: dict[str, CheckObservation] = {
         "unknown (undeterminable) when there is no status, it is pending, or it is unreadable",
     ),
     "ci_tests_on_pr": CheckObservation(
-        f"{_WORKFLOWS}: at least one workflow triggers `on: pull_request`", _FILES, _NO_FILES
+        f"{_WORKFLOWS}: at least one workflow triggers `on: pull_request`", _FILES, _NO_WORKFLOWS
     ),
     "signed_releases": CheckObservation(
         f"A signing/provenance action in {_WORKFLOWS} (Gitea exposes no release signature assets). Not applicable when `releases/latest` reports no release",
         _FILES,
-        _NO_FILES,
+        _NO_WORKFLOWS,
     ),
     "branch_protection": CheckObservation(
         "`GET /repos/{o}/{r}/branch_protections/{default}`: 200 → pass, 404 → fail",
@@ -1028,7 +1079,7 @@ OBSERVATIONS: dict[str, CheckObservation] = {
     "dangerous_workflow": CheckObservation(
         f"{_WORKFLOWS} free of script-injection and untrusted-checkout patterns. Not applicable when there is no workflow file",
         _FILES,
-        _NO_FILES,
+        _NO_WORKFLOWS,
     ),
     "license": CheckObservation(
         "Default-branch tree (one read at the head commit): `LICENSE`, `LICENSE.md`, `LICENSE.txt` or `COPYING` (no SPDX id on Gitea)",

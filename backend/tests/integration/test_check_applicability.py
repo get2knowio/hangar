@@ -16,6 +16,7 @@ import pytest
 import respx
 
 from hangar.domain.models import (
+    ApplicabilityOverride,
     Capability,
     Determination,
     ProviderConnection,
@@ -150,6 +151,12 @@ def _release(days_ago: int = 1) -> httpx.Response:
 
 def _det(repo: Repo, check_id: str) -> tuple[Determination, UnknownReason | None]:
     return determination(repo, check_id, None)
+
+
+def _applies(reason: str = "We publish releases from CI") -> ApplicabilityOverride:
+    return ApplicabilityOverride(
+        decision="applies", reason=reason, by="ops", at=datetime(2026, 12, 1, tzinfo=UTC)
+    )
 
 
 def _contents_paths(mock: respx.MockRouter) -> set[str]:
@@ -398,9 +405,14 @@ async def test_a_truncated_tree_and_a_refused_dockerfile_read_never_pass(respx_m
     assert repo is not None and repo.traits is not None
     fact = repo.traits[RepoTrait.has_dockerfile]
     assert fact.value is None and fact.reason is UnknownReason.missing_permission
+    # The detector records that it read nothing (the refused read); its reason stands (FR-009).
+    assert repo.unknown_reasons["pinned_deps"] is UnknownReason.missing_permission
     det, reason = _det(repo, "pinned_deps")
-    assert (det, reason) == (Determination.unknown, UnknownReason.applicability_undetermined)
+    assert (det, reason) == (Determination.unknown, UnknownReason.missing_permission)
     assert "pinned_deps" not in score_breakdown(repo, default_policy()).not_applicable_ids
+    # An operator override that says the check applies cannot turn the unread file into a pass.
+    forced = repo.model_copy(update={"applicability_overrides": {"pinned_deps": _applies()}})
+    assert _det(forced, "pinned_deps") == (Determination.unknown, UnknownReason.missing_permission)
 
 
 @respx.mock(base_url=API, assert_all_called=False)
@@ -416,11 +428,26 @@ async def test_a_refused_latest_release_read_keeps_the_release_checks_unknown(re
 
     assert repo is not None and repo.traits is not None
     assert repo.traits[RepoTrait.publishes_releases].value is None
+    forced = repo.model_copy(
+        update={
+            "applicability_overrides": {
+                "release_health": _applies(),
+                "signed_releases": _applies(),
+            }
+        }
+    )
     for check_id in ("release_health", "signed_releases"):
-        assert _det(repo, check_id) == (
-            Determination.unknown,
-            UnknownReason.applicability_undetermined,
-        ), check_id
+        # The detector's own reason for the refused read stands (FR-009) — with or without an
+        # operator override saying the check applies: never a pass, never a fail.
+        assert repo.unknown_reasons[check_id] is UnknownReason.missing_permission, check_id
+        for r in (repo, forced):
+            assert _det(r, check_id) == (
+                Determination.unknown,
+                UnknownReason.missing_permission,
+            ), check_id
+    plain = score_breakdown(repo, default_policy())
+    overridden = score_breakdown(forced, default_policy())
+    assert (overridden.numerator, overridden.denominator) == (plain.numerator, plain.denominator)
 
 
 @respx.mock(base_url=API, assert_all_called=False)
@@ -573,3 +600,113 @@ async def test_gitea_dockerfile_and_release_make_their_checks_apply(respx_mock) 
     assert repo.traits[RepoTrait.publishes_releases].value is True
     for check_id in ("pinned_deps", "lockfile", "release_health", "signed_releases"):
         assert _det(repo, check_id)[0] is not Determination.not_applicable, check_id
+
+
+# ------------------------------------------------- review: applies overrides + unread evidence
+@respx.mock(base_url=API, assert_all_called=False)
+async def test_an_applies_override_on_a_repo_without_a_dockerfile_is_no_pass(respx_mock) -> None:
+    _github(respx_mock, tree=["README.md"])
+    _fallback(respx_mock)
+
+    repo = await GitHubAdapter().interrogate(_conn(), "hangar")
+
+    assert repo is not None and repo.traits is not None
+    assert repo.traits[RepoTrait.has_dockerfile].value is False
+    forced = repo.model_copy(update={"applicability_overrides": {"pinned_deps": _applies()}})
+    assert _det(forced, "pinned_deps") == (
+        Determination.unknown,
+        UnknownReason.override_without_subject,
+    )
+    text = evidence_for(
+        forced, "pinned_deps", Determination.unknown, UnknownReason.override_without_subject
+    )
+    assert "No Dockerfile" in text and "operator override" in text
+    assert score_breakdown(forced, default_policy()).numerator == (
+        score_breakdown(repo, default_policy()).numerator
+    )
+
+
+@respx.mock(base_url=API, assert_all_called=False)
+async def test_an_unlisted_workflow_directory_gives_no_workflow_pass_or_fail(respx_mock) -> None:
+    # Truncated tree that does not settle .github/workflows, and the listing is refused.
+    _github(respx_mock, tree=["README.md"], truncated=True)
+    respx_mock.get(f"{API}/repos/acme/hangar/contents/.github/workflows").mock(
+        return_value=httpx.Response(403, json={"message": "Forbidden"})
+    )
+    _fallback(respx_mock)
+
+    repo = await GitHubAdapter().interrogate(_conn(), "hangar")
+
+    assert repo is not None and repo.traits is not None
+    assert repo.traits[RepoTrait.has_workflows].value is None
+    workflow_checks = (
+        "dep_review",
+        "conventional",
+        "actions_pinned_sha",
+        "dangerous_workflow",
+        "ci_tests_on_pr",
+        "sbom",
+        "signed_releases",
+    )
+    for check_id in workflow_checks:
+        assert check_id not in repo.fails, check_id
+        assert repo.unknown_reasons.get(check_id) is UnknownReason.undeterminable, check_id
+    forced = repo.model_copy(
+        update={
+            "applicability_overrides": {
+                "actions_pinned_sha": _applies(),
+                "dangerous_workflow": _applies(),
+            }
+        }
+    )
+    for check_id in ("actions_pinned_sha", "dangerous_workflow"):
+        assert _det(forced, check_id) == (Determination.unknown, UnknownReason.undeterminable)
+
+
+@respx.mock(base_url=API, assert_all_called=False)
+async def test_a_release_without_a_readable_head_date_is_no_release_health_pass(
+    respx_mock,
+) -> None:
+    _github(
+        respx_mock,
+        head=httpx.Response(403, json={"message": "Forbidden"}),
+        release=_release(days_ago=40),
+    )
+    _fallback(respx_mock)
+
+    repo = await GitHubAdapter().interrogate(_conn(), "hangar")
+
+    assert repo is not None
+    assert "release_health" not in repo.fails
+    assert repo.unknown_reasons.get("release_health") is UnknownReason.undeterminable
+    assert _det(repo, "release_health") == (Determination.unknown, UnknownReason.undeterminable)
+
+
+@respx.mock(assert_all_called=False)
+async def test_gitea_refused_reads_and_an_applies_override_never_pass(respx_mock) -> None:
+    _gitea(
+        respx_mock, tree=["README.md"], release=httpx.Response(403, json={"message": "Forbidden"})
+    )
+
+    repo = await GiteaAdapter().interrogate(_gitea_conn(), "hangar")
+
+    assert repo is not None and repo.traits is not None
+    assert repo.traits[RepoTrait.publishes_releases].value is None
+    assert repo.unknown_reasons.get("release_health") is UnknownReason.missing_permission
+    forced = repo.model_copy(
+        update={
+            "applicability_overrides": {
+                "release_health": _applies(),
+                "pinned_deps": _applies("Dockerfile under docker/"),
+            }
+        }
+    )
+    assert _det(forced, "release_health") == (
+        Determination.unknown,
+        UnknownReason.missing_permission,
+    )
+    # No Dockerfile in the (complete) tree: the override has no subject to verify.
+    assert _det(forced, "pinned_deps") == (
+        Determination.unknown,
+        UnknownReason.override_without_subject,
+    )

@@ -640,6 +640,10 @@ async def _dynamic_checks(
     # Signals for checks whose outcome combines a workflow read with a file/release read
     # (sbom, signed_releases). Set by the groups; combined once, race-free, after the gather.
     sbom_wf = signing_wf = sbom_file = release_signed = False
+    # Reads that could not be made (spec 018 review): a check that inspects them has no evidence
+    # either way, so it is unknown — never a pass by vacuity, never a fail for what went unread.
+    workflows_unread = False
+    release_unread: UnknownReason | None = None
 
     async def _present(path: str) -> bool:
         return await files.exists(path) == "present"
@@ -688,7 +692,13 @@ async def _dynamic_checks(
         # applicability rests on it (spec 018), so a repo without one is not applicable, never
         # a pass by vacuity.
         sig.dockerfile, docker = await files.read_text_state(_DOCKERFILE)
-        if docker is not None and dockerfile_has_unpinned_base(docker):
+        if sig.dockerfile == "unknown":
+            # Whether there is a Dockerfile could not be read: nothing was inspected, so no
+            # result — even when an operator override says the check applies.
+            _unknown(UnknownReason.missing_permission, "pinned_deps")
+        elif sig.dockerfile == "present" and docker is None:
+            _unknown(UnknownReason.undeterminable, "pinned_deps")  # there, but unreadable
+        elif docker is not None and dockerfile_has_unpinned_base(docker):
             fails.append("pinned_deps")
 
         # sbom: a committed SBOM file satisfies half of the check (workflow marker is the other).
@@ -807,7 +817,7 @@ async def _dynamic_checks(
         # Everything derived from parsing .github/workflows/*: dep_review / conventional /
         # actions_pinned_sha / dangerous_workflow / ci_tests_on_pr, plus the workflow-side
         # signals for sbom and signed_releases.
-        nonlocal sbom_wf, signing_wf
+        nonlocal sbom_wf, signing_wf, workflows_unread
         evaluated.update(
             [
                 "dep_review",
@@ -828,6 +838,23 @@ async def _dynamic_checks(
             )
             return
         texts = await files.workflow_texts()
+        if files.workflows_state == "unknown":
+            # The workflow directory could not be listed: the workflow-derived checks have
+            # nothing to read (a refused listing is not "no workflows"). conventional can still
+            # pass on a commitlint config file.
+            workflows_unread = True
+            _unknown(
+                UnknownReason.undeterminable,
+                "dep_review",
+                "actions_pinned_sha",
+                "dangerous_workflow",
+                "ci_tests_on_pr",
+            )
+            for p in _CONVENTIONAL_CONFIGS:
+                if await _present(p):
+                    return
+            _unknown(UnknownReason.undeterminable, "conventional")
+            return
         refs = [r for t in texts for r in _extract_refs(t)]
         if not any("dependency-review-action" in r for r in refs):
             fails.append("dep_review")
@@ -851,7 +878,7 @@ async def _dynamic_checks(
     async def _release_group() -> None:
         # release_health: age of unreleased commits = default-branch HEAD date − last release.
         # signed_releases (workflow-independent side): the latest release's signature assets.
-        nonlocal release_pending, release_signed
+        nonlocal release_pending, release_signed, release_unread
         evaluated.add("release_health")
         rel = await cached(
             gh,
@@ -866,6 +893,19 @@ async def _dynamic_checks(
             sig.release = "absent"
         elif rel is _FORBIDDEN:
             sig.release = "forbidden"
+            release_unread = UnknownReason.missing_permission
+        else:
+            release_unread = UnknownReason.undeterminable
+        if release_unread is not None:
+            # The latest release could not be read: there is no baseline to measure from, and
+            # "no answer" is not "no unreleased commits".
+            _unknown(release_unread, "release_health")
+            return
+        if isinstance(rel, dict) and (
+            _parse_dt(rel.get("published_at")) is None or head.committed_at is None
+        ):
+            _unknown(UnknownReason.undeterminable, "release_health")  # one side has no date
+            return
         release_pending = _release_pending_days(rel, head.committed_at)
         if release_pending is not None and release_pending >= _RELEASE_STALE_DAYS:
             fails.append("release_health")
@@ -1012,16 +1052,24 @@ async def _dynamic_checks(
     # reads, so they are honestly `unknown` when the file capability is absent.
     evaluated.update(["sbom", "signed_releases"])
     if can_files:
-        if not (sbom_file or sbom_wf):
+        if sbom_file or sbom_wf:
+            pass
+        elif workflows_unread:
+            _unknown(UnknownReason.undeterminable, "sbom")
+        else:
             fails.append("sbom")
     else:
         _unknown(UnknownReason.missing_permission, "sbom")
     if signing_wf or release_signed:
         pass
-    elif can_files:
-        fails.append("signed_releases")
-    else:
+    elif not can_files:
         _unknown(UnknownReason.missing_permission, "signed_releases")
+    elif workflows_unread:
+        _unknown(UnknownReason.undeterminable, "signed_releases")
+    elif release_unread is not None:
+        _unknown(release_unread, "signed_releases")  # its signature assets went unread
+    else:
+        fails.append("signed_releases")
 
     return (
         fails,
@@ -1714,6 +1762,14 @@ _FILES = Capability.read_files
 _SETTINGS = Capability.read_settings
 _ALERTS = Capability.read_alerts
 _NO_FILES = "unknown (missing_permission) without file reads or on a 403"
+_NO_WORKFLOWS = (
+    f"{_NO_FILES}; undeterminable when the workflow directory cannot be listed (never a "
+    "pass by vacuity, never a fail for what went unread)"
+)
+_NO_DOCKERFILE = (
+    "unknown (missing_permission) without file reads or when the `Dockerfile` read is refused; "
+    "undeterminable when it is there but unreadable"
+)
 _NO_SETTINGS = "unknown (missing_permission) without settings reads or on a 403"
 _NO_ALERTS = "unknown (missing_permission) without alert reads or on a 403; undeterminable on any other response"
 
@@ -1751,17 +1807,17 @@ OBSERVATIONS: dict[str, CheckObservation] = {
     "dep_review": CheckObservation(
         "`.github/workflows/*` reference `actions/dependency-review-action`. Workflow presence only: whether the dependency graph it needs is enabled is the `dependency_graph` check",
         _FILES,
-        _NO_FILES,
+        _NO_WORKFLOWS,
     ),
     "actions_pinned_sha": CheckObservation(
         "`.github/workflows/*`: every `uses:` ref is pinned to a 40-hex commit SHA. Not applicable when there is no workflow file",
         _FILES,
-        _NO_FILES,
+        _NO_WORKFLOWS,
     ),
     "sbom": CheckObservation(
         "A committed SBOM file, or a workflow that runs an SBOM generator (syft, CycloneDX, SPDX)",
         _FILES,
-        _NO_FILES,
+        _NO_WORKFLOWS,
     ),
     "binary_artifacts": CheckObservation(
         "Recursive git tree of the default branch contains no executable/compiled artifacts",
@@ -1771,7 +1827,7 @@ OBSERVATIONS: dict[str, CheckObservation] = {
     "pinned_deps": CheckObservation(
         "`Dockerfile` `FROM` lines pin by `@sha256` digest. Not applicable without a root `Dockerfile` (never a pass by vacuity)",
         _FILES,
-        _NO_FILES,
+        _NO_DOCKERFILE,
     ),
     "release_please": CheckObservation(
         "Default-branch tree (one read at the head commit): `release-please-config.json` or `.release-please-manifest.json` exists",
@@ -1781,7 +1837,7 @@ OBSERVATIONS: dict[str, CheckObservation] = {
     "conventional": CheckObservation(
         "A PR-title/commitlint action in `.github/workflows/*` or a commitlint config file",
         _FILES,
-        _NO_FILES,
+        _NO_WORKFLOWS,
     ),
     "changelog": CheckObservation(
         "Default-branch tree (one read at the head commit): `CHANGELOG.md` or `CHANGELOG` exists",
@@ -1791,7 +1847,7 @@ OBSERVATIONS: dict[str, CheckObservation] = {
     "release_health": CheckObservation(
         "Latest release date vs the default-branch HEAD commit date; fails at ≥ 14 days unreleased. Not applicable when `releases/latest` reports no release",
         None,
-        "pass when no commit is unreleased; unknown (applicability_undetermined) when the latest-release read is refused",
+        "pass when no commit is unreleased; unknown (missing_permission) when the latest-release read is refused, (undeterminable) when it or the head commit has no usable date",
     ),
     "ci_workflow_green": CheckObservation(
         "The latest Actions run on the default branch: success → pass; failure, timed-out or cancelled → fail",
@@ -1801,12 +1857,12 @@ OBSERVATIONS: dict[str, CheckObservation] = {
     "ci_tests_on_pr": CheckObservation(
         "`.github/workflows/*`: at least one workflow triggers `on: pull_request`",
         _FILES,
-        _NO_FILES,
+        _NO_WORKFLOWS,
     ),
     "signed_releases": CheckObservation(
         "A signing/provenance action (cosign, sigstore, SLSA) in a workflow, or signature assets on the latest release. Not applicable when `releases/latest` reports no release",
         _FILES,
-        _NO_FILES,
+        _NO_WORKFLOWS,
     ),
     "branch_protection": CheckObservation(
         "`GET /repos/{o}/{r}/branches/{default}/protection`: 200 → pass, 404 → fail",
@@ -1856,7 +1912,7 @@ OBSERVATIONS: dict[str, CheckObservation] = {
     "dangerous_workflow": CheckObservation(
         "`.github/workflows/*` free of script-injection and untrusted-checkout (`pull_request_target`) patterns. Not applicable when there is no workflow file",
         _FILES,
-        _NO_FILES,
+        _NO_WORKFLOWS,
     ),
     "license": CheckObservation(
         "Repo metadata `license` (GitHub's license detection; the SPDX id is shown as evidence)",

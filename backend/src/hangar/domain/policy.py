@@ -25,9 +25,10 @@ from __future__ import annotations
 
 from typing import NamedTuple
 
-from hangar.domain.applicability import AWAITING_REEVALUATION, decide_for
+from hangar.domain.applicability import AWAITING_REEVALUATION, decide_for, derive_for
 from hangar.domain.checks import BASELINE_CATALOG_VERSION, CATALOG, CATALOG_VERSION, all_checks
 from hangar.domain.models import (
+    Applicability,
     ApplicabilityDecision,
     ApplicabilitySource,
     Check,
@@ -185,7 +186,9 @@ def determination(
     — its pass or fail may rest on something the repository does not have, so neither is used;
     then the remediation overlay; then the snapshot's recorded fail/unknown; then a pass — but
     ONLY when the provider's detector evaluated the check. A check no detector reported is
-    ``unknown`` / ``not_evaluated``, never a pass by omission (#204, Constitution VIII).
+    ``unknown`` / ``not_evaluated``, never a pass by omission (#204, Constitution VIII). Under
+    an operator *applies* override, a pass whose subject the facts say is absent or could not
+    be read is withheld (:func:`_override_pass_withheld`).
     """
     if check_id in repo.suppressions:
         return Determination.suppressed, None
@@ -218,8 +221,33 @@ def determination(
             check_id, UnknownReason.undeterminable
         )
     if repo.evaluated is not None and check_id in repo.evaluated:
+        withheld = _override_pass_withheld(repo, check_id, applicability)
+        if withheld is not None:
+            return Determination.unknown, withheld
         return Determination.verified_pass, None
     return Determination.unknown, UnknownReason.not_evaluated
+
+
+def _override_pass_withheld(
+    repo: Repo, check_id: str, applicability: Applicability
+) -> UnknownReason | None:
+    """Why a pass that rests only on an *applies* override is not a pass (spec 018).
+
+    The override decides that the check counts; it does not supply what the check inspects. When
+    the repository's facts say the subject is absent (``no``) a detector that found nothing to
+    fail found nothing at all, and when they are undetermined the read that would have shown it
+    did not happen — either way the pass is vacuous, so the finding is ``unknown``
+    (``override_without_subject`` / ``applicability_undetermined``), never a ``verified_pass``
+    (Constitution VIII). A recorded fail or detector unknown is evidence and stands.
+    """
+    if applicability.source is not ApplicabilitySource.operator:
+        return None
+    derived = derive_for(repo, check_id).decision
+    if derived is ApplicabilityDecision.not_applicable:
+        return UnknownReason.override_without_subject
+    if derived is ApplicabilityDecision.undetermined:
+        return UnknownReason.applicability_undetermined
+    return None
 
 
 def effective_status(
@@ -396,6 +424,10 @@ _UNKNOWN_EVIDENCE: dict[UnknownReason, str] = {
     UnknownReason.applicability_undetermined: (
         "Whether this check applies to the repository could not be determined"
     ),
+    UnknownReason.override_without_subject: (
+        "An operator override says this check applies, but the repository has nothing for it "
+        "to inspect"
+    ),
 }
 _AWAITING_REEVALUATION = AWAITING_REEVALUATION
 
@@ -426,11 +458,16 @@ def _evidence(
 ) -> str:
     if det is Determination.suppressed:
         return repo.suppressions.get(check_id) or "Suppressed by .hangar.json"
-    if det is Determination.not_applicable or (
-        det is Determination.unknown and reason is UnknownReason.applicability_undetermined
-    ):
+    if det is Determination.not_applicable:
         # The rule, the facts it rests on and their evidence, or the override's reason.
         return decide_for(repo, check_id).evidence
+    if det is Determination.unknown and reason in (
+        UnknownReason.applicability_undetermined,
+        UnknownReason.override_without_subject,
+    ):
+        # The facts the rule rests on (an applies override's reason is appended by
+        # :func:`evidence_for`): what is missing or unreadable is the reason there is no result.
+        return derive_for(repo, check_id).evidence
     detail = repo.check_details.get(check_id)
     if det is Determination.unknown:
         r = reason or UnknownReason.undeterminable

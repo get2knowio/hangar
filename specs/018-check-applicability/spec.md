@@ -151,8 +151,9 @@ detector's own unknown reason) and remains in the denominator.
    `pinned_deps`, `actions_pinned_sha`, `dangerous_workflow` and `lockfile` are `unknown` and in the
    denominator; their evidence says why they could not be determined.
 2. **Given** the latest-release read is forbidden, **When** the repository is synced, **Then**
-   `signed_releases` and `release_health` are `unknown` (`applicability_undetermined`), not excluded
-   and not passed.
+   `signed_releases` and `release_health` are `unknown` — the detector records the refused read
+   (`missing_permission`), which stands per FR-009 — not excluded and not passed, with or without
+   an operator override saying they apply.
 3. **Given** a snapshot stored before this feature (no repository facts recorded), **When** it is
    read after the upgrade and before the next sync, **Then** the repository reads *not measured /
    awaiting evaluation* rather than a figure computed without applicability.
@@ -252,8 +253,14 @@ endpoint for that repository; confirm `status: not_applicable`.
   authoritative, as today), so the file-based rules exclude their checks.
 - **Override on a check with no rule**: *does not apply* is allowed (an operator decision, recorded
   and shown as such); *applies* would change nothing and is refused.
-- **Override *applies* where the fact says no** (e.g. `pinned_deps` forced on a repo without a
-  Dockerfile): the detector's own result is used and the evidence says it rests on an override.
+- **Override *applies* where the fact says no or is undetermined** (e.g. `pinned_deps` forced on
+  a repo without a Dockerfile, or whose Dockerfile read was refused): a recorded fail or detector
+  unknown is used and the evidence says it rests on an override, but a **pass is never shown** —
+  there was nothing (or nothing readable) to inspect. The finding is `unknown` with the reason
+  `override_without_subject` (fact *no*) or `applicability_undetermined` (fact undetermined;
+  the detector's own unknown reason stands when it recorded one). *(Amended after code review:
+  the original wording let a vacuous detector pass through and raised a score — Constitution
+  VIII.)*
 - **Override for a repository that is later renamed or removed**: it follows a rename (same as
   per-repo acceptance) and is removed with the repository.
 - **Suppressed and not applicable at once**: the finding reads *suppressed* (precedence), and the

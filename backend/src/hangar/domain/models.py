@@ -227,6 +227,10 @@ class UnknownReason(StrEnum):
     # Whether the check applies could not be determined: the repository fact its rule rests
     # on was unreadable (spec 018). The check stays applicable and in the denominator.
     applicability_undetermined = "applicability_undetermined"
+    # An operator override says the check applies, but the repository's facts say it has no
+    # subject for the check to inspect (e.g. ``pinned_deps`` forced on a repo with no
+    # Dockerfile): nothing was there to verify, so no pass is shown (spec 018, Constitution VIII).
+    override_without_subject = "override_without_subject"
 
 
 class Determination(StrEnum):

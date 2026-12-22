@@ -393,7 +393,7 @@ def test_a_snapshot_without_facts_awaits_evaluation() -> None:
 
 
 # --- operator overrides (US4)
-def test_override_applies_where_the_fact_is_no_gives_the_detector_result() -> None:
+def test_override_applies_where_the_fact_is_no_keeps_a_detector_fail() -> None:
     repo = _repo(
         fails=["pinned_deps"],
         traits=_no("has_dockerfile"),
@@ -402,8 +402,81 @@ def test_override_applies_where_the_fact_is_no_gives_the_detector_result() -> No
     assert determination(repo, "pinned_deps") == (Determination.fail, None)
     text = evidence_for(repo, "pinned_deps", Determination.fail)
     assert "operator override" in text and "Dockerfile under docker/" in text
-    passing = repo.model_copy(update={"fails": []})
-    assert determination(passing, "pinned_deps")[0] is Determination.verified_pass
+
+
+def test_override_applies_never_makes_a_pass_of_a_subject_the_facts_say_is_absent() -> None:
+    """Constitution VIII: the override decides the check counts; it cannot supply a Dockerfile.
+    A detector that found nothing to fail in a repository without one found nothing at all."""
+    repo = _repo(
+        traits=_no("has_dockerfile"),
+        applicability_overrides={"pinned_deps": _override("applies", "Dockerfile under docker/")},
+    )
+    assert determination(repo, "pinned_deps") == (
+        Determination.unknown,
+        UnknownReason.override_without_subject,
+    )
+    text = evidence_for(
+        repo, "pinned_deps", Determination.unknown, UnknownReason.override_without_subject
+    )
+    assert "has_dockerfile=False" in text and "Dockerfile under docker/" in text
+    b = score_breakdown(repo, default_policy())
+    assert b.unknown_by_reason == {"override_without_subject": 1}
+    assert (
+        b.numerator
+        == score_breakdown(_repo(traits=_no("has_dockerfile")), default_policy()).numerator
+    )  # the override did not add a pass
+
+
+def test_override_applies_never_makes_a_pass_of_an_unread_subject() -> None:
+    """Review finding 1: refused Dockerfile / latest-release reads + an applies override were
+    verified passes (score 91% → 97%). Undetermined facts give no pass under an override."""
+    traits = {**ALL_FACTS, **_undetermined("has_dockerfile", "publishes_releases")}
+    repo = _repo(traits=traits)
+    forced = repo.model_copy(
+        update={
+            "applicability_overrides": {
+                "pinned_deps": _override("applies"),
+                "release_health": _override("applies"),
+            }
+        }
+    )
+    for cid in ("pinned_deps", "release_health"):
+        assert determination(forced, cid) == (
+            Determination.unknown,
+            UnknownReason.applicability_undetermined,
+        ), cid
+    before = score_breakdown(repo, default_policy())
+    after = score_breakdown(forced, default_policy())
+    assert (after.numerator, after.denominator, after.score_pct) == (
+        before.numerator,
+        before.denominator,
+        before.score_pct,
+    )
+    # A recorded fail or detector unknown is evidence: under the override it stands.
+    failing = forced.model_copy(update={"fails": ["pinned_deps"]})
+    assert determination(failing, "pinned_deps") == (Determination.fail, None)
+    refused = forced.model_copy(
+        update={
+            "unknowns": ["release_health"],
+            "unknown_reasons": {"release_health": UnknownReason.missing_permission},
+        }
+    )
+    assert determination(refused, "release_health") == (
+        Determination.unknown,
+        UnknownReason.missing_permission,
+    )
+
+
+def test_override_applies_passes_when_the_subject_is_there() -> None:
+    repo = _repo(
+        traits=ALL_FACTS,
+        applicability_overrides={"pinned_deps": _override("applies")},
+    )
+    assert determination(repo, "pinned_deps") == (Determination.verified_pass, None)
+    universal = _repo(
+        traits=ALL_FACTS, applicability_overrides={"license": _override("not_applicable")}
+    )
+    assert determination(universal, "readme") == (Determination.verified_pass, None)
 
 
 def test_override_not_applicable_excludes_and_suppression_still_wins() -> None:
