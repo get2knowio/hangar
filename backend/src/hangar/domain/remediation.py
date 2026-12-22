@@ -39,6 +39,7 @@ from hangar.providers.base import (
     ContentUnsafe,
     CorrectionPlan,
     CorrectionRequest,
+    ProviderCredentialRejected,
     RepoProvider,
     provider_name,
 )
@@ -81,12 +82,48 @@ class PlanChanged(Exception):  # noqa: N818 - a refusal, not a programming error
 
 
 class CorrectionFailed(Exception):  # noqa: N818 - carries the audited failure to the API
-    """The provider refused or failed the correction; the failure is already audited."""
+    """The provider refused or failed the correction; the failure is already audited.
 
-    def __init__(self, message: str, *, audit_id: int | None, unsafe: bool = False) -> None:
+    ``credential_rejected``: the provider refused the connection's credential itself (#256);
+    the connection is already marked ``rejected`` (unless the credential was replaced while
+    the write was in flight) and nothing is reported as written."""
+
+    def __init__(
+        self,
+        message: str,
+        *,
+        audit_id: int | None,
+        unsafe: bool = False,
+        credential_rejected: bool = False,
+    ) -> None:
         super().__init__(message)
         self.audit_id = audit_id
         self.unsafe = unsafe
+        self.credential_rejected = credential_rejected
+
+
+# What a remediation preview or write that the provider refused for the credential reports:
+# no status code, no provider body (#256).
+CREDENTIAL_REJECTED_REASON = (
+    "the provider refused this connection's credential (expired, revoked or uninstalled); "
+    "replace the credential or reconnect, then try again"
+)
+# The kinds whose preview and write call the provider; a deep link and a report do not, so
+# they say nothing about the credential.
+_PROVIDER_KINDS = frozenset({RemediationKind.settings_patch, RemediationKind.config_pr})
+
+
+async def _record_credential(
+    connection: ProviderConnection, *, rejected: bool, detected_by: str
+) -> None:
+    """Record the provider's verdict on the credential a preview or write used (#256).
+
+    The same helper, race guard and ``system`` audit entry as the reads (#210): see
+    :func:`hangar.services.connections.record_read_verdict`. A demo connection has no
+    credential and records nothing."""
+    from hangar.services.connections import record_read_verdict
+
+    await record_read_verdict(connection, rejected=rejected, detected_by=detected_by)
 
 
 @dataclass(slots=True)
@@ -161,9 +198,15 @@ class RemediationService:
             connection.writes
         ):
             kind = RemediationKind.deep_link
-        plan = await self.provider.plan_correction(
-            connection, await self._request(session, repo, check_id, kind)
-        )
+        request = await self._request(session, repo, check_id, kind)
+        try:
+            plan = await self.provider.plan_correction(connection, request)
+        except ProviderCredentialRejected:
+            await _record_credential(connection, rejected=True, detected_by="remediation preview")
+            raise
+        if kind in _PROVIDER_KINDS:
+            # The provider answered reads made with this credential: it accepts it (#256).
+            await _record_credential(connection, rejected=False, detected_by="remediation preview")
         plan.simulated = plan.simulated or connection.is_demo
         return plan
 
@@ -250,9 +293,16 @@ class RemediationService:
             # Apply via the provider. Settings converge; content opens a PR (never a push).
             result = await self.provider.correct(connection, request)
         except PlanChanged:
+            # The re-plan was read with this credential: the provider accepts it (#256).
+            await _record_credential(connection, rejected=False, detected_by="remediation write")
             raise
         except Exception as exc:  # noqa: BLE001 - every failed attempt is audited (#203)
-            reason = _short(exc)
+            refused = isinstance(exc, ProviderCredentialRejected)
+            if refused:
+                # The provider refused the credential itself: record it on the connection the
+                # way the poller and the remediation check do (#256), then audit the attempt.
+                await _record_credential(connection, rejected=True, detected_by="remediation write")
+            reason = CREDENTIAL_REJECTED_REASON if refused else _short(exc)
             audit_id = await self._audit(
                 session,
                 actor=actor,
@@ -263,8 +313,14 @@ class RemediationService:
                 outcome=AuditOutcome.failed,
             )
             raise CorrectionFailed(
-                reason, audit_id=audit_id, unsafe=isinstance(exc, ContentUnsafe)
+                reason,
+                audit_id=audit_id,
+                unsafe=isinstance(exc, ContentUnsafe),
+                credential_rejected=refused,
             ) from exc
+        if is_write_kind:
+            # The provider accepted a write made with this credential (#256).
+            await _record_credential(connection, rejected=False, detected_by="remediation write")
 
         sim = f" ({SIMULATED})" if simulated else ""
 

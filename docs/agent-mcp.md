@@ -292,8 +292,9 @@ the connection can write, and the commit the provider reports now is the commit 
 evaluated. Otherwise `plan_id` is `null` and `plan_id_unavailable_reason` starts with a code:
 `scope_required`, `agent_writes_disabled`, `operator_handoff`, `not_failing`,
 `read_only_connection`, `revision_unavailable`, `revision_moved`, `content_unsafe`,
-`credential_unavailable`, `provider_unavailable`, `preview_rate_limited`, `preview_too_large`
-or `preview_redacted` (the diff quotes control characters or secret-looking text Hangar hid, so
+`credential_unavailable`, `credential_rejected` (the provider refused the connection's
+credential; the connection is marked `rejected`), `provider_unavailable`,
+`preview_rate_limited`, `preview_too_large` or `preview_redacted` (the diff quotes control characters or secret-looking text Hangar hid, so
 the preview is not exactly what would be written).
 
 ### What invalidates it
@@ -311,6 +312,11 @@ open a PR for a check that is not failing, open a second PR for the same check, 
 or suppressions, or issue or extend a token. The write runs through the same remediation code
 as an operator's "Open fix PR" click: a PR from a `hangar/<check>` review branch, reusing an
 open PR or an existing review branch.
+
+If the provider refuses the connection's credential itself while the PR is being written,
+`hangar_open_fix_pr` fails with `502 credential_rejected`, the attempt is audited as failed,
+and the connection is marked `rejected` (as `hangar_verify_fix` and a sync would mark it). Do
+not retry until the operator has replaced the credential or reconnected.
 
 ### What is audited
 

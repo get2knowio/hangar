@@ -47,8 +47,9 @@ Last reviewed: 2026-12-16, against `main` at `1e1858d`.
 - **GitHub PATs, GitHub Enterprise Server and GitHub Enterprise Cloud with data residency are
   experimental** (ledger support matrix): no real GHES host or `*.ghe.com` tenant has been run.
 - **Provider-side credential revocation** is noticed only when Hangar next calls the provider
-  (the next sync, opening the repository picker, an agent verification or a remediation
-  check): until then the connection still reports its credential as usable.
+  (the next sync, opening the repository picker, an agent verification, a remediation check,
+  or a fix preview or write — single, bulk or agent): until then the connection still reports
+  its credential as usable.
 - **Dependency graph**: on a private or forked repository `dependency_graph` is `unknown`,
   because GitHub's refusal there does not say whether the graph is off; the disabled case has
   not been observed on a real account yet

@@ -168,6 +168,16 @@ def credential_rejected_from(exc: Exception) -> ProviderCredentialRejected | Non
     return None
 
 
+def _remediation_error(exc: Exception) -> Exception | None:
+    """The exception a remediation preview or write raises for a githubkit failure (#256).
+
+    A rate limit is a quota condition, not a permission denial (spec 011 defers the target
+    instead of reporting the grant as revoked); a refused credential (401, or a refused App
+    token mint) is the connection's, named as such so the remediation, bulk and agent paths
+    record it on the connection the way reads do. None: anything else propagates as is."""
+    return rate_limited_from(exc) or credential_rejected_from(exc)
+
+
 # ----------------------------------------------------------------- host derivation
 # All GitHub-host math lives here (the provider seam). The domain carries only an opaque
 # ``base_url`` (the browser host); these turn it into the API base and UI path prefixes for
@@ -749,7 +759,7 @@ class GitHubAdapter:
         merges: content changes are delivered exclusively as an opened pull request from a
         review branch (Constitution II, FR-014).
         """
-        from githubkit.exception import RequestFailed
+        from githubkit.exception import RequestError
 
         if request.kind is RemediationKind.deep_link:
             url = self.deep_link(connection, request.repo, request.check_id)
@@ -761,11 +771,9 @@ class GitHubAdapter:
                 return await self._apply_settings(connection, request)
             if request.kind is RemediationKind.config_pr:
                 return await self._open_pr(connection, request)
-        except RequestFailed as exc:
-            # A rate-limit refusal of a write is a quota condition, not a permission denial
-            # (spec 011 defers the target instead of reporting the grant as revoked).
-            if (limited := rate_limited_from(exc)) is not None:
-                raise limited from exc
+        except RequestError as exc:
+            if (named := _remediation_error(exc)) is not None:
+                raise named from exc
             raise
         raise ValueError(f"unknown remediation kind: {request.kind}")
 
@@ -874,7 +882,23 @@ class GitHubAdapter:
     async def plan_correction(
         self, connection: ProviderConnection, request: CorrectionRequest
     ) -> CorrectionPlan:
-        """The exact change a correction makes, read from GitHub at the base head (FR-006)."""
+        """The exact change a correction makes, read from GitHub at the base head (FR-006).
+
+        A refused credential (401, or a refused App token mint) on any of its reads raises the
+        neutral ProviderCredentialRejected, and a rate limit ProviderRateLimited, as
+        :meth:`correct` does (#256), so the caller can tell either from an outage."""
+        from githubkit.exception import RequestError
+
+        try:
+            return await self._plan_correction(connection, request)
+        except RequestError as exc:
+            if (named := _remediation_error(exc)) is not None:
+                raise named from exc
+            raise
+
+    async def _plan_correction(
+        self, connection: ProviderConnection, request: CorrectionRequest
+    ) -> CorrectionPlan:
         from hangar.providers import remediation_content as rc
 
         repo_name = request.repo.id
@@ -942,26 +966,43 @@ class GitHubAdapter:
             branch_exists=exists,
         )
 
-    async def _alerts_on(self, gh: GitHub, owner: str, repo: str) -> bool | None:
+    async def _alerts_on(
+        self, gh: GitHub, owner: str, repo: str, *, refusal_raises: bool = True
+    ) -> bool | None:
+        """Whether Dependabot alerts are on; None when it cannot be read.
+
+        With ``refusal_raises`` (a preview) a refused credential is not an unreadable setting:
+        it raises, so the plan is not built on a guess and the refusal is recorded (#256). The
+        read-back after a write passes False: that write was accepted with the same credential,
+        so the setting is reported unreadable and the result partial, never a failure that
+        would hide a change already made."""
         import httpx
         from githubkit.exception import RequestFailed
 
         try:
             body = await self._read(gh, f"/repos/{owner}/{repo}/vulnerability-alerts")
-        except (RequestFailed, ProviderRateLimited, httpx.HTTPError):
+        except (RequestFailed, ProviderRateLimited, httpx.HTTPError) as exc:
+            if refusal_raises and (rejected := credential_rejected_from(exc)) is not None:
+                raise rejected from exc
             # A read-back that cannot be made is unknown (None), never a guess.
             return None
         if body is _NO_CONTENT:
             return True
         return False if body is None else None
 
-    async def _security_updates_on(self, gh: GitHub, owner: str, repo: str) -> bool | None:
+    async def _security_updates_on(
+        self, gh: GitHub, owner: str, repo: str, *, refusal_raises: bool = True
+    ) -> bool | None:
+        """Whether Dependabot security updates are on; ``refusal_raises`` as for
+        :meth:`_alerts_on`."""
         import httpx
         from githubkit.exception import RequestFailed
 
         try:
             body = await self._read(gh, f"/repos/{owner}/{repo}/automated-security-fixes")
-        except (RequestFailed, ProviderRateLimited, httpx.HTTPError):
+        except (RequestFailed, ProviderRateLimited, httpx.HTTPError) as exc:
+            if refusal_raises and (rejected := credential_rejected_from(exc)) is not None:
+                raise rejected from exc
             return None
         if body is None:
             return False
@@ -1049,7 +1090,8 @@ class GitHubAdapter:
             count_request()
             await gh.rest.repos.async_enable_vulnerability_alerts(owner=owner, repo=repo)
         except RequestFailed as exc:
-            if request.check_id == "dependabot_alerts":
+            # A refused credential refuses every write that follows: nothing took effect.
+            if request.check_id == "dependabot_alerts" or credential_rejected_from(exc) is not None:
                 raise
             errors.append(f"enabling Dependabot alerts failed ({exc.response.status_code})")
         if request.check_id == "dependabot_security_updates":
@@ -1063,11 +1105,11 @@ class GitHubAdapter:
                     f"enabling Dependabot security updates failed ({exc.response.status_code})"
                 )
         readback: dict[str, bool | None] = {
-            "dependabot_alerts": await self._alerts_on(gh, owner, repo)
+            "dependabot_alerts": await self._alerts_on(gh, owner, repo, refusal_raises=False)
         }
         if request.check_id == "dependabot_security_updates":
             readback["dependabot_security_updates"] = await self._security_updates_on(
-                gh, owner, repo
+                gh, owner, repo, refusal_raises=False
             )
         partial = bool(errors) or any(v is not True for v in readback.values())
         summary = (

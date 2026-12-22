@@ -603,7 +603,8 @@ paths:
       summary: >
         Preview a correction before consent (spec 009 FR-006): the exact file diff or the
         settings change, the review branch, and every side effect. An explicit operator action:
-        it reads the provider and writes and records nothing. The returned `plan_digest` is
+        it reads the provider and writes nothing; it records only what the provider said about
+        the connection's credential (#256). The returned `plan_digest` is
         sent back with the remediate call to bind consent to exactly this change.
       parameters:
         - { name: connection_id, in: path, required: true, schema: { type: string } }
@@ -625,7 +626,10 @@ paths:
             application/json:
               schema: { type: object, properties: { detail: { $ref: "#/components/schemas/RemediationError" } } }
         "502":
-          description: "`provider_unavailable`: the provider could not be read, so no change was proposed"
+          description: >
+            `provider_unavailable`: the provider could not be read, so no change was proposed;
+            `credential_rejected`: the provider refused the connection's credential, which is
+            now marked rejected on the connection (the one thing a preview records)
           content:
             application/json:
               schema: { type: object, properties: { detail: { $ref: "#/components/schemas/RemediationError" } } }
@@ -692,7 +696,10 @@ paths:
             application/json:
               schema: { type: object, properties: { detail: { $ref: "#/components/schemas/RemediationError" } } }
         "502":
-          description: "`correction_failed`: the provider refused or failed the write; the failure is audited"
+          description: >
+            `correction_failed`: the provider refused or failed the write; the failure is
+            audited. `credential_rejected`: the provider refused the connection's credential
+            itself; the attempt is audited as failed and the connection is marked rejected
           content:
             application/json:
               schema: { type: object, properties: { detail: { $ref: "#/components/schemas/RemediationError" } } }
@@ -1737,7 +1744,7 @@ components:
     RemediationError:
       type: object
       properties:
-        code: { type: string, enum: [plan_changed, content_unsafe, correction_failed, provider_unavailable] }
+        code: { type: string, enum: [plan_changed, content_unsafe, correction_failed, credential_rejected, provider_unavailable] }
         message: { type: string }
         plan: { allOf: [{ $ref: "#/components/schemas/CorrectionPlan" }], nullable: true, description: the new plan, with plan_changed }
         audit: { allOf: [{ $ref: "#/components/schemas/AuditEntry" }], nullable: true, description: the audited failure, with correction_failed / content_unsafe }
@@ -1790,14 +1797,17 @@ components:
       enum: [excluded, pending, running, succeeded, skipped, failed, cancelled]
     BulkExclusionReason:
       type: string
-      enum: [suppressed, not_failing, in_flight, read_only, pr_already_open, credential_unavailable, preview_failed, quota_reserve, not_found, over_limit]
+      enum: [suppressed, not_failing, in_flight, read_only, pr_already_open, credential_unavailable, credential_rejected, preview_failed, quota_reserve, not_found, over_limit]
     BulkOutcome:
       type: string
-      enum: [pr_opened, pr_reused, pr_already_open, in_flight, settings_applied, simulated, partial, plan_changed, content_unsafe, read_only, permission_revoked, permission_denied, finding_resolved, suppressed, connection_removed, repo_removed, credential_unavailable, rate_limited, quota_reserve, timeout, provider_error, interrupted, cancelled, error]
+      enum: [pr_opened, pr_reused, pr_already_open, in_flight, settings_applied, simulated, partial, plan_changed, content_unsafe, read_only, permission_revoked, permission_denied, finding_resolved, suppressed, connection_removed, repo_removed, credential_unavailable, credential_rejected, rate_limited, quota_reserve, timeout, provider_error, interrupted, cancelled, error]
       description: >-
         a target's last result. `settings_applied` and `pr_opened` are writes awaiting
         verification, never a pass. `timeout` means the provider did not answer: the change
         may have been accepted, and a retry surfaces it rather than writing twice.
+        `credential_rejected` means the provider refused the connection's credential itself
+        (the connection is marked rejected); that connection's remaining targets are deferred
+        with the same outcome, unsent.
     BulkError:
       type: object
       required: [code, message]
@@ -2031,6 +2041,7 @@ components:
       - fix_pr_limit
       - content_unsafe
       - credential_unavailable
+      - credential_rejected
       - correction_failed
       - hangar_unreachable
       - invalid_arguments

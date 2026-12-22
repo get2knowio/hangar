@@ -49,6 +49,13 @@ def _raise_if_rate_limited(resp: httpx.Response) -> None:
         raise ProviderRateLimited(f"Gitea rate limit: {resp.status_code}", retry_after)
 
 
+def _raise_if_credential_rejected(resp: httpx.Response) -> None:
+    """A write answered 401 was refused for the credential itself, not for this resource:
+    raise the neutral ProviderCredentialRejected, as :meth:`GiteaClient.get` does (#256)."""
+    if resp.status_code == 401:
+        raise ProviderCredentialRejected("Gitea rejected the access token (401)")
+
+
 def gitea_web_base(base_url: str | None) -> str:
     """The Gitea instance's browser host with no trailing slash."""
     return (base_url or "").rstrip("/")
@@ -101,10 +108,9 @@ class GiteaClient:
         _raise_if_rate_limited(resp)
         if resp.status_code == 404:
             return _NOT_FOUND
-        if resp.status_code == 401:
-            # Gitea answers 401 to a missing, expired or revoked token; a token that lacks a
-            # scope gets 403. 401 is the credential, not this resource (spec 013).
-            raise ProviderCredentialRejected("Gitea rejected the access token (401)")
+        # Gitea answers 401 to a missing, expired or revoked token; a token that lacks a
+        # scope gets 403. 401 is the credential, not this resource (spec 013).
+        _raise_if_credential_rejected(resp)
         if resp.status_code == 403:
             return _FORBIDDEN
         if resp.status_code == 204:
@@ -118,6 +124,7 @@ class GiteaClient:
         count_request()
         resp = await self._client.post(f"{self._base}{path}", json=json)
         _raise_if_rate_limited(resp)
+        _raise_if_credential_rejected(resp)
         resp.raise_for_status()
         return resp.json()
 
@@ -126,5 +133,6 @@ class GiteaClient:
         count_request()
         resp = await self._client.put(f"{self._base}{path}", json=json)
         _raise_if_rate_limited(resp)
+        _raise_if_credential_rejected(resp)
         resp.raise_for_status()
         return resp.json()

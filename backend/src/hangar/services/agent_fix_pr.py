@@ -325,7 +325,7 @@ async def _preview(
     """The spec-009 preview with the credential attached first (fail closed)."""
     from hangar.domain.remediation import RemediationService
     from hangar.persistence.crypto import CredentialEncryptionError, CredentialMissingError
-    from hangar.providers.base import ContentUnsafe
+    from hangar.providers.base import ContentUnsafe, ProviderCredentialRejected
     from hangar.providers.registry import provider_for
     from hangar.services.connections import attach_credential
 
@@ -344,6 +344,13 @@ async def _preview(
         )
     except ContentUnsafe as exc:
         return None, "content_unsafe: " + redact_detail(str(exc), limit=200)
+    except ProviderCredentialRejected:
+        # Recorded on the connection by spec 009's service, as reads are (#256).
+        return None, (
+            "credential_rejected: the provider refused this connection's credential (expired, "
+            "revoked or uninstalled), so no change was proposed; the operator must replace the "
+            "credential or reconnect"
+        )
     except (CredentialMissingError, CredentialEncryptionError):
         return None, (
             "credential_unavailable: Hangar has no usable credential for this connection, so "
@@ -643,6 +650,14 @@ async def open_fix_pr(
                 AgentErrorCode.content_unsafe,
                 "Hangar cannot edit the target file safely, so no pull request was opened.",
                 "Hand this finding to the operator.",
+            ) from None
+        if failed.credential_rejected:
+            raise _refuse(
+                502,
+                AgentErrorCode.credential_rejected,
+                "The provider refused this connection's credential (expired, revoked or "
+                "uninstalled), so no pull request was opened; the attempt is audited.",
+                "Ask the operator to replace the credential or reconnect; do not retry until then.",
             ) from None
         raise _refuse(
             502,
