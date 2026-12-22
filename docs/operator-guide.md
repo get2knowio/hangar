@@ -342,6 +342,7 @@ A repository's score is the share of the checks that apply to it which it passes
 
 ```text
 denominator = checks enabled in the policy − checks the repo suppresses in .hangar.json
+              − checks that do not apply to the repo
 score       = round((verified passes + simulated demo fixes) ÷ denominator × 100)
 coverage    = round((denominator − unknown) ÷ denominator × 100)
 ```
@@ -358,7 +359,17 @@ fresh read passes the check.
 loses a grant that 4 of its passing checks need: those 4 become `unknown` (missing permission). They stay in the
 denominator, so the score falls to round(20 ÷ 30 × 100) = **67%** and coverage to **80%**.
 
-**Example 3 — nothing to measure.** A repository that suppresses every enabled check has no
+**Example 3 — a check that does not apply.** A repository with no Dockerfile at its root has
+no base images to pin, so `pinned_deps` is *not applicable* there: it leaves the denominator
+instead of passing vacuously or failing. With 24 passes over 30 applicable checks before, the
+repository that also lacks a Dockerfile scores round(24 ÷ 29 × 100) = **83%**, and its
+breakdown reads `24 ÷ 29 scored · 1 not applicable`. A not-applicable check is never a pass.
+If the fact cannot be read (say the tree is refused), the check stays in the denominator as
+`unknown` (*applicability undetermined*). You can override applicability either way with a
+reason — Repo Detail → *Applicability…*, or the catalog's *Overrides…* for several repos;
+see [scoring.md → Applicability](scoring.md#applicability).
+
+**Example 4 — nothing to measure.** A repository that suppresses every enabled check has no
 score: the UI shows `—` *not measured* with the reason `all_suppressed`, never 100%.
 
 Fleet compliance is the mean of the measured repositories' scores. Every number can be traced
@@ -423,6 +434,11 @@ volume, and watch the migration log; Hangar writes its own pre-migration backup 
 migrates in one transaction. Going back is a restore of the pre-upgrade backup with the old
 image; starting an old image on a newer database is refused. Step by step:
 [operations/upgrade-rollback.md](operations/upgrade-rollback.md).
+
+Upgrading to the release with check applicability (spec 018) writes one install-wide
+score-history entry naming the seven checks that now count only where they apply, so the score
+changes it causes read as a rule change. Repositories show *awaiting the next sync* until their
+facts are first read; nothing is assumed before that.
 
 Read the CHANGELOG's **Upgrade notes** before moving from 0.3.11 to 0.4.0: the
 access-mode settings refuse configurations 0.3.11 accepted (for example

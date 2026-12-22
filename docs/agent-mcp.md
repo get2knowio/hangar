@@ -201,6 +201,14 @@ working when any of these happens:
   or `revision_superseded` (a webhook changed a determination after the last full read; the
   next read records the revision again). Settings, alerts and CI are repository state at the
   time of the read, not properties of a commit.
+- **Checks that do not apply** (spec 018). A check whose applicability rule does not hold for
+  the repository, or that an operator marked not applicable, is listed by
+  `hangar_list_findings` with `status: not_applicable` and its `applicability` (decision,
+  source, evidence, rule, override). It is in neither side of the score, is never a pass, has
+  no fix plan (`hangar_get_fix_plan` hands off to the operator, and an agent fix PR is refused
+  `not_fixable`), and `hangar_verify_fix` reports its verdict as `not_applicable` — the outcome
+  is then never `verified`. Applicability overrides are operator-only: no agent token reaches
+  `/api/v1/applicability/overrides`.
 - On demo connections the read is simulated, and every response says `simulated: true`.
 - If the provider is down or times out, the verification fails and the cached snapshot is
   left untouched. A live connection without a usable credential is never read anonymously.

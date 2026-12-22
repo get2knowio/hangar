@@ -143,6 +143,10 @@ one-shot into a standing control plane** — continuous visibility, a declarativ
   equivalent) is reported as `unknown` — never a fabricated pass or fail. A fix counts only
   when a fresh provider read passes it: a click, a merged PR or an accepted settings write is
   recorded as evidence, never as a pass (simulated fixes exist only on demo connections).
+  A check that does not fit a repository (no Dockerfile to pin, no releases to sign) is
+  **not applicable** there — out of the score, never a pass — decided from facts the sync
+  already reads, or by an operator override with a reason
+  ([docs/scoring.md](docs/scoring.md#applicability)).
 
 The **core concepts** are deliberately platform-neutral so GitHub and Gitea map onto the same
 vocabulary: a **Fleet** is the union of watched repos; a **Provider connection** is one
@@ -274,6 +278,11 @@ How suppressions are validated and re-evaluated, and how they change the score:
 
 This keeps the score meaningful: it reflects the checks you've actually decided *should* apply
 to a given repo, per repo, in version control — not a blanket global waiver.
+
+Suppression is distinct from **not applicable**: Hangar decides on its own that a check does
+not apply where the repository's facts say so (for example `pinned_deps` without a Dockerfile),
+and an operator can override that in Hangar with a reason. A suppression is your repo's own
+opt-out and always wins; see [docs/scoring.md](docs/scoring.md#applicability).
 
 ---
 

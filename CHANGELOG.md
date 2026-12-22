@@ -12,6 +12,42 @@ is the human-readable summary going forward.
 
 _Changes landing on `main` that have not yet been released._
 
+### Added — checks that do not apply to a repository leave its score (spec 018)
+
+- Seven checks now count only where they apply, decided from repository facts each sync
+  records: `pinned_deps` (a root Dockerfile), `actions_pinned_sha` and `dangerous_workflow`
+  (CI workflows), `release_health` and `signed_releases` (published releases), `lockfile` (a
+  root `package.json`, `pyproject.toml` or `Cargo.toml`) and `two_fa` (an organization owner).
+  Elsewhere they are **not applicable**: in neither the numerator nor the denominator, never a
+  pass, not remediable. Before, such a check passed vacuously or failed. Every other check is
+  unchanged.
+- A fact that cannot be read keeps the check applicable and `unknown` (new reason
+  `applicability_undetermined`), so lost access never raises a score. The facts come from reads
+  the sync already makes: **no new provider requests**.
+- Operators can override applicability either way per repo, with a required reason, from Repo
+  Detail (*Applicability…*) or the catalog (*Overrides…*), after a dry-run impact preview
+  (`/api/v1/applicability/overrides{,/preview,/clear,/clear/preview}`); each change is
+  recorded in the score history. Agent tokens cannot reach these endpoints.
+- Repo Detail shows not-applicable checks with their evidence and a *Repository facts* panel;
+  the breakdown reads `N ÷ D scored · K not applicable`; the catalog and `docs/checks.md` say
+  what each check *applies to*. Agents see `status: not_applicable` with the applicability
+  evidence, get no fix plan, and `hangar_verify_fix` reports `not_applicable`, never a pass.
+- Contract: new `not_applicable` in `Determination`, `FindingStatus`, `BulkExclusionReason`,
+  `BulkOutcome`, the verification status and `RemediationError.code` (`409`); new
+  `applicability_undetermined` (`UnknownReason`) and `none_applicable` (`UnmeasuredReason`);
+  `ScoreBreakdown` gains `not_applicable`, `not_applicable_ids`, `applicability_overrides` and
+  `preview_not_applicable`; Repo Detail gains `traits` and per-check `applicability`.
+
+#### Upgrade notes
+
+- Migration `f3b8d2a6c4e1` adds the facts and overrides columns and, on an install with a
+  stored policy, writes one install-wide score-history entry ("Applicability rules
+  introduced: …") so the score change reads as a rule change. Scores of repositories that
+  lacked a Dockerfile, workflows, releases or a manifest **rise** where those checks were
+  failing and **fall** where they passed vacuously. Until its next sync each repository shows
+  *awaiting the next sync*: nothing is assumed about facts that were never read. Downgrading
+  drops the facts and any overrides.
+
 ### Fixed — a fix the provider refuses for the credential marks the connection rejected (#256)
 
 - A remediation preview or write (settings patch or config PR), a bulk plan preview or bulk
