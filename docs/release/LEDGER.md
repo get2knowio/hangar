@@ -9,10 +9,10 @@ Ledger updated 2026-12-22 · schema 1
 | Status | Claims |
 |---|---|
 | verified | 10 |
-| unverified | 77 |
+| unverified | 78 |
 | failed | 0 |
 | contradicted | 3 |
-| total | 90 |
+| total | 91 |
 
 ### Current candidate
 
@@ -44,7 +44,7 @@ Ledger updated 2026-12-22 · schema 1
 
 _None._
 
-### Unverified (77)
+### Unverified (78)
 
 | Claim | Title | Owner | Missing proof | Follow-up |
 |---|---|---|---|---|
@@ -122,6 +122,7 @@ _None._
 | `GNG-PROMISES` | The announcement makes no promise the ledger does not verify | @pofallon | Today all 12 claim-marked promises in the draft name unverified claims; each must be proven or removed before announcing (#251). | #251 |
 | `SYNC-REQUEST-BUDGET` | Each repository's sync costs a bounded, pinned number of provider requests | @pofallon | A real-provider measurement (#225): the per-repository cost and its per-endpoint split against a real GitHub organization and a real Gitea instance across several unchanged cycles, whether GitHub charges its 304 answers, and whether real branch-protection bodies always state required_signatures. Only respx-mocked providers stand behind the GitHub figures. The Gitea figures were also measured by the gitea-live CI job against a fresh gitea/gitea:1.24.6 container (scripts/qualify/gitea_request_cost.py; run https://github.com/get2knowio/hangar/actions/runs/49971175647 at 49b46e43feb7737650bc1834e816f8a3fa8a7025: typical 8 then 6 unchanged, empty 7, topics carried in the repository body), matching the mocked counts; like the other gitea-live runs that is not an operator's instance and carries no image digest, so it is not recorded as evidence here. ETags and remembered trees and texts are still memory-only, so a restart pays the first-read cost. | #225, #226 |
 | `CONNECT-CREDENTIAL-STATE-READS` | Every provider read records a refused credential, agents see it, and changes are audited | @pofallon | A real run per path (#239) in which a real token is revoked (and an App uninstalled) while an agent verifies and an operator checks a remediation, showing the rejected state, the verification outcome and the audit entries. Only respx and scripted providers stand in for the providers here. | #239 |
+| `CONNECT-CREDENTIAL-STATE-WRITES` | A fix preview or write the provider refuses for the credential is a connection state, never a written fix | @pofallon | A real run per path (#239) in which a real token is revoked (and an App uninstalled) while an operator previews and applies a fix, a bulk run writes, and an agent opens a fix PR, showing the rejected state, each path's credential_rejected result and the audit entries. Only respx (the real GitHub adapter and Gitea client) and scripted providers stand in for the providers here. | #239 |
 | `CHECK-DEPENDENCY-GRAPH` | Hangar detects a GitHub repository whose dependency graph is disabled | @pofallon | A real sync against a public repository with the dependency graph disabled (fail, with the captured 403 body), the same repository after enabling it (pass, and no stale 304 pass after disabling again), get2knowio/remo, and a private repository without Advanced Security (unknown) — #255. Only respx stands in for GitHub here; the disabled-graph response has never been observed. | #255 |
 | `CATALOG-VERSIONS` | New checks enter as preview and change no score until an operator accepts them | @pofallon | An upgrade of a real install from the previous release image (stored policy without catalog_version) to a candidate that includes #263: every repo score unchanged after the upgrade, readme_badges and dependency_graph shown as preview, then an accept at install scope and one at repo scope in the packaged UI, with the impact preview matching the scores that follow. Only hermetic tests have run. | #263 |
 | `CHECK-README-BADGES` | Hangar checks a README badge block against its own findings | @pofallon | A real sync of get2knowio/hangar (expected pass) and of a repository without a badge block (expected fail) on GitHub, and one Gitea repository; only respx and in-process tests stand in for the providers. | #263 |
@@ -2231,6 +2232,19 @@ Rule: Announcement is blocked while any gating claim is not verified. Scope may 
   - `backend/tests/integration/test_credential_state_followups.py` [mocked]
   - `backend/tests/unit/test_agent_contract_sync.py` [mocked]: test_agent_schemas_in_the_contract_match_the_server_models
 - Missing proof: A real run per path (#239) in which a real token is revoked (and an App uninstalled) while an agent verifies and an operator checks a remediation, showing the rejected state, the verification outcome and the audit entries. Only respx and scripted providers stand in for the providers here.
+- Follow-up: #239
+
+### CONNECT-CREDENTIAL-STATE-WRITES — A fix preview or write the provider refuses for the credential is a connection state, never a written fix
+
+- Status: **unverified** · Owner: @pofallon · Role: security
+- Source: #256 (after #210, #252, #257)
+- Traces: SC-004
+- Claim: When GitHub or Gitea refuses a connection's credential (401, or a refused GitHub App installation-token mint) during a remediation preview or write (settings patch or config PR), a bulk plan preview or bulk target write, or an agent fix-PR preview or write, the connection is marked rejected through the same service path, replaced-in-flight guard and system audit entry as reads. The operator API answers 502 credential_rejected and audits the attempt as failed; a bulk target ends failed/credential_rejected (or is excluded credential_rejected at planning) and the connection's remaining targets are deferred unsent; the agent plan reason and the fix-PR error code are credential_rejected. Nothing is reported as written. A preview or write the provider accepts clears a recorded refusal; a deep link or report, a rate limit, an outage or a 403 on one resource changes nothing. No response, target detail or audit entry carries the credential or the provider's error body.
+- Journey: An operator's token is revoked while a bulk fix runs: the first target of that connection fails credential_rejected, the rest are deferred unsent, the card shows Credential rejected with a system audit entry; the operator replaces the credential, retries, and the accepted writes clear the state.
+- Implementation: `backend/src/hangar/domain/remediation.py`, `backend/src/hangar/providers/github/adapter.py`, `backend/src/hangar/providers/gitea/client.py`, `backend/src/hangar/api/repos.py`, `backend/src/hangar/services/fleet_remediation.py`, `backend/src/hangar/services/agent_fix_pr.py`, `backend/src/hangar/services/connections.py`
+- Existing tests:
+  - `backend/tests/integration/test_credential_rejected_writes.py` [mocked]
+- Missing proof: A real run per path (#239) in which a real token is revoked (and an App uninstalled) while an operator previews and applies a fix, a bulk run writes, and an agent opens a fix PR, showing the rejected state, each path's credential_rejected result and the audit entries. Only respx (the real GitHub adapter and Gitea client) and scripted providers stand in for the providers here.
 - Follow-up: #239
 
 ### CHECK-DEPENDENCY-GRAPH — Hangar detects a GitHub repository whose dependency graph is disabled

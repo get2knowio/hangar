@@ -3379,6 +3379,33 @@ names = ["test_agent_schemas_in_the_contract_match_the_server_models"]
 class = "mocked"
 
 [[claim]]
+id = "CONNECT-CREDENTIAL-STATE-WRITES"
+title = "A fix preview or write the provider refuses for the credential is a connection state, never a written fix"
+claim = "When GitHub or Gitea refuses a connection's credential (401, or a refused GitHub App installation-token mint) during a remediation preview or write (settings patch or config PR), a bulk plan preview or bulk target write, or an agent fix-PR preview or write, the connection is marked rejected through the same service path, replaced-in-flight guard and system audit entry as reads. The operator API answers 502 credential_rejected and audits the attempt as failed; a bulk target ends failed/credential_rejected (or is excluded credential_rejected at planning) and the connection's remaining targets are deferred unsent; the agent plan reason and the fix-PR error code are credential_rejected. Nothing is reported as written. A preview or write the provider accepts clears a recorded refusal; a deep link or report, a rate limit, an outage or a 403 on one resource changes nothing. No response, target detail or audit entry carries the credential or the provider's error body."
+source = "#256 (after #210, #252, #257)"
+sc = ["SC-004"]
+journey = "An operator's token is revoked while a bulk fix runs: the first target of that connection fails credential_rejected, the rest are deferred unsent, the card shows Credential rejected with a system audit entry; the operator replaces the credential, retries, and the accepted writes clear the state."
+owner = "@pofallon"
+role = "security"
+implementation = [
+  "backend/src/hangar/domain/remediation.py",
+  "backend/src/hangar/providers/github/adapter.py",
+  "backend/src/hangar/providers/gitea/client.py",
+  "backend/src/hangar/api/repos.py",
+  "backend/src/hangar/services/fleet_remediation.py",
+  "backend/src/hangar/services/agent_fix_pr.py",
+  "backend/src/hangar/services/connections.py",
+]
+missing_proof = "A real run per path (#239) in which a real token is revoked (and an App uninstalled) while an operator previews and applies a fix, a bulk run writes, and an agent opens a fix PR, showing the rejected state, each path's credential_rejected result and the audit entries. Only respx (the real GitHub adapter and Gitea client) and scripted providers stand in for the providers here."
+status = "unverified"
+follow_up = ["#239"]
+
+[[claim.tests]]
+path = "backend/tests/integration/test_credential_rejected_writes.py"
+names = []
+class = "mocked"
+
+[[claim]]
 id = "CHECK-DEPENDENCY-GRAPH"
 title = "Hangar detects a GitHub repository whose dependency graph is disabled"
 claim = "The dependency_graph check (Supply chain, deep-link tier) reads GitHub's dependency-review compare endpoint for the default-branch head against itself with the contents: read grant: 200 passes; a 403 naming the dependency graph on a public, non-fork repository fails; a 403 on a private or forked repository, a permission 403, an empty default branch, a 404 or any other answer is unknown with its reason. It is never inferred from dep_review or dependabot_alerts, its fix deep-links to the repository's security settings, and Gitea reports it unknown (unavailable)."

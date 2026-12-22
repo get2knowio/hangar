@@ -60,6 +60,8 @@ class AgentErrorCode(StrEnum):
     fix_pr_limit = "fix_pr_limit"
     content_unsafe = "content_unsafe"
     credential_unavailable = "credential_unavailable"
+    # The provider refused the connection's credential on a fix-PR write (#256).
+    credential_rejected = "credential_rejected"
     correction_failed = "correction_failed"
     # Raised by the stdio adapter itself, never by Hangar.
     hangar_unreachable = "hangar_unreachable"
