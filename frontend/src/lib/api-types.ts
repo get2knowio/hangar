@@ -403,12 +403,15 @@ export interface paths {
                                 id?: string;
                                 label?: string;
                                 fail_count?: number;
+                                /** @description repos the check does not apply to (spec 018) */
+                                not_applicable_count?: number;
                             }[];
                             /** @description checks in preview under the policy (issue #263) — evaluated and shown, never scored; not matrix columns. `fail_count` keeps their failures visible. */
                             preview_checks?: {
                                 id?: string;
                                 label?: string;
                                 fail_count?: number;
+                                not_applicable_count?: number;
                             }[];
                             rows: {
                                 repo_id?: string;
@@ -765,6 +768,238 @@ export interface paths {
                 };
                 /** @description Unknown check or repo */
                 404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/applicability/overrides/preview": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Dry run of an applicability override (spec 018): which named repos' scores change, and by how much, if the check is set to apply or not to apply to them. Changes nothing. Operator-only (not on the agent API). */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["OverrideRequest"];
+                };
+            };
+            responses: {
+                /** @description The impact */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["OverrideImpact"];
+                    };
+                };
+                /** @description `unknown_check` or `repo_not_found` */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            detail?: components["schemas"]["OverrideError"];
+                        };
+                    };
+                };
+                /** @description a blank or over-long reason, no or more than 500 repos, or `no_rule` (`applies` on a check that has no applicability rule) */
+                422: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/applicability/overrides": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Set an applicability override on each named repo, with a stated reason (spec 018). One score-history entry per repo whose stored override changed. Stored per (connection, repo, check); a sync never writes or drops it. All or nothing: a named repo removed after the impact was computed answers `404 repo_not_found` and nothing is written. */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["OverrideRequest"];
+                };
+            };
+            responses: {
+                /** @description Applied */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["OverrideResult"];
+                    };
+                };
+                /** @description `unknown_check` or `repo_not_found` */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            detail?: components["schemas"]["OverrideError"];
+                        };
+                    };
+                };
+                /** @description a blank or over-long reason, no or more than 500 repos, or `no_rule` (`applies` on a check that has no applicability rule) */
+                422: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/applicability/overrides/clear/preview": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Dry run of clearing an applicability override (the derived decision returns). Changes nothing. */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["ClearOverrideRequest"];
+                };
+            };
+            responses: {
+                /** @description The impact (`decision: cleared`) */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["OverrideImpact"];
+                    };
+                };
+                /** @description `unknown_check` or `repo_not_found` */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            detail?: components["schemas"]["OverrideError"];
+                        };
+                    };
+                };
+                /** @description a blank or over-long reason, no or more than 500 repos, or `no_rule` (`applies` on a check that has no applicability rule) */
+                422: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/applicability/overrides/clear": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Clear an applicability override on each named repo; the derived decision returns at once, without a sync. A repo with no override for the check is a no-op (no history entry). */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["ClearOverrideRequest"];
+                };
+            };
+            responses: {
+                /** @description Applied */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["OverrideResult"];
+                    };
+                };
+                /** @description `unknown_check` or `repo_not_found` */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            detail?: components["schemas"]["OverrideError"];
+                        };
+                    };
+                };
+                /** @description a blank or over-long reason, no or more than 500 repos, or `no_rule` (`applies` on a check that has no applicability rule) */
+                422: {
                     headers: {
                         [name: string]: unknown;
                     };
@@ -1495,7 +1730,7 @@ export interface paths {
                     };
                     content?: never;
                 };
-                /** @description `content_unsafe`: the existing file cannot be edited safely, so no change is proposed (never a replacement); or the connection's credential is unusable. */
+                /** @description `content_unsafe`: the existing file cannot be edited safely, so no change is proposed (never a replacement); or the connection's credential is unusable; `not_applicable`: the check does not apply to this repository (spec 018), so nothing is proposed and the provider is not read. */
                 409: {
                     headers: {
                         [name: string]: unknown;
@@ -1598,7 +1833,7 @@ export interface paths {
                         };
                     };
                 };
-                /** @description `plan_changed` (the change differs from the consented preview; `plan` is the new one), or `content_unsafe` (the existing file cannot be edited safely; audited as failed) */
+                /** @description `plan_changed` (the change differs from the consented preview; `plan` is the new one), `content_unsafe` (the existing file cannot be edited safely; audited as failed), or `not_applicable` (the check does not apply to this repository, spec 018; nothing is written and no audit entry is recorded) */
                 409: {
                     headers: {
                         [name: string]: unknown;
@@ -2661,27 +2896,35 @@ export interface components {
          */
         Tone: "pass" | "warn" | "fail" | "unknown" | "neutral";
         /**
-         * @description why a check is `unknown` (spec 004): the connection lacks the grant or got a 403; the platform has no such feature; the read could not decide; or no detector reported the check (never a pass by omission).
+         * @description why a check is `unknown` (spec 004): the connection lacks the grant or got a 403; the platform has no such feature; the read could not decide; or no detector reported the check (never a pass by omission). `applicability_undetermined` (spec 018): whether the check applies could not be determined (the repository fact it rests on was unreadable); the check stays in the denominator. `override_without_subject` (spec 018): an operator override says the check applies but the repository's facts say it has nothing for the check to inspect (e.g. no Dockerfile), so no pass is shown.
          * @enum {string}
          */
-        UnknownReason: "missing_permission" | "unavailable" | "undeterminable" | "not_evaluated";
+        UnknownReason: "missing_permission" | "unavailable" | "undeterminable" | "not_evaluated" | "applicability_undetermined" | "override_without_subject";
         /**
-         * @description what a finding's status rests on. `remediated` is a SIMULATED fix on a demo connection that no provider read has confirmed — counted in the numerator, never a verified pass. A live connection never yields `remediated` (spec 009).
+         * @description what a finding's status rests on. `remediated` is a SIMULATED fix on a demo connection that no provider read has confirmed — counted in the numerator, never a verified pass. A live connection never yields `remediated` (spec 009). `not_applicable` (spec 018): the check does not apply to this repository (derived from repository facts or set by an operator override); in neither the numerator nor the denominator, never a pass.
          * @enum {string}
          */
-        Determination: "verified_pass" | "remediated" | "pending" | "working" | "fail" | "unknown" | "suppressed";
+        Determination: "verified_pass" | "remediated" | "pending" | "working" | "fail" | "unknown" | "suppressed" | "not_applicable";
         /**
-         * @description why a score is null rather than a percentage (never a misleading 100 or 0)
+         * @description why a score is null rather than a percentage (never a misleading 100 or 0). `none_applicable` (spec 018): every scored check is suppressed or does not apply, at least one does not apply. `awaiting_evaluation` also covers a snapshot taken before repository facts were recorded (re-evaluated on the next sync).
          * @enum {string}
          */
-        UnmeasuredReason: "no_enabled_checks" | "all_suppressed" | "nothing_determined" | "awaiting_evaluation" | "no_repos" | "no_measured_repos";
+        UnmeasuredReason: "no_enabled_checks" | "all_suppressed" | "none_applicable" | "nothing_determined" | "awaiting_evaluation" | "no_repos" | "no_measured_repos";
         /** @description how a repo's figure is made — numerator ÷ denominator, plus coverage (spec 004) */
         ScoreBreakdown: {
             /** @description checks the policy enables */
             enabled: number;
             /** @description enabled checks opted out via .hangar.json */
             suppressed: number;
-            /** @description enabled − suppressed */
+            /** @description enabled checks that do not apply to this repo (spec 018) — in neither the numerator nor the denominator, never a pass */
+            not_applicable: number;
+            /** @description the scored checks that do not apply */
+            not_applicable_ids: string[];
+            /** @description scored checks whose applicability an operator override decided */
+            applicability_overrides: string[];
+            /** @description preview checks that do not apply to this repo */
+            preview_not_applicable: number;
+            /** @description enabled − suppressed − not_applicable */
             denominator: number;
             /** @description verified_pass + remediated */
             numerator: number;
@@ -2724,10 +2967,10 @@ export interface components {
             best_tier_label?: string;
         };
         /**
-         * @description effective status incl. remediation overlay (FR-005, FR-005a). `suppressed` = the repo opted out of this check via its committed `.hangar.json`; it is excluded from the score denominator and never shown as a fabricated pass.
+         * @description effective status incl. remediation overlay (FR-005, FR-005a). `suppressed` = the repo opted out of this check via its committed `.hangar.json`; it is excluded from the score denominator and never shown as a fabricated pass. `not_applicable` (spec 018) = the check does not apply to this repo; excluded likewise, never a pass.
          * @enum {string}
          */
-        FindingStatus: "pass" | "fail" | "unknown" | "pending" | "working" | "suppressed";
+        FindingStatus: "pass" | "fail" | "unknown" | "pending" | "working" | "suppressed" | "not_applicable";
         RepoRow: {
             id?: string;
             /** @description owning connection — used to address the repo connection-scoped */
@@ -2768,8 +3011,15 @@ export interface components {
             repo_accepted_count?: number;
             has_target?: boolean;
             target?: number | null;
+            /** @description repos where it passes — a repo the check does not apply to is never counted */
             pass_count?: number;
             repo_count?: number;
+            /** @description which repositories the check applies to (spec 018); null = every repository */
+            applies_when?: components["schemas"]["ApplicabilityRule"] | null;
+            /** @description repos the check does not apply to */
+            not_applicable_count?: number;
+            /** @description repos with an operator applicability override for the check */
+            override_count?: number;
             observations?: components["schemas"]["CheckObservation"][];
             /**
              * @description Canonical reference for the rule (tool/spec/docs), or null when it has no external reference.
@@ -3134,7 +3384,7 @@ export interface components {
         AuditOutcome: "pr_opened" | "pr_reused" | "settings_applied" | "partial" | "failed" | "pr_open" | "pr_merged" | "pr_closed" | "verified" | "not_verified" | "verification_unavailable" | "provider_unavailable" | "deep_link" | "reported" | "simulated";
         RemediationError: {
             /** @enum {string} */
-            code?: "plan_changed" | "content_unsafe" | "correction_failed" | "credential_rejected" | "provider_unavailable";
+            code?: "plan_changed" | "content_unsafe" | "correction_failed" | "credential_rejected" | "provider_unavailable" | "not_applicable";
             message?: string;
             /** @description the new plan */
             plan?: components["schemas"]["CorrectionPlan"] | null;
@@ -3189,12 +3439,12 @@ export interface components {
         /** @enum {string} */
         BulkTargetState: "excluded" | "pending" | "running" | "succeeded" | "skipped" | "failed" | "cancelled";
         /** @enum {string} */
-        BulkExclusionReason: "suppressed" | "not_failing" | "in_flight" | "read_only" | "pr_already_open" | "credential_unavailable" | "credential_rejected" | "preview_failed" | "quota_reserve" | "not_found" | "over_limit";
+        BulkExclusionReason: "suppressed" | "not_failing" | "in_flight" | "read_only" | "pr_already_open" | "credential_unavailable" | "credential_rejected" | "preview_failed" | "quota_reserve" | "not_found" | "over_limit" | "not_applicable";
         /**
-         * @description a target's last result. `settings_applied` and `pr_opened` are writes awaiting verification, never a pass. `timeout` means the provider did not answer: the change may have been accepted, and a retry surfaces it rather than writing twice. `credential_rejected` means the provider refused the connection's credential itself (the connection is marked rejected); that connection's remaining targets are deferred with the same outcome, unsent.
+         * @description a target's last result. `not_applicable`: at execution the check no longer applies to the repository (spec 018), so nothing was written. `settings_applied` and `pr_opened` are writes awaiting verification, never a pass. `timeout` means the provider did not answer: the change may have been accepted, and a retry surfaces it rather than writing twice. `credential_rejected` means the provider refused the connection's credential itself (the connection is marked rejected); that connection's remaining targets are deferred with the same outcome, unsent.
          * @enum {string}
          */
-        BulkOutcome: "pr_opened" | "pr_reused" | "pr_already_open" | "in_flight" | "settings_applied" | "simulated" | "partial" | "plan_changed" | "content_unsafe" | "read_only" | "permission_revoked" | "permission_denied" | "finding_resolved" | "suppressed" | "connection_removed" | "repo_removed" | "credential_unavailable" | "credential_rejected" | "rate_limited" | "quota_reserve" | "timeout" | "provider_error" | "interrupted" | "cancelled" | "error";
+        BulkOutcome: "pr_opened" | "pr_reused" | "pr_already_open" | "in_flight" | "settings_applied" | "simulated" | "partial" | "plan_changed" | "content_unsafe" | "read_only" | "permission_revoked" | "permission_denied" | "finding_resolved" | "suppressed" | "connection_removed" | "repo_removed" | "credential_unavailable" | "credential_rejected" | "rate_limited" | "quota_reserve" | "timeout" | "provider_error" | "interrupted" | "cancelled" | "error" | "not_applicable";
         BulkError: {
             /** @enum {string} */
             code: "not_found" | "not_bulk_eligible" | "check_disabled" | "bulk_run_active" | "invalid_state" | "plan_expired" | "nothing_to_do" | "bulk_writes_disabled";
@@ -3290,7 +3540,7 @@ export interface components {
             } | null;
             verification?: {
                 /** @enum {string} */
-                status?: "verified_pass" | "still_failing" | "unknown" | "suppressed" | "unavailable";
+                status?: "verified_pass" | "still_failing" | "unknown" | "suppressed" | "unavailable" | "not_applicable";
                 /** Format: date-time */
                 verified_at?: string | null;
                 /** @description the observed revision the verifying read evaluated */
@@ -3325,9 +3575,11 @@ export interface components {
             freshness?: components["schemas"]["RepoFreshness"];
             /**
              * @description display only — logic reads `score`
-             * @example 14/21 scored · 2 suppressed
+             * @example 14/21 scored · 2 suppressed · 1 not applicable
              */
             pass_count?: string;
+            /** @description every repository fact (spec 018), in `RepoTrait` order, as observed at the last sync; `value: null` with evidence "Awaiting re-evaluation on the next sync" for a snapshot taken before facts were recorded */
+            traits?: components["schemas"]["TraitFact"][];
             /** @description checks this repo opted out of via .hangar.json (excluded from the score denominator) */
             suppressed_count?: number;
             open_prs?: number;
@@ -3385,10 +3637,59 @@ export interface components {
                      */
                     accepted_scope?: "repo" | null;
                     introduced_in?: number;
+                    applicability?: components["schemas"]["CheckApplicability"];
                 }[];
             }[];
-            /** @description changes to the set of checks this repo is scored on, newest first (issue #263) */
+            /** @description changes to the set of checks this repo is scored on, newest first (issue #263) — including applicability overrides and rule introductions (spec 018) */
             score_history?: components["schemas"]["ScoreSetEvent"][];
+        };
+        /** @description one repository fact as observed at the last sync (spec 018) */
+        TraitFact: {
+            id: components["schemas"]["RepoTrait"];
+            /** @example Has a Dockerfile */
+            label: string;
+            description: string;
+            /** @description null = could not be determined */
+            value: boolean | null;
+            /** @example No Dockerfile in the tree at abc1234 */
+            evidence: string;
+            reason: components["schemas"]["UnknownReason"] | null;
+        };
+        OverrideRequest: {
+            check_id: string;
+            /** @enum {string} */
+            decision: "applies" | "not_applicable";
+            /** @description required; blank after trimming is refused (422) */
+            reason: string;
+            repos: components["schemas"]["RepoRef"][];
+        };
+        ClearOverrideRequest: {
+            check_id: string;
+            repos: components["schemas"]["RepoRef"][];
+        };
+        /** @description what setting or clearing an applicability override does to each named repo's score (spec 018) */
+        OverrideImpact: {
+            check_id: string;
+            /** @enum {string} */
+            decision: "applies" | "not_applicable" | "cleared";
+            repo_count: number;
+            /** @description repos whose scored set changes */
+            affected_count: number;
+            /** @description repos whose score changes */
+            changed_count: number;
+            repos: components["schemas"]["RepoImpact"][];
+            fleet_before: components["schemas"]["FleetFigure"];
+            fleet_after: components["schemas"]["FleetFigure"];
+        };
+        OverrideResult: {
+            impact: components["schemas"]["OverrideImpact"];
+            /** @description one per repo whose stored override changed */
+            events: components["schemas"]["ScoreSetEvent"][];
+        };
+        OverrideError: {
+            /** @enum {string} */
+            code: "unknown_check" | "repo_not_found" | "no_rule" | "blank_reason" | "reason_too_long" | "no_repos" | "too_many_repos";
+            message: string;
         };
         /** @description The ``detail`` of every agent-facing error: what happened and what to do next. */
         AgentError: {
@@ -3425,6 +3726,8 @@ export interface components {
              * @default null
              */
             untrusted_suppression_reason: string | null;
+            /** @description whether the check applies to this repository, why, and the source */
+            applicability: components["schemas"]["CheckApplicability"];
         };
         /**
          * @description What an agent token may do; ``fix:pr`` (spec 012) is the only, opt-in, write scope.
@@ -3471,6 +3774,34 @@ export interface components {
             expires_at: string;
             tools: string[];
         };
+        /** @enum {string} */
+        ApplicabilityDecision: "applies" | "not_applicable" | "undetermined";
+        /** @description An operator's per-(connection, repo, check) applicability decision, with its reason. */
+        ApplicabilityOverride: {
+            /** @enum {string} */
+            decision: "applies" | "not_applicable";
+            reason: string;
+            by: string;
+            /** Format: date-time */
+            at: string;
+        };
+        /** @description Which repositories a catalog check applies to: any one named fact being true (data). */
+        ApplicabilityRule: {
+            any_of: components["schemas"]["RepoTrait"][];
+            description: string;
+        };
+        /** @enum {string} */
+        ApplicabilitySource: "universal" | "derived" | "operator";
+        /** @description Whether a check applies to one repository (spec 018), computed at read time. */
+        CheckApplicability: {
+            decision: components["schemas"]["ApplicabilityDecision"];
+            /** @description universal (no rule), derived (from repository facts) or operator (override) */
+            source: components["schemas"]["ApplicabilitySource"];
+            evidence: string;
+            reason: components["schemas"]["UnknownReason"] | null;
+            rule: components["schemas"]["ApplicabilityRule"] | null;
+            override: components["schemas"]["ApplicabilityOverride"] | null;
+        };
         CheckRef: {
             id: string;
             label: string;
@@ -3478,7 +3809,7 @@ export interface components {
             doc_url: string | null;
         };
         /** @enum {string} */
-        CheckVerdict: "verified_pass" | "still_failing" | "unknown" | "suppressed" | "unconfirmed";
+        CheckVerdict: "verified_pass" | "still_failing" | "unknown" | "suppressed" | "not_applicable" | "unconfirmed";
         CheckVerification: {
             check_id: string;
             before: components["schemas"]["DeterminationView"];
@@ -3517,6 +3848,11 @@ export interface components {
             remediated: number;
             /** @default 0 */
             verified_pass: number;
+            /**
+             * @description the check does not apply to this repository; not scored, never a pass
+             * @default 0
+             */
+            not_applicable: number;
         };
         DeterminationView: {
             determination: components["schemas"]["Determination"];
@@ -3677,6 +4013,13 @@ export interface components {
             connection_id: string;
             repo_id: string;
         };
+        /**
+         * @description A provider-neutral fact about one repository, derived by the adapters from reads the
+         *     sync already makes (spec 018). A catalog check's applicability rule names these; the
+         *     domain says what each fact means, an adapter says how it was observed (Constitution I).
+         * @enum {string}
+         */
+        RepoTrait: "has_dockerfile" | "has_workflows" | "publishes_releases" | "package_manifest" | "org_owned";
         ResolveBody: {
             remote_url: string;
             /** @default null */

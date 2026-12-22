@@ -46,6 +46,7 @@ vi.mock("../../src/lib/api", () => ({
   useCatalog: () => ({ data: catalogData.current, isLoading: false, isError: false, refetch: vi.fn() }),
   usePolicyPatch: () => ({ mutate: vi.fn() }),
   useScoreHistory: () => ({ data: { events: [] } }),
+  useScorecard: () => ({ data: { rows: [] } }),
 }));
 
 import { Catalog } from "../../src/screens/Catalog";

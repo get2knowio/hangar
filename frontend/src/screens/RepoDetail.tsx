@@ -1,7 +1,9 @@
 /* Repo drill-down (/repos/:connectionId/:id) — header, activity strip, grouped policy checks with the
    remediation control + remediation-pending overlay (Story 3; FR-005a, FR-011–FR-018). Preview
    checks (issue #263) are shown, labelled "Preview · not scored", and can be accepted into this
-   repo's own score — or withdrawn from it — after an impact preview. */
+   repo's own score — or withdrawn from it — after an impact preview. A check that does not
+   apply to this repo (spec 018) is shown as "Not applicable" with the facts or the operator
+   override behind it; the operator can override applicability either way, with a reason. */
 
 import { useEffect, useState } from "react";
 import { Link, useLocation, useNavigate, useParams } from "react-router-dom";
@@ -12,10 +14,11 @@ import {
   ScoreHistory,
   acceptanceButtonStyle,
 } from "../components/CheckAcceptance";
+import { ApplicabilityChip, OverrideDialog } from "../components/ApplicabilityOverride";
 import { ErrorState } from "../components/ErrorState";
 import { RemediationControl, RemediationStatus } from "../components/RemediationControl";
 import { TierBadge } from "../components/widgets";
-import { useRepoDetail } from "../lib/api";
+import { type CheckApplicability, type TraitFact, useRepoDetail } from "../lib/api";
 import {
   ciViz,
   determinationLabel,
@@ -43,6 +46,11 @@ export function RepoDetail() {
   const { data, isLoading, isError, error, refetch } = useRepoDetail(connectionId, id);
   const { hash, key: locationKey } = useLocation();
   const [accepting, setAccepting] = useState<{ title: string; plan: AcceptancePlan } | null>(null);
+  const [overriding, setOverriding] = useState<{
+    checkId: string;
+    label: string;
+    existing: CheckApplicability["override"];
+  } | null>(null);
 
   // Deep link to one check (`#check-<id>`, used by the first-run guide): once the checks have
   // rendered, bring that row into view and move focus to it, so a reload or a shared link lands
@@ -234,6 +242,7 @@ export function RepoDetail() {
                         {determinationLabel(c.determination, c.unknown_reason)}
                       </span>
                       {c.scored === false && <PreviewChip />}
+                      <ApplicabilityChip applicability={c.applicability} />
                       {c.accepted_scope === "repo" && (
                         <PreviewChip label="Preview · accepted for this repo" />
                       )}
@@ -247,6 +256,7 @@ export function RepoDetail() {
                       </Link>
                     </div>
                     <div style={{ fontSize: 11, color: "var(--muted)", marginTop: 2 }}>{c.evidence}</div>
+                    <ApplicabilityDetail applicability={c.applicability} />
                     <RemediationStatus check={c} />
                   </div>
                   {c.policy_state === "preview" && (
@@ -283,13 +293,40 @@ export function RepoDetail() {
                       {c.accepted_scope === "repo" ? "Withdraw…" : "Accept for this repo…"}
                     </button>
                   )}
-                  <RemediationControl connectionId={connectionId!} repoId={data.id!} check={c} />
+                  {(c.applicability?.rule || c.applicability?.override) && (
+                    <button
+                      type="button"
+                      style={{
+                        ...acceptanceButtonStyle,
+                        padding: "4px 10px",
+                        fontSize: 11,
+                        background: "var(--surface-2)",
+                        color: "var(--fg)",
+                        border: "1px solid var(--border)",
+                      }}
+                      aria-label={`Applicability of ${c.label} on this repo`}
+                      onClick={() =>
+                        setOverriding({
+                          checkId: c.id!,
+                          label: c.label ?? c.id!,
+                          existing: c.applicability?.override ?? null,
+                        })
+                      }
+                    >
+                      Applicability…
+                    </button>
+                  )}
+                  {c.status !== "not_applicable" && (
+                    <RemediationControl connectionId={connectionId!} repoId={data.id!} check={c} />
+                  )}
                 </div>
               );
             })}
           </div>
         </div>
       ))}
+
+      <RepositoryFacts traits={data.traits ?? []} />
 
       <div style={{ fontSize: 11, fontWeight: 700, textTransform: "uppercase", letterSpacing: "0.06em", color: "var(--muted)", margin: "22px 0 8px" }}>
         Score history
@@ -303,7 +340,74 @@ export function RepoDetail() {
       {accepting && (
         <AcceptanceDialog title={accepting.title} plan={accepting.plan} onClose={() => setAccepting(null)} />
       )}
+      {overriding && (
+        <OverrideDialog
+          checkId={overriding.checkId}
+          label={overriding.label}
+          repos={[{ connection_id: connectionId!, repo_id: data.id! }]}
+          existing={overriding.existing}
+          onClose={() => setOverriding(null)}
+        />
+      )}
     </div>
+  );
+}
+
+/** Why a check applies or not: the rule and the facts behind a derived answer, or the
+    operator's override with its reason (spec 018). Universal checks show nothing. */
+function ApplicabilityDetail({ applicability }: { applicability: CheckApplicability | undefined }) {
+  if (!applicability || applicability.source === "universal") return null;
+  const o = applicability.override;
+  return (
+    <div data-testid="applicability-detail" style={{ fontSize: 11, color: "var(--muted)", marginTop: 2 }}>
+      {o ? (
+        <>
+          Operator override by {o.by}: “{o.reason}”
+          {applicability.rule ? ` · rule: ${applicability.rule.description}` : ""}
+        </>
+      ) : (
+        <>
+          {applicability.rule ? `Applies to: ${applicability.rule.description}. ` : ""}
+          {applicability.evidence}
+        </>
+      )}
+    </div>
+  );
+}
+
+/** The repository facts observed at the last sync, which decide where rule-bearing checks
+    apply (spec 018). An undetermined fact is shown as such, never as true or false. */
+function RepositoryFacts({ traits }: { traits: TraitFact[] }) {
+  if (traits.length === 0) return null;
+  return (
+    <>
+      <div style={{ fontSize: 11, fontWeight: 700, textTransform: "uppercase", letterSpacing: "0.06em", color: "var(--muted)", margin: "22px 0 8px" }}>
+        Repository facts
+      </div>
+      <ul
+        data-testid="repository-facts"
+        style={{ margin: 0, padding: 0, listStyle: "none", border: "1px solid var(--border)", borderRadius: 8, background: "var(--surface)" }}
+      >
+        {traits.map((t) => (
+          <li
+            key={t.id}
+            data-testid={`fact-${t.id}`}
+            style={{ display: "flex", gap: 10, alignItems: "baseline", fontSize: 12, padding: "8px 15px", borderBottom: "1px solid var(--border-2)" }}
+          >
+            <span style={{ fontWeight: 600, width: 200, flex: "none" }} title={t.description}>
+              {t.label}
+            </span>
+            <span className="mono" style={{ width: 90, flex: "none", color: t.value == null ? "var(--unknown)" : "var(--fg)" }}>
+              {t.value == null ? "undetermined" : t.value ? "yes" : "no"}
+            </span>
+            <span style={{ color: "var(--muted)", fontSize: 11 }}>
+              {t.evidence}
+              {t.value == null && t.reason ? ` (${unknownReasonLabel(t.reason).toLowerCase()})` : ""}
+            </span>
+          </li>
+        ))}
+      </ul>
+    </>
   );
 }
 
@@ -318,6 +422,7 @@ function ScoreBreakdownLine({ score }: { score: RepoScore }) {
       {score.measured ? (
         <div>
           {score.numerator} ÷ {score.denominator} scored · coverage {score.coverage_pct}%
+          {score.not_applicable ? ` · ${score.not_applicable} not applicable` : ""}
         </div>
       ) : (
         <div>Not measured: {unmeasuredLabel(score.unmeasured_reason)}</div>

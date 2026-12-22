@@ -2,13 +2,13 @@
  "overview": {
   "summary": {
    "repo_count": 5,
-   "compliance_pct": 74,
+   "compliance_pct": 70,
    "compliance_unmeasured_reason": null,
    "measured_repo_count": 3
   },
   "compliance_tile": {
    "label": "Compliance",
-   "value": "74%",
+   "value": "70%",
    "sub": "avg of 3 measured",
    "tone": "warn",
    "sub_tone": "neutral"
@@ -18,13 +18,13 @@
     "id": "api",
     "connection_id": "gh-acme",
     "connection_badge": "acme",
-    "hygiene_pct": 84,
+    "hygiene_pct": 83,
     "score": {
      "enabled": 33,
      "suppressed": 2,
-     "denominator": 31,
-     "numerator": 26,
-     "verified_pass": 26,
+     "denominator": 29,
+     "numerator": 24,
+     "verified_pass": 24,
      "remediated": 0,
      "pending": 1,
      "working": 0,
@@ -36,55 +36,67 @@
      "coverage_pct": 97,
      "measured": true,
      "unmeasured_reason": null,
-     "score_pct": 84,
+     "score_pct": 83,
      "stale": false,
      "preview": 1,
      "preview_fail": 0,
-     "repo_accepted": []
+     "repo_accepted": [],
+     "not_applicable": 2,
+     "not_applicable_ids": [
+      "pinned_deps",
+      "release_health"
+     ],
+     "applicability_overrides": [],
+     "preview_not_applicable": 0
     }
    },
    {
     "id": "api",
     "connection_id": "gh-labs",
     "connection_badge": "labs",
-    "hygiene_pct": 79,
+    "hygiene_pct": 73,
     "score": {
      "enabled": 33,
      "suppressed": 0,
      "denominator": 33,
-     "numerator": 26,
-     "verified_pass": 26,
+     "numerator": 24,
+     "verified_pass": 24,
      "remediated": 0,
      "pending": 0,
      "working": 0,
      "fail": 4,
-     "unknown": 3,
+     "unknown": 5,
      "unknown_by_reason": {
+      "applicability_undetermined": 2,
       "missing_permission": 1,
       "not_evaluated": 1,
       "undeterminable": 1
      },
-     "coverage_pct": 91,
+     "coverage_pct": 85,
      "measured": true,
      "unmeasured_reason": null,
-     "score_pct": 79,
+     "score_pct": 73,
      "stale": false,
      "preview": 1,
      "preview_fail": 0,
-     "repo_accepted": []
+     "repo_accepted": [],
+     "not_applicable": 0,
+     "not_applicable_ids": [],
+     "applicability_overrides": [],
+     "preview_not_applicable": 0
     }
    },
    {
     "id": "infra",
     "connection_id": "gitea-home",
     "connection_badge": "home",
-    "hygiene_pct": 58,
+    "hygiene_pct": 53,
     "score": {
      "enabled": 33,
      "suppressed": 0,
-     "denominator": 33,
-     "numerator": 19,
-     "verified_pass": 19,
+     "denominator": 30,
+     "numerator": 16,
+     "verified_pass": 16,
      "remediated": 0,
      "pending": 0,
      "working": 0,
@@ -95,14 +107,22 @@
       "unavailable": 7,
       "undeterminable": 1
      },
-     "coverage_pct": 70,
+     "coverage_pct": 67,
      "measured": true,
      "unmeasured_reason": null,
-     "score_pct": 58,
+     "score_pct": 53,
      "stale": false,
      "preview": 1,
      "preview_fail": 0,
-     "repo_accepted": []
+     "repo_accepted": [],
+     "not_applicable": 3,
+     "not_applicable_ids": [
+      "pinned_deps",
+      "release_health",
+      "signed_releases"
+     ],
+     "applicability_overrides": [],
+     "preview_not_applicable": 0
     }
    },
    {
@@ -129,7 +149,11 @@
      "stale": false,
      "preview": 1,
      "preview_fail": 0,
-     "repo_accepted": []
+     "repo_accepted": [],
+     "not_applicable": 0,
+     "not_applicable_ids": [],
+     "applicability_overrides": [],
+     "preview_not_applicable": 0
     }
    },
    {
@@ -158,13 +182,17 @@
      "stale": false,
      "preview": 1,
      "preview_fail": 0,
-     "repo_accepted": []
+     "repo_accepted": [],
+     "not_applicable": 0,
+     "not_applicable_ids": [],
+     "applicability_overrides": [],
+     "preview_not_applicable": 0
     }
    }
   ]
  },
  "scorecard": {
-  "compliance_pct": 74,
+  "compliance_pct": 70,
   "compliance_unmeasured_reason": null,
   "measured_repo_count": 3,
   "clear_count": 0,
@@ -195,167 +223,200 @@
    {
     "id": "dependabot_alerts",
     "label": "Dependabot alerts enabled",
-    "fail_count": 0
+    "fail_count": 0,
+    "not_applicable_count": 0
    },
    {
     "id": "dependabot_security_updates",
     "label": "Dependabot security updates enabled",
-    "fail_count": 0
+    "fail_count": 0,
+    "not_applicable_count": 0
    },
    {
     "id": "dependabot_updates",
     "label": "Version updates configured",
-    "fail_count": 0
+    "fail_count": 0,
+    "not_applicable_count": 0
    },
    {
     "id": "cooldown",
     "label": "Update cooldown ≥ target",
-    "fail_count": 1
+    "fail_count": 1,
+    "not_applicable_count": 0
    },
    {
     "id": "lockfile",
     "label": "Lockfile present",
-    "fail_count": 0
+    "fail_count": 0,
+    "not_applicable_count": 0
    },
    {
     "id": "dep_review",
     "label": "Dependency review workflow present",
-    "fail_count": 0
+    "fail_count": 0,
+    "not_applicable_count": 0
    },
    {
     "id": "dependency_graph",
     "label": "Dependency graph enabled",
-    "fail_count": 1
+    "fail_count": 1,
+    "not_applicable_count": 0
    },
    {
     "id": "actions_pinned_sha",
     "label": "Actions pinned to SHA",
-    "fail_count": 0
+    "fail_count": 0,
+    "not_applicable_count": 0
    },
    {
     "id": "sbom",
     "label": "SBOM generated",
-    "fail_count": 2
+    "fail_count": 2,
+    "not_applicable_count": 0
    },
    {
     "id": "binary_artifacts",
     "label": "No committed binaries",
-    "fail_count": 0
+    "fail_count": 0,
+    "not_applicable_count": 0
    },
    {
     "id": "pinned_deps",
     "label": "Docker base images pinned",
-    "fail_count": 0
+    "fail_count": 0,
+    "not_applicable_count": 2
    },
    {
     "id": "release_please",
     "label": "release-please configured",
-    "fail_count": 0
+    "fail_count": 0,
+    "not_applicable_count": 0
    },
    {
     "id": "conventional",
     "label": "Conventional commits enforced",
-    "fail_count": 0
+    "fail_count": 0,
+    "not_applicable_count": 0
    },
    {
     "id": "changelog",
     "label": "CHANGELOG automated",
-    "fail_count": 1
+    "fail_count": 1,
+    "not_applicable_count": 0
    },
    {
     "id": "release_health",
     "label": "Release health / commit age",
-    "fail_count": 0
+    "fail_count": 0,
+    "not_applicable_count": 2
    },
    {
     "id": "ci_workflow_green",
     "label": "CI workflow green on default",
-    "fail_count": 0
+    "fail_count": 0,
+    "not_applicable_count": 0
    },
    {
     "id": "ci_tests_on_pr",
     "label": "CI runs on pull requests",
-    "fail_count": 0
+    "fail_count": 0,
+    "not_applicable_count": 0
    },
    {
     "id": "signed_releases",
     "label": "Releases signed / provenance",
-    "fail_count": 0
+    "fail_count": 0,
+    "not_applicable_count": 1
    },
    {
     "id": "branch_protection",
     "label": "Branch protection on default",
-    "fail_count": 1
+    "fail_count": 1,
+    "not_applicable_count": 0
    },
    {
     "id": "codeowners",
     "label": "CODEOWNERS present",
-    "fail_count": 0
+    "fail_count": 0,
+    "not_applicable_count": 0
    },
    {
     "id": "default_branch",
     "label": "Default branch = main",
-    "fail_count": 0
+    "fail_count": 0,
+    "not_applicable_count": 0
    },
    {
     "id": "signed_commits",
     "label": "Signed commits required",
-    "fail_count": 0
+    "fail_count": 0,
+    "not_applicable_count": 0
    },
    {
     "id": "security_md",
     "label": "SECURITY.md present",
-    "fail_count": 0
+    "fail_count": 0,
+    "not_applicable_count": 0
    },
    {
     "id": "secret_scanning",
     "label": "Secret scanning + push protection",
-    "fail_count": 0
+    "fail_count": 0,
+    "not_applicable_count": 0
    },
    {
     "id": "code_scanning",
     "label": "Code scanning (CodeQL)",
-    "fail_count": 0
+    "fail_count": 0,
+    "not_applicable_count": 0
    },
    {
     "id": "two_fa",
     "label": "Org 2FA required",
-    "fail_count": 1
+    "fail_count": 1,
+    "not_applicable_count": 0
    },
    {
     "id": "workflow_permissions",
     "label": "Workflow permissions least-privilege",
-    "fail_count": 0
+    "fail_count": 0,
+    "not_applicable_count": 0
    },
    {
     "id": "dangerous_workflow",
     "label": "No dangerous workflow patterns",
-    "fail_count": 0
+    "fail_count": 0,
+    "not_applicable_count": 0
    },
    {
     "id": "license",
     "label": "LICENSE present",
-    "fail_count": 1
+    "fail_count": 1,
+    "not_applicable_count": 0
    },
    {
     "id": "readme",
     "label": "README present",
-    "fail_count": 1
+    "fail_count": 1,
+    "not_applicable_count": 0
    },
    {
     "id": "description",
     "label": "Description & topics set",
-    "fail_count": 0
+    "fail_count": 0,
+    "not_applicable_count": 0
    },
    {
     "id": "templates",
     "label": "Issue / PR templates",
-    "fail_count": 1
+    "fail_count": 1,
+    "not_applicable_count": 0
    },
    {
     "id": "contributing",
     "label": "CONTRIBUTING present",
-    "fail_count": 1
+    "fail_count": 1,
+    "not_applicable_count": 0
    }
   ],
   "rollup": [
@@ -380,13 +441,13 @@
    {
     "repo_id": "api",
     "connection_id": "gh-acme",
-    "hygiene_pct": 84,
+    "hygiene_pct": 83,
     "score": {
      "enabled": 33,
      "suppressed": 2,
-     "denominator": 31,
-     "numerator": 26,
-     "verified_pass": 26,
+     "denominator": 29,
+     "numerator": 24,
+     "verified_pass": 24,
      "remediated": 0,
      "pending": 1,
      "working": 0,
@@ -398,11 +459,18 @@
      "coverage_pct": 97,
      "measured": true,
      "unmeasured_reason": null,
-     "score_pct": 84,
+     "score_pct": 83,
      "stale": false,
      "preview": 1,
      "preview_fail": 0,
-     "repo_accepted": []
+     "repo_accepted": [],
+     "not_applicable": 2,
+     "not_applicable_ids": [
+      "pinned_deps",
+      "release_health"
+     ],
+     "applicability_overrides": [],
+     "preview_not_applicable": 0
     },
     "connection_badge": "gh",
     "cells": [
@@ -416,11 +484,11 @@
      "pass",
      "fail",
      "suppressed",
+     "not_applicable",
      "pass",
      "pass",
      "pass",
-     "pass",
-     "pass",
+     "not_applicable",
      "pass",
      "pass",
      "suppressed",
@@ -444,31 +512,36 @@
    {
     "repo_id": "api",
     "connection_id": "gh-labs",
-    "hygiene_pct": 79,
+    "hygiene_pct": 73,
     "score": {
      "enabled": 33,
      "suppressed": 0,
      "denominator": 33,
-     "numerator": 26,
-     "verified_pass": 26,
+     "numerator": 24,
+     "verified_pass": 24,
      "remediated": 0,
      "pending": 0,
      "working": 0,
      "fail": 4,
-     "unknown": 3,
+     "unknown": 5,
      "unknown_by_reason": {
+      "applicability_undetermined": 2,
       "missing_permission": 1,
       "not_evaluated": 1,
       "undeterminable": 1
      },
-     "coverage_pct": 91,
+     "coverage_pct": 85,
      "measured": true,
      "unmeasured_reason": null,
-     "score_pct": 79,
+     "score_pct": 73,
      "stale": false,
      "preview": 1,
      "preview_fail": 0,
-     "repo_accepted": []
+     "repo_accepted": [],
+     "not_applicable": 0,
+     "not_applicable_ids": [],
+     "applicability_overrides": [],
+     "preview_not_applicable": 0
     },
     "connection_badge": "gh",
     "cells": [
@@ -479,7 +552,7 @@
      "pass",
      "pass",
      "fail",
-     "pass",
+     "unknown",
      "pass",
      "unknown",
      "unknown",
@@ -499,7 +572,7 @@
      "unknown",
      "fail",
      "pass",
-     "pass",
+     "unknown",
      "pass",
      "fail",
      "pass",
@@ -510,13 +583,13 @@
    {
     "repo_id": "infra",
     "connection_id": "gitea-home",
-    "hygiene_pct": 58,
+    "hygiene_pct": 53,
     "score": {
      "enabled": 33,
      "suppressed": 0,
-     "denominator": 33,
-     "numerator": 19,
-     "verified_pass": 19,
+     "denominator": 30,
+     "numerator": 16,
+     "verified_pass": 16,
      "remediated": 0,
      "pending": 0,
      "working": 0,
@@ -527,14 +600,22 @@
       "unavailable": 7,
       "undeterminable": 1
      },
-     "coverage_pct": 70,
+     "coverage_pct": 67,
      "measured": true,
      "unmeasured_reason": null,
-     "score_pct": 58,
+     "score_pct": 53,
      "stale": false,
      "preview": 1,
      "preview_fail": 0,
-     "repo_accepted": []
+     "repo_accepted": [],
+     "not_applicable": 3,
+     "not_applicable_ids": [
+      "pinned_deps",
+      "release_health",
+      "signed_releases"
+     ],
+     "applicability_overrides": [],
+     "preview_not_applicable": 0
     },
     "connection_badge": "gitea",
     "cells": [
@@ -548,14 +629,14 @@
      "pass",
      "fail",
      "unknown",
-     "pass",
+     "not_applicable",
      "pass",
      "pass",
      "fail",
-     "pass",
+     "not_applicable",
      "unknown",
      "pass",
-     "pass",
+     "not_applicable",
      "pass",
      "pass",
      "pass",
@@ -596,7 +677,11 @@
      "stale": false,
      "preview": 1,
      "preview_fail": 0,
-     "repo_accepted": []
+     "repo_accepted": [],
+     "not_applicable": 0,
+     "not_applicable_ids": [],
+     "applicability_overrides": [],
+     "preview_not_applicable": 0
     },
     "connection_badge": "gitea",
     "cells": [
@@ -660,7 +745,11 @@
      "stale": false,
      "preview": 1,
      "preview_fail": 0,
-     "repo_accepted": []
+     "repo_accepted": [],
+     "not_applicable": 0,
+     "not_applicable_ids": [],
+     "applicability_overrides": [],
+     "preview_not_applicable": 0
     },
     "connection_badge": "gh",
     "cells": [
@@ -704,15 +793,15 @@
  "repo_detail": {
   "gh-acme/api": {
    "connection_label": "gh:acme",
-   "hygiene_pct": 84,
-   "pass_count": "26/31 scored · 2 suppressed",
+   "hygiene_pct": 83,
+   "pass_count": "24/29 scored · 2 suppressed · 2 not applicable",
    "suppressed_count": 2,
    "score": {
     "enabled": 33,
     "suppressed": 2,
-    "denominator": 31,
-    "numerator": 26,
-    "verified_pass": 26,
+    "denominator": 29,
+    "numerator": 24,
+    "verified_pass": 24,
     "remediated": 0,
     "pending": 1,
     "working": 0,
@@ -724,12 +813,61 @@
     "coverage_pct": 97,
     "measured": true,
     "unmeasured_reason": null,
-    "score_pct": 84,
+    "score_pct": 83,
     "stale": false,
     "preview": 1,
     "preview_fail": 0,
-    "repo_accepted": []
+    "repo_accepted": [],
+    "not_applicable": 2,
+    "not_applicable_ids": [
+     "pinned_deps",
+     "release_health"
+    ],
+    "applicability_overrides": [],
+    "preview_not_applicable": 0
    },
+   "traits": [
+    {
+     "id": "has_dockerfile",
+     "label": "Has a Dockerfile",
+     "description": "A Dockerfile at the repository root at the observed revision",
+     "value": false,
+     "evidence": "No Dockerfile in the tree",
+     "reason": null
+    },
+    {
+     "id": "has_workflows",
+     "label": "Has CI workflows",
+     "description": "At least one workflow file in the provider's workflow directory",
+     "value": true,
+     "evidence": "Workflows in .github/workflows",
+     "reason": null
+    },
+    {
+     "id": "publishes_releases",
+     "label": "Publishes releases",
+     "description": "The provider reports at least one published release",
+     "value": false,
+     "evidence": "No published release",
+     "reason": null
+    },
+    {
+     "id": "package_manifest",
+     "label": "Has a package manifest",
+     "description": "A root package.json, pyproject.toml or Cargo.toml — the ecosystems whose lockfile Hangar recognises",
+     "value": true,
+     "evidence": "package.json in the tree",
+     "reason": null
+    },
+    {
+     "id": "org_owned",
+     "label": "Owned by an organization",
+     "description": "The repository's owner is an organization, not a user account",
+     "value": true,
+     "evidence": "Owned by an organization",
+     "reason": null
+    }
+   ],
    "check_groups": [
     {
      "group": "Supply chain",
@@ -744,7 +882,15 @@
        "tier_label": "API",
        "policy_state": "enabled",
        "scored": true,
-       "accepted_scope": null
+       "accepted_scope": null,
+       "applicability": {
+        "decision": "applies",
+        "source": "universal",
+        "evidence": "Applies to every repository",
+        "reason": null,
+        "rule": null,
+        "override": null
+       }
       },
       {
        "id": "dependabot_security_updates",
@@ -756,7 +902,15 @@
        "tier_label": "API",
        "policy_state": "enabled",
        "scored": true,
-       "accepted_scope": null
+       "accepted_scope": null,
+       "applicability": {
+        "decision": "applies",
+        "source": "universal",
+        "evidence": "Applies to every repository",
+        "reason": null,
+        "rule": null,
+        "override": null
+       }
       },
       {
        "id": "dependabot_updates",
@@ -768,7 +922,15 @@
        "tier_label": "API · PR",
        "policy_state": "enabled",
        "scored": true,
-       "accepted_scope": null
+       "accepted_scope": null,
+       "applicability": {
+        "decision": "applies",
+        "source": "universal",
+        "evidence": "Applies to every repository",
+        "reason": null,
+        "rule": null,
+        "override": null
+       }
       },
       {
        "id": "cooldown",
@@ -780,7 +942,15 @@
        "tier_label": "API · PR",
        "policy_state": "enabled",
        "scored": true,
-       "accepted_scope": null
+       "accepted_scope": null,
+       "applicability": {
+        "decision": "applies",
+        "source": "universal",
+        "evidence": "Applies to every repository",
+        "reason": null,
+        "rule": null,
+        "override": null
+       }
       },
       {
        "id": "lockfile",
@@ -792,7 +962,20 @@
        "tier_label": "Report",
        "policy_state": "enabled",
        "scored": true,
-       "accepted_scope": null
+       "accepted_scope": null,
+       "applicability": {
+        "decision": "applies",
+        "source": "derived",
+        "evidence": "Has a package manifest: yes — package.json in the tree",
+        "reason": null,
+        "rule": {
+         "any_of": [
+          "package_manifest"
+         ],
+         "description": "Repositories with a package.json, pyproject.toml or Cargo.toml"
+        },
+        "override": null
+       }
       },
       {
        "id": "dep_review",
@@ -804,7 +987,15 @@
        "tier_label": "Deep-link",
        "policy_state": "enabled",
        "scored": true,
-       "accepted_scope": null
+       "accepted_scope": null,
+       "applicability": {
+        "decision": "applies",
+        "source": "universal",
+        "evidence": "Applies to every repository",
+        "reason": null,
+        "rule": null,
+        "override": null
+       }
       },
       {
        "id": "dependency_graph",
@@ -816,7 +1007,15 @@
        "tier_label": "Deep-link",
        "policy_state": "enabled",
        "scored": true,
-       "accepted_scope": null
+       "accepted_scope": null,
+       "applicability": {
+        "decision": "applies",
+        "source": "universal",
+        "evidence": "Applies to every repository",
+        "reason": null,
+        "rule": null,
+        "override": null
+       }
       },
       {
        "id": "actions_pinned_sha",
@@ -828,7 +1027,20 @@
        "tier_label": "Deep-link",
        "policy_state": "enabled",
        "scored": true,
-       "accepted_scope": null
+       "accepted_scope": null,
+       "applicability": {
+        "decision": "applies",
+        "source": "derived",
+        "evidence": "Has CI workflows: yes — Workflows in .github/workflows",
+        "reason": null,
+        "rule": {
+         "any_of": [
+          "has_workflows"
+         ],
+         "description": "Repositories with CI workflows"
+        },
+        "override": null
+       }
       },
       {
        "id": "sbom",
@@ -840,7 +1052,15 @@
        "tier_label": "Report",
        "policy_state": "enabled",
        "scored": true,
-       "accepted_scope": null
+       "accepted_scope": null,
+       "applicability": {
+        "decision": "applies",
+        "source": "universal",
+        "evidence": "Applies to every repository",
+        "reason": null,
+        "rule": null,
+        "override": null
+       }
       },
       {
        "id": "binary_artifacts",
@@ -852,19 +1072,40 @@
        "tier_label": "Report",
        "policy_state": "enabled",
        "scored": true,
-       "accepted_scope": null
+       "accepted_scope": null,
+       "applicability": {
+        "decision": "applies",
+        "source": "universal",
+        "evidence": "Applies to every repository",
+        "reason": null,
+        "rule": null,
+        "override": null
+       }
       },
       {
        "id": "pinned_deps",
        "label": "Docker base images pinned",
-       "status": "pass",
-       "determination": "verified_pass",
+       "status": "not_applicable",
+       "determination": "not_applicable",
        "unknown_reason": null,
-       "evidence": "Detected",
+       "evidence": "Does not apply — the rule is “Repositories with a Dockerfile at the root”. Has a Dockerfile: no — No Dockerfile in the tree",
        "tier_label": "Report",
        "policy_state": "enabled",
        "scored": true,
-       "accepted_scope": null
+       "accepted_scope": null,
+       "applicability": {
+        "decision": "not_applicable",
+        "source": "derived",
+        "evidence": "Does not apply — the rule is “Repositories with a Dockerfile at the root”. Has a Dockerfile: no — No Dockerfile in the tree",
+        "reason": null,
+        "rule": {
+         "any_of": [
+          "has_dockerfile"
+         ],
+         "description": "Repositories with a Dockerfile at the root"
+        },
+        "override": null
+       }
       }
      ]
     },
@@ -881,7 +1122,15 @@
        "tier_label": "API · PR",
        "policy_state": "enabled",
        "scored": true,
-       "accepted_scope": null
+       "accepted_scope": null,
+       "applicability": {
+        "decision": "applies",
+        "source": "universal",
+        "evidence": "Applies to every repository",
+        "reason": null,
+        "rule": null,
+        "override": null
+       }
       },
       {
        "id": "conventional",
@@ -893,7 +1142,15 @@
        "tier_label": "Deep-link",
        "policy_state": "enabled",
        "scored": true,
-       "accepted_scope": null
+       "accepted_scope": null,
+       "applicability": {
+        "decision": "applies",
+        "source": "universal",
+        "evidence": "Applies to every repository",
+        "reason": null,
+        "rule": null,
+        "override": null
+       }
       },
       {
        "id": "changelog",
@@ -905,19 +1162,40 @@
        "tier_label": "Report",
        "policy_state": "enabled",
        "scored": true,
-       "accepted_scope": null
+       "accepted_scope": null,
+       "applicability": {
+        "decision": "applies",
+        "source": "universal",
+        "evidence": "Applies to every repository",
+        "reason": null,
+        "rule": null,
+        "override": null
+       }
       },
       {
        "id": "release_health",
        "label": "Release health / commit age",
-       "status": "pass",
-       "determination": "verified_pass",
+       "status": "not_applicable",
+       "determination": "not_applicable",
        "unknown_reason": null,
-       "evidence": "Detected",
+       "evidence": "Does not apply — the rule is “Repositories that publish releases”. Publishes releases: no — No published release",
        "tier_label": "Report",
        "policy_state": "enabled",
        "scored": true,
-       "accepted_scope": null
+       "accepted_scope": null,
+       "applicability": {
+        "decision": "not_applicable",
+        "source": "derived",
+        "evidence": "Does not apply — the rule is “Repositories that publish releases”. Publishes releases: no — No published release",
+        "reason": null,
+        "rule": {
+         "any_of": [
+          "publishes_releases"
+         ],
+         "description": "Repositories that publish releases"
+        },
+        "override": null
+       }
       },
       {
        "id": "ci_workflow_green",
@@ -929,7 +1207,15 @@
        "tier_label": "Report",
        "policy_state": "enabled",
        "scored": true,
-       "accepted_scope": null
+       "accepted_scope": null,
+       "applicability": {
+        "decision": "applies",
+        "source": "universal",
+        "evidence": "Applies to every repository",
+        "reason": null,
+        "rule": null,
+        "override": null
+       }
       },
       {
        "id": "ci_tests_on_pr",
@@ -941,7 +1227,15 @@
        "tier_label": "Report",
        "policy_state": "enabled",
        "scored": true,
-       "accepted_scope": null
+       "accepted_scope": null,
+       "applicability": {
+        "decision": "applies",
+        "source": "universal",
+        "evidence": "Applies to every repository",
+        "reason": null,
+        "rule": null,
+        "override": null
+       }
       },
       {
        "id": "signed_releases",
@@ -953,7 +1247,20 @@
        "tier_label": "Report",
        "policy_state": "enabled",
        "scored": true,
-       "accepted_scope": null
+       "accepted_scope": null,
+       "applicability": {
+        "decision": "not_applicable",
+        "source": "derived",
+        "evidence": "Does not apply — the rule is “Repositories that publish releases”. Publishes releases: no — No published release",
+        "reason": null,
+        "rule": {
+         "any_of": [
+          "publishes_releases"
+         ],
+         "description": "Repositories that publish releases"
+        },
+        "override": null
+       }
       }
      ]
     },
@@ -970,7 +1277,15 @@
        "tier_label": "Deep-link",
        "policy_state": "enabled",
        "scored": true,
-       "accepted_scope": null
+       "accepted_scope": null,
+       "applicability": {
+        "decision": "applies",
+        "source": "universal",
+        "evidence": "Applies to every repository",
+        "reason": null,
+        "rule": null,
+        "override": null
+       }
       },
       {
        "id": "codeowners",
@@ -982,7 +1297,15 @@
        "tier_label": "API · PR",
        "policy_state": "enabled",
        "scored": true,
-       "accepted_scope": null
+       "accepted_scope": null,
+       "applicability": {
+        "decision": "applies",
+        "source": "universal",
+        "evidence": "Applies to every repository",
+        "reason": null,
+        "rule": null,
+        "override": null
+       }
       },
       {
        "id": "default_branch",
@@ -994,7 +1317,15 @@
        "tier_label": "Report",
        "policy_state": "enabled",
        "scored": true,
-       "accepted_scope": null
+       "accepted_scope": null,
+       "applicability": {
+        "decision": "applies",
+        "source": "universal",
+        "evidence": "Applies to every repository",
+        "reason": null,
+        "rule": null,
+        "override": null
+       }
       },
       {
        "id": "signed_commits",
@@ -1006,7 +1337,15 @@
        "tier_label": "Deep-link",
        "policy_state": "enabled",
        "scored": true,
-       "accepted_scope": null
+       "accepted_scope": null,
+       "applicability": {
+        "decision": "applies",
+        "source": "universal",
+        "evidence": "Applies to every repository",
+        "reason": null,
+        "rule": null,
+        "override": null
+       }
       }
      ]
     },
@@ -1023,7 +1362,15 @@
        "tier_label": "API · PR",
        "policy_state": "enabled",
        "scored": true,
-       "accepted_scope": null
+       "accepted_scope": null,
+       "applicability": {
+        "decision": "applies",
+        "source": "universal",
+        "evidence": "Applies to every repository",
+        "reason": null,
+        "rule": null,
+        "override": null
+       }
       },
       {
        "id": "secret_scanning",
@@ -1035,7 +1382,15 @@
        "tier_label": "Deep-link",
        "policy_state": "enabled",
        "scored": true,
-       "accepted_scope": null
+       "accepted_scope": null,
+       "applicability": {
+        "decision": "applies",
+        "source": "universal",
+        "evidence": "Applies to every repository",
+        "reason": null,
+        "rule": null,
+        "override": null
+       }
       },
       {
        "id": "code_scanning",
@@ -1047,7 +1402,15 @@
        "tier_label": "Deep-link",
        "policy_state": "enabled",
        "scored": true,
-       "accepted_scope": null
+       "accepted_scope": null,
+       "applicability": {
+        "decision": "applies",
+        "source": "universal",
+        "evidence": "Applies to every repository",
+        "reason": null,
+        "rule": null,
+        "override": null
+       }
       },
       {
        "id": "two_fa",
@@ -1059,7 +1422,20 @@
        "tier_label": "Deep-link",
        "policy_state": "enabled",
        "scored": true,
-       "accepted_scope": null
+       "accepted_scope": null,
+       "applicability": {
+        "decision": "applies",
+        "source": "derived",
+        "evidence": "Owned by an organization: yes — Owned by an organization",
+        "reason": null,
+        "rule": {
+         "any_of": [
+          "org_owned"
+         ],
+         "description": "Repositories owned by an organization"
+        },
+        "override": null
+       }
       },
       {
        "id": "workflow_permissions",
@@ -1071,7 +1447,15 @@
        "tier_label": "Deep-link",
        "policy_state": "enabled",
        "scored": true,
-       "accepted_scope": null
+       "accepted_scope": null,
+       "applicability": {
+        "decision": "applies",
+        "source": "universal",
+        "evidence": "Applies to every repository",
+        "reason": null,
+        "rule": null,
+        "override": null
+       }
       },
       {
        "id": "dangerous_workflow",
@@ -1083,7 +1467,20 @@
        "tier_label": "Report",
        "policy_state": "enabled",
        "scored": true,
-       "accepted_scope": null
+       "accepted_scope": null,
+       "applicability": {
+        "decision": "applies",
+        "source": "derived",
+        "evidence": "Has CI workflows: yes — Workflows in .github/workflows",
+        "reason": null,
+        "rule": {
+         "any_of": [
+          "has_workflows"
+         ],
+         "description": "Repositories with CI workflows"
+        },
+        "override": null
+       }
       }
      ]
     },
@@ -1100,7 +1497,15 @@
        "tier_label": "API · PR",
        "policy_state": "enabled",
        "scored": true,
-       "accepted_scope": null
+       "accepted_scope": null,
+       "applicability": {
+        "decision": "applies",
+        "source": "universal",
+        "evidence": "Applies to every repository",
+        "reason": null,
+        "rule": null,
+        "override": null
+       }
       },
       {
        "id": "readme",
@@ -1112,7 +1517,15 @@
        "tier_label": "Report",
        "policy_state": "enabled",
        "scored": true,
-       "accepted_scope": null
+       "accepted_scope": null,
+       "applicability": {
+        "decision": "applies",
+        "source": "universal",
+        "evidence": "Applies to every repository",
+        "reason": null,
+        "rule": null,
+        "override": null
+       }
       },
       {
        "id": "description",
@@ -1124,7 +1537,15 @@
        "tier_label": "Deep-link",
        "policy_state": "enabled",
        "scored": true,
-       "accepted_scope": null
+       "accepted_scope": null,
+       "applicability": {
+        "decision": "applies",
+        "source": "universal",
+        "evidence": "Applies to every repository",
+        "reason": null,
+        "rule": null,
+        "override": null
+       }
       },
       {
        "id": "templates",
@@ -1136,7 +1557,15 @@
        "tier_label": "API · PR",
        "policy_state": "enabled",
        "scored": true,
-       "accepted_scope": null
+       "accepted_scope": null,
+       "applicability": {
+        "decision": "applies",
+        "source": "universal",
+        "evidence": "Applies to every repository",
+        "reason": null,
+        "rule": null,
+        "override": null
+       }
       },
       {
        "id": "contributing",
@@ -1148,7 +1577,15 @@
        "tier_label": "API · PR",
        "policy_state": "enabled",
        "scored": true,
-       "accepted_scope": null
+       "accepted_scope": null,
+       "applicability": {
+        "decision": "applies",
+        "source": "universal",
+        "evidence": "Applies to every repository",
+        "reason": null,
+        "rule": null,
+        "override": null
+       }
       },
       {
        "id": "readme_badges",
@@ -1160,7 +1597,15 @@
        "tier_label": "Report",
        "policy_state": "preview",
        "scored": false,
-       "accepted_scope": null
+       "accepted_scope": null,
+       "applicability": {
+        "decision": "applies",
+        "source": "universal",
+        "evidence": "Applies to every repository",
+        "reason": null,
+        "rule": null,
+        "override": null
+       }
       }
      ]
     }
@@ -1168,34 +1613,81 @@
   },
   "gh-labs/api": {
    "connection_label": "gh:labs",
-   "hygiene_pct": 79,
-   "pass_count": "26/33 scored",
+   "hygiene_pct": 73,
+   "pass_count": "24/33 scored",
    "suppressed_count": 0,
    "score": {
     "enabled": 33,
     "suppressed": 0,
     "denominator": 33,
-    "numerator": 26,
-    "verified_pass": 26,
+    "numerator": 24,
+    "verified_pass": 24,
     "remediated": 0,
     "pending": 0,
     "working": 0,
     "fail": 4,
-    "unknown": 3,
+    "unknown": 5,
     "unknown_by_reason": {
+     "applicability_undetermined": 2,
      "missing_permission": 1,
      "not_evaluated": 1,
      "undeterminable": 1
     },
-    "coverage_pct": 91,
+    "coverage_pct": 85,
     "measured": true,
     "unmeasured_reason": null,
-    "score_pct": 79,
+    "score_pct": 73,
     "stale": false,
     "preview": 1,
     "preview_fail": 0,
-    "repo_accepted": []
+    "repo_accepted": [],
+    "not_applicable": 0,
+    "not_applicable_ids": [],
+    "applicability_overrides": [],
+    "preview_not_applicable": 0
    },
+   "traits": [
+    {
+     "id": "has_dockerfile",
+     "label": "Has a Dockerfile",
+     "description": "A Dockerfile at the repository root at the observed revision",
+     "value": true,
+     "evidence": "Dockerfile in the tree",
+     "reason": null
+    },
+    {
+     "id": "has_workflows",
+     "label": "Has CI workflows",
+     "description": "At least one workflow file in the provider's workflow directory",
+     "value": null,
+     "evidence": "The workflow listing was refused (missing permission)",
+     "reason": "missing_permission"
+    },
+    {
+     "id": "publishes_releases",
+     "label": "Publishes releases",
+     "description": "The provider reports at least one published release",
+     "value": true,
+     "evidence": "A published release",
+     "reason": null
+    },
+    {
+     "id": "package_manifest",
+     "label": "Has a package manifest",
+     "description": "A root package.json, pyproject.toml or Cargo.toml — the ecosystems whose lockfile Hangar recognises",
+     "value": true,
+     "evidence": "package.json in the tree",
+     "reason": null
+    },
+    {
+     "id": "org_owned",
+     "label": "Owned by an organization",
+     "description": "The repository's owner is an organization, not a user account",
+     "value": true,
+     "evidence": "Owned by an organization",
+     "reason": null
+    }
+   ],
    "check_groups": [
     {
      "group": "Supply chain",
@@ -1210,7 +1702,15 @@
        "tier_label": "Deep-link",
        "policy_state": "enabled",
        "scored": true,
-       "accepted_scope": null
+       "accepted_scope": null,
+       "applicability": {
+        "decision": "applies",
+        "source": "universal",
+        "evidence": "Applies to every repository",
+        "reason": null,
+        "rule": null,
+        "override": null
+       }
       },
       {
        "id": "dependabot_security_updates",
@@ -1222,7 +1722,15 @@
        "tier_label": "Deep-link",
        "policy_state": "enabled",
        "scored": true,
-       "accepted_scope": null
+       "accepted_scope": null,
+       "applicability": {
+        "decision": "applies",
+        "source": "universal",
+        "evidence": "Applies to every repository",
+        "reason": null,
+        "rule": null,
+        "override": null
+       }
       },
       {
        "id": "dependabot_updates",
@@ -1234,7 +1742,15 @@
        "tier_label": "Deep-link",
        "policy_state": "enabled",
        "scored": true,
-       "accepted_scope": null
+       "accepted_scope": null,
+       "applicability": {
+        "decision": "applies",
+        "source": "universal",
+        "evidence": "Applies to every repository",
+        "reason": null,
+        "rule": null,
+        "override": null
+       }
       },
       {
        "id": "cooldown",
@@ -1246,7 +1762,15 @@
        "tier_label": "Deep-link",
        "policy_state": "enabled",
        "scored": true,
-       "accepted_scope": null
+       "accepted_scope": null,
+       "applicability": {
+        "decision": "applies",
+        "source": "universal",
+        "evidence": "Applies to every repository",
+        "reason": null,
+        "rule": null,
+        "override": null
+       }
       },
       {
        "id": "lockfile",
@@ -1258,7 +1782,20 @@
        "tier_label": "Report",
        "policy_state": "enabled",
        "scored": true,
-       "accepted_scope": null
+       "accepted_scope": null,
+       "applicability": {
+        "decision": "applies",
+        "source": "derived",
+        "evidence": "Has a package manifest: yes — package.json in the tree",
+        "reason": null,
+        "rule": {
+         "any_of": [
+          "package_manifest"
+         ],
+         "description": "Repositories with a package.json, pyproject.toml or Cargo.toml"
+        },
+        "override": null
+       }
       },
       {
        "id": "dep_review",
@@ -1270,7 +1807,15 @@
        "tier_label": "Deep-link",
        "policy_state": "enabled",
        "scored": true,
-       "accepted_scope": null
+       "accepted_scope": null,
+       "applicability": {
+        "decision": "applies",
+        "source": "universal",
+        "evidence": "Applies to every repository",
+        "reason": null,
+        "rule": null,
+        "override": null
+       }
       },
       {
        "id": "dependency_graph",
@@ -1282,19 +1827,40 @@
        "tier_label": "Deep-link",
        "policy_state": "enabled",
        "scored": true,
-       "accepted_scope": null
+       "accepted_scope": null,
+       "applicability": {
+        "decision": "applies",
+        "source": "universal",
+        "evidence": "Applies to every repository",
+        "reason": null,
+        "rule": null,
+        "override": null
+       }
       },
       {
        "id": "actions_pinned_sha",
        "label": "Actions pinned to SHA",
-       "status": "pass",
-       "determination": "verified_pass",
-       "unknown_reason": null,
-       "evidence": "Detected",
+       "status": "unknown",
+       "determination": "unknown",
+       "unknown_reason": "applicability_undetermined",
+       "evidence": "Whether this check applies could not be determined: Has CI workflows: could not be determined — The workflow listing was refused (missing permission)",
        "tier_label": "Deep-link",
        "policy_state": "enabled",
        "scored": true,
-       "accepted_scope": null
+       "accepted_scope": null,
+       "applicability": {
+        "decision": "undetermined",
+        "source": "derived",
+        "evidence": "Whether this check applies could not be determined: Has CI workflows: could not be determined — The workflow listing was refused (missing permission)",
+        "reason": "applicability_undetermined",
+        "rule": {
+         "any_of": [
+          "has_workflows"
+         ],
+         "description": "Repositories with CI workflows"
+        },
+        "override": null
+       }
       },
       {
        "id": "sbom",
@@ -1306,7 +1872,15 @@
        "tier_label": "Report",
        "policy_state": "enabled",
        "scored": true,
-       "accepted_scope": null
+       "accepted_scope": null,
+       "applicability": {
+        "decision": "applies",
+        "source": "universal",
+        "evidence": "Applies to every repository",
+        "reason": null,
+        "rule": null,
+        "override": null
+       }
       },
       {
        "id": "binary_artifacts",
@@ -1318,7 +1892,15 @@
        "tier_label": "Report",
        "policy_state": "enabled",
        "scored": true,
-       "accepted_scope": null
+       "accepted_scope": null,
+       "applicability": {
+        "decision": "applies",
+        "source": "universal",
+        "evidence": "Applies to every repository",
+        "reason": null,
+        "rule": null,
+        "override": null
+       }
       },
       {
        "id": "pinned_deps",
@@ -1330,7 +1912,20 @@
        "tier_label": "Report",
        "policy_state": "enabled",
        "scored": true,
-       "accepted_scope": null
+       "accepted_scope": null,
+       "applicability": {
+        "decision": "applies",
+        "source": "derived",
+        "evidence": "Has a Dockerfile: yes — Dockerfile in the tree",
+        "reason": null,
+        "rule": {
+         "any_of": [
+          "has_dockerfile"
+         ],
+         "description": "Repositories with a Dockerfile at the root"
+        },
+        "override": null
+       }
       }
      ]
     },
@@ -1347,7 +1942,15 @@
        "tier_label": "Deep-link",
        "policy_state": "enabled",
        "scored": true,
-       "accepted_scope": null
+       "accepted_scope": null,
+       "applicability": {
+        "decision": "applies",
+        "source": "universal",
+        "evidence": "Applies to every repository",
+        "reason": null,
+        "rule": null,
+        "override": null
+       }
       },
       {
        "id": "conventional",
@@ -1359,7 +1962,15 @@
        "tier_label": "Deep-link",
        "policy_state": "enabled",
        "scored": true,
-       "accepted_scope": null
+       "accepted_scope": null,
+       "applicability": {
+        "decision": "applies",
+        "source": "universal",
+        "evidence": "Applies to every repository",
+        "reason": null,
+        "rule": null,
+        "override": null
+       }
       },
       {
        "id": "changelog",
@@ -1371,7 +1982,15 @@
        "tier_label": "Report",
        "policy_state": "enabled",
        "scored": true,
-       "accepted_scope": null
+       "accepted_scope": null,
+       "applicability": {
+        "decision": "applies",
+        "source": "universal",
+        "evidence": "Applies to every repository",
+        "reason": null,
+        "rule": null,
+        "override": null
+       }
       },
       {
        "id": "release_health",
@@ -1383,7 +2002,20 @@
        "tier_label": "Report",
        "policy_state": "enabled",
        "scored": true,
-       "accepted_scope": null
+       "accepted_scope": null,
+       "applicability": {
+        "decision": "applies",
+        "source": "derived",
+        "evidence": "Publishes releases: yes — A published release",
+        "reason": null,
+        "rule": {
+         "any_of": [
+          "publishes_releases"
+         ],
+         "description": "Repositories that publish releases"
+        },
+        "override": null
+       }
       },
       {
        "id": "ci_workflow_green",
@@ -1395,7 +2027,15 @@
        "tier_label": "Report",
        "policy_state": "enabled",
        "scored": true,
-       "accepted_scope": null
+       "accepted_scope": null,
+       "applicability": {
+        "decision": "applies",
+        "source": "universal",
+        "evidence": "Applies to every repository",
+        "reason": null,
+        "rule": null,
+        "override": null
+       }
       },
       {
        "id": "ci_tests_on_pr",
@@ -1407,7 +2047,15 @@
        "tier_label": "Report",
        "policy_state": "enabled",
        "scored": true,
-       "accepted_scope": null
+       "accepted_scope": null,
+       "applicability": {
+        "decision": "applies",
+        "source": "universal",
+        "evidence": "Applies to every repository",
+        "reason": null,
+        "rule": null,
+        "override": null
+       }
       },
       {
        "id": "signed_releases",
@@ -1419,7 +2067,20 @@
        "tier_label": "Report",
        "policy_state": "enabled",
        "scored": true,
-       "accepted_scope": null
+       "accepted_scope": null,
+       "applicability": {
+        "decision": "applies",
+        "source": "derived",
+        "evidence": "Publishes releases: yes — A published release",
+        "reason": null,
+        "rule": {
+         "any_of": [
+          "publishes_releases"
+         ],
+         "description": "Repositories that publish releases"
+        },
+        "override": null
+       }
       }
      ]
     },
@@ -1436,7 +2097,15 @@
        "tier_label": "Deep-link",
        "policy_state": "enabled",
        "scored": true,
-       "accepted_scope": null
+       "accepted_scope": null,
+       "applicability": {
+        "decision": "applies",
+        "source": "universal",
+        "evidence": "Applies to every repository",
+        "reason": null,
+        "rule": null,
+        "override": null
+       }
       },
       {
        "id": "codeowners",
@@ -1448,7 +2117,15 @@
        "tier_label": "Deep-link",
        "policy_state": "enabled",
        "scored": true,
-       "accepted_scope": null
+       "accepted_scope": null,
+       "applicability": {
+        "decision": "applies",
+        "source": "universal",
+        "evidence": "Applies to every repository",
+        "reason": null,
+        "rule": null,
+        "override": null
+       }
       },
       {
        "id": "default_branch",
@@ -1460,7 +2137,15 @@
        "tier_label": "Report",
        "policy_state": "enabled",
        "scored": true,
-       "accepted_scope": null
+       "accepted_scope": null,
+       "applicability": {
+        "decision": "applies",
+        "source": "universal",
+        "evidence": "Applies to every repository",
+        "reason": null,
+        "rule": null,
+        "override": null
+       }
       },
       {
        "id": "signed_commits",
@@ -1472,7 +2157,15 @@
        "tier_label": "Deep-link",
        "policy_state": "enabled",
        "scored": true,
-       "accepted_scope": null
+       "accepted_scope": null,
+       "applicability": {
+        "decision": "applies",
+        "source": "universal",
+        "evidence": "Applies to every repository",
+        "reason": null,
+        "rule": null,
+        "override": null
+       }
       }
      ]
     },
@@ -1489,7 +2182,15 @@
        "tier_label": "Deep-link",
        "policy_state": "enabled",
        "scored": true,
-       "accepted_scope": null
+       "accepted_scope": null,
+       "applicability": {
+        "decision": "applies",
+        "source": "universal",
+        "evidence": "Applies to every repository",
+        "reason": null,
+        "rule": null,
+        "override": null
+       }
       },
       {
        "id": "secret_scanning",
@@ -1501,7 +2202,15 @@
        "tier_label": "Deep-link",
        "policy_state": "enabled",
        "scored": true,
-       "accepted_scope": null
+       "accepted_scope": null,
+       "applicability": {
+        "decision": "applies",
+        "source": "universal",
+        "evidence": "Applies to every repository",
+        "reason": null,
+        "rule": null,
+        "override": null
+       }
       },
       {
        "id": "code_scanning",
@@ -1513,7 +2222,15 @@
        "tier_label": "Deep-link",
        "policy_state": "enabled",
        "scored": true,
-       "accepted_scope": null
+       "accepted_scope": null,
+       "applicability": {
+        "decision": "applies",
+        "source": "universal",
+        "evidence": "Applies to every repository",
+        "reason": null,
+        "rule": null,
+        "override": null
+       }
       },
       {
        "id": "two_fa",
@@ -1525,7 +2242,20 @@
        "tier_label": "Deep-link",
        "policy_state": "enabled",
        "scored": true,
-       "accepted_scope": null
+       "accepted_scope": null,
+       "applicability": {
+        "decision": "applies",
+        "source": "derived",
+        "evidence": "Owned by an organization: yes — Owned by an organization",
+        "reason": null,
+        "rule": {
+         "any_of": [
+          "org_owned"
+         ],
+         "description": "Repositories owned by an organization"
+        },
+        "override": null
+       }
       },
       {
        "id": "workflow_permissions",
@@ -1537,19 +2267,40 @@
        "tier_label": "Deep-link",
        "policy_state": "enabled",
        "scored": true,
-       "accepted_scope": null
+       "accepted_scope": null,
+       "applicability": {
+        "decision": "applies",
+        "source": "universal",
+        "evidence": "Applies to every repository",
+        "reason": null,
+        "rule": null,
+        "override": null
+       }
       },
       {
        "id": "dangerous_workflow",
        "label": "No dangerous workflow patterns",
-       "status": "pass",
-       "determination": "verified_pass",
-       "unknown_reason": null,
-       "evidence": "Detected",
+       "status": "unknown",
+       "determination": "unknown",
+       "unknown_reason": "applicability_undetermined",
+       "evidence": "Whether this check applies could not be determined: Has CI workflows: could not be determined — The workflow listing was refused (missing permission)",
        "tier_label": "Report",
        "policy_state": "enabled",
        "scored": true,
-       "accepted_scope": null
+       "accepted_scope": null,
+       "applicability": {
+        "decision": "undetermined",
+        "source": "derived",
+        "evidence": "Whether this check applies could not be determined: Has CI workflows: could not be determined — The workflow listing was refused (missing permission)",
+        "reason": "applicability_undetermined",
+        "rule": {
+         "any_of": [
+          "has_workflows"
+         ],
+         "description": "Repositories with CI workflows"
+        },
+        "override": null
+       }
       }
      ]
     },
@@ -1566,7 +2317,15 @@
        "tier_label": "Deep-link",
        "policy_state": "enabled",
        "scored": true,
-       "accepted_scope": null
+       "accepted_scope": null,
+       "applicability": {
+        "decision": "applies",
+        "source": "universal",
+        "evidence": "Applies to every repository",
+        "reason": null,
+        "rule": null,
+        "override": null
+       }
       },
       {
        "id": "readme",
@@ -1578,7 +2337,15 @@
        "tier_label": "Report",
        "policy_state": "enabled",
        "scored": true,
-       "accepted_scope": null
+       "accepted_scope": null,
+       "applicability": {
+        "decision": "applies",
+        "source": "universal",
+        "evidence": "Applies to every repository",
+        "reason": null,
+        "rule": null,
+        "override": null
+       }
       },
       {
        "id": "description",
@@ -1590,7 +2357,15 @@
        "tier_label": "Deep-link",
        "policy_state": "enabled",
        "scored": true,
-       "accepted_scope": null
+       "accepted_scope": null,
+       "applicability": {
+        "decision": "applies",
+        "source": "universal",
+        "evidence": "Applies to every repository",
+        "reason": null,
+        "rule": null,
+        "override": null
+       }
       },
       {
        "id": "templates",
@@ -1602,7 +2377,15 @@
        "tier_label": "Deep-link",
        "policy_state": "enabled",
        "scored": true,
-       "accepted_scope": null
+       "accepted_scope": null,
+       "applicability": {
+        "decision": "applies",
+        "source": "universal",
+        "evidence": "Applies to every repository",
+        "reason": null,
+        "rule": null,
+        "override": null
+       }
       },
       {
        "id": "contributing",
@@ -1614,7 +2397,15 @@
        "tier_label": "Deep-link",
        "policy_state": "enabled",
        "scored": true,
-       "accepted_scope": null
+       "accepted_scope": null,
+       "applicability": {
+        "decision": "applies",
+        "source": "universal",
+        "evidence": "Applies to every repository",
+        "reason": null,
+        "rule": null,
+        "override": null
+       }
       },
       {
        "id": "readme_badges",
@@ -1626,7 +2417,15 @@
        "tier_label": "Report",
        "policy_state": "preview",
        "scored": false,
-       "accepted_scope": null
+       "accepted_scope": null,
+       "applicability": {
+        "decision": "applies",
+        "source": "universal",
+        "evidence": "Applies to every repository",
+        "reason": null,
+        "rule": null,
+        "override": null
+       }
       }
      ]
     }
@@ -1634,15 +2433,15 @@
   },
   "gitea-home/infra": {
    "connection_label": "gitea:home",
-   "hygiene_pct": 58,
-   "pass_count": "19/33 scored",
+   "hygiene_pct": 53,
+   "pass_count": "16/30 scored · 3 not applicable",
    "suppressed_count": 0,
    "score": {
     "enabled": 33,
     "suppressed": 0,
-    "denominator": 33,
-    "numerator": 19,
-    "verified_pass": 19,
+    "denominator": 30,
+    "numerator": 16,
+    "verified_pass": 16,
     "remediated": 0,
     "pending": 0,
     "working": 0,
@@ -1653,15 +2452,65 @@
      "unavailable": 7,
      "undeterminable": 1
     },
-    "coverage_pct": 70,
+    "coverage_pct": 67,
     "measured": true,
     "unmeasured_reason": null,
-    "score_pct": 58,
+    "score_pct": 53,
     "stale": false,
     "preview": 1,
     "preview_fail": 0,
-    "repo_accepted": []
+    "repo_accepted": [],
+    "not_applicable": 3,
+    "not_applicable_ids": [
+     "pinned_deps",
+     "release_health",
+     "signed_releases"
+    ],
+    "applicability_overrides": [],
+    "preview_not_applicable": 0
    },
+   "traits": [
+    {
+     "id": "has_dockerfile",
+     "label": "Has a Dockerfile",
+     "description": "A Dockerfile at the repository root at the observed revision",
+     "value": false,
+     "evidence": "No Dockerfile in the tree",
+     "reason": null
+    },
+    {
+     "id": "has_workflows",
+     "label": "Has CI workflows",
+     "description": "At least one workflow file in the provider's workflow directory",
+     "value": true,
+     "evidence": "Workflows in .gitea/workflows",
+     "reason": null
+    },
+    {
+     "id": "publishes_releases",
+     "label": "Publishes releases",
+     "description": "The provider reports at least one published release",
+     "value": false,
+     "evidence": "No published release",
+     "reason": null
+    },
+    {
+     "id": "package_manifest",
+     "label": "Has a package manifest",
+     "description": "A root package.json, pyproject.toml or Cargo.toml — the ecosystems whose lockfile Hangar recognises",
+     "value": true,
+     "evidence": "package.json in the tree",
+     "reason": null
+    },
+    {
+     "id": "org_owned",
+     "label": "Owned by an organization",
+     "description": "The repository's owner is an organization, not a user account",
+     "value": null,
+     "evidence": "This Gitea version does not report the owner's type",
+     "reason": "unavailable"
+    }
+   ],
    "check_groups": [
     {
      "group": "Supply chain",
@@ -1676,7 +2525,15 @@
        "tier_label": "Deep-link",
        "policy_state": "enabled",
        "scored": true,
-       "accepted_scope": null
+       "accepted_scope": null,
+       "applicability": {
+        "decision": "applies",
+        "source": "universal",
+        "evidence": "Applies to every repository",
+        "reason": null,
+        "rule": null,
+        "override": null
+       }
       },
       {
        "id": "dependabot_security_updates",
@@ -1688,7 +2545,15 @@
        "tier_label": "Deep-link",
        "policy_state": "enabled",
        "scored": true,
-       "accepted_scope": null
+       "accepted_scope": null,
+       "applicability": {
+        "decision": "applies",
+        "source": "universal",
+        "evidence": "Applies to every repository",
+        "reason": null,
+        "rule": null,
+        "override": null
+       }
       },
       {
        "id": "dependabot_updates",
@@ -1700,7 +2565,15 @@
        "tier_label": "Deep-link",
        "policy_state": "enabled",
        "scored": true,
-       "accepted_scope": null
+       "accepted_scope": null,
+       "applicability": {
+        "decision": "applies",
+        "source": "universal",
+        "evidence": "Applies to every repository",
+        "reason": null,
+        "rule": null,
+        "override": null
+       }
       },
       {
        "id": "cooldown",
@@ -1712,7 +2585,15 @@
        "tier_label": "Deep-link",
        "policy_state": "enabled",
        "scored": true,
-       "accepted_scope": null
+       "accepted_scope": null,
+       "applicability": {
+        "decision": "applies",
+        "source": "universal",
+        "evidence": "Applies to every repository",
+        "reason": null,
+        "rule": null,
+        "override": null
+       }
       },
       {
        "id": "lockfile",
@@ -1724,7 +2605,20 @@
        "tier_label": "Report",
        "policy_state": "enabled",
        "scored": true,
-       "accepted_scope": null
+       "accepted_scope": null,
+       "applicability": {
+        "decision": "applies",
+        "source": "derived",
+        "evidence": "Has a package manifest: yes — package.json in the tree",
+        "reason": null,
+        "rule": {
+         "any_of": [
+          "package_manifest"
+         ],
+         "description": "Repositories with a package.json, pyproject.toml or Cargo.toml"
+        },
+        "override": null
+       }
       },
       {
        "id": "dep_review",
@@ -1736,7 +2630,15 @@
        "tier_label": "Deep-link",
        "policy_state": "enabled",
        "scored": true,
-       "accepted_scope": null
+       "accepted_scope": null,
+       "applicability": {
+        "decision": "applies",
+        "source": "universal",
+        "evidence": "Applies to every repository",
+        "reason": null,
+        "rule": null,
+        "override": null
+       }
       },
       {
        "id": "dependency_graph",
@@ -1748,7 +2650,15 @@
        "tier_label": "Deep-link",
        "policy_state": "enabled",
        "scored": true,
-       "accepted_scope": null
+       "accepted_scope": null,
+       "applicability": {
+        "decision": "applies",
+        "source": "universal",
+        "evidence": "Applies to every repository",
+        "reason": null,
+        "rule": null,
+        "override": null
+       }
       },
       {
        "id": "actions_pinned_sha",
@@ -1760,7 +2670,20 @@
        "tier_label": "Deep-link",
        "policy_state": "enabled",
        "scored": true,
-       "accepted_scope": null
+       "accepted_scope": null,
+       "applicability": {
+        "decision": "applies",
+        "source": "derived",
+        "evidence": "Has CI workflows: yes — Workflows in .gitea/workflows",
+        "reason": null,
+        "rule": {
+         "any_of": [
+          "has_workflows"
+         ],
+         "description": "Repositories with CI workflows"
+        },
+        "override": null
+       }
       },
       {
        "id": "sbom",
@@ -1772,7 +2695,15 @@
        "tier_label": "Report",
        "policy_state": "enabled",
        "scored": true,
-       "accepted_scope": null
+       "accepted_scope": null,
+       "applicability": {
+        "decision": "applies",
+        "source": "universal",
+        "evidence": "Applies to every repository",
+        "reason": null,
+        "rule": null,
+        "override": null
+       }
       },
       {
        "id": "binary_artifacts",
@@ -1784,19 +2715,40 @@
        "tier_label": "Report",
        "policy_state": "enabled",
        "scored": true,
-       "accepted_scope": null
+       "accepted_scope": null,
+       "applicability": {
+        "decision": "applies",
+        "source": "universal",
+        "evidence": "Applies to every repository",
+        "reason": null,
+        "rule": null,
+        "override": null
+       }
       },
       {
        "id": "pinned_deps",
        "label": "Docker base images pinned",
-       "status": "pass",
-       "determination": "verified_pass",
+       "status": "not_applicable",
+       "determination": "not_applicable",
        "unknown_reason": null,
-       "evidence": "Detected",
+       "evidence": "Does not apply — the rule is “Repositories with a Dockerfile at the root”. Has a Dockerfile: no — No Dockerfile in the tree",
        "tier_label": "Report",
        "policy_state": "enabled",
        "scored": true,
-       "accepted_scope": null
+       "accepted_scope": null,
+       "applicability": {
+        "decision": "not_applicable",
+        "source": "derived",
+        "evidence": "Does not apply — the rule is “Repositories with a Dockerfile at the root”. Has a Dockerfile: no — No Dockerfile in the tree",
+        "reason": null,
+        "rule": {
+         "any_of": [
+          "has_dockerfile"
+         ],
+         "description": "Repositories with a Dockerfile at the root"
+        },
+        "override": null
+       }
       }
      ]
     },
@@ -1813,7 +2765,15 @@
        "tier_label": "Deep-link",
        "policy_state": "enabled",
        "scored": true,
-       "accepted_scope": null
+       "accepted_scope": null,
+       "applicability": {
+        "decision": "applies",
+        "source": "universal",
+        "evidence": "Applies to every repository",
+        "reason": null,
+        "rule": null,
+        "override": null
+       }
       },
       {
        "id": "conventional",
@@ -1825,7 +2785,15 @@
        "tier_label": "Deep-link",
        "policy_state": "enabled",
        "scored": true,
-       "accepted_scope": null
+       "accepted_scope": null,
+       "applicability": {
+        "decision": "applies",
+        "source": "universal",
+        "evidence": "Applies to every repository",
+        "reason": null,
+        "rule": null,
+        "override": null
+       }
       },
       {
        "id": "changelog",
@@ -1837,19 +2805,40 @@
        "tier_label": "Report",
        "policy_state": "enabled",
        "scored": true,
-       "accepted_scope": null
+       "accepted_scope": null,
+       "applicability": {
+        "decision": "applies",
+        "source": "universal",
+        "evidence": "Applies to every repository",
+        "reason": null,
+        "rule": null,
+        "override": null
+       }
       },
       {
        "id": "release_health",
        "label": "Release health / commit age",
-       "status": "pass",
-       "determination": "verified_pass",
+       "status": "not_applicable",
+       "determination": "not_applicable",
        "unknown_reason": null,
-       "evidence": "Detected",
+       "evidence": "Does not apply — the rule is “Repositories that publish releases”. Publishes releases: no — No published release",
        "tier_label": "Report",
        "policy_state": "enabled",
        "scored": true,
-       "accepted_scope": null
+       "accepted_scope": null,
+       "applicability": {
+        "decision": "not_applicable",
+        "source": "derived",
+        "evidence": "Does not apply — the rule is “Repositories that publish releases”. Publishes releases: no — No published release",
+        "reason": null,
+        "rule": {
+         "any_of": [
+          "publishes_releases"
+         ],
+         "description": "Repositories that publish releases"
+        },
+        "override": null
+       }
       },
       {
        "id": "ci_workflow_green",
@@ -1861,7 +2850,15 @@
        "tier_label": "Report",
        "policy_state": "enabled",
        "scored": true,
-       "accepted_scope": null
+       "accepted_scope": null,
+       "applicability": {
+        "decision": "applies",
+        "source": "universal",
+        "evidence": "Applies to every repository",
+        "reason": null,
+        "rule": null,
+        "override": null
+       }
       },
       {
        "id": "ci_tests_on_pr",
@@ -1873,19 +2870,40 @@
        "tier_label": "Report",
        "policy_state": "enabled",
        "scored": true,
-       "accepted_scope": null
+       "accepted_scope": null,
+       "applicability": {
+        "decision": "applies",
+        "source": "universal",
+        "evidence": "Applies to every repository",
+        "reason": null,
+        "rule": null,
+        "override": null
+       }
       },
       {
        "id": "signed_releases",
        "label": "Releases signed / provenance",
-       "status": "pass",
-       "determination": "verified_pass",
+       "status": "not_applicable",
+       "determination": "not_applicable",
        "unknown_reason": null,
-       "evidence": "Detected",
+       "evidence": "Does not apply — the rule is “Repositories that publish releases”. Publishes releases: no — No published release",
        "tier_label": "Report",
        "policy_state": "enabled",
        "scored": true,
-       "accepted_scope": null
+       "accepted_scope": null,
+       "applicability": {
+        "decision": "not_applicable",
+        "source": "derived",
+        "evidence": "Does not apply — the rule is “Repositories that publish releases”. Publishes releases: no — No published release",
+        "reason": null,
+        "rule": {
+         "any_of": [
+          "publishes_releases"
+         ],
+         "description": "Repositories that publish releases"
+        },
+        "override": null
+       }
       }
      ]
     },
@@ -1902,7 +2920,15 @@
        "tier_label": "Deep-link",
        "policy_state": "enabled",
        "scored": true,
-       "accepted_scope": null
+       "accepted_scope": null,
+       "applicability": {
+        "decision": "applies",
+        "source": "universal",
+        "evidence": "Applies to every repository",
+        "reason": null,
+        "rule": null,
+        "override": null
+       }
       },
       {
        "id": "codeowners",
@@ -1914,7 +2940,15 @@
        "tier_label": "Deep-link",
        "policy_state": "enabled",
        "scored": true,
-       "accepted_scope": null
+       "accepted_scope": null,
+       "applicability": {
+        "decision": "applies",
+        "source": "universal",
+        "evidence": "Applies to every repository",
+        "reason": null,
+        "rule": null,
+        "override": null
+       }
       },
       {
        "id": "default_branch",
@@ -1926,7 +2960,15 @@
        "tier_label": "Report",
        "policy_state": "enabled",
        "scored": true,
-       "accepted_scope": null
+       "accepted_scope": null,
+       "applicability": {
+        "decision": "applies",
+        "source": "universal",
+        "evidence": "Applies to every repository",
+        "reason": null,
+        "rule": null,
+        "override": null
+       }
       },
       {
        "id": "signed_commits",
@@ -1938,7 +2980,15 @@
        "tier_label": "Deep-link",
        "policy_state": "enabled",
        "scored": true,
-       "accepted_scope": null
+       "accepted_scope": null,
+       "applicability": {
+        "decision": "applies",
+        "source": "universal",
+        "evidence": "Applies to every repository",
+        "reason": null,
+        "rule": null,
+        "override": null
+       }
       }
      ]
     },
@@ -1955,7 +3005,15 @@
        "tier_label": "Deep-link",
        "policy_state": "enabled",
        "scored": true,
-       "accepted_scope": null
+       "accepted_scope": null,
+       "applicability": {
+        "decision": "applies",
+        "source": "universal",
+        "evidence": "Applies to every repository",
+        "reason": null,
+        "rule": null,
+        "override": null
+       }
       },
       {
        "id": "secret_scanning",
@@ -1967,7 +3025,15 @@
        "tier_label": "Deep-link",
        "policy_state": "enabled",
        "scored": true,
-       "accepted_scope": null
+       "accepted_scope": null,
+       "applicability": {
+        "decision": "applies",
+        "source": "universal",
+        "evidence": "Applies to every repository",
+        "reason": null,
+        "rule": null,
+        "override": null
+       }
       },
       {
        "id": "code_scanning",
@@ -1979,7 +3045,15 @@
        "tier_label": "Deep-link",
        "policy_state": "enabled",
        "scored": true,
-       "accepted_scope": null
+       "accepted_scope": null,
+       "applicability": {
+        "decision": "applies",
+        "source": "universal",
+        "evidence": "Applies to every repository",
+        "reason": null,
+        "rule": null,
+        "override": null
+       }
       },
       {
        "id": "two_fa",
@@ -1991,7 +3065,20 @@
        "tier_label": "Deep-link",
        "policy_state": "enabled",
        "scored": true,
-       "accepted_scope": null
+       "accepted_scope": null,
+       "applicability": {
+        "decision": "undetermined",
+        "source": "derived",
+        "evidence": "Whether this check applies could not be determined: Owned by an organization: could not be determined — This Gitea version does not report the owner's type",
+        "reason": "applicability_undetermined",
+        "rule": {
+         "any_of": [
+          "org_owned"
+         ],
+         "description": "Repositories owned by an organization"
+        },
+        "override": null
+       }
       },
       {
        "id": "workflow_permissions",
@@ -2003,7 +3090,15 @@
        "tier_label": "Deep-link",
        "policy_state": "enabled",
        "scored": true,
-       "accepted_scope": null
+       "accepted_scope": null,
+       "applicability": {
+        "decision": "applies",
+        "source": "universal",
+        "evidence": "Applies to every repository",
+        "reason": null,
+        "rule": null,
+        "override": null
+       }
       },
       {
        "id": "dangerous_workflow",
@@ -2015,7 +3110,20 @@
        "tier_label": "Report",
        "policy_state": "enabled",
        "scored": true,
-       "accepted_scope": null
+       "accepted_scope": null,
+       "applicability": {
+        "decision": "applies",
+        "source": "derived",
+        "evidence": "Has CI workflows: yes — Workflows in .gitea/workflows",
+        "reason": null,
+        "rule": {
+         "any_of": [
+          "has_workflows"
+         ],
+         "description": "Repositories with CI workflows"
+        },
+        "override": null
+       }
       }
      ]
     },
@@ -2032,7 +3140,15 @@
        "tier_label": "Deep-link",
        "policy_state": "enabled",
        "scored": true,
-       "accepted_scope": null
+       "accepted_scope": null,
+       "applicability": {
+        "decision": "applies",
+        "source": "universal",
+        "evidence": "Applies to every repository",
+        "reason": null,
+        "rule": null,
+        "override": null
+       }
       },
       {
        "id": "readme",
@@ -2044,7 +3160,15 @@
        "tier_label": "Report",
        "policy_state": "enabled",
        "scored": true,
-       "accepted_scope": null
+       "accepted_scope": null,
+       "applicability": {
+        "decision": "applies",
+        "source": "universal",
+        "evidence": "Applies to every repository",
+        "reason": null,
+        "rule": null,
+        "override": null
+       }
       },
       {
        "id": "description",
@@ -2056,7 +3180,15 @@
        "tier_label": "Deep-link",
        "policy_state": "enabled",
        "scored": true,
-       "accepted_scope": null
+       "accepted_scope": null,
+       "applicability": {
+        "decision": "applies",
+        "source": "universal",
+        "evidence": "Applies to every repository",
+        "reason": null,
+        "rule": null,
+        "override": null
+       }
       },
       {
        "id": "templates",
@@ -2068,7 +3200,15 @@
        "tier_label": "Deep-link",
        "policy_state": "enabled",
        "scored": true,
-       "accepted_scope": null
+       "accepted_scope": null,
+       "applicability": {
+        "decision": "applies",
+        "source": "universal",
+        "evidence": "Applies to every repository",
+        "reason": null,
+        "rule": null,
+        "override": null
+       }
       },
       {
        "id": "contributing",
@@ -2080,7 +3220,15 @@
        "tier_label": "Deep-link",
        "policy_state": "enabled",
        "scored": true,
-       "accepted_scope": null
+       "accepted_scope": null,
+       "applicability": {
+        "decision": "applies",
+        "source": "universal",
+        "evidence": "Applies to every repository",
+        "reason": null,
+        "rule": null,
+        "override": null
+       }
       },
       {
        "id": "readme_badges",
@@ -2092,7 +3240,15 @@
        "tier_label": "Report",
        "policy_state": "preview",
        "scored": false,
-       "accepted_scope": null
+       "accepted_scope": null,
+       "applicability": {
+        "decision": "applies",
+        "source": "universal",
+        "evidence": "Applies to every repository",
+        "reason": null,
+        "rule": null,
+        "override": null
+       }
       }
      ]
     }
@@ -2122,8 +3278,54 @@
     "stale": false,
     "preview": 1,
     "preview_fail": 0,
-    "repo_accepted": []
+    "repo_accepted": [],
+    "not_applicable": 0,
+    "not_applicable_ids": [],
+    "applicability_overrides": [],
+    "preview_not_applicable": 0
    },
+   "traits": [
+    {
+     "id": "has_dockerfile",
+     "label": "Has a Dockerfile",
+     "description": "A Dockerfile at the repository root at the observed revision",
+     "value": false,
+     "evidence": "No Dockerfile in the tree",
+     "reason": null
+    },
+    {
+     "id": "has_workflows",
+     "label": "Has CI workflows",
+     "description": "At least one workflow file in the provider's workflow directory",
+     "value": true,
+     "evidence": "Workflows in .gitea/workflows",
+     "reason": null
+    },
+    {
+     "id": "publishes_releases",
+     "label": "Publishes releases",
+     "description": "The provider reports at least one published release",
+     "value": false,
+     "evidence": "No published release",
+     "reason": null
+    },
+    {
+     "id": "package_manifest",
+     "label": "Has a package manifest",
+     "description": "A root package.json, pyproject.toml or Cargo.toml — the ecosystems whose lockfile Hangar recognises",
+     "value": true,
+     "evidence": "package.json in the tree",
+     "reason": null
+    },
+    {
+     "id": "org_owned",
+     "label": "Owned by an organization",
+     "description": "The repository's owner is an organization, not a user account",
+     "value": null,
+     "evidence": "This Gitea version does not report the owner's type",
+     "reason": "unavailable"
+    }
+   ],
    "check_groups": [
     {
      "group": "Supply chain",
@@ -2138,7 +3340,15 @@
        "tier_label": "Deep-link",
        "policy_state": "enabled",
        "scored": true,
-       "accepted_scope": null
+       "accepted_scope": null,
+       "applicability": {
+        "decision": "applies",
+        "source": "universal",
+        "evidence": "Applies to every repository",
+        "reason": null,
+        "rule": null,
+        "override": null
+       }
       },
       {
        "id": "dependabot_security_updates",
@@ -2150,7 +3360,15 @@
        "tier_label": "Deep-link",
        "policy_state": "enabled",
        "scored": true,
-       "accepted_scope": null
+       "accepted_scope": null,
+       "applicability": {
+        "decision": "applies",
+        "source": "universal",
+        "evidence": "Applies to every repository",
+        "reason": null,
+        "rule": null,
+        "override": null
+       }
       },
       {
        "id": "dependabot_updates",
@@ -2162,7 +3380,15 @@
        "tier_label": "Deep-link",
        "policy_state": "enabled",
        "scored": true,
-       "accepted_scope": null
+       "accepted_scope": null,
+       "applicability": {
+        "decision": "applies",
+        "source": "universal",
+        "evidence": "Applies to every repository",
+        "reason": null,
+        "rule": null,
+        "override": null
+       }
       },
       {
        "id": "cooldown",
@@ -2174,7 +3400,15 @@
        "tier_label": "Deep-link",
        "policy_state": "enabled",
        "scored": true,
-       "accepted_scope": null
+       "accepted_scope": null,
+       "applicability": {
+        "decision": "applies",
+        "source": "universal",
+        "evidence": "Applies to every repository",
+        "reason": null,
+        "rule": null,
+        "override": null
+       }
       },
       {
        "id": "lockfile",
@@ -2186,7 +3420,20 @@
        "tier_label": "Report",
        "policy_state": "enabled",
        "scored": true,
-       "accepted_scope": null
+       "accepted_scope": null,
+       "applicability": {
+        "decision": "applies",
+        "source": "derived",
+        "evidence": "Has a package manifest: yes — package.json in the tree",
+        "reason": null,
+        "rule": {
+         "any_of": [
+          "package_manifest"
+         ],
+         "description": "Repositories with a package.json, pyproject.toml or Cargo.toml"
+        },
+        "override": null
+       }
       },
       {
        "id": "dep_review",
@@ -2198,7 +3445,15 @@
        "tier_label": "Deep-link",
        "policy_state": "enabled",
        "scored": true,
-       "accepted_scope": null
+       "accepted_scope": null,
+       "applicability": {
+        "decision": "applies",
+        "source": "universal",
+        "evidence": "Applies to every repository",
+        "reason": null,
+        "rule": null,
+        "override": null
+       }
       },
       {
        "id": "dependency_graph",
@@ -2210,7 +3465,15 @@
        "tier_label": "Deep-link",
        "policy_state": "enabled",
        "scored": true,
-       "accepted_scope": null
+       "accepted_scope": null,
+       "applicability": {
+        "decision": "applies",
+        "source": "universal",
+        "evidence": "Applies to every repository",
+        "reason": null,
+        "rule": null,
+        "override": null
+       }
       },
       {
        "id": "actions_pinned_sha",
@@ -2222,7 +3485,20 @@
        "tier_label": "Deep-link",
        "policy_state": "enabled",
        "scored": true,
-       "accepted_scope": null
+       "accepted_scope": null,
+       "applicability": {
+        "decision": "applies",
+        "source": "derived",
+        "evidence": "Has CI workflows: yes — Workflows in .gitea/workflows",
+        "reason": null,
+        "rule": {
+         "any_of": [
+          "has_workflows"
+         ],
+         "description": "Repositories with CI workflows"
+        },
+        "override": null
+       }
       },
       {
        "id": "sbom",
@@ -2234,7 +3510,15 @@
        "tier_label": "Report",
        "policy_state": "enabled",
        "scored": true,
-       "accepted_scope": null
+       "accepted_scope": null,
+       "applicability": {
+        "decision": "applies",
+        "source": "universal",
+        "evidence": "Applies to every repository",
+        "reason": null,
+        "rule": null,
+        "override": null
+       }
       },
       {
        "id": "binary_artifacts",
@@ -2246,7 +3530,15 @@
        "tier_label": "Report",
        "policy_state": "enabled",
        "scored": true,
-       "accepted_scope": null
+       "accepted_scope": null,
+       "applicability": {
+        "decision": "applies",
+        "source": "universal",
+        "evidence": "Applies to every repository",
+        "reason": null,
+        "rule": null,
+        "override": null
+       }
       },
       {
        "id": "pinned_deps",
@@ -2258,7 +3550,20 @@
        "tier_label": "Report",
        "policy_state": "enabled",
        "scored": true,
-       "accepted_scope": null
+       "accepted_scope": null,
+       "applicability": {
+        "decision": "not_applicable",
+        "source": "derived",
+        "evidence": "Does not apply — the rule is “Repositories with a Dockerfile at the root”. Has a Dockerfile: no — No Dockerfile in the tree",
+        "reason": null,
+        "rule": {
+         "any_of": [
+          "has_dockerfile"
+         ],
+         "description": "Repositories with a Dockerfile at the root"
+        },
+        "override": null
+       }
       }
      ]
     },
@@ -2275,7 +3580,15 @@
        "tier_label": "Deep-link",
        "policy_state": "enabled",
        "scored": true,
-       "accepted_scope": null
+       "accepted_scope": null,
+       "applicability": {
+        "decision": "applies",
+        "source": "universal",
+        "evidence": "Applies to every repository",
+        "reason": null,
+        "rule": null,
+        "override": null
+       }
       },
       {
        "id": "conventional",
@@ -2287,7 +3600,15 @@
        "tier_label": "Deep-link",
        "policy_state": "enabled",
        "scored": true,
-       "accepted_scope": null
+       "accepted_scope": null,
+       "applicability": {
+        "decision": "applies",
+        "source": "universal",
+        "evidence": "Applies to every repository",
+        "reason": null,
+        "rule": null,
+        "override": null
+       }
       },
       {
        "id": "changelog",
@@ -2299,7 +3620,15 @@
        "tier_label": "Report",
        "policy_state": "enabled",
        "scored": true,
-       "accepted_scope": null
+       "accepted_scope": null,
+       "applicability": {
+        "decision": "applies",
+        "source": "universal",
+        "evidence": "Applies to every repository",
+        "reason": null,
+        "rule": null,
+        "override": null
+       }
       },
       {
        "id": "release_health",
@@ -2311,7 +3640,20 @@
        "tier_label": "Report",
        "policy_state": "enabled",
        "scored": true,
-       "accepted_scope": null
+       "accepted_scope": null,
+       "applicability": {
+        "decision": "not_applicable",
+        "source": "derived",
+        "evidence": "Does not apply — the rule is “Repositories that publish releases”. Publishes releases: no — No published release",
+        "reason": null,
+        "rule": {
+         "any_of": [
+          "publishes_releases"
+         ],
+         "description": "Repositories that publish releases"
+        },
+        "override": null
+       }
       },
       {
        "id": "ci_workflow_green",
@@ -2323,7 +3665,15 @@
        "tier_label": "Report",
        "policy_state": "enabled",
        "scored": true,
-       "accepted_scope": null
+       "accepted_scope": null,
+       "applicability": {
+        "decision": "applies",
+        "source": "universal",
+        "evidence": "Applies to every repository",
+        "reason": null,
+        "rule": null,
+        "override": null
+       }
       },
       {
        "id": "ci_tests_on_pr",
@@ -2335,7 +3685,15 @@
        "tier_label": "Report",
        "policy_state": "enabled",
        "scored": true,
-       "accepted_scope": null
+       "accepted_scope": null,
+       "applicability": {
+        "decision": "applies",
+        "source": "universal",
+        "evidence": "Applies to every repository",
+        "reason": null,
+        "rule": null,
+        "override": null
+       }
       },
       {
        "id": "signed_releases",
@@ -2347,7 +3705,20 @@
        "tier_label": "Report",
        "policy_state": "enabled",
        "scored": true,
-       "accepted_scope": null
+       "accepted_scope": null,
+       "applicability": {
+        "decision": "not_applicable",
+        "source": "derived",
+        "evidence": "Does not apply — the rule is “Repositories that publish releases”. Publishes releases: no — No published release",
+        "reason": null,
+        "rule": {
+         "any_of": [
+          "publishes_releases"
+         ],
+         "description": "Repositories that publish releases"
+        },
+        "override": null
+       }
       }
      ]
     },
@@ -2364,7 +3735,15 @@
        "tier_label": "Deep-link",
        "policy_state": "enabled",
        "scored": true,
-       "accepted_scope": null
+       "accepted_scope": null,
+       "applicability": {
+        "decision": "applies",
+        "source": "universal",
+        "evidence": "Applies to every repository",
+        "reason": null,
+        "rule": null,
+        "override": null
+       }
       },
       {
        "id": "codeowners",
@@ -2376,7 +3755,15 @@
        "tier_label": "Deep-link",
        "policy_state": "enabled",
        "scored": true,
-       "accepted_scope": null
+       "accepted_scope": null,
+       "applicability": {
+        "decision": "applies",
+        "source": "universal",
+        "evidence": "Applies to every repository",
+        "reason": null,
+        "rule": null,
+        "override": null
+       }
       },
       {
        "id": "default_branch",
@@ -2388,7 +3775,15 @@
        "tier_label": "Report",
        "policy_state": "enabled",
        "scored": true,
-       "accepted_scope": null
+       "accepted_scope": null,
+       "applicability": {
+        "decision": "applies",
+        "source": "universal",
+        "evidence": "Applies to every repository",
+        "reason": null,
+        "rule": null,
+        "override": null
+       }
       },
       {
        "id": "signed_commits",
@@ -2400,7 +3795,15 @@
        "tier_label": "Deep-link",
        "policy_state": "enabled",
        "scored": true,
-       "accepted_scope": null
+       "accepted_scope": null,
+       "applicability": {
+        "decision": "applies",
+        "source": "universal",
+        "evidence": "Applies to every repository",
+        "reason": null,
+        "rule": null,
+        "override": null
+       }
       }
      ]
     },
@@ -2417,7 +3820,15 @@
        "tier_label": "Deep-link",
        "policy_state": "enabled",
        "scored": true,
-       "accepted_scope": null
+       "accepted_scope": null,
+       "applicability": {
+        "decision": "applies",
+        "source": "universal",
+        "evidence": "Applies to every repository",
+        "reason": null,
+        "rule": null,
+        "override": null
+       }
       },
       {
        "id": "secret_scanning",
@@ -2429,7 +3840,15 @@
        "tier_label": "Deep-link",
        "policy_state": "enabled",
        "scored": true,
-       "accepted_scope": null
+       "accepted_scope": null,
+       "applicability": {
+        "decision": "applies",
+        "source": "universal",
+        "evidence": "Applies to every repository",
+        "reason": null,
+        "rule": null,
+        "override": null
+       }
       },
       {
        "id": "code_scanning",
@@ -2441,7 +3860,15 @@
        "tier_label": "Deep-link",
        "policy_state": "enabled",
        "scored": true,
-       "accepted_scope": null
+       "accepted_scope": null,
+       "applicability": {
+        "decision": "applies",
+        "source": "universal",
+        "evidence": "Applies to every repository",
+        "reason": null,
+        "rule": null,
+        "override": null
+       }
       },
       {
        "id": "two_fa",
@@ -2453,7 +3880,20 @@
        "tier_label": "Deep-link",
        "policy_state": "enabled",
        "scored": true,
-       "accepted_scope": null
+       "accepted_scope": null,
+       "applicability": {
+        "decision": "undetermined",
+        "source": "derived",
+        "evidence": "Whether this check applies could not be determined: Owned by an organization: could not be determined — This Gitea version does not report the owner's type",
+        "reason": "applicability_undetermined",
+        "rule": {
+         "any_of": [
+          "org_owned"
+         ],
+         "description": "Repositories owned by an organization"
+        },
+        "override": null
+       }
       },
       {
        "id": "workflow_permissions",
@@ -2465,7 +3905,15 @@
        "tier_label": "Deep-link",
        "policy_state": "enabled",
        "scored": true,
-       "accepted_scope": null
+       "accepted_scope": null,
+       "applicability": {
+        "decision": "applies",
+        "source": "universal",
+        "evidence": "Applies to every repository",
+        "reason": null,
+        "rule": null,
+        "override": null
+       }
       },
       {
        "id": "dangerous_workflow",
@@ -2477,7 +3925,20 @@
        "tier_label": "Report",
        "policy_state": "enabled",
        "scored": true,
-       "accepted_scope": null
+       "accepted_scope": null,
+       "applicability": {
+        "decision": "applies",
+        "source": "derived",
+        "evidence": "Has CI workflows: yes — Workflows in .gitea/workflows",
+        "reason": null,
+        "rule": {
+         "any_of": [
+          "has_workflows"
+         ],
+         "description": "Repositories with CI workflows"
+        },
+        "override": null
+       }
       }
      ]
     },
@@ -2494,7 +3955,15 @@
        "tier_label": "Deep-link",
        "policy_state": "enabled",
        "scored": true,
-       "accepted_scope": null
+       "accepted_scope": null,
+       "applicability": {
+        "decision": "applies",
+        "source": "universal",
+        "evidence": "Applies to every repository",
+        "reason": null,
+        "rule": null,
+        "override": null
+       }
       },
       {
        "id": "readme",
@@ -2506,7 +3975,15 @@
        "tier_label": "Report",
        "policy_state": "enabled",
        "scored": true,
-       "accepted_scope": null
+       "accepted_scope": null,
+       "applicability": {
+        "decision": "applies",
+        "source": "universal",
+        "evidence": "Applies to every repository",
+        "reason": null,
+        "rule": null,
+        "override": null
+       }
       },
       {
        "id": "description",
@@ -2518,7 +3995,15 @@
        "tier_label": "Deep-link",
        "policy_state": "enabled",
        "scored": true,
-       "accepted_scope": null
+       "accepted_scope": null,
+       "applicability": {
+        "decision": "applies",
+        "source": "universal",
+        "evidence": "Applies to every repository",
+        "reason": null,
+        "rule": null,
+        "override": null
+       }
       },
       {
        "id": "templates",
@@ -2530,7 +4015,15 @@
        "tier_label": "Deep-link",
        "policy_state": "enabled",
        "scored": true,
-       "accepted_scope": null
+       "accepted_scope": null,
+       "applicability": {
+        "decision": "applies",
+        "source": "universal",
+        "evidence": "Applies to every repository",
+        "reason": null,
+        "rule": null,
+        "override": null
+       }
       },
       {
        "id": "contributing",
@@ -2542,7 +4035,15 @@
        "tier_label": "Deep-link",
        "policy_state": "enabled",
        "scored": true,
-       "accepted_scope": null
+       "accepted_scope": null,
+       "applicability": {
+        "decision": "applies",
+        "source": "universal",
+        "evidence": "Applies to every repository",
+        "reason": null,
+        "rule": null,
+        "override": null
+       }
       },
       {
        "id": "readme_badges",
@@ -2554,7 +4055,15 @@
        "tier_label": "Report",
        "policy_state": "preview",
        "scored": false,
-       "accepted_scope": null
+       "accepted_scope": null,
+       "applicability": {
+        "decision": "applies",
+        "source": "universal",
+        "evidence": "Applies to every repository",
+        "reason": null,
+        "rule": null,
+        "override": null
+       }
       }
      ]
     }
@@ -2586,8 +4095,54 @@
     "stale": false,
     "preview": 1,
     "preview_fail": 0,
-    "repo_accepted": []
+    "repo_accepted": [],
+    "not_applicable": 0,
+    "not_applicable_ids": [],
+    "applicability_overrides": [],
+    "preview_not_applicable": 0
    },
+   "traits": [
+    {
+     "id": "has_dockerfile",
+     "label": "Has a Dockerfile",
+     "description": "A Dockerfile at the repository root at the observed revision",
+     "value": null,
+     "evidence": "The repository could not be read (missing permission)",
+     "reason": "missing_permission"
+    },
+    {
+     "id": "has_workflows",
+     "label": "Has CI workflows",
+     "description": "At least one workflow file in the provider's workflow directory",
+     "value": null,
+     "evidence": "The repository could not be read (missing permission)",
+     "reason": "missing_permission"
+    },
+    {
+     "id": "publishes_releases",
+     "label": "Publishes releases",
+     "description": "The provider reports at least one published release",
+     "value": null,
+     "evidence": "The repository could not be read (missing permission)",
+     "reason": "missing_permission"
+    },
+    {
+     "id": "package_manifest",
+     "label": "Has a package manifest",
+     "description": "A root package.json, pyproject.toml or Cargo.toml — the ecosystems whose lockfile Hangar recognises",
+     "value": null,
+     "evidence": "The repository could not be read (missing permission)",
+     "reason": "missing_permission"
+    },
+    {
+     "id": "org_owned",
+     "label": "Owned by an organization",
+     "description": "The repository's owner is an organization, not a user account",
+     "value": null,
+     "evidence": "The repository could not be read (missing permission)",
+     "reason": "missing_permission"
+    }
+   ],
    "check_groups": [
     {
      "group": "Supply chain",
@@ -2602,7 +4157,15 @@
        "tier_label": "Deep-link",
        "policy_state": "enabled",
        "scored": true,
-       "accepted_scope": null
+       "accepted_scope": null,
+       "applicability": {
+        "decision": "applies",
+        "source": "universal",
+        "evidence": "Applies to every repository",
+        "reason": null,
+        "rule": null,
+        "override": null
+       }
       },
       {
        "id": "dependabot_security_updates",
@@ -2614,7 +4177,15 @@
        "tier_label": "Deep-link",
        "policy_state": "enabled",
        "scored": true,
-       "accepted_scope": null
+       "accepted_scope": null,
+       "applicability": {
+        "decision": "applies",
+        "source": "universal",
+        "evidence": "Applies to every repository",
+        "reason": null,
+        "rule": null,
+        "override": null
+       }
       },
       {
        "id": "dependabot_updates",
@@ -2626,7 +4197,15 @@
        "tier_label": "Deep-link",
        "policy_state": "enabled",
        "scored": true,
-       "accepted_scope": null
+       "accepted_scope": null,
+       "applicability": {
+        "decision": "applies",
+        "source": "universal",
+        "evidence": "Applies to every repository",
+        "reason": null,
+        "rule": null,
+        "override": null
+       }
       },
       {
        "id": "cooldown",
@@ -2638,7 +4217,15 @@
        "tier_label": "Deep-link",
        "policy_state": "enabled",
        "scored": true,
-       "accepted_scope": null
+       "accepted_scope": null,
+       "applicability": {
+        "decision": "applies",
+        "source": "universal",
+        "evidence": "Applies to every repository",
+        "reason": null,
+        "rule": null,
+        "override": null
+       }
       },
       {
        "id": "lockfile",
@@ -2650,7 +4237,20 @@
        "tier_label": "Report",
        "policy_state": "enabled",
        "scored": true,
-       "accepted_scope": null
+       "accepted_scope": null,
+       "applicability": {
+        "decision": "undetermined",
+        "source": "derived",
+        "evidence": "Whether this check applies could not be determined: Has a package manifest: could not be determined — The repository could not be read (missing permission)",
+        "reason": "applicability_undetermined",
+        "rule": {
+         "any_of": [
+          "package_manifest"
+         ],
+         "description": "Repositories with a package.json, pyproject.toml or Cargo.toml"
+        },
+        "override": null
+       }
       },
       {
        "id": "dep_review",
@@ -2662,7 +4262,15 @@
        "tier_label": "Deep-link",
        "policy_state": "enabled",
        "scored": true,
-       "accepted_scope": null
+       "accepted_scope": null,
+       "applicability": {
+        "decision": "applies",
+        "source": "universal",
+        "evidence": "Applies to every repository",
+        "reason": null,
+        "rule": null,
+        "override": null
+       }
       },
       {
        "id": "dependency_graph",
@@ -2674,7 +4282,15 @@
        "tier_label": "Deep-link",
        "policy_state": "enabled",
        "scored": true,
-       "accepted_scope": null
+       "accepted_scope": null,
+       "applicability": {
+        "decision": "applies",
+        "source": "universal",
+        "evidence": "Applies to every repository",
+        "reason": null,
+        "rule": null,
+        "override": null
+       }
       },
       {
        "id": "actions_pinned_sha",
@@ -2686,7 +4302,20 @@
        "tier_label": "Deep-link",
        "policy_state": "enabled",
        "scored": true,
-       "accepted_scope": null
+       "accepted_scope": null,
+       "applicability": {
+        "decision": "undetermined",
+        "source": "derived",
+        "evidence": "Whether this check applies could not be determined: Has CI workflows: could not be determined — The repository could not be read (missing permission)",
+        "reason": "applicability_undetermined",
+        "rule": {
+         "any_of": [
+          "has_workflows"
+         ],
+         "description": "Repositories with CI workflows"
+        },
+        "override": null
+       }
       },
       {
        "id": "sbom",
@@ -2698,7 +4327,15 @@
        "tier_label": "Report",
        "policy_state": "enabled",
        "scored": true,
-       "accepted_scope": null
+       "accepted_scope": null,
+       "applicability": {
+        "decision": "applies",
+        "source": "universal",
+        "evidence": "Applies to every repository",
+        "reason": null,
+        "rule": null,
+        "override": null
+       }
       },
       {
        "id": "binary_artifacts",
@@ -2710,7 +4347,15 @@
        "tier_label": "Report",
        "policy_state": "enabled",
        "scored": true,
-       "accepted_scope": null
+       "accepted_scope": null,
+       "applicability": {
+        "decision": "applies",
+        "source": "universal",
+        "evidence": "Applies to every repository",
+        "reason": null,
+        "rule": null,
+        "override": null
+       }
       },
       {
        "id": "pinned_deps",
@@ -2722,7 +4367,20 @@
        "tier_label": "Report",
        "policy_state": "enabled",
        "scored": true,
-       "accepted_scope": null
+       "accepted_scope": null,
+       "applicability": {
+        "decision": "undetermined",
+        "source": "derived",
+        "evidence": "Whether this check applies could not be determined: Has a Dockerfile: could not be determined — The repository could not be read (missing permission)",
+        "reason": "applicability_undetermined",
+        "rule": {
+         "any_of": [
+          "has_dockerfile"
+         ],
+         "description": "Repositories with a Dockerfile at the root"
+        },
+        "override": null
+       }
       }
      ]
     },
@@ -2739,7 +4397,15 @@
        "tier_label": "Deep-link",
        "policy_state": "enabled",
        "scored": true,
-       "accepted_scope": null
+       "accepted_scope": null,
+       "applicability": {
+        "decision": "applies",
+        "source": "universal",
+        "evidence": "Applies to every repository",
+        "reason": null,
+        "rule": null,
+        "override": null
+       }
       },
       {
        "id": "conventional",
@@ -2751,7 +4417,15 @@
        "tier_label": "Deep-link",
        "policy_state": "enabled",
        "scored": true,
-       "accepted_scope": null
+       "accepted_scope": null,
+       "applicability": {
+        "decision": "applies",
+        "source": "universal",
+        "evidence": "Applies to every repository",
+        "reason": null,
+        "rule": null,
+        "override": null
+       }
       },
       {
        "id": "changelog",
@@ -2763,7 +4437,15 @@
        "tier_label": "Report",
        "policy_state": "enabled",
        "scored": true,
-       "accepted_scope": null
+       "accepted_scope": null,
+       "applicability": {
+        "decision": "applies",
+        "source": "universal",
+        "evidence": "Applies to every repository",
+        "reason": null,
+        "rule": null,
+        "override": null
+       }
       },
       {
        "id": "release_health",
@@ -2775,7 +4457,20 @@
        "tier_label": "Report",
        "policy_state": "enabled",
        "scored": true,
-       "accepted_scope": null
+       "accepted_scope": null,
+       "applicability": {
+        "decision": "undetermined",
+        "source": "derived",
+        "evidence": "Whether this check applies could not be determined: Publishes releases: could not be determined — The repository could not be read (missing permission)",
+        "reason": "applicability_undetermined",
+        "rule": {
+         "any_of": [
+          "publishes_releases"
+         ],
+         "description": "Repositories that publish releases"
+        },
+        "override": null
+       }
       },
       {
        "id": "ci_workflow_green",
@@ -2787,7 +4482,15 @@
        "tier_label": "Report",
        "policy_state": "enabled",
        "scored": true,
-       "accepted_scope": null
+       "accepted_scope": null,
+       "applicability": {
+        "decision": "applies",
+        "source": "universal",
+        "evidence": "Applies to every repository",
+        "reason": null,
+        "rule": null,
+        "override": null
+       }
       },
       {
        "id": "ci_tests_on_pr",
@@ -2799,7 +4502,15 @@
        "tier_label": "Report",
        "policy_state": "enabled",
        "scored": true,
-       "accepted_scope": null
+       "accepted_scope": null,
+       "applicability": {
+        "decision": "applies",
+        "source": "universal",
+        "evidence": "Applies to every repository",
+        "reason": null,
+        "rule": null,
+        "override": null
+       }
       },
       {
        "id": "signed_releases",
@@ -2811,7 +4522,20 @@
        "tier_label": "Report",
        "policy_state": "enabled",
        "scored": true,
-       "accepted_scope": null
+       "accepted_scope": null,
+       "applicability": {
+        "decision": "undetermined",
+        "source": "derived",
+        "evidence": "Whether this check applies could not be determined: Publishes releases: could not be determined — The repository could not be read (missing permission)",
+        "reason": "applicability_undetermined",
+        "rule": {
+         "any_of": [
+          "publishes_releases"
+         ],
+         "description": "Repositories that publish releases"
+        },
+        "override": null
+       }
       }
      ]
     },
@@ -2828,7 +4552,15 @@
        "tier_label": "Deep-link",
        "policy_state": "enabled",
        "scored": true,
-       "accepted_scope": null
+       "accepted_scope": null,
+       "applicability": {
+        "decision": "applies",
+        "source": "universal",
+        "evidence": "Applies to every repository",
+        "reason": null,
+        "rule": null,
+        "override": null
+       }
       },
       {
        "id": "codeowners",
@@ -2840,7 +4572,15 @@
        "tier_label": "Deep-link",
        "policy_state": "enabled",
        "scored": true,
-       "accepted_scope": null
+       "accepted_scope": null,
+       "applicability": {
+        "decision": "applies",
+        "source": "universal",
+        "evidence": "Applies to every repository",
+        "reason": null,
+        "rule": null,
+        "override": null
+       }
       },
       {
        "id": "default_branch",
@@ -2852,7 +4592,15 @@
        "tier_label": "Report",
        "policy_state": "enabled",
        "scored": true,
-       "accepted_scope": null
+       "accepted_scope": null,
+       "applicability": {
+        "decision": "applies",
+        "source": "universal",
+        "evidence": "Applies to every repository",
+        "reason": null,
+        "rule": null,
+        "override": null
+       }
       },
       {
        "id": "signed_commits",
@@ -2864,7 +4612,15 @@
        "tier_label": "Deep-link",
        "policy_state": "enabled",
        "scored": true,
-       "accepted_scope": null
+       "accepted_scope": null,
+       "applicability": {
+        "decision": "applies",
+        "source": "universal",
+        "evidence": "Applies to every repository",
+        "reason": null,
+        "rule": null,
+        "override": null
+       }
       }
      ]
     },
@@ -2881,7 +4637,15 @@
        "tier_label": "Deep-link",
        "policy_state": "enabled",
        "scored": true,
-       "accepted_scope": null
+       "accepted_scope": null,
+       "applicability": {
+        "decision": "applies",
+        "source": "universal",
+        "evidence": "Applies to every repository",
+        "reason": null,
+        "rule": null,
+        "override": null
+       }
       },
       {
        "id": "secret_scanning",
@@ -2893,7 +4657,15 @@
        "tier_label": "Deep-link",
        "policy_state": "enabled",
        "scored": true,
-       "accepted_scope": null
+       "accepted_scope": null,
+       "applicability": {
+        "decision": "applies",
+        "source": "universal",
+        "evidence": "Applies to every repository",
+        "reason": null,
+        "rule": null,
+        "override": null
+       }
       },
       {
        "id": "code_scanning",
@@ -2905,7 +4677,15 @@
        "tier_label": "Deep-link",
        "policy_state": "enabled",
        "scored": true,
-       "accepted_scope": null
+       "accepted_scope": null,
+       "applicability": {
+        "decision": "applies",
+        "source": "universal",
+        "evidence": "Applies to every repository",
+        "reason": null,
+        "rule": null,
+        "override": null
+       }
       },
       {
        "id": "two_fa",
@@ -2917,7 +4697,20 @@
        "tier_label": "Deep-link",
        "policy_state": "enabled",
        "scored": true,
-       "accepted_scope": null
+       "accepted_scope": null,
+       "applicability": {
+        "decision": "undetermined",
+        "source": "derived",
+        "evidence": "Whether this check applies could not be determined: Owned by an organization: could not be determined — The repository could not be read (missing permission)",
+        "reason": "applicability_undetermined",
+        "rule": {
+         "any_of": [
+          "org_owned"
+         ],
+         "description": "Repositories owned by an organization"
+        },
+        "override": null
+       }
       },
       {
        "id": "workflow_permissions",
@@ -2929,7 +4722,15 @@
        "tier_label": "Deep-link",
        "policy_state": "enabled",
        "scored": true,
-       "accepted_scope": null
+       "accepted_scope": null,
+       "applicability": {
+        "decision": "applies",
+        "source": "universal",
+        "evidence": "Applies to every repository",
+        "reason": null,
+        "rule": null,
+        "override": null
+       }
       },
       {
        "id": "dangerous_workflow",
@@ -2941,7 +4742,20 @@
        "tier_label": "Report",
        "policy_state": "enabled",
        "scored": true,
-       "accepted_scope": null
+       "accepted_scope": null,
+       "applicability": {
+        "decision": "undetermined",
+        "source": "derived",
+        "evidence": "Whether this check applies could not be determined: Has CI workflows: could not be determined — The repository could not be read (missing permission)",
+        "reason": "applicability_undetermined",
+        "rule": {
+         "any_of": [
+          "has_workflows"
+         ],
+         "description": "Repositories with CI workflows"
+        },
+        "override": null
+       }
       }
      ]
     },
@@ -2958,7 +4772,15 @@
        "tier_label": "Deep-link",
        "policy_state": "enabled",
        "scored": true,
-       "accepted_scope": null
+       "accepted_scope": null,
+       "applicability": {
+        "decision": "applies",
+        "source": "universal",
+        "evidence": "Applies to every repository",
+        "reason": null,
+        "rule": null,
+        "override": null
+       }
       },
       {
        "id": "readme",
@@ -2970,7 +4792,15 @@
        "tier_label": "Report",
        "policy_state": "enabled",
        "scored": true,
-       "accepted_scope": null
+       "accepted_scope": null,
+       "applicability": {
+        "decision": "applies",
+        "source": "universal",
+        "evidence": "Applies to every repository",
+        "reason": null,
+        "rule": null,
+        "override": null
+       }
       },
       {
        "id": "description",
@@ -2982,7 +4812,15 @@
        "tier_label": "Deep-link",
        "policy_state": "enabled",
        "scored": true,
-       "accepted_scope": null
+       "accepted_scope": null,
+       "applicability": {
+        "decision": "applies",
+        "source": "universal",
+        "evidence": "Applies to every repository",
+        "reason": null,
+        "rule": null,
+        "override": null
+       }
       },
       {
        "id": "templates",
@@ -2994,7 +4832,15 @@
        "tier_label": "Deep-link",
        "policy_state": "enabled",
        "scored": true,
-       "accepted_scope": null
+       "accepted_scope": null,
+       "applicability": {
+        "decision": "applies",
+        "source": "universal",
+        "evidence": "Applies to every repository",
+        "reason": null,
+        "rule": null,
+        "override": null
+       }
       },
       {
        "id": "contributing",
@@ -3006,7 +4852,15 @@
        "tier_label": "Deep-link",
        "policy_state": "enabled",
        "scored": true,
-       "accepted_scope": null
+       "accepted_scope": null,
+       "applicability": {
+        "decision": "applies",
+        "source": "universal",
+        "evidence": "Applies to every repository",
+        "reason": null,
+        "rule": null,
+        "override": null
+       }
       },
       {
        "id": "readme_badges",
@@ -3018,7 +4872,15 @@
        "tier_label": "Report",
        "policy_state": "preview",
        "scored": false,
-       "accepted_scope": null
+       "accepted_scope": null,
+       "applicability": {
+        "decision": "applies",
+        "source": "universal",
+        "evidence": "Applies to every repository",
+        "reason": null,
+        "rule": null,
+        "override": null
+       }
       }
      ]
     }
@@ -3033,17 +4895,17 @@
   "lockfile": 3,
   "dep_review": 3,
   "dependency_graph": 1,
-  "actions_pinned_sha": 3,
+  "actions_pinned_sha": 2,
   "sbom": 1,
   "binary_artifacts": 0,
-  "pinned_deps": 2,
+  "pinned_deps": 0,
   "release_please": 3,
   "conventional": 3,
   "changelog": 2,
-  "release_health": 3,
+  "release_health": 1,
   "ci_workflow_green": 2,
   "ci_tests_on_pr": 3,
-  "signed_releases": 2,
+  "signed_releases": 1,
   "branch_protection": 2,
   "codeowners": 3,
   "default_branch": 3,
@@ -3053,12 +4915,48 @@
   "code_scanning": 1,
   "two_fa": 0,
   "workflow_permissions": 2,
-  "dangerous_workflow": 3,
+  "dangerous_workflow": 2,
   "license": 1,
   "readme": 2,
   "description": 3,
   "templates": 2,
   "contributing": 2,
+  "readme_badges": 0
+ },
+ "catalog_not_applicable_counts": {
+  "dependabot_alerts": 0,
+  "dependabot_security_updates": 0,
+  "dependabot_updates": 0,
+  "cooldown": 0,
+  "lockfile": 0,
+  "dep_review": 0,
+  "dependency_graph": 0,
+  "actions_pinned_sha": 0,
+  "sbom": 0,
+  "binary_artifacts": 0,
+  "pinned_deps": 2,
+  "release_please": 0,
+  "conventional": 0,
+  "changelog": 0,
+  "release_health": 2,
+  "ci_workflow_green": 0,
+  "ci_tests_on_pr": 0,
+  "signed_releases": 1,
+  "branch_protection": 0,
+  "codeowners": 0,
+  "default_branch": 0,
+  "signed_commits": 0,
+  "security_md": 0,
+  "secret_scanning": 0,
+  "code_scanning": 0,
+  "two_fa": 0,
+  "workflow_permissions": 0,
+  "dangerous_workflow": 0,
+  "license": 0,
+  "readme": 0,
+  "description": 0,
+  "templates": 0,
+  "contributing": 0,
   "readme_badges": 0
  }
 }

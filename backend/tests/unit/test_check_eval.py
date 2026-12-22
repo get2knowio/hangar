@@ -11,6 +11,7 @@ from hangar.domain.policy import (
     enabled_checks,
     hygiene,
 )
+from tests.applicability_helpers import ALL_FACTS
 
 
 def _repo(fails=None, unknowns=None, suppressions=None) -> Repo:
@@ -23,6 +24,7 @@ def _repo(fails=None, unknowns=None, suppressions=None) -> Repo:
         unknowns=unknowns or [],
         suppressions=suppressions or {},
         evaluated=[c.id for c in all_checks()],
+        traits=ALL_FACTS,  # every catalog check applies (spec 018)
     )
 
 

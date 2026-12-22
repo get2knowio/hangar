@@ -262,6 +262,7 @@ implementation = [
   "backend/src/hangar/services/scorecard.py",
   "backend/src/hangar/domain/policy.py",
   "frontend/src/components/RemediationControl.tsx",
+  "backend/src/hangar/domain/applicability.py",
   "docs/scoring.md",
 ]
 missing_proof = "Packaged run showing a path for every failing check on each provider path. The figure is now defined (docs/scoring.md: mean of measured repos; null with a reason when nothing is measured) and proven equal across Overview, Scorecard and Repo Detail against a hand-calculated fixture (mocked). Still open: the Report tier is a note rather than an action, so 'a path' needs a definition and a packaged run."
@@ -927,7 +928,7 @@ implementation = [
   "backend/src/hangar/providers/gitea/detection.py",
   "backend/src/hangar/persistence/models.py",
 ]
-missing_proof = "A real-provider run (a token lacking a scope, and a Gitea connection) observing the reasons in Repo Detail. Mocked coverage now exists: a check the adapter never reports is `unknown` / `not_evaluated` (#204), and each unknown carries its reason (missing_permission, unavailable, undeterminable, not_evaluated) with distinct evidence."
+missing_proof = "A real-provider run (a token lacking a scope, and a Gitea connection) observing the reasons in Repo Detail. Mocked coverage now exists: a check the adapter never reports is `unknown` / `not_evaluated` (#204), and each unknown carries its reason (missing_permission, unavailable, undeterminable, not_evaluated, and since spec 018 applicability_undetermined — a check whose applicability fact could not be read stays applicable and unknown, never excluded) with distinct evidence."
 status = "unverified"
 follow_up = ["spec 05", "#204", "#215", "#212"]
 
@@ -1070,7 +1071,7 @@ implementation = [
   "backend/src/hangar/domain/policy.py",
   "docs/scoring.md",
 ]
-missing_proof = "A real-provider run committing the file and observing the next sync through the poller. Mocked coverage now drives apply, removal and re-evaluation through SyncService (Gitea adapter), and a repo with every check suppressed reports `not measured` / all_suppressed instead of 100."
+missing_proof = "A real-provider run committing the file and observing the next sync through the poller. Mocked coverage now drives apply, removal and re-evaluation through SyncService (Gitea adapter), and a repo with every check suppressed reports `not measured` / all_suppressed instead of 100. Suppression is distinct from not-applicable (spec 018): a suppressed check is the repo's own opt-out and is listed as suppressed even where it would not apply, and applicability overrides live in Hangar, not in .hangar.json."
 status = "unverified"
 follow_up = ["spec 05", "#215", "#212"]
 
@@ -3505,6 +3506,67 @@ follow_up = ["#263"]
 
 [[claim.tests]]
 path = "backend/tests/unit/test_readme_badges.py"
+names = []
+class = "mocked"
+
+[[claim]]
+id = "CHECK-APPLICABILITY"
+title = "A check that does not apply to a repository is excluded from its score, never counted as a pass"
+claim = "Seven checks carry an applicability rule over repository facts observed at sync (has_dockerfile, has_workflows, publishes_releases, package_manifest, org_owned): pinned_deps, actions_pinned_sha, dangerous_workflow, release_health, signed_releases, lockfile and two_fa. Where every fact a rule names is false the check is not_applicable: in neither the numerator nor the denominator, never a pass, not remediable. A fact that could not be read keeps the check applicable and unknown (applicability_undetermined unless the detector reported its own reason). An operator can override applicability either way per (connection, repo, check) with a required reason, after a dry-run impact preview; each change is recorded in the score history, and upgrading writes one install-wide annotation naming the new rules. The facts come from reads the sync already makes: no new provider request."
+source = "spec 018"
+journey = "An operator sees a docs-only repo no longer failing pinned_deps: Repo Detail shows it as Not applicable with the 'No Dockerfile' evidence, the score breakdown reads 'N ÷ D scored · 1 not applicable', and an override with a reason moves the score exactly as its preview said."
+owner = "@pofallon"
+role = "product"
+implementation = [
+  "backend/src/hangar/domain/applicability.py",
+  "backend/src/hangar/domain/policy.py",
+  "backend/src/hangar/providers/traits.py",
+  "backend/src/hangar/providers/github/detection.py",
+  "backend/src/hangar/providers/gitea/detection.py",
+  "backend/src/hangar/services/applicability_overrides.py",
+  "backend/src/hangar/api/applicability.py",
+  "backend/src/hangar/migrations/versions/f3b8d2a6c4e1_check_applicability.py",
+  "frontend/src/components/ApplicabilityOverride.tsx",
+  "frontend/src/screens/RepoDetail.tsx",
+  "frontend/src/screens/Catalog.tsx",
+  "docs/scoring.md",
+]
+missing_proof = "A packaged sync of a real docs-only repository and a real repository with a Dockerfile on GitHub, plus one Gitea repository: facts and applicability observed in Repo Detail, the score breakdown matching the hand calculation, and an override applied and cleared in the packaged UI. Only respx, fakes and in-process tests stand in for the providers."
+status = "unverified"
+follow_up = ["spec 05", "#212"]
+
+[[claim.tests]]
+path = "backend/tests/unit/test_applicability.py"
+names = []
+class = "mocked"
+
+[[claim.tests]]
+path = "backend/tests/unit/test_determinations.py"
+names = []
+class = "mocked"
+
+[[claim.tests]]
+path = "backend/tests/integration/test_check_applicability.py"
+names = []
+class = "mocked"
+
+[[claim.tests]]
+path = "backend/tests/integration/test_applicability_overrides.py"
+names = []
+class = "mocked"
+
+[[claim.tests]]
+path = "backend/tests/integration/test_applicability_migration.py"
+names = []
+class = "mocked"
+
+[[claim.tests]]
+path = "backend/tests/integration/test_explainable_scores.py"
+names = []
+class = "mocked"
+
+[[claim.tests]]
+path = "frontend/tests/unit/applicability.test.tsx"
 names = []
 class = "mocked"
 

@@ -36,6 +36,7 @@ coarse status; the determination says *why*.
 | `fail` | ✕ | The provider was read and the check failed. | denominator only |
 | `unknown` | ○ | Hangar could not determine the result — see the reason below. Never shown as a pass. | denominator only |
 | `suppressed` | ⊘ | The repo opted out via `.hangar.json`. | neither |
+| `not_applicable` | – | The check does not apply to this repository — derived from its facts, or set by an operator override (see [Applicability](#applicability)). Never a pass. | neither |
 
 ### Why a finding is unknown
 
@@ -45,6 +46,8 @@ coarse status; the determination says *why*.
 | `unavailable` | The provider has no such feature (e.g. Dependabot alerts on Gitea). | Nothing; it is a provider limit. |
 | `undeterminable` | The provider answered but the answer could not be interpreted (truncated tree, unexpected body, no CI runs yet). | Usually resolves on a later sync. |
 | `not_evaluated` | No detector on this provider reports the check, or the repo has not been read since Hangar learned to record what it evaluated. | Wait for the next sync, or see the provider's row in [`checks.md`](checks.md). |
+| `applicability_undetermined` | The check has an applicability rule and the repository fact it depends on could not be read, so Hangar cannot tell whether the check applies — it stays applicable and unknown. Under an *applies* override it also names a pass withheld because the fact the check inspects could not be read. | See the fact's reason on Repo Detail (*Repository facts*); grant the read. |
+| `override_without_subject` | An operator override says the check applies, but the repository's facts say it has nothing for the check to inspect (e.g. `pinned_deps` forced on a repo with no Dockerfile). Nothing was verified, so no pass is shown. | Add what the check inspects, or clear the override. |
 
 A check is a verified pass **only** if the last interrogation actually evaluated it. A check
 the provider adapter never reported is `unknown / not_evaluated`, not a pass (#204).
@@ -63,12 +66,16 @@ For one repo, with the active policy:
 enabled      = checks enabled in the policy
              + preview checks this repo accepted into its own score
 suppressed   = enabled checks the repo ignores via .hangar.json
-denominator  = enabled − suppressed
+not_applicable = enabled, unsuppressed checks that do not apply to this repo
+denominator  = enabled − suppressed − not_applicable
 numerator    = verified_pass + remediated
 score        = round(numerator ÷ denominator × 100)
 coverage     = round((denominator − unknown) ÷ denominator × 100)
 preview      = preview checks evaluated for the repo — in neither numerator nor denominator
 ```
+
+The breakdown names the excluded checks: `not_applicable_ids` lists them, and
+`applicability_overrides` names the scored checks an operator override decided.
 
 Unknowns stay in the denominator: a check Hangar cannot see lowers the score rather than
 being dropped from it, so lost access can never raise a score. **Coverage** says how much of
@@ -84,6 +91,7 @@ reason and the UI shows `—` / *not measured*:
 | `no_enabled_checks` | The policy enables no checks. |
 | `all_suppressed` | Every enabled check is suppressed by `.hangar.json`. (Previously reported as 100%.) |
 | `nothing_determined` | Every remaining check is unknown — coverage 0%. |
+| `none_applicable` | Every enabled, unsuppressed check is not applicable to the repo. |
 | `awaiting_evaluation` | The repo's snapshot predates Hangar recording what each read evaluated (stored before the `c05e7a1b9d42` migration). Its passes are unknown until the next sync, so a percentage from its fails alone would understate it. |
 | `no_repos` | Fleet level: there are no repos in scope. (Previously reported as 0%.) |
 | `no_measured_repos` | Fleet level: repos exist but none is measured. |
@@ -91,6 +99,92 @@ reason and the UI shows `—` / *not measured*:
 **Fleet compliance** is the rounded mean of the measured repos' scores; unmeasured repos are
 excluded and counted separately (`measured_repo_count` vs `repo_count`). **Clear** counts
 measured repos scoring 85% or more.
+
+## Applicability
+
+Not every check fits every repository: a repo with no Dockerfile has no base images to pin, and
+a repo that publishes no releases has no release to sign. Before spec 018 such a check either
+passed vacuously (inflating the score) or failed (deflating it). Now a check can carry an
+**applicability rule** — catalog data, listed as *Applies to* in [`checks.md`](checks.md) — and
+counts only where the rule holds. Every other check applies to every repository.
+
+| Check | Applies to (any one fact true) |
+|---|---|
+| `pinned_deps` | `has_dockerfile` — a Dockerfile at the repository root |
+| `actions_pinned_sha`, `dangerous_workflow` | `has_workflows` — at least one workflow file |
+| `release_health`, `signed_releases` | `publishes_releases` — the provider reports a published release (`releases/latest`; a repo with only prereleases or drafts reads *no*, since that read answers 404 for them) |
+| `lockfile` | `package_manifest` — a root `package.json`, `pyproject.toml` or `Cargo.toml` |
+| `two_fa` | `org_owned` — the owner is an organization, not a user account |
+
+`changelog`, `release_please`, `sbom`, `dependabot_updates`, `cooldown` and `dep_review` stay
+universal: they are hygiene every repository is expected to have.
+
+### Repository facts
+
+Each sync records the facts above with the read that established them (Repo Detail lists them
+under *Repository facts*; `GET /api/v1/repos/{connection}/{repo}` → `traits`). They come from
+reads the sync already makes — the tree listing, the Dockerfile read, the workflows listing,
+the latest-release read and the repository body — so **no new provider request** is spent on
+them ([`sync-cost.md`](sync-cost.md)). Each fact is `true`, `false` or **undetermined** (the read
+was refused, truncated or failed), with evidence and, when undetermined, the reason.
+
+### How a check's applicability is decided
+
+In order, the first that answers wins:
+
+1. **Suppressed** by `.hangar.json` — the check is suppressed, as before.
+2. An **operator override** for this (connection, repo, check) — `applies` or `not_applicable`.
+3. The **rule**: any named fact `true` → applies; every named fact `false` → **not
+   applicable**; otherwise (some fact undetermined, none true) → **undetermined**.
+4. No rule → applies (universal).
+
+A check that applies is scored exactly as before. A **not applicable** check is in neither the
+numerator nor the denominator and never counts as a pass. An **undetermined** one stays in the
+denominator as `unknown` (the detector's own unknown reason if it reported one; otherwise
+`applicability_undetermined`), so lost access can never raise a score by hiding a check. A repo
+stored before the facts existed shows them as *awaiting re-evaluation* and is `awaiting_evaluation`
+until its next sync.
+
+### Operator overrides
+
+An operator can override a check's applicability either way — *does not apply here* or
+*applies here* — for one repo (Repo Detail → *Applicability…*) or chosen repos (catalog →
+*Overrides…*), always with a **reason** (required, at most 500 characters). Any check can be
+marked not applicable; marking a universal check *applies* answers `422 no_rule`, since it
+already applies everywhere. As with accepting a preview
+check, the change opens on its **impact** (`POST /api/v1/applicability/overrides/preview`,
+which changes nothing) and applies on confirm (`POST /api/v1/applicability/overrides`); an
+override is cleared the same way (`…/clear/preview`, `…/clear`). Overrides are stored in Hangar,
+never on the provider, survive every sync, and are not reachable with an agent token.
+
+An *applies* override decides that the check **counts**; it does not supply what the check
+inspects. A pass under one is shown only when the repository's facts say the subject is there:
+
+- facts say **no** (e.g. no Dockerfile, no workflow file, no release) → `unknown /
+  override_without_subject` — a detector that found nothing to fail found nothing at all;
+- facts **undetermined** (the read was refused or truncated) → `unknown /
+  applicability_undetermined`, unless the detector recorded its own unknown reason for the
+  unread evidence (a refused Dockerfile or latest-release read is `missing_permission`, an
+  unlistable workflow directory `undeterminable`), which stands;
+- a recorded **fail** stands either way: it is evidence, not vacuity.
+
+So an override can lower a score or leave it alone, but it never raises one by passing what was
+never read (Constitution VIII). It is accepted at preview and apply time whatever the facts say
+— they change between syncs (a Dockerfile may be added tomorrow), so the guard is in the
+determination every surface reads, not in a point-in-time refusal.
+
+A not-applicable check is not remediable: remediation preview and apply answer
+`409 not_applicable`, bulk plans exclude it (`not_applicable`), and an agent finding for it
+carries the applicability evidence and hands off to the operator.
+
+### Score history
+
+Each override set, changed or cleared writes one score-history entry per affected repo, e.g.
+`-1 check (pinned_deps: not applicable, operator: "Images are built in the platform repo")`
+or `+1 check; override cleared (pinned_deps)`. Upgrading to the release that introduced the
+rules writes one install-wide entry, so the score change it causes reads as a rule change:
+*Applicability rules introduced: pinned_deps, actions_pinned_sha, dangerous_workflow,
+release_health, signed_releases, lockfile, two_fa now count only where they apply*.
 
 ## Catalog versions and preview checks
 

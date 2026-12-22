@@ -1,5 +1,5 @@
 {
- "_about": "Spec 004 shared fixture. Inputs are provider snapshots as adapters would store them; `expected` is calculated BY HAND (see specs/004-explainable-scores/research.md), never by the code under test. Default policy: all 33 catalog checks enabled. Score = round(numerator / denominator * 100); coverage = round((denominator - unknown) / denominator * 100); fleet = round(mean of measured repos' scores). Spec 009: the gh-acme/api cooldown remediation is a LIVE merged PR not yet re-verified, so it counts as its snapshot (fail), never remediated; gh-acme/api = 26/31 = 83.87 -> 84. #110: dependency_graph passes on gh-acme/api, FAILS on gh-labs/api while its dep_review passes (the state the workflow-presence check misses), is unavailable on Gitea and missing_permission on gh-labs/locked; gh-labs/api = 26/33 = 78.79 -> 79, gitea-home/infra = 19/33 = 57.58 -> 58 (coverage 23/33 = 69.7 -> 70); fleet (84+79+58)/3 = 73.67 -> 74, clear (>= 85) = 0.",
+ "_about": "Spec 004 shared fixture. Inputs are provider snapshots as adapters would store them; `expected` is calculated BY HAND (see specs/004-explainable-scores/research.md), never by the code under test. Default policy: all 33 catalog checks enabled. Score = round(numerator / denominator * 100); coverage = round((denominator - unknown) / denominator * 100); fleet = round(mean of measured repos' scores). Spec 009: the gh-acme/api cooldown remediation is a LIVE merged PR not yet re-verified, so it counts as its snapshot (fail), never remediated; gh-acme/api = 26/31 = 83.87 -> 84. #110: dependency_graph passes on gh-acme/api, FAILS on gh-labs/api while its dep_review passes (the state the workflow-presence check misses), is unavailable on Gitea and missing_permission on gh-labs/locked; gh-labs/api = 26/33 = 78.79 -> 79, gitea-home/infra = 19/33 = 57.58 -> 58 (coverage 23/33 = 69.7 -> 70); fleet (84+79+58)/3 = 73.67 -> 74, clear (>= 85) = 0. Spec 018 (applicability, hand-calculated): gh-acme/api has no Dockerfile and publishes no releases, so pinned_deps and release_health do not apply (their passes leave numerator AND denominator) while signed_releases stays suppressed (suppression wins): 24/29 = 82.76 -> 83, coverage 28/29 = 96.55 -> 97. gh-labs/api's workflow listing was refused, so whether actions_pinned_sha and dangerous_workflow apply is undetermined: both stay in the denominator as unknown (applicability_undetermined), never a pass: 24/33 = 72.73 -> 73, coverage 28/33 = 84.85 -> 85. gitea-home/infra has no Dockerfile and no releases, so pinned_deps, release_health and signed_releases do not apply; its owner type is unavailable, so two_fa keeps the detector's own unknown reason (unavailable): 16/30 = 53.33 -> 53, coverage 20/30 = 66.67 -> 67. gitea-home/sandbox stays all_suppressed (suppression wins over not-applicable); gh-labs/locked keeps missing_permission everywhere. Fleet (83+73+53)/3 = 69.67 -> 70.",
  "connections": [
   {
    "id": "gh-acme",
@@ -91,6 +91,33 @@
    "suppressions": {
     "signed_releases": "Internal tool, nothing is released",
     "binary_artifacts": ""
+   },
+   "traits": {
+    "has_dockerfile": {
+     "value": false,
+     "evidence": "No Dockerfile in the tree",
+     "reason": null
+    },
+    "has_workflows": {
+     "value": true,
+     "evidence": "Workflows in .github/workflows",
+     "reason": null
+    },
+    "publishes_releases": {
+     "value": false,
+     "evidence": "No published release",
+     "reason": null
+    },
+    "package_manifest": {
+     "value": true,
+     "evidence": "package.json in the tree",
+     "reason": null
+    },
+    "org_owned": {
+     "value": true,
+     "evidence": "Owned by an organization",
+     "reason": null
+    }
    }
   },
   {
@@ -144,7 +171,34 @@
     "binary_artifacts": "undeterminable",
     "code_scanning": "missing_permission"
    },
-   "suppressions": {}
+   "suppressions": {},
+   "traits": {
+    "has_dockerfile": {
+     "value": true,
+     "evidence": "Dockerfile in the tree",
+     "reason": null
+    },
+    "has_workflows": {
+     "value": null,
+     "evidence": "The workflow listing was refused (missing permission)",
+     "reason": "missing_permission"
+    },
+    "publishes_releases": {
+     "value": true,
+     "evidence": "A published release",
+     "reason": null
+    },
+    "package_manifest": {
+     "value": true,
+     "evidence": "package.json in the tree",
+     "reason": null
+    },
+    "org_owned": {
+     "value": true,
+     "evidence": "Owned by an organization",
+     "reason": null
+    }
+   }
   },
   {
    "id": "infra",
@@ -205,7 +259,34 @@
     "ci_workflow_green": "undeterminable",
     "dependency_graph": "unavailable"
    },
-   "suppressions": {}
+   "suppressions": {},
+   "traits": {
+    "has_dockerfile": {
+     "value": false,
+     "evidence": "No Dockerfile in the tree",
+     "reason": null
+    },
+    "has_workflows": {
+     "value": true,
+     "evidence": "Workflows in .gitea/workflows",
+     "reason": null
+    },
+    "publishes_releases": {
+     "value": false,
+     "evidence": "No published release",
+     "reason": null
+    },
+    "package_manifest": {
+     "value": true,
+     "evidence": "package.json in the tree",
+     "reason": null
+    },
+    "org_owned": {
+     "value": null,
+     "evidence": "This Gitea version does not report the owner's type",
+     "reason": "unavailable"
+    }
+   }
   },
   {
    "id": "sandbox",
@@ -295,6 +376,33 @@
     "description": "Scratch repo, not scored",
     "templates": "Scratch repo, not scored",
     "contributing": "Scratch repo, not scored"
+   },
+   "traits": {
+    "has_dockerfile": {
+     "value": false,
+     "evidence": "No Dockerfile in the tree",
+     "reason": null
+    },
+    "has_workflows": {
+     "value": true,
+     "evidence": "Workflows in .gitea/workflows",
+     "reason": null
+    },
+    "publishes_releases": {
+     "value": false,
+     "evidence": "No published release",
+     "reason": null
+    },
+    "package_manifest": {
+     "value": true,
+     "evidence": "package.json in the tree",
+     "reason": null
+    },
+    "org_owned": {
+     "value": null,
+     "evidence": "This Gitea version does not report the owner's type",
+     "reason": "unavailable"
+    }
    }
   },
   {
@@ -406,7 +514,34 @@
     "templates": "missing_permission",
     "contributing": "missing_permission"
    },
-   "suppressions": {}
+   "suppressions": {},
+   "traits": {
+    "has_dockerfile": {
+     "value": null,
+     "reason": "missing_permission",
+     "evidence": "The repository could not be read (missing permission)"
+    },
+    "has_workflows": {
+     "value": null,
+     "reason": "missing_permission",
+     "evidence": "The repository could not be read (missing permission)"
+    },
+    "publishes_releases": {
+     "value": null,
+     "reason": "missing_permission",
+     "evidence": "The repository could not be read (missing permission)"
+    },
+    "package_manifest": {
+     "value": null,
+     "reason": "missing_permission",
+     "evidence": "The repository could not be read (missing permission)"
+    },
+    "org_owned": {
+     "value": null,
+     "reason": "missing_permission",
+     "evidence": "The repository could not be read (missing permission)"
+    }
+   }
   }
  ],
  "remediations": [
@@ -435,63 +570,67 @@
    "gh-acme/api": {
     "enabled": 33,
     "suppressed": 2,
-    "denominator": 31,
-    "verified_pass": 26,
+    "denominator": 29,
+    "verified_pass": 24,
     "remediated": 0,
     "pending": 1,
     "working": 0,
     "fail": 3,
     "unknown": 1,
-    "numerator": 26,
-    "score_pct": 84,
+    "numerator": 24,
+    "score_pct": 83,
     "coverage_pct": 97,
     "measured": true,
     "unmeasured_reason": null,
     "unknown_by_reason": {
      "missing_permission": 1
-    }
+    },
+    "not_applicable": 2
    },
    "gh-labs/api": {
     "enabled": 33,
     "suppressed": 0,
     "denominator": 33,
-    "verified_pass": 26,
+    "verified_pass": 24,
     "remediated": 0,
     "pending": 0,
     "working": 0,
     "fail": 4,
-    "unknown": 3,
-    "numerator": 26,
-    "score_pct": 79,
-    "coverage_pct": 91,
+    "unknown": 5,
+    "numerator": 24,
+    "score_pct": 73,
+    "coverage_pct": 85,
     "measured": true,
     "unmeasured_reason": null,
     "unknown_by_reason": {
+     "applicability_undetermined": 2,
      "missing_permission": 1,
      "not_evaluated": 1,
      "undeterminable": 1
-    }
+    },
+    "not_applicable": 0
    },
    "gitea-home/infra": {
     "enabled": 33,
     "suppressed": 0,
-    "denominator": 33,
-    "verified_pass": 19,
+    "denominator": 30,
+    "verified_pass": 16,
     "remediated": 0,
     "pending": 0,
     "working": 0,
     "fail": 4,
     "unknown": 10,
-    "numerator": 19,
-    "score_pct": 58,
-    "coverage_pct": 70,
+    "numerator": 16,
+    "score_pct": 53,
+    "coverage_pct": 67,
     "measured": true,
     "unmeasured_reason": null,
     "unknown_by_reason": {
      "not_evaluated": 2,
      "unavailable": 7,
      "undeterminable": 1
-    }
+    },
+    "not_applicable": 3
    },
    "gitea-home/sandbox": {
     "enabled": 33,
@@ -508,7 +647,8 @@
     "coverage_pct": null,
     "measured": false,
     "unmeasured_reason": "all_suppressed",
-    "unknown_by_reason": {}
+    "unknown_by_reason": {},
+    "not_applicable": 0
    },
    "gh-labs/locked": {
     "enabled": 33,
@@ -527,13 +667,14 @@
     "unmeasured_reason": "nothing_determined",
     "unknown_by_reason": {
      "missing_permission": 33
-    }
+    },
+    "not_applicable": 0
    }
   },
   "fleet": {
    "repo_count": 5,
    "measured_repo_count": 3,
-   "compliance_pct": 74,
+   "compliance_pct": 70,
    "compliance_unmeasured_reason": null,
    "clear_count": 0
   },
@@ -549,10 +690,11 @@
   "catalog_pass_counts": {
    "license": 1,
    "cooldown": 2,
-   "pinned_deps": 2,
+   "pinned_deps": 0,
    "two_fa": 0,
    "readme": 2,
-   "dependency_graph": 1
+   "dependency_graph": 1,
+   "release_health": 1
   },
   "findings": {
    "gh-acme/api": {
@@ -583,6 +725,14 @@
     "dependency_graph": [
      "verified_pass",
      null
+    ],
+    "pinned_deps": [
+     "not_applicable",
+     null
+    ],
+    "release_health": [
+     "not_applicable",
+     null
     ]
    },
    "gh-labs/api": {
@@ -601,6 +751,14 @@
     "dependency_graph": [
      "fail",
      null
+    ],
+    "actions_pinned_sha": [
+     "unknown",
+     "applicability_undetermined"
+    ],
+    "dangerous_workflow": [
+     "unknown",
+     "applicability_undetermined"
     ]
    },
    "gitea-home/infra": {
@@ -619,8 +777,43 @@
     "dependency_graph": [
      "unknown",
      "unavailable"
+    ],
+    "pinned_deps": [
+     "not_applicable",
+     null
+    ],
+    "release_health": [
+     "not_applicable",
+     null
+    ],
+    "signed_releases": [
+     "not_applicable",
+     null
+    ],
+    "two_fa": [
+     "unknown",
+     "unavailable"
+    ]
+   },
+   "gitea-home/sandbox": {
+    "pinned_deps": [
+     "suppressed",
+     null
+    ]
+   },
+   "gh-labs/locked": {
+    "two_fa": [
+     "unknown",
+     "missing_permission"
     ]
    }
+  },
+  "catalog_not_applicable_counts": {
+   "pinned_deps": 2,
+   "release_health": 2,
+   "signed_releases": 1,
+   "two_fa": 0,
+   "actions_pinned_sha": 0
   }
  }
 }

@@ -342,3 +342,38 @@ def test_invalid_checks_and_foreign_verifications_are_refused(app, monkeypatch) 
     r = _poll(app, other, vid)
     assert r.status_code == 404 and r.json()["detail"]["code"] == "verification_not_found"
     assert _poll(app, token, "vf_doesnotexist00").status_code == 404
+
+
+def test_a_check_that_does_not_apply_verifies_as_not_applicable_and_keeps_the_override(
+    app, monkeypatch
+) -> None:
+    """Spec 018: the fresh snapshot (which, like every adapter's, carries no overrides) is
+    stored with the operator's override kept, and the verdict is not_applicable — never a
+    pass."""
+
+    def mutate(repo: Repo) -> None:
+        repo.applicability_overrides = {}  # adapters never return overrides
+        repo.fails = [f for f in repo.fails if f != "security_md"]  # vacuous "pass"
+
+    fake = _use(monkeypatch, FakeProvider(mutate))
+    r = app.post(
+        "/api/v1/applicability/overrides",
+        json={
+            "check_id": "security_md",
+            "decision": "not_applicable",
+            "reason": "Policy lives in the org .github repo",
+            "repos": [{"connection_id": "gh-main", "repo_id": "get2know-web"}],
+        },
+    )
+    assert r.status_code == 200, r.text
+    token, _ = issue(app, ["gh-main"], scopes=VERIFY)
+    r = _verify(app, token, "gh-main", "get2know-web", ["security_md"])
+    assert r.status_code == 202, r.text
+    v = _poll(app, token, r.json()["verification_id"]).json()
+    assert fake.calls == 1 and v["status"] == "completed"
+    (check,) = v["checks"]
+    assert check["after"]["determination"] == "not_applicable"
+    assert check["verdict"] == "not_applicable"
+    assert v["outcome"] != "verified"
+    assert "does not apply" in check["note"]
+    assert _ui_det(app, "gh-main", "get2know-web", "security_md") == "not_applicable"

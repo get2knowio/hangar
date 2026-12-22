@@ -58,12 +58,12 @@ describe("explainable scores — shared hand-calculated fixture", () => {
         <Scorecard />
       </MemoryRouter>,
     );
-    expect(screen.getByText(/74% fleet compliance · mean of 3 measured repos/)).toBeInTheDocument();
+    expect(screen.getByText(/70% fleet compliance · mean of 3 measured repos/)).toBeInTheDocument();
     expect(screen.getByText(/0\/5 clear/)).toBeInTheDocument();
     // Five rows: three scored, two (all-suppressed, nothing determined) shown as a dash.
-    expect(screen.getByText("84%")).toBeInTheDocument();
-    expect(screen.getByText("79%")).toBeInTheDocument();
-    expect(screen.getByText("58%")).toBeInTheDocument();
+    expect(screen.getByText("83%")).toBeInTheDocument();
+    expect(screen.getByText("73%")).toBeInTheDocument();
+    expect(screen.getByText("53%")).toBeInTheDocument();
     const dashes = screen.getAllByText("—");
     expect(dashes).toHaveLength(2);
     expect(dashes.map((d) => d.getAttribute("title"))).toEqual(
@@ -83,18 +83,19 @@ describe("explainable scores — shared hand-calculated fixture", () => {
     expect(screen.getAllByText("not measured")).toHaveLength(2);
     expect(screen.queryByText("0%")).toBeNull();
     expect(screen.queryByText("100%")).toBeNull();
-    expect(screen.getByText("84%").closest("[title]")).toHaveAttribute(
+    expect(screen.getByText("83%").closest("[title]")).toHaveAttribute(
       "title",
-      // readme_badges is a preview check (catalog v2, #263): named, never in the fraction.
-      "26 ÷ 31 scored · coverage 97% · 2 suppressed · 1 preview, not scored",
+      // readme_badges is a preview check (catalog v2, #263) and pinned_deps / release_health do
+      // not apply (spec 018): all named, none in the fraction.
+      "24 ÷ 29 scored · coverage 97% · 2 suppressed · 2 not applicable · 1 preview, not scored",
     );
   });
 
   it("Repo Detail explains numerator, denominator, coverage and the unknown reason", () => {
     renderRepo("gh-acme", "api");
-    expect(screen.getByText("84%")).toBeInTheDocument();
+    expect(screen.getByText("83%")).toBeInTheDocument();
     const breakdown = screen.getByTestId("score-breakdown");
-    expect(within(breakdown).getByText("26 ÷ 31 scored · coverage 97%")).toBeInTheDocument();
+    expect(within(breakdown).getByText("24 ÷ 29 scored · coverage 97% · 2 not applicable")).toBeInTheDocument();
     // Spec 009: the cooldown PR merged on a LIVE connection but no fresh read has passed it,
     // so it is a failure — never "fixed" — and nothing about it reaches the numerator.
     expect(within(breakdown).getByText("1 fix PR open")).toBeInTheDocument();
@@ -119,6 +120,26 @@ describe("explainable scores — shared hand-calculated fixture", () => {
       "href",
       "/catalog#check-dependency_graph",
     );
+  });
+
+  it("Repo Detail shows checks that do not apply, with the facts behind them (spec 018)", () => {
+    renderRepo("gh-acme", "api");
+    const row = screen.getByTestId("check-row-pinned_deps");
+    expect(within(row).getByTestId("determination-pinned_deps")).toHaveTextContent("Not applicable");
+    expect(within(row).getByTestId("applicability-chip")).toHaveTextContent("Not applicable · from repository facts");
+    expect(within(row).getByTestId("applicability-detail")).toHaveTextContent("Repositories with a Dockerfile");
+    // Never offered a fix, never shown as a pass.
+    expect(within(row).queryByText("Pass")).toBeNull();
+    const facts = screen.getByTestId("repository-facts");
+    expect(within(facts).getByTestId("fact-has_dockerfile")).toHaveTextContent("no");
+    expect(within(facts).getByTestId("fact-has_workflows")).toHaveTextContent("yes");
+  });
+
+  it("an undetermined fact keeps its checks applicable and unknown (spec 018)", () => {
+    renderRepo("gh-labs", "api");
+    expect(screen.getByTestId("fact-has_workflows")).toHaveTextContent("undetermined");
+    expect(screen.getByTestId("determination-actions_pinned_sha")).toHaveTextContent("Applicability undetermined");
+    expect(within(screen.getByTestId("score-breakdown")).getByText(/2 applicability undetermined/)).toBeInTheDocument();
   });
 
   it("an all-suppressed repo reads 'not measured', not 100%", () => {

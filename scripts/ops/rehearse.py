@@ -76,6 +76,46 @@ class UpgradePlan:
     signals: tuple[str, ...]  # must be logged
     absent: tuple[str, ...]  # must not be logged
     backup_prefix: str | None  # the one pre-migration backup's name prefix; None: no backup
+    # Rows a migration is documented to add to an install that has a policy, by table: the
+    # one thing an upgrade may write beyond the baseline (never data the operator had).
+    announces: tuple[tuple[str, int], ...] = ()
+
+
+# Spec 018's migration records one score-history entry announcing the applicability rules on an
+# install that has a policy (research R9). Every revision before it — kept equal to the Alembic
+# ancestors of ANNOUNCING_REVISION by tests/unit/test_rehearsal_starts.py.
+ANNOUNCING_REVISION = "f3b8d2a6c4e1"
+PRE_ANNOUNCEMENT_REVISIONS = frozenset(
+    {
+        "5c0cdbd880ff",
+        "a1d5e7c3f9b2",
+        "a6b7c8d9e0f1",
+        "a7c3e9d1b2f4",
+        "b1c2d3e4f5a6",
+        "b7c8d9e0f1a2",
+        "b7e1c0ffee01",
+        "c05e7a1b9d42",
+        "c2d3e4f5a6b7",
+        "c8d9e0f1a2b3",
+        "c9f0d2e4a6b8",
+        "d3e4f5a6b7c8",
+        "d4c1e8a7f3b6",
+        "d9e0f1a2b3c4",
+        "e4f5a6b7c8d9",
+        "e7f1a3c5b9d2",
+        "e8a6c0de4a11",
+        "f2a9c4e7b1d3",
+        "f5a6b7c8d9e0",
+        "f6a7b8c9d0e1",
+    }
+)
+
+
+def _announces(start_revision: str | None, head: str) -> tuple[tuple[str, int], ...]:
+    crosses = start_revision is None or start_revision in PRE_ANNOUNCEMENT_REVISIONS
+    if crosses and head not in PRE_ANNOUNCEMENT_REVISIONS:
+        return (("score_set_events", 1),)
+    return ()
 
 
 def expected_upgrade(start_revision: str | None, head: str) -> UpgradePlan:
@@ -102,6 +142,7 @@ def expected_upgrade(start_revision: str | None, head: str) -> UpgradePlan:
         signals=signals,
         absent=tuple(x for x in MIGRATION_SIGNALS if x not in signals),
         backup_prefix=prefix,
+        announces=_announces(start_revision, head),
     )
 
 
@@ -393,12 +434,26 @@ class Rehearsal:
     def app_counts(info: dict[str, Any]) -> dict[str, int]:
         return {t: n for t, n in info["counts"].items() if t != "alembic_version"}
 
+    def expected_counts(self) -> dict[str, int]:
+        """The baseline plus the rows the upgrade is documented to add (``UpgradePlan.announces``,
+        only on an install that has a policy) — nothing else may appear."""
+        expected = dict(self.baseline)
+        if self.plan is not None and self.baseline.get("policy", 0) > 0:
+            for table, n in self.plan.announces:
+                expected[table] = expected.get(table, 0) + n
+        return expected
+
     def same_rows(self, info: dict[str, Any]) -> bool:
-        """An upgraded database holds the baseline: every baseline table keeps its row count,
-        and a table added by a later migration exists only empty (nothing was invented)."""
+        """An upgraded database holds the baseline: every baseline table keeps its row count
+        (plus any documented announcement row), and a table added by a later migration exists
+        only empty (nothing was invented)."""
         counts = self.app_counts(info)
-        kept = all(counts.get(t) == n for t, n in self.baseline.items())
-        return kept and not any(n for t, n in counts.items() if t not in self.baseline)
+        # Only a database the upgrade reached may hold the announcement: one a kill left at its
+        # starting revision was never migrated, so it must hold the baseline exactly.
+        migrated = info.get("schema_revision", self.head) == self.head
+        expected = self.expected_counts() if migrated else dict(self.baseline)
+        kept = all(counts.get(t) == n for t, n in expected.items())
+        return kept and not any(n for t, n in counts.items() if t not in expected)
 
     # --- scenario runner -------------------------------------------------------------------
 

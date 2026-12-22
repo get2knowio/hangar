@@ -25,14 +25,18 @@ from sqlalchemy import (
 from sqlalchemy import false as sa_false
 from sqlalchemy.orm import Mapped, mapped_column
 
+from hangar.domain.checks import CATALOG
 from hangar.domain.models import (
     AlertCounts,
+    ApplicabilityOverride,
     Capability,
     CIStatus,
     ProviderConnection,
     PullRequestSummary,
     Repo,
+    RepoTrait,
     SyncErrorCode,
+    TraitObservation,
     UnknownReason,
 )
 from hangar.persistence.db import Base
@@ -40,6 +44,61 @@ from hangar.persistence.db import Base
 # An unrecognized stored reason is dropped (reads as "undeterminable") rather than raising.
 _UNKNOWN_REASON_VALUES = frozenset(r.value for r in UnknownReason)
 _SYNC_ERROR_VALUES = frozenset(e.value for e in SyncErrorCode)
+_TRAIT_VALUES = frozenset(t.value for t in RepoTrait)
+
+
+def traits_from_json(raw: object) -> dict[RepoTrait, TraitObservation] | None:
+    """Stored repository facts (spec 018), tolerant of what a later or earlier build wrote.
+
+    ``None`` stays ``None`` (a snapshot recorded before facts existed). An unknown fact key or
+    a malformed entry is dropped; an unknown reason is dropped; a stored ``value`` that is not
+    a bool reads as undetermined — never as ``no`` (Constitution VIII).
+    """
+    if not isinstance(raw, dict):
+        return None
+    out: dict[RepoTrait, TraitObservation] = {}
+    for key, obs in raw.items():
+        if key not in _TRAIT_VALUES or not isinstance(obs, dict):
+            continue
+        value = obs.get("value")
+        reason = obs.get("reason")
+        evidence = obs.get("evidence")
+        out[RepoTrait(key)] = TraitObservation(
+            value=value if isinstance(value, bool) else None,
+            evidence=evidence if isinstance(evidence, str) else "",
+            reason=UnknownReason(reason) if reason in _UNKNOWN_REASON_VALUES else None,
+        )
+    return out
+
+
+def traits_to_json(traits: dict[RepoTrait, TraitObservation] | None) -> dict | None:
+    if traits is None:
+        return None
+    return {
+        t.value: {
+            "value": o.value,
+            "evidence": o.evidence,
+            "reason": o.reason.value if o.reason is not None else None,
+        }
+        for t, o in traits.items()
+    }
+
+
+def overrides_from_json(raw: object) -> dict[str, ApplicabilityOverride]:
+    """Stored applicability overrides (spec 018). An entry for a check no longer in the catalog
+    is kept in storage but ignored here (a catalog removal must not fail a read); a malformed
+    entry is ignored."""
+    if not isinstance(raw, dict):
+        return {}
+    out: dict[str, ApplicabilityOverride] = {}
+    for check_id, entry in raw.items():
+        if check_id not in CATALOG or not isinstance(entry, dict):
+            continue
+        try:
+            out[check_id] = ApplicabilityOverride.model_validate(entry)
+        except ValueError:
+            continue
+    return out
 
 
 class ConnectionRow(Base):
@@ -159,6 +218,14 @@ class RepoRow(Base):
     # {check_id: detail} — repo-specific evidence a detector recorded (e.g. which README badge
     # is out of order). Replaced on every observation; NULL = none.
     check_details: Mapped[dict | None] = mapped_column(JSON, nullable=True)
+    # Repository facts the adapter observed (spec 018):
+    # {trait: {"value": bool|null, "evidence": str, "reason": str|null}}. Replaced on every
+    # observation; NULL = a snapshot recorded before facts existed (awaits the next sync).
+    traits: Mapped[dict | None] = mapped_column(JSON, nullable=True)
+    # Operator applicability overrides (spec 018):
+    # {check_id: {"decision", "reason", "by", "at"}}. Written only by the override endpoints —
+    # the poller never touches it. NULL = none.
+    applicability_overrides: Mapped[dict | None] = mapped_column(JSON, nullable=True)
 
     def to_domain(self) -> Repo:
         a = self.alerts or {}
@@ -202,6 +269,8 @@ class RepoRow(Base):
             check_details={
                 str(k): str(v) for k, v in (self.check_details or {}).items() if isinstance(v, str)
             },
+            traits=traits_from_json(self.traits),
+            applicability_overrides=overrides_from_json(self.applicability_overrides),
         )
 
 

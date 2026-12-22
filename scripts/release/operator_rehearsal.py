@@ -104,6 +104,11 @@ def score_reconciles(detail: Mapping[str, Any]) -> list[str]:
     counted apart in ``score.preview`` / ``score.preview_fail`` and in neither figure. Both
     sets must reproduce their counts, and each check's ``policy_state`` / ``accepted_scope``
     must agree with which set it is in.
+
+    A check that does not apply to the repository (spec 018, ``status: not_applicable``) is in
+    neither figure either: the scored ones number ``score.not_applicable`` and are exactly
+    ``score.not_applicable_ids``, the preview ones number ``score.preview_not_applicable``, and
+    the scored checks an operator override decided are exactly ``score.applicability_overrides``.
     """
     score = detail.get("score") or {}
     problems: list[str] = []
@@ -115,10 +120,21 @@ def score_reconciles(detail: Mapping[str, Any]) -> list[str]:
         pending, working = int(score["pending"]), int(score["working"])
         preview, preview_fail = int(score["preview"]), int(score["preview_fail"])
         repo_accepted = {str(c) for c in score["repo_accepted"]}
+        not_applicable = int(score["not_applicable"])
+        not_applicable_ids = [str(c) for c in score["not_applicable_ids"]]
+        overridden = {str(c) for c in score["applicability_overrides"]}
+        preview_na = int(score["preview_not_applicable"])
     except (KeyError, TypeError, ValueError) as exc:
         return [f"score is missing a count: {exc}"]
-    if denominator != enabled - suppressed:
-        problems.append(f"denominator {denominator} != enabled {enabled} - suppressed {suppressed}")
+    if denominator != enabled - suppressed - not_applicable:
+        problems.append(
+            f"denominator {denominator} != enabled {enabled} - suppressed {suppressed} "
+            f"- not_applicable {not_applicable}"
+        )
+    if len(not_applicable_ids) != not_applicable:
+        problems.append(
+            f"not_applicable_ids {not_applicable_ids} do not number not_applicable {not_applicable}"
+        )
     if numerator != verified + remediated:
         problems.append(
             f"numerator {numerator} != verified_pass {verified} + remediated {remediated}"
@@ -159,8 +175,15 @@ def score_reconciles(detail: Mapping[str, Any]) -> list[str]:
             f"repo_accepted {sorted(repo_accepted)}"
         )
     counted = {"verified_pass": 0, "fail": 0, "unknown": 0}
-    for item in scored.values():
+    excluded: list[str] = []
+    operator: set[str] = set()
+    for cid, item in scored.items():
         if item.get("suppressed_reason"):
+            continue
+        if ((item.get("applicability") or {}).get("source")) == "operator":
+            operator.add(cid)
+        if item.get("status") == "not_applicable":
+            excluded.append(cid)
             continue
         field = _STATUS_FIELD.get(str(item.get("status")))
         if field:
@@ -169,11 +192,30 @@ def score_reconciles(detail: Mapping[str, Any]) -> list[str]:
         want = verified if field == "verified_pass" else int(score[field])
         if n != want:
             problems.append(f"{n} checks show {field}, the score says {want}")
-    listed = len(scored) - sum(1 for i in scored.values() if i.get("suppressed_reason"))
+    if sorted(excluded) != sorted(not_applicable_ids):
+        problems.append(
+            f"checks shown not applicable {sorted(excluded)} != the score's not_applicable_ids "
+            f"{sorted(not_applicable_ids)}"
+        )
+    if operator != overridden:
+        problems.append(
+            f"checks decided by an operator override {sorted(operator)} != the score's "
+            f"applicability_overrides {sorted(overridden)}"
+        )
+    listed = (
+        len(scored) - sum(1 for i in scored.values() if i.get("suppressed_reason")) - len(excluded)
+    )
     if listed != denominator:
         problems.append(f"{listed} scored checks listed for a denominator of {denominator}")
-    if len(previewed) != preview:
-        problems.append(f"{len(previewed)} preview checks listed, the score says {preview}")
+    previewed_na = sum(1 for i in previewed.values() if i.get("status") == "not_applicable")
+    if previewed_na != preview_na:
+        problems.append(
+            f"{previewed_na} preview checks show not_applicable, the score says {preview_na}"
+        )
+    if len(previewed) - previewed_na != preview:
+        problems.append(
+            f"{len(previewed) - previewed_na} preview checks listed, the score says {preview}"
+        )
     failing = sum(1 for i in previewed.values() if i.get("status") == "fail")
     if failing != preview_fail:
         problems.append(f"{failing} preview checks show fail, the score says {preview_fail}")

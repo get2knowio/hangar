@@ -9,10 +9,10 @@ Ledger updated 2026-12-22 · schema 1
 | Status | Claims |
 |---|---|
 | verified | 10 |
-| unverified | 78 |
+| unverified | 79 |
 | failed | 0 |
 | contradicted | 3 |
-| total | 91 |
+| total | 92 |
 
 ### Current candidate
 
@@ -44,7 +44,7 @@ Ledger updated 2026-12-22 · schema 1
 
 _None._
 
-### Unverified (78)
+### Unverified (79)
 
 | Claim | Title | Owner | Missing proof | Follow-up |
 |---|---|---|---|---|
@@ -61,10 +61,10 @@ _None._
 | `README-CACHED-READS` | Reads never hit the provider live | @pofallon | A packaged run counting provider calls during page loads (#225). Mocked: overview, scorecard, catalog, policy, providers, audit, health and repo detail make 0 provider requests with live GitHub and Gitea connections. The repo picker GET stays live by design (an explicit listing the operator opens). | #225 |
 | `README-ETAG-QUOTA` | Conditional requests and a bounded quota; an unchanged poll is not free | @pofallon | A real-provider run measuring rate-limit consumption across consecutive unchanged polls (#225). Since #226 the listing and every GitHub sub-resource read that returns a body are conditional, and an unchanged head commit re-reads no tree or file (mocked: 12 requests per unchanged typical repo, 11 of them 304s; signed-commit enforcement is read from the branch-protection body, so its separate 404-prone read is gone). An unchanged poll still costs quota: the vulnerability-alerts probe answers 204 with no ETag (1 per typical repo in the mocked measurement), and every read that answers 404 (an unprotected branch, no release, no code scanning) cannot be a 304. ETags and remembered answers are memory-only (a restart pays a full read), and Gitea sends no conditional requests. Whether GitHub charges 304s is unverified. | #225, #226 |
 | `README-CONNECTION-SCOPE` | Every connection is scoped and attributed | @pofallon | A packaged run with two connections holding same-named repos, including audit rows. Audit rows store connection_label, not the connection id. | spec 03, spec 07 |
-| `README-HONEST-UNKNOWN` | Undeterminable signals are `unknown` | @pofallon | A real-provider run (a token lacking a scope, and a Gitea connection) observing the reasons in Repo Detail. Mocked coverage now exists: a check the adapter never reports is `unknown` / `not_evaluated` (#204), and each unknown carries its reason (missing_permission, unavailable, undeterminable, not_evaluated) with distinct evidence. | spec 05, #204, #215, #212 |
+| `README-HONEST-UNKNOWN` | Undeterminable signals are `unknown` | @pofallon | A real-provider run (a token lacking a scope, and a Gitea connection) observing the reasons in Repo Detail. Mocked coverage now exists: a check the adapter never reports is `unknown` / `not_evaluated` (#204), and each unknown carries its reason (missing_permission, unavailable, undeterminable, not_evaluated, and since spec 018 applicability_undetermined — a check whose applicability fact could not be read stays applicable and unknown, never excluded) with distinct evidence. | spec 05, #204, #215, #212 |
 | `README-CATALOG-COUNT` | The README states the real catalog size | @pofallon | Re-observe at a candidate revision that includes the corrected README: README lines, the app_flow.py docstring and the test name now say 34 (32 before #110 added dependency_graph, 33 before #263 added readme_badges in preview) and are tied to len(CATALOG) by a test, and docs/checks.md is generated from the registry and checked. | spec 05, spec 11, #110, #215, #263 |
 | `README-TIERS-DEGRADE` | Remediation tiers degrade gracefully | @pofallon | A matrix run per provider path confirming the tier shown and the tier executed. The raw-API path may send settings_patch to Gitea (unverified). The best action per provider is generated into docs/checks.md from each adapter's declared capabilities; a check the platform does not have (Gitea: alerts, security updates, scanning, org 2FA, workflow permissions) is now `Report`, not `Deep-link` (#213). | spec 05 |
-| `README-HANGAR-JSON` | `.hangar.json` suppressions | @pofallon | A real-provider run committing the file and observing the next sync through the poller. Mocked coverage now drives apply, removal and re-evaluation through SyncService (Gitea adapter), and a repo with every check suppressed reports `not measured` / all_suppressed instead of 100. | spec 05, #215, #212 |
+| `README-HANGAR-JSON` | `.hangar.json` suppressions | @pofallon | A real-provider run committing the file and observing the next sync through the poller. Mocked coverage now drives apply, removal and re-evaluation through SyncService (Gitea adapter), and a repo with every check suppressed reports `not measured` / all_suppressed instead of 100. Suppression is distinct from not-applicable (spec 018): a suppressed check is the repo's own opt-out and is listed as suppressed even where it would not apply, and applicability overrides live in Hangar, not in .hangar.json. | spec 05, #215, #212 |
 | `README-GITHUB-CONNECT` | Connect with GitHub (own least-privilege App) | @pofallon | A real-provider run of the manifest flow on a disposable account, from the packaged image. All 13 existing tests use respx. The App manifest disables webhooks and defaults to writable. | spec 03 |
 | `README-GITHUB-BYO` | Bring your own GitHub App or PAT | @pofallon | Real-provider runs with a PAT and with an existing App credential. | spec 03 |
 | `README-GITHUB-ENTERPRISE` | GitHub Enterprise (GHES and GHEC-DR) is supported | @pofallon | A real-provider run on a GHES host and on a GHEC-DR tenant. Support rests on URL derivation (both hosts), one mocked GHES App-flow test, and hermetic GHEC-DR path detection from spec 013 (a *.ghe.com host is classified github-ghec-dr by the backend and the add-connection form, and gets its own connection id); there is no App-flow test against a *.ghe.com host and no tenant has been run. | spec 03 |
@@ -126,6 +126,7 @@ _None._
 | `CHECK-DEPENDENCY-GRAPH` | Hangar detects a GitHub repository whose dependency graph is disabled | @pofallon | A real sync against a public repository with the dependency graph disabled (fail, with the captured 403 body), the same repository after enabling it (pass, and no stale 304 pass after disabling again), get2knowio/remo, and a private repository without Advanced Security (unknown) — #255. Only respx stands in for GitHub here; the disabled-graph response has never been observed. | #255 |
 | `CATALOG-VERSIONS` | New checks enter as preview and change no score until an operator accepts them | @pofallon | An upgrade of a real install from the previous release image (stored policy without catalog_version) to a candidate that includes #263: every repo score unchanged after the upgrade, readme_badges and dependency_graph shown as preview, then an accept at install scope and one at repo scope in the packaged UI, with the impact preview matching the scores that follow. Only hermetic tests have run. | #263 |
 | `CHECK-README-BADGES` | Hangar checks a README badge block against its own findings | @pofallon | A real sync of get2knowio/hangar (expected pass) and of a repository without a badge block (expected fail) on GitHub, and one Gitea repository; only respx and in-process tests stand in for the providers. | #263 |
+| `CHECK-APPLICABILITY` | A check that does not apply to a repository is excluded from its score, never counted as a pass | @pofallon | A packaged sync of a real docs-only repository and a real repository with a Dockerfile on GitHub, plus one Gitea repository: facts and applicability observed in Repo Detail, the score breakdown matching the hand calculation, and an override applied and cleared in the packaged UI. Only respx, fakes and in-process tests stand in for the providers. | spec 05, #212 |
 
 ## Verified (10)
 
@@ -380,7 +381,7 @@ Rule: Announcement is blocked while any gating claim is not verified. Scope may 
 - Traces: SC-002
 - Claim: Fleet hygiene is one visible figure, and 100% of failing checks offer at least one remediation path.
 - Journey: An operator reads the figure and acts on any failing check.
-- Implementation: `backend/src/hangar/services/overview.py`, `backend/src/hangar/services/scorecard.py`, `backend/src/hangar/domain/policy.py`, `frontend/src/components/RemediationControl.tsx`, `docs/scoring.md`
+- Implementation: `backend/src/hangar/services/overview.py`, `backend/src/hangar/services/scorecard.py`, `backend/src/hangar/domain/policy.py`, `frontend/src/components/RemediationControl.tsx`, `backend/src/hangar/domain/applicability.py`, `docs/scoring.md`
 - Existing tests:
   - `backend/tests/unit/test_check_eval.py` [mocked]
   - `backend/tests/integration/test_explainable_scores.py` [mocked]: test_every_surface_matches_the_hand_calculation_before_and_after_refresh
@@ -749,7 +750,7 @@ Rule: Announcement is blocked while any gating claim is not verified. Scope may 
   - `backend/tests/contract/test_scorecard_api.py` [mocked]
   - `backend/tests/unit/test_determinations.py` [mocked]: test_check_not_evaluated_is_unknown_not_pass, test_evidence_follows_the_unknown_reason
   - `backend/tests/integration/test_detection_reasons.py` [mocked]
-- Missing proof: A real-provider run (a token lacking a scope, and a Gitea connection) observing the reasons in Repo Detail. Mocked coverage now exists: a check the adapter never reports is `unknown` / `not_evaluated` (#204), and each unknown carries its reason (missing_permission, unavailable, undeterminable, not_evaluated) with distinct evidence.
+- Missing proof: A real-provider run (a token lacking a scope, and a Gitea connection) observing the reasons in Repo Detail. Mocked coverage now exists: a check the adapter never reports is `unknown` / `not_evaluated` (#204), and each unknown carries its reason (missing_permission, unavailable, undeterminable, not_evaluated, and since spec 018 applicability_undetermined — a check whose applicability fact could not be read stays applicable and unknown, never excluded) with distinct evidence.
 - Follow-up: spec 05, #204, #215, #212
 - Evidence 1: 2026-12-15 [mocked] revision `dc2a5177bb47304269729a6c65ce551c730d832b`
   - Environment: Worktree of branch 004-explainable-scores (PR #215), hermetic pytest with respx-mocked providers; no packaged image, no real provider
@@ -830,7 +831,7 @@ Rule: Announcement is blocked while any gating claim is not verified. Scope may 
   - `backend/tests/integration/test_gitea_interrogate.py` [mocked]
   - `backend/tests/integration/test_hangar_json_resync.py` [mocked]
   - `backend/tests/unit/test_determinations.py` [mocked]: test_all_suppressed_repo_is_not_measured_not_100
-- Missing proof: A real-provider run committing the file and observing the next sync through the poller. Mocked coverage now drives apply, removal and re-evaluation through SyncService (Gitea adapter), and a repo with every check suppressed reports `not measured` / all_suppressed instead of 100.
+- Missing proof: A real-provider run committing the file and observing the next sync through the poller. Mocked coverage now drives apply, removal and re-evaluation through SyncService (Gitea adapter), and a repo with every check suppressed reports `not measured` / all_suppressed instead of 100. Suppression is distinct from not-applicable (spec 018): a suppressed check is the repo's own opt-out and is listed as suppressed even where it would not apply, and applicability overrides live in Hangar, not in .hangar.json.
 - Follow-up: spec 05, #215, #212
 - Evidence 1: 2026-12-15 [mocked] revision `dc2a5177bb47304269729a6c65ce551c730d832b`
   - Environment: Worktree of branch 004-explainable-scores (PR #215), hermetic pytest with respx-mocked providers; no packaged image, no real provider
@@ -2295,3 +2296,21 @@ Rule: Announcement is blocked while any gating claim is not verified. Scope may 
   - `backend/tests/unit/test_readme_badges.py` [mocked]
 - Missing proof: A real sync of get2knowio/hangar (expected pass) and of a repository without a badge block (expected fail) on GitHub, and one Gitea repository; only respx and in-process tests stand in for the providers.
 - Follow-up: #263
+
+### CHECK-APPLICABILITY — A check that does not apply to a repository is excluded from its score, never counted as a pass
+
+- Status: **unverified** · Owner: @pofallon · Role: product
+- Source: spec 018
+- Claim: Seven checks carry an applicability rule over repository facts observed at sync (has_dockerfile, has_workflows, publishes_releases, package_manifest, org_owned): pinned_deps, actions_pinned_sha, dangerous_workflow, release_health, signed_releases, lockfile and two_fa. Where every fact a rule names is false the check is not_applicable: in neither the numerator nor the denominator, never a pass, not remediable. A fact that could not be read keeps the check applicable and unknown (applicability_undetermined unless the detector reported its own reason). An operator can override applicability either way per (connection, repo, check) with a required reason, after a dry-run impact preview; each change is recorded in the score history, and upgrading writes one install-wide annotation naming the new rules. The facts come from reads the sync already makes: no new provider request.
+- Journey: An operator sees a docs-only repo no longer failing pinned_deps: Repo Detail shows it as Not applicable with the 'No Dockerfile' evidence, the score breakdown reads 'N ÷ D scored · 1 not applicable', and an override with a reason moves the score exactly as its preview said.
+- Implementation: `backend/src/hangar/domain/applicability.py`, `backend/src/hangar/domain/policy.py`, `backend/src/hangar/providers/traits.py`, `backend/src/hangar/providers/github/detection.py`, `backend/src/hangar/providers/gitea/detection.py`, `backend/src/hangar/services/applicability_overrides.py`, `backend/src/hangar/api/applicability.py`, `backend/src/hangar/migrations/versions/f3b8d2a6c4e1_check_applicability.py`, `frontend/src/components/ApplicabilityOverride.tsx`, `frontend/src/screens/RepoDetail.tsx`, `frontend/src/screens/Catalog.tsx`, `docs/scoring.md`
+- Existing tests:
+  - `backend/tests/unit/test_applicability.py` [mocked]
+  - `backend/tests/unit/test_determinations.py` [mocked]
+  - `backend/tests/integration/test_check_applicability.py` [mocked]
+  - `backend/tests/integration/test_applicability_overrides.py` [mocked]
+  - `backend/tests/integration/test_applicability_migration.py` [mocked]
+  - `backend/tests/integration/test_explainable_scores.py` [mocked]
+  - `frontend/tests/unit/applicability.test.tsx` [mocked]
+- Missing proof: A packaged sync of a real docs-only repository and a real repository with a Dockerfile on GitHub, plus one Gitea repository: facts and applicability observed in Repo Detail, the score breakdown matching the hand calculation, and an override applied and cleared in the packaged UI. Only respx, fakes and in-process tests stand in for the providers.
+- Follow-up: spec 05, #212

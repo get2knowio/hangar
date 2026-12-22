@@ -193,6 +193,23 @@ measurement predates `readme_badges` (#263), which adds one README text read to 
 (9 in the mocked table above); an unchanged README is still not read again. That job
 runs on every pull request against a fresh container, not an operator's instance.
 
+## Repository facts cost nothing extra (spec 018)
+
+The facts that decide where a check applies ([scoring.md](scoring.md#applicability)) are read
+off answers the sync already has, so the request counts above are unchanged — the locked
+per-endpoint test still passes with the same numbers:
+
+| Fact | Comes from |
+|---|---|
+| `has_dockerfile` | the tree listing (and the Dockerfile read already made for `pinned_deps`) |
+| `has_workflows` | the workflows listing from the tree (Gitea: the `.gitea/workflows` / `.github/workflows` listing) |
+| `package_manifest` | the tree listing (`package.json`, `pyproject.toml`, `Cargo.toml` at the root) |
+| `publishes_releases` | the `releases/latest` read (404 → false) |
+| `org_owned` | `owner.type` in the repository body; on a `304` the previous snapshot's value is kept |
+
+A fact whose source read is refused, truncated or failed is recorded as undetermined with the
+reason; it never triggers a probe of its own.
+
 ## The evaluated revision (#222)
 
 The head SHA read above is recorded on the snapshot as `observed_revision`. The agent surface

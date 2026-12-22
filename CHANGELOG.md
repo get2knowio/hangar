@@ -12,6 +12,66 @@ is the human-readable summary going forward.
 
 _Changes landing on `main` that have not yet been released._
 
+### Added — checks that do not apply to a repository leave its score (spec 018)
+
+- Seven checks now count only where they apply, decided from repository facts each sync
+  records: `pinned_deps` (a root Dockerfile), `actions_pinned_sha` and `dangerous_workflow`
+  (CI workflows), `release_health` and `signed_releases` (published releases), `lockfile` (a
+  root `package.json`, `pyproject.toml` or `Cargo.toml`) and `two_fa` (an organization owner).
+  Elsewhere they are **not applicable**: in neither the numerator nor the denominator, never a
+  pass, not remediable. Before, such a check passed vacuously or failed. Every other check is
+  unchanged.
+- A fact that cannot be read keeps the check applicable and `unknown` (new reason
+  `applicability_undetermined`), so lost access never raises a score. The facts come from reads
+  the sync already makes: **no new provider requests**.
+- Operators can override applicability either way per repo, with a required reason, from Repo
+  Detail (*Applicability…*) or the catalog (*Overrides…*), after a dry-run impact preview
+  (`/api/v1/applicability/overrides{,/preview,/clear,/clear/preview}`); each change is
+  recorded in the score history. Agent tokens cannot reach these endpoints.
+- Repo Detail shows not-applicable checks with their evidence and a *Repository facts* panel;
+  the breakdown reads `N ÷ D scored · K not applicable`; the catalog and `docs/checks.md` say
+  what each check *applies to*. Agents see `status: not_applicable` with the applicability
+  evidence, get no fix plan, and `hangar_verify_fix` reports `not_applicable`, never a pass.
+- Contract: new `not_applicable` in `Determination`, `FindingStatus`, `BulkExclusionReason`,
+  `BulkOutcome`, the verification status and `RemediationError.code` (`409`); new
+  `applicability_undetermined` and `override_without_subject` (`UnknownReason`) and
+  `none_applicable` (`UnmeasuredReason`);
+  `ScoreBreakdown` gains `not_applicable`, `not_applicable_ids`, `applicability_overrides` and
+  `preview_not_applicable`; Repo Detail gains `traits` and per-check `applicability`.
+
+- An *applies* override decides that a check counts; it never makes a pass of evidence that was
+  not there. Where the repository's facts say the subject is absent (e.g. `pinned_deps` forced
+  on a repo with no Dockerfile) the finding is `unknown` with the new reason
+  `override_without_subject`; where they could not be read it is `unknown`
+  (`applicability_undetermined`, or the detector's own reason). A recorded fail stands.
+- The GitHub and Gitea detectors no longer read an unread input as a result: a refused or
+  unreadable Dockerfile read leaves `pinned_deps` `unknown` (`missing_permission` /
+  `undeterminable`); a refused latest-release read leaves `release_health` and, without other
+  evidence, `signed_releases` `unknown` (`missing_permission`), as does a release or head commit
+  with no usable date (`undeterminable`); a workflow directory that cannot be listed leaves
+  `dep_review`, `conventional` (unless a commitlint config exists), `actions_pinned_sha`,
+  `dangerous_workflow`, `ci_tests_on_pr`, `sbom` and `signed_releases` `unknown`
+  (`undeterminable`) instead of failing or passing them.
+- Concurrent override or acceptance changes on one repository no longer lose each other: the
+  row is locked and re-read before its JSON map is rewritten. An override request whose repo is
+  removed before its write answers `404 repo_not_found` and writes nothing, instead of reporting
+  the impact while skipping it. The agent `evaluation_id` now changes when an override does.
+- The catalog's pass bar counts passes out of the repos a check applies to and shows the
+  not-applicable count beside it.
+
+#### Upgrade notes
+
+- Demo fixtures are never synced, so on startup a demo-connection repo stored without facts
+  gets the fixture's own facts (as a fresh demo seed has); it no longer reads *awaiting the next
+  sync* forever. Live connections are untouched.
+- Migration `f3b8d2a6c4e1` adds the facts and overrides columns and, on an install with a
+  stored policy, writes one install-wide score-history entry ("Applicability rules
+  introduced: …") so the score change reads as a rule change. Scores of repositories that
+  lacked a Dockerfile, workflows, releases or a manifest **rise** where those checks were
+  failing and **fall** where they passed vacuously. Until its next sync each repository shows
+  *awaiting the next sync*: nothing is assumed about facts that were never read. Downgrading
+  drops the facts and any overrides.
+
 ### Fixed — a fix the provider refuses for the credential marks the connection rejected (#256)
 
 - A remediation preview or write (settings patch or config PR), a bulk plan preview or bulk

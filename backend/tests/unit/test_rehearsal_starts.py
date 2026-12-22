@@ -92,6 +92,77 @@ def test_a_start_at_the_head_migrates_nothing_and_takes_no_backup() -> None:
     assert set(plan.absent) == set(rehearse.MIGRATION_SIGNALS)
 
 
+def test_the_pre_announcement_revisions_are_exactly_the_ancestors_of_the_announcing_one() -> None:
+    """Spec 018's migration adds one score-history row on an install with a policy; the
+    rehearsal must know which starts cross it, so its list is pinned to the migration graph."""
+    script = _script_directory()
+    ancestors = {
+        r.revision
+        for r in script.iterate_revisions(rehearse.ANNOUNCING_REVISION, "base")
+        if r.revision != rehearse.ANNOUNCING_REVISION
+    }
+    assert ancestors == set(rehearse.PRE_ANNOUNCEMENT_REVISIONS)
+
+
+def test_an_upgrade_across_spec_018_expects_exactly_one_announcement_row() -> None:
+    for start in (None, "e7f1a3c5b9d2", "d4c1e8a7f3b6"):
+        plan = rehearse.expected_upgrade(start, HEAD)
+        assert plan.announces == (("score_set_events", 1),), start
+    assert rehearse.expected_upgrade(HEAD, HEAD).announces == ()
+    # An image older than spec 018 adds nothing.
+    assert rehearse.expected_upgrade("d4c1e8a7f3b6", "e7f1a3c5b9d2").announces == ()
+
+
+def _counting_driver(tmp_path: Path, baseline: dict[str, int], start: str | None):  # noqa: ANN202
+    driver = _driver(tmp_path, "v0.4.0")
+    driver.baseline = dict(baseline)
+    driver.head = HEAD
+    driver.plan = rehearse.expected_upgrade(start, HEAD)
+    return driver
+
+
+def test_same_rows_allows_only_the_documented_announcement(tmp_path: Path) -> None:
+    baseline = {"policy": 1, "repos": 3, "score_set_events": 0}
+    driver = _counting_driver(tmp_path, baseline, "e7f1a3c5b9d2")
+    counts = {"alembic_version": 1, "policy": 1, "repos": 3}
+    assert driver.same_rows({"counts": {**counts, "score_set_events": 1}})
+    # The announcement missing, doubled, or any other invented row is refused.
+    assert not driver.same_rows({"counts": {**counts, "score_set_events": 0}})
+    assert not driver.same_rows({"counts": {**counts, "score_set_events": 2}})
+    assert not driver.same_rows({"counts": {**counts, "score_set_events": 1, "bulk_runs": 1}})
+    # An install without a policy gets no announcement, so none is allowed.
+    bare = _counting_driver(tmp_path, {"policy": 0, "repos": 0}, "e7f1a3c5b9d2")
+    assert bare.same_rows({"counts": {"policy": 0, "repos": 0, "score_set_events": 0}})
+    assert not bare.same_rows({"counts": {"policy": 0, "repos": 0, "score_set_events": 1}})
+    # The legacy start has no score_set_events table in its baseline: it may hold only that row.
+    legacy = _counting_driver(tmp_path, {"policy": 1, "repos": 3}, None)
+    assert legacy.same_rows({"counts": {"policy": 1, "repos": 3, "score_set_events": 1}})
+    # At the same head nothing may be added.
+    same = _counting_driver(tmp_path, baseline, HEAD)
+    assert same.same_rows({"counts": {**counts, "score_set_events": 0}})
+    assert not same.same_rows({"counts": {**counts, "score_set_events": 1}})
+
+
+@pytest.mark.parametrize("start", ["e7f1a3c5b9d2", None])
+def test_a_database_left_at_its_starting_revision_holds_the_baseline_exactly(
+    tmp_path: Path, start: str | None
+) -> None:
+    """A kill that lands before the migration leaves the starting revision and the baseline
+    rows; the announcement belongs only to a migrated database. The first packaged run of the
+    applicability migration failed interrupted-migration-killed on exactly this."""
+    baseline = {"policy": 1, "repos": 3} | ({"score_set_events": 0} if start else {})
+    driver = _counting_driver(tmp_path, baseline, start)
+    unmigrated = {"schema_revision": start, "counts": dict(baseline)}
+    assert driver.same_rows(unmigrated)
+    assert not driver.same_rows(
+        {"schema_revision": start, "counts": {**baseline, "score_set_events": 1}}
+    )
+    assert not driver.same_rows({"schema_revision": HEAD, "counts": dict(baseline)})
+    assert driver.same_rows(
+        {"schema_revision": HEAD, "counts": {**baseline, "score_set_events": 1}}
+    )
+
+
 def test_an_unknown_head_is_refused() -> None:
     with pytest.raises(rehearse.ScenarioFailed):
         rehearse.expected_upgrade(None, "")

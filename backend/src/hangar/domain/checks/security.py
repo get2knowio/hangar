@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from hangar.domain.models import Check, RemediationTier
+from hangar.domain.models import ApplicabilityRule, Check, RemediationTier, RepoTrait
 
 from ._caps import caps_for_tier
 
@@ -44,6 +44,10 @@ CHECKS: list[Check] = [
         required_capabilities=caps_for_tier(RemediationTier.link),
         evidence_fail="Org 2FA enforcement not on",
         doc_url="https://docs.github.com/en/organizations/keeping-your-organization-secure/managing-two-factor-authentication-for-your-organization",
+        applies_when=ApplicabilityRule(
+            any_of=[RepoTrait.org_owned],
+            description="Repositories owned by an organization",
+        ),
     ),
     # FR-009 addition (data definition, not in the prototype's 20-check seed):
     Check(
@@ -65,5 +69,9 @@ CHECKS: list[Check] = [
         required_capabilities=caps_for_tier(RemediationTier.report),
         evidence_fail="Workflow has a script-injection or untrusted-checkout (pwn-request) pattern",
         doc_url="https://securitylab.github.com/resources/github-actions-preventing-pwn-requests/",
+        applies_when=ApplicabilityRule(
+            any_of=[RepoTrait.has_workflows],
+            description="Repositories with CI workflows",
+        ),
     ),
 ]

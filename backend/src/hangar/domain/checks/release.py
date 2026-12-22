@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from hangar.domain.models import Check, RemediationTier
+from hangar.domain.models import ApplicabilityRule, Check, RemediationTier, RepoTrait
 
 from ._caps import caps_for_tier
 
@@ -42,6 +42,10 @@ CHECKS: list[Check] = [
         tier=RemediationTier.report,
         required_capabilities=caps_for_tier(RemediationTier.report),
         evidence_fail="Last release behind main",
+        applies_when=ApplicabilityRule(
+            any_of=[RepoTrait.publishes_releases],
+            description="Repositories that publish releases",
+        ),
     ),
     # FR-009 addition (data definition, not in the prototype's 20-check seed):
     Check(
@@ -71,5 +75,9 @@ CHECKS: list[Check] = [
         required_capabilities=caps_for_tier(RemediationTier.report),
         evidence_fail="No release signing / provenance (cosign, sigstore, SLSA) detected",
         doc_url="https://slsa.dev/",
+        applies_when=ApplicabilityRule(
+            any_of=[RepoTrait.publishes_releases],
+            description="Repositories that publish releases",
+        ),
     ),
 ]

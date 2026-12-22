@@ -23,10 +23,13 @@ from hangar.domain.models import (
     ProviderConnection,
     PullRequestSummary,
     Repo,
+    RepoTrait,
+    TraitObservation,
     UnknownReason,
 )
 from hangar.domain.repo_config import HangarRepoConfig
 from hangar.providers import readme_badges
+from hangar.providers import traits as facts
 from hangar.providers.base import CheckObservation
 from hangar.providers.bots import is_bot_login, pr_kind, pr_marks_from
 from hangar.providers.gitea.client import _FORBIDDEN, _NOT_FOUND, GiteaClient
@@ -120,6 +123,8 @@ _TREE_PATHS = frozenset(
     + _SBOM_FILE_CANDIDATES
     + list(_CONVENTIONAL_CONFIGS)
     + ["Dockerfile", ".hangar.json", readme_badges.RUST_MARKER]
+    # Root package manifests for the ``package_manifest`` fact (spec 018): presence only.
+    + list(facts.MANIFEST_PATHS)
 )
 
 
@@ -177,6 +182,10 @@ class _Files:
         self._root_lock = asyncio.Lock()
         self._root_read = False
         self._root: str | None = None
+        self._root_names: frozenset[str] | None = None
+        # Whether a workflow directory holds a workflow file, as ``workflow_texts`` read it:
+        # present | absent | unknown (spec 018).
+        self.workflows_state = "unknown"
 
     @property
     def _ref(self) -> dict[str, str] | None:
@@ -235,8 +244,25 @@ class _Files:
                     self._root = "absent"
                 elif root is _FORBIDDEN:
                     self._root = "forbidden"
+                elif isinstance(root, list):
+                    self._root_names = frozenset(
+                        str(item.get("name")) for item in root if isinstance(item, dict)
+                    )
                 self._root_read = True
             return self._root
+
+    def known_presence(self, path: str) -> bool | None:
+        """Whether ``path`` exists as far as reads ALREADY made settle it — never a probe:
+        the tree index, else a root listing that was read (for a root path), else None."""
+        if self.index is not None:
+            return self.index.lookup(path)
+        if not self._root_read or self._root == "forbidden":
+            return None
+        if self._root == "absent":
+            return False
+        if self._root_names is not None and "/" not in path:
+            return path in self._root_names
+        return None
 
     async def exists(self, path: str) -> str:
         """``present`` | ``absent`` | ``unknown`` (a 401/403 on the direct read)."""
@@ -252,19 +278,32 @@ class _Files:
         return "absent" if r is _NOT_FOUND else "present"
 
     async def read_text(self, path: str) -> str | None:
+        return (await self.read_text_state(path))[1]
+
+    async def read_text_state(self, path: str) -> tuple[str, str | None]:
+        """``read_text`` plus whether the file is there (``present`` | ``absent`` |
+        ``unknown``), from the same reads (spec 018)."""
         if self.index is not None:
             known = self.index.lookup(path)
             if known is False:
-                return None
+                return "absent", None
             if known:
                 entry = self.index.entries[path]
                 if entry.type == "tree":
-                    return None
+                    return "absent", None
                 if entry.is_regular_file:
-                    return await self._file_text(path, entry.sha)
-        elif await self._without_tree() is not None:
-            return None  # every path is absent, or every read is forbidden
-        return await _read_text(self._client, self._owner, self._repo, path, self._ref)
+                    return "present", await self._file_text(path, entry.sha)
+        elif (settled := await self._without_tree()) is not None:
+            # every path is absent, or every read is forbidden
+            return ("absent" if settled == "absent" else "unknown"), None
+        data = await self._client.get(
+            f"/repos/{self._owner}/{self._repo}/contents/{path}", self._ref
+        )
+        if data is _NOT_FOUND or isinstance(data, list):
+            return "absent", None
+        if not isinstance(data, dict):
+            return "unknown", None
+        return "present", _decode(data)
 
     async def _file_text(self, path: str, sha: str) -> str | None:
         """A regular file's text, remembered by (connection, blob SHA): the tree read at the
@@ -290,11 +329,16 @@ class _Files:
 
     async def workflow_texts(self) -> list[str]:
         if self.index is not None and not self.index.truncated:
+            self.workflows_state = "present" if self.index.workflows else "absent"
             texts = [await self._file_text(path, entry.sha) for path, entry in self.index.workflows]
             return [t for t in texts if t]
-        if self.index is None and await self._without_tree() is not None:
+        if self.index is None and (settled := await self._without_tree()) is not None:
+            self.workflows_state = "absent" if settled == "absent" else "unknown"
             return []  # no workflow directory, or none readable
-        return await _workflow_texts(self._client, self._owner, self._repo, self._ref)
+        listed, self.workflows_state = await _workflow_listing(
+            self._client, self._owner, self._repo, self._ref
+        )
+        return listed
 
 
 async def interrogate_repo(
@@ -337,6 +381,7 @@ async def interrogate_repo(
     if Capability.read_files in granted:
         await files.load_tree()
 
+    signals = _FactSignals()
     (
         dyn_fails,
         dyn_unknowns,
@@ -349,7 +394,7 @@ async def interrogate_repo(
         has_topics,
         pr_marks,
     ) = await _dynamic_checks(
-        client, owner, repo_ref, default_branch, granted, files, _body_topics(repo_data)
+        client, owner, repo_ref, default_branch, granted, files, _body_topics(repo_data), signals
     )
     # "Description & topics set" — both are required (matches the catalog evidence string).
     if not (description and has_topics):
@@ -405,6 +450,49 @@ async def interrogate_repo(
         provider_repo_id=str(repo_data["id"]) if repo_data.get("id") is not None else None,
         observed_revision=files.sha,
         check_details=details,
+        traits=_traits(signals, files, can_files=Capability.read_files in granted),
+    )
+
+
+@dataclass(slots=True)
+class _FactSignals:
+    """What the detector groups observed that a repository fact rests on (spec 018)."""
+
+    dockerfile: str = "unknown"  # present | absent | unknown
+    release: str = "unread"  # present | absent | forbidden | unread
+
+
+# Gitea's repository read does not say whether the owner is an organization, and Gitea has no
+# org 2FA flag either: the fact is honestly undetermined here (``two_fa`` keeps its own
+# ``unavailable`` reason).
+_ORG_OWNED_UNAVAILABLE = TraitObservation(
+    value=None,
+    evidence="Gitea's repository read does not say whether the owner is an organization",
+    reason=UnknownReason.unavailable,
+)
+
+
+def _traits(
+    signals: _FactSignals, files: _Files, *, can_files: bool
+) -> dict[RepoTrait, TraitObservation]:
+    """The repository facts, from reads this interrogation already made (spec 018)."""
+    dirs = " or ".join(_WORKFLOW_DIRS)
+    if can_files:
+        docker = facts.dockerfile(signals.dockerfile, files.sha)
+        workflows = facts.workflows(files.workflows_state, files.sha, dirs)
+        manifest = facts.package_manifest(
+            {p: files.known_presence(p) for p in facts.MANIFEST_PATHS}, files.sha
+        )
+    else:
+        docker = facts.dockerfile("no_grant", files.sha)
+        workflows = facts.workflows("no_grant", files.sha, dirs)
+        manifest = facts.package_manifest({}, files.sha, no_grant=True)
+    return facts.assemble(
+        dockerfile_fact=docker,
+        workflows_fact=workflows,
+        releases_fact=facts.releases(signals.release),
+        manifest_fact=manifest,
+        org_fact=_ORG_OWNED_UNAVAILABLE,
     )
 
 
@@ -423,6 +511,7 @@ async def _dynamic_checks(
     granted: set[Capability],
     files: _Files,
     body_topics: list | None = None,
+    signals: _FactSignals | None = None,
 ) -> tuple[
     list[str],
     dict[str, UnknownReason],
@@ -437,6 +526,7 @@ async def _dynamic_checks(
 ]:
     """Every check that is read fresh each poll. A 403 on any resource yields ``unknown``
     for the affected check(s) rather than aborting the snapshot (Constitution VI/VIII)."""
+    sig = signals if signals is not None else _FactSignals()
     fails: list[str] = []
     unknowns: dict[str, UnknownReason] = {}
     evaluated: set[str] = set()  # check ids each group evaluates, recorded as it runs
@@ -456,6 +546,9 @@ async def _dynamic_checks(
     has_topics = False
     # Workflow/file signals for the multi-read checks, combined once after the gather.
     sbom_wf = signing_wf = sbom_file = False
+    # The workflow directories could not be listed (spec 018 review): the workflow-derived
+    # checks are unknown — never a pass by vacuity, never a fail for what went unread.
+    workflows_unread = False
 
     async def _present(path: str) -> bool:
         return await files.exists(path) == "present"
@@ -489,9 +582,16 @@ async def _dynamic_checks(
         elif not await _has_cooldown(files):
             fails.append("cooldown")
 
-        # pinned_deps: committed Dockerfile base image(s) pinned by @sha256 digest.
-        docker = await files.read_text("Dockerfile")
-        if docker is not None and dockerfile_has_unpinned_base(docker):
+        # pinned_deps: committed Dockerfile base image(s) pinned by @sha256 digest. The same
+        # read records whether there is a Dockerfile at all (the check's applicability).
+        sig.dockerfile, docker = await files.read_text_state("Dockerfile")
+        if sig.dockerfile == "unknown":
+            # Whether there is a Dockerfile could not be read: nothing was inspected, so no
+            # result — even when an operator override says the check applies.
+            _unknown(UnknownReason.missing_permission, "pinned_deps")
+        elif sig.dockerfile == "present" and docker is None:
+            _unknown(UnknownReason.undeterminable, "pinned_deps")  # there, but unreadable
+        elif docker is not None and dockerfile_has_unpinned_base(docker):
             fails.append("pinned_deps")
 
         # sbom: a committed SBOM file (workflow marker is the other half, combined below).
@@ -521,7 +621,7 @@ async def _dynamic_checks(
             has_topics = bool(data.get("topics"))
 
     async def _workflows_group() -> None:
-        nonlocal sbom_wf, signing_wf
+        nonlocal sbom_wf, signing_wf, workflows_unread
         evaluated.update(
             [
                 "dep_review",
@@ -542,6 +642,22 @@ async def _dynamic_checks(
             )
             return
         texts = await files.workflow_texts()
+        if files.workflows_state == "unknown":
+            # No workflow directory could be listed: nothing to read (a refused listing is not
+            # "no workflows"). conventional can still pass on a commitlint config file.
+            workflows_unread = True
+            _unknown(
+                UnknownReason.undeterminable,
+                "dep_review",
+                "actions_pinned_sha",
+                "dangerous_workflow",
+                "ci_tests_on_pr",
+            )
+            for p in _CONVENTIONAL_CONFIGS:
+                if await _present(p):
+                    return
+            _unknown(UnknownReason.undeterminable, "conventional")
+            return
         refs = [r for t in texts for r in _extract_refs(t)]
         if not any("dependency-review-action" in r for r in refs):
             fails.append("dep_review")
@@ -565,8 +681,14 @@ async def _dynamic_checks(
     async def _release_group() -> None:
         nonlocal release_pending
         evaluated.add("release_health")
-        release_pending = await _release_pending_days(client, owner, repo_ref, files.head_at)
-        if release_pending is not None and release_pending >= _RELEASE_STALE_DAYS:
+        release_pending, sig.release, unread = await _release_pending_days(
+            client, owner, repo_ref, files.head_at
+        )
+        if unread is not None:
+            # The latest release (or a date to measure from) could not be read: "no answer" is
+            # not "no unreleased commits".
+            _unknown(unread, "release_health")
+        elif release_pending is not None and release_pending >= _RELEASE_STALE_DAYS:
             fails.append("release_health")
 
     async def _pulls_group() -> None:
@@ -596,9 +718,17 @@ async def _dynamic_checks(
     # signature-asset feed, so signed_releases rides on the workflow signing signal only.
     evaluated.update(["sbom", "signed_releases"])
     if can_files:
-        if not (sbom_file or sbom_wf):
+        if sbom_file or sbom_wf:
+            pass
+        elif workflows_unread:
+            _unknown(UnknownReason.undeterminable, "sbom")
+        else:
             fails.append("sbom")
-        if not signing_wf:
+        if signing_wf:
+            pass
+        elif workflows_unread:
+            _unknown(UnknownReason.undeterminable, "signed_releases")
+        else:
             fails.append("signed_releases")
     else:
         _unknown(UnknownReason.missing_permission, "sbom", "signed_releases")
@@ -673,38 +803,60 @@ async def _workflow_texts(
     Callers derive action refs (``_extract_refs``) and the shared content heuristics
     (dangerous-workflow, PR trigger, SBOM/signing markers) from these texts.
     """
+    return (await _workflow_listing(client, owner, repo, ref))[0]
+
+
+async def _workflow_listing(
+    client: GiteaClient, owner: str, repo: str, ref: dict[str, str] | None = None
+) -> tuple[list[str], str]:
+    """``_workflow_texts`` plus whether any workflow directory holds a workflow file
+    (``present`` | ``absent`` | ``unknown``: a listing was refused or unusable), from the same
+    listings (spec 018)."""
     texts: list[str] = []
+    found = False
+    unsettled = False
     for wf_dir in _WORKFLOW_DIRS:
         listing = await client.get(f"/repos/{owner}/{repo}/contents/{wf_dir}", ref)
         if not isinstance(listing, list):
+            unsettled = unsettled or listing is not _NOT_FOUND
             continue
         for item in listing:
             name = item.get("name", "")
             if item.get("type") != "file" or not name.endswith((".yml", ".yaml")):
                 continue
+            found = True
             text = await _read_text(client, owner, repo, item["path"], ref)
             if text:
                 texts.append(text)
-    return texts
+    return texts, "present" if found else ("unknown" if unsettled else "absent")
 
 
 async def _release_pending_days(
     client: GiteaClient, owner: str, repo: str, head_dt: datetime | None
-) -> int | None:
-    """Days of unreleased commits = default-branch HEAD date − latest release date.
+) -> tuple[int | None, str, UnknownReason | None]:
+    """Days of unreleased commits = default-branch HEAD date − latest release date, what the
+    read said about releases (``present`` | ``absent`` | ``forbidden`` | ``unread``) for the
+    ``publishes_releases`` fact (spec 018), and why ``release_health`` cannot be decided (or
+    None when it can).
 
-    None when there is no release or HEAD is not ahead of it. ``head_dt`` is the head
-    commit's timestamp from the branch read the interrogation made first (``_Files``).
+    Days are None when there is no release or HEAD is not ahead of it. ``head_dt`` is the head
+    commit's timestamp from the branch read the interrogation made first (``_Files``). A refused
+    read is ``missing_permission``; an unusable answer, or a side with no date, is
+    ``undeterminable`` — never a pass for "nothing unreleased" (Constitution VIII).
     """
     rel = await client.get(f"/repos/{owner}/{repo}/releases/latest")
     if not isinstance(rel, dict):
-        return None
+        if rel is _NOT_FOUND:
+            return None, "absent", None
+        if rel is _FORBIDDEN:
+            return None, "forbidden", UnknownReason.missing_permission
+        return None, "unread", UnknownReason.undeterminable
     rel_dt = _parse_dt(rel.get("published_at"))
-    if rel_dt is None:
-        return None
-    if head_dt is None or head_dt <= rel_dt:
-        return None
-    return (head_dt - rel_dt).days
+    if rel_dt is None or head_dt is None:
+        return None, "present", UnknownReason.undeterminable
+    if head_dt <= rel_dt:
+        return None, "present", None
+    return (head_dt - rel_dt).days, "present", None
 
 
 _MAX_PAGES = 10
@@ -764,6 +916,14 @@ async def _ci_status(client: GiteaClient, owner: str, repo: str, branch: str) ->
 # when an interrogation's `evaluated` set disagrees with the `evaluated` flags below.
 _FILES = Capability.read_files
 _NO_FILES = "unknown (missing_permission) without file reads or on a 403"
+_NO_WORKFLOWS = (
+    f"{_NO_FILES}; undeterminable when the workflow directory cannot be listed (never a "
+    "pass by vacuity, never a fail for what went unread)"
+)
+_NO_DOCKERFILE = (
+    "unknown (missing_permission) without file reads or when the `Dockerfile` read is refused; "
+    "undeterminable when it is there but unreadable"
+)
 _UNAVAILABLE = "always unknown (unavailable): OSS Gitea has no equivalent"
 _NOT_WIRED = "always unknown (not_evaluated): readable on Gitea in principle, not yet wired"
 _WORKFLOWS = "`.gitea/workflows/*` or `.github/workflows/*`"
@@ -801,20 +961,22 @@ OBSERVATIONS: dict[str, CheckObservation] = {
         _NO_FILES,
     ),
     "lockfile": CheckObservation(
-        "Default-branch tree (one read at the head commit): a known lockfile exists (poetry, npm, yarn, pnpm, bun, uv, Cargo)",
+        "Default-branch tree (one read at the head commit): a known lockfile exists (poetry, npm, yarn, pnpm, bun, uv, Cargo). Not applicable without a root `package.json`, `pyproject.toml` or `Cargo.toml` (from the same tree)",
         _FILES,
         _NO_FILES,
     ),
     "dep_review": CheckObservation(
         f"{_WORKFLOWS} reference `actions/dependency-review-action`. Workflow presence only (Gitea has no dependency graph)",
         _FILES,
-        _NO_FILES,
+        _NO_WORKFLOWS,
     ),
     "actions_pinned_sha": CheckObservation(
-        f"{_WORKFLOWS}: every `uses:` ref is pinned to a 40-hex commit SHA", _FILES, _NO_FILES
+        f"{_WORKFLOWS}: every `uses:` ref is pinned to a 40-hex commit SHA. Not applicable when there is no workflow file",
+        _FILES,
+        _NO_WORKFLOWS,
     ),
     "sbom": CheckObservation(
-        "A committed SBOM file, or a workflow that runs an SBOM generator", _FILES, _NO_FILES
+        "A committed SBOM file, or a workflow that runs an SBOM generator", _FILES, _NO_WORKFLOWS
     ),
     "binary_artifacts": CheckObservation(
         "Recursive git-tree scan (not yet wired for Gitea)",
@@ -824,7 +986,9 @@ OBSERVATIONS: dict[str, CheckObservation] = {
         unknown_reason=UnknownReason.not_evaluated,
     ),
     "pinned_deps": CheckObservation(
-        "`Dockerfile` `FROM` lines pin by `@sha256` digest; no Dockerfile → pass", _FILES, _NO_FILES
+        "`Dockerfile` `FROM` lines pin by `@sha256` digest. Not applicable without a root `Dockerfile` (never a pass by vacuity)",
+        _FILES,
+        _NO_DOCKERFILE,
     ),
     "release_please": CheckObservation(
         "Default-branch tree (one read at the head commit): `release-please-config.json` or `.release-please-manifest.json` exists",
@@ -834,7 +998,7 @@ OBSERVATIONS: dict[str, CheckObservation] = {
     "conventional": CheckObservation(
         f"A PR-title/commitlint action in {_WORKFLOWS} or a commitlint config file",
         _FILES,
-        _NO_FILES,
+        _NO_WORKFLOWS,
     ),
     "changelog": CheckObservation(
         "Default-branch tree (one read at the head commit): `CHANGELOG.md` or `CHANGELOG` exists",
@@ -842,9 +1006,9 @@ OBSERVATIONS: dict[str, CheckObservation] = {
         _NO_FILES,
     ),
     "release_health": CheckObservation(
-        "Latest release date vs the default-branch HEAD commit timestamp; fails at ≥ 14 days unreleased",
+        "Latest release date vs the default-branch HEAD commit timestamp; fails at ≥ 14 days unreleased. Not applicable when `releases/latest` reports no release",
         None,
-        "pass when there is no release or no unreleased commit to age",
+        "pass when no commit is unreleased; unknown (missing_permission) when the latest-release read is refused, (undeterminable) when it or the head commit has no usable date",
     ),
     "ci_workflow_green": CheckObservation(
         "Combined commit status of the default branch: `success` → pass; `failure`/`error` → fail",
@@ -852,12 +1016,12 @@ OBSERVATIONS: dict[str, CheckObservation] = {
         "unknown (undeterminable) when there is no status, it is pending, or it is unreadable",
     ),
     "ci_tests_on_pr": CheckObservation(
-        f"{_WORKFLOWS}: at least one workflow triggers `on: pull_request`", _FILES, _NO_FILES
+        f"{_WORKFLOWS}: at least one workflow triggers `on: pull_request`", _FILES, _NO_WORKFLOWS
     ),
     "signed_releases": CheckObservation(
-        f"A signing/provenance action in {_WORKFLOWS} (Gitea exposes no release signature assets)",
+        f"A signing/provenance action in {_WORKFLOWS} (Gitea exposes no release signature assets). Not applicable when `releases/latest` reports no release",
         _FILES,
-        _NO_FILES,
+        _NO_WORKFLOWS,
     ),
     "branch_protection": CheckObservation(
         "`GET /repos/{o}/{r}/branch_protections/{default}`: 200 → pass, 404 → fail",
@@ -913,7 +1077,9 @@ OBSERVATIONS: dict[str, CheckObservation] = {
         unknown_reason=UnknownReason.unavailable,
     ),
     "dangerous_workflow": CheckObservation(
-        f"{_WORKFLOWS} free of script-injection and untrusted-checkout patterns", _FILES, _NO_FILES
+        f"{_WORKFLOWS} free of script-injection and untrusted-checkout patterns. Not applicable when there is no workflow file",
+        _FILES,
+        _NO_WORKFLOWS,
     ),
     "license": CheckObservation(
         "Default-branch tree (one read at the head commit): `LICENSE`, `LICENSE.md`, `LICENSE.txt` or `COPYING` (no SPDX id on Gitea)",

@@ -72,6 +72,7 @@ vi.mock("../../src/lib/api", async () => {
   useCatalog: () => ({ data: state.catalog, isLoading: false, isError: false, refetch: vi.fn() }),
   usePolicyPatch: () => ({ mutate: (p: unknown) => state.patchCalls.push(p) }),
   useScoreHistory: () => ({ data: { events: state.history } }),
+  useScorecard: () => ({ data: { rows: [] } }),
   useAcceptancePreview: () => {
     // Like the real mutation: data arrives (and re-renders) after mutate.
     const [plan, setPlan] = React.useState<Plan | null>(null);

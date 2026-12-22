@@ -121,9 +121,19 @@ def test_upgrade_preserves_every_seeded_item(
             assert [b.name.startswith(PLAN.backup_prefix) for b in backups] == [True]
             assert revision(backups[0]) == V0_4_0_REVISION
             assert app_counts(backups[0]) == expected
+        # The baseline plus exactly the rows the upgrade documents (UpgradePlan.announces: the
+        # spec 018 applicability announcement, this install having a policy) — nothing else.
         upgraded = app_counts(db)
-        assert {t: upgraded[t] for t in expected} == expected
+        announced = dict(PLAN.announces)
+        assert {t: upgraded[t] for t in expected} == {
+            t: n + announced.get(t, 0) for t, n in expected.items()
+        }
         assert {t: n for t, n in upgraded.items() if t not in expected and n} == {}
+        history = client.get("/api/v1/policy/history").json()["events"]
+        upgrades = [e for e in history if e["actor"] == "hangar upgrade"]
+        assert len(upgrades) == announced.get("score_set_events", 0)
+        # v0.4.0's own policy-change event is kept as it was.
+        assert len(history) == expected["score_set_events"] + len(upgrades)
 
         posture = client.get("/api/v1/access").json()
         assert posture["credentials"] == {

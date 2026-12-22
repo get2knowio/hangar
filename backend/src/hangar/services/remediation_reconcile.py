@@ -68,6 +68,7 @@ _VERDICT = {
     Determination.verified_pass: VerificationStatus.verified_pass,
     Determination.fail: VerificationStatus.still_failing,
     Determination.suppressed: VerificationStatus.suppressed,
+    Determination.not_applicable: VerificationStatus.not_applicable,
 }
 
 

@@ -583,3 +583,41 @@ def test_a_converted_settings_row_without_a_time_is_verified_by_a_fresh_read(liv
     r = client.post(_url("dependabot_security_updates", "reconcile"))
     assert r.status_code == 200, r.text
     assert r.json()["state"] == "verified" and provider.calls.count("interrogate") == 1
+
+
+def test_a_merged_fix_for_a_check_that_stopped_applying_verifies_as_not_applicable(
+    live,
+) -> None:
+    """Spec 018: an operator marks the check not applicable while its PR is open. The fresh
+    read after the merge (whose snapshot, like every adapter's, carries no overrides) is
+    stored with the override kept, and the verification records not_applicable — never a
+    verified pass."""
+    client, provider = live
+    _open(client)
+    r = client.post(
+        "/api/v1/applicability/overrides",
+        json={
+            "check_id": "security_md",
+            "decision": "not_applicable",
+            "reason": "Policy lives in the org .github repo",
+            "repos": [{"connection_id": LIVE, "repo_id": REPO}],
+        },
+    )
+    assert r.status_code == 200, r.text
+    provider.merged()
+    provider.passes = {"security_md"}
+    original = provider.interrogate
+
+    async def without_overrides(connection, repo_id, *, previous=None):  # noqa: ANN001, ANN202
+        fresh = await original(connection, repo_id, previous=previous)
+        fresh.applicability_overrides = {}
+        return fresh
+
+    provider.interrogate = without_overrides  # type: ignore[method-assign]
+    r = client.post(_url("security_md", "reconcile")).json()
+    assert r["determination"] == "not_applicable"
+    assert r["remediation"]["verification"]["status"] == "not_applicable"
+    assert r["state"] != "verified"
+    c = _check(client, "security_md")
+    assert c["determination"] == "not_applicable"
+    assert c["applicability"]["source"] == "operator"

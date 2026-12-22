@@ -15,7 +15,7 @@ from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from hangar.domain.checks import all_checks
-from hangar.domain.models import Capability, UnknownReason
+from hangar.domain.models import Capability, RepoTrait, UnknownReason
 from hangar.domain.policy import default_policy
 from hangar.persistence.models import AuditRow, ConnectionRow, PolicyRow, RepoRow
 
@@ -113,6 +113,44 @@ def _seed_determinations(
             reasons[cid] = UnknownReason.missing_permission.value
     evaluated = [c.id for c in all_checks() if c.id not in not_evaluated | unavailable]
     return evaluated, sorted(unknowns), dict(sorted(reasons.items()))
+
+
+# Demo repository facts (spec 018). The simulator observes nothing, so every fact says so in
+# its evidence. Fixture repos have every fact unless listed here, so the demo exercises check
+# applicability: a repo without a Dockerfile, workflows, manifest or release reads those
+# rule-bearing checks as not applicable. A Gitea repo's owner kind is undetermined
+# (``unavailable``), as the live Gitea adapter reports it.
+_DEMO_EVIDENCE = "Demo fixture (simulated; no provider was read)"
+_DEMO_ABSENT_TRAITS: dict[str, frozenset[RepoTrait]] = {
+    "lan-dns": frozenset(
+        {
+            RepoTrait.has_dockerfile,
+            RepoTrait.has_workflows,
+            RepoTrait.publishes_releases,
+            RepoTrait.package_manifest,
+        }
+    ),
+}
+
+
+def _seed_traits(r: _Repo, provider_type: str) -> dict:
+    """Stored repository facts for one fixture repo (``RepoRow.traits`` shape)."""
+    absent = _DEMO_ABSENT_TRAITS.get(r["id"], frozenset())
+    out: dict[str, dict] = {}
+    for trait in RepoTrait:
+        if trait is RepoTrait.org_owned and provider_type == "gitea":
+            out[trait.value] = {
+                "value": None,
+                "evidence": "Gitea's repository read does not say whether the owner is an organization",
+                "reason": UnknownReason.unavailable.value,
+            }
+            continue
+        out[trait.value] = {
+            "value": trait not in absent,
+            "evidence": _DEMO_EVIDENCE,
+            "reason": None,
+        }
+    return out
 
 
 CONNECTIONS: list[_Conn] = [
@@ -400,6 +438,37 @@ def _ago(text: str) -> timedelta:
     }.get(unit, timedelta())
 
 
+async def backfill_demo_facts(session: AsyncSession) -> int:
+    """Record the fixture's repository facts on demo-fixture repos stored without any (spec 018).
+
+    A demo connection is never synced (``SyncService`` skips it) and the demo provider returns
+    the stored snapshot, so a demo install upgraded past the check-applicability migration —
+    whose ``traits`` column is NULL on every existing row — would read *awaiting evaluation*
+    forever. The facts are the fixture's own, the same :func:`seed_if_empty` writes on a fresh
+    install, and only for a repo that IS a fixture on a demo connection: a live connection's
+    facts come from its next sync, never from here. Idempotent. Commits when it wrote; returns
+    how many repos it filled.
+    """
+    fixtures = {(r["conn"], r["id"]): r for r in REPOS}
+    rows = (
+        await session.execute(
+            select(RepoRow, ConnectionRow.provider_type)
+            .join(ConnectionRow, ConnectionRow.id == RepoRow.connection_id)
+            .where(ConnectionRow.is_demo.is_(True))
+        )
+    ).all()
+    filled = 0
+    for row, provider_type in rows:
+        fixture = fixtures.get((row.connection_id, row.id))
+        if row.traits is not None or fixture is None:
+            continue
+        row.traits = _seed_traits(fixture, provider_type)
+        filled += 1
+    if filled:
+        await session.commit()
+    return filled
+
+
 async def seed_if_empty(session: AsyncSession) -> bool:
     """Idempotent: populate fixtures only when the connections table is empty.
 
@@ -446,6 +515,7 @@ async def seed_if_empty(session: AsyncSession) -> bool:
                 unknowns=unknowns,
                 evaluated=evaluated,
                 unknown_reasons=reasons,
+                traits=_seed_traits(r, provider_of[r["conn"]]),
                 last_evaluated_at=now,
             )
         )

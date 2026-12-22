@@ -31,19 +31,17 @@ from hangar.domain.models import (
     CheckState,
     Policy,
     Repo,
-    ScoreBreakdown,
     tier_label,
 )
 from hangar.domain.policy import (
     NotInPreview,
     RemediationMap,
     accept_into_policy,
-    fleet_score,
     preview_checks,
     repo_scored_checks,
-    score_breakdown,
 )
 from hangar.persistence import repositories as repo_store
+from hangar.services.score_impact import fleet_figure, repo_impact, sort_changes
 
 
 class AcceptanceError(Exception):
@@ -155,15 +153,6 @@ def _resolve_repos(all_repos: list[Repo], refs: list[RepoRef]) -> list[Repo]:
     return out
 
 
-def _brief(b: ScoreBreakdown) -> dict[str, Any]:
-    return {
-        "score_pct": b.score_pct,
-        "measured": b.measured,
-        "numerator": b.numerator,
-        "denominator": b.denominator,
-    }
-
-
 def _repo_impact(
     before_repo: Repo,
     after_repo: Repo,
@@ -172,25 +161,15 @@ def _repo_impact(
     remediations: RemediationMap,
 ) -> dict[str, Any] | None:
     """One repo's before/after, or None when its scored set does not change."""
-    before_ids = [c.id for c in repo_scored_checks(before_repo, before_policy)]
-    after_ids = [c.id for c in repo_scored_checks(after_repo, after_policy)]
-    if before_ids == after_ids:
-        return None
-    b = score_breakdown(before_repo, before_policy, remediations)
-    a = score_breakdown(after_repo, after_policy, remediations)
-    delta = (
-        a.score_pct - b.score_pct if a.score_pct is not None and b.score_pct is not None else None
+    return repo_impact(
+        before_repo,
+        after_repo,
+        before_policy,
+        after_policy,
+        remediations,
+        before_ids=[c.id for c in repo_scored_checks(before_repo, before_policy)],
+        after_ids=[c.id for c in repo_scored_checks(after_repo, after_policy)],
     )
-    return {
-        "connection_id": before_repo.connection_id,
-        "repo_id": before_repo.id,
-        "added": [c for c in after_ids if c not in before_ids],
-        "removed": [c for c in before_ids if c not in after_ids],
-        "before": _brief(b),
-        "after": _brief(a),
-        "delta": delta,
-        "score_changes": b.score_pct != a.score_pct or b.measured != a.measured,
-    }
 
 
 @dataclass(slots=True)
@@ -263,14 +242,7 @@ def _impact_from(plan: _Plan) -> dict[str, Any]:
         row = _repo_impact(before_repo, after_repo, before_policy, after_policy, plan.remediations)
         if row is not None:
             changes.append(row)
-    # Largest drops first; repos whose score cannot be compared (unmeasured) last.
-    changes.sort(
-        key=lambda r: (r["delta"] is None, r["delta"] or 0, r["connection_id"], r["repo_id"])
-    )
-    fb = fleet_score([score_breakdown(r, before_policy, plan.remediations) for r in plan.repos])
-    fa = fleet_score(
-        [score_breakdown(r, after_policy, plan.remediations) for r in plan.repos_after]
-    )
+    sort_changes(changes)
     return {
         "scope": plan.scope.value,
         "policy_id": None if plan.scope is AcceptanceScope.install else before_policy.id,
@@ -281,8 +253,8 @@ def _impact_from(plan: _Plan) -> dict[str, Any]:
         "affected_count": len(changes),
         "changed_count": sum(1 for r in changes if r["score_changes"]),
         "repos": changes,
-        "fleet_before": {"compliance_pct": fb[0], "measured_repo_count": fb[2]},
-        "fleet_after": {"compliance_pct": fa[0], "measured_repo_count": fa[2]},
+        "fleet_before": fleet_figure(plan.repos, before_policy, plan.remediations),
+        "fleet_after": fleet_figure(plan.repos_after, after_policy, plan.remediations),
         "catalog_version_before": before_policy.catalog_version,
         "catalog_version_after": after_policy.catalog_version,
     }

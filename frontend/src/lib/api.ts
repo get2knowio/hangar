@@ -228,6 +228,60 @@ export type AcceptanceResult = components["schemas"]["AcceptanceResult"];
 export type ScoreSetEvent = components["schemas"]["ScoreSetEvent"];
 export type NewCheck = components["schemas"]["NewCheck"];
 
+// ---- Check applicability (spec 018) ----
+// Whether a check applies to a repo is derived from repository facts observed at sync; an
+// operator can override it either way, with a reason. Every change is previewed first (a dry
+// run that writes nothing) and lands in the score history.
+export type TraitFact = components["schemas"]["TraitFact"];
+export type CheckApplicability = components["schemas"]["CheckApplicability"];
+export type OverrideRequest = components["schemas"]["OverrideRequest"];
+export type ClearOverrideRequest = components["schemas"]["ClearOverrideRequest"];
+export type OverrideImpact = components["schemas"]["OverrideImpact"];
+export type OverrideResult = components["schemas"]["OverrideResult"];
+
+export type RepoRef = components["schemas"]["RepoRef"];
+
+/** A set override (`clear` false) or a clear (`clear` true), as one plan. */
+export type OverridePlan =
+  | { clear?: false; body: OverrideRequest }
+  | { clear: true; body: ClearOverrideRequest };
+
+/** Dry run of setting or clearing an applicability override: changes nothing. */
+export function useOverridePreview() {
+  return useMutation({
+    mutationFn: async (plan: OverridePlan) =>
+      (
+        await send<OverrideImpact>(
+          "POST",
+          plan.clear ? "/applicability/overrides/clear/preview" : "/applicability/overrides/preview",
+          plan.body,
+        )
+      ).data,
+  });
+}
+
+/** Apply an override (or clear one) the operator confirmed after its preview. */
+export function useOverride() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: async (plan: OverridePlan) =>
+      (
+        await send<OverrideResult>(
+          "POST",
+          plan.clear ? "/applicability/overrides/clear" : "/applicability/overrides",
+          plan.body,
+        )
+      ).data,
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: ["catalog"] });
+      qc.invalidateQueries({ queryKey: ["scorecard"] });
+      qc.invalidateQueries({ queryKey: ["overview"] });
+      qc.invalidateQueries({ queryKey: ["repo"] });
+      qc.invalidateQueries({ queryKey: ["score-history"] });
+    },
+  });
+}
+
 /** Dry run of an accept (or, with `withdraw`, of withdrawing per-repo acceptances). */
 export function useAcceptancePreview() {
   return useMutation({

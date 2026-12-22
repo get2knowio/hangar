@@ -26,6 +26,7 @@ import pytest
 from fastapi.testclient import TestClient
 
 from hangar.domain.models import Capability, ProviderConnection, Repo, UnknownReason
+from hangar.persistence.models import traits_from_json
 
 _FIXTURES = Path(__file__).resolve().parents[1] / "fixtures"
 FIXTURE = _FIXTURES / "explainable_scores.json"
@@ -55,6 +56,7 @@ _BREAKDOWN_KEYS = (
     "measured",
     "unmeasured_reason",
     "unknown_by_reason",
+    "not_applicable",
 )
 
 
@@ -71,6 +73,7 @@ def _snapshot(r: dict) -> Repo:
         evaluated=r["evaluated"],
         unknown_reasons={k: UnknownReason(v) for k, v in r["unknown_reasons"].items()},
         suppressions=r["suppressions"],
+        traits=traits_from_json(r["traits"]),
     )
 
 
@@ -160,6 +163,7 @@ def observe(client: TestClient) -> dict:
             "pass_count": d["pass_count"],
             "suppressed_count": d["suppressed_count"],
             "score": d["score"],
+            "traits": d["traits"],
             "check_groups": [
                 {
                     "group": g["group"],
@@ -178,6 +182,8 @@ def observe(client: TestClient) -> dict:
                                 "policy_state",
                                 "scored",
                                 "accepted_scope",
+                                # Applicability (spec 018): what the UI shows and why.
+                                "applicability",
                             )
                         }
                         for c in g["checks"]
@@ -226,6 +232,9 @@ def observe(client: TestClient) -> dict:
         "catalog_pass_counts": {
             c["id"]: c["pass_count"] for g in cat["groups"] for c in g["checks"]
         },
+        "catalog_not_applicable_counts": {
+            c["id"]: c["not_applicable_count"] for g in cat["groups"] for c in g["checks"]
+        },
     }
 
 
@@ -259,6 +268,23 @@ def _assert_matches_hand_calculation(obs: dict, expected: dict) -> None:
         assert fail_counts[cid] == n, cid
     for cid, n in expected["catalog_pass_counts"].items():
         assert obs["catalog_pass_counts"][cid] == n, cid
+    for cid, n in expected["catalog_not_applicable_counts"].items():
+        assert obs["catalog_not_applicable_counts"][cid] == n, cid
+    # A check that does not apply is never a pass anywhere, and never in a denominator.
+    for key, detail in obs["repo_detail"].items():
+        na = [
+            c["id"]
+            for g in detail["check_groups"]
+            for c in g["checks"]
+            if c["determination"] == "not_applicable"
+        ]
+        assert detail["score"]["not_applicable_ids"] == na, key
+        assert all(
+            c["status"] == "not_applicable"
+            for g in detail["check_groups"]
+            for c in g["checks"]
+            if c["id"] in na
+        ), key
 
     for key, findings in expected["findings"].items():
         checks = {c["id"]: c for g in obs["repo_detail"][key]["check_groups"] for c in g["checks"]}

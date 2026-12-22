@@ -71,6 +71,10 @@ def _detail() -> dict[str, Any]:
             "preview": 0,
             "preview_fail": 0,
             "repo_accepted": [],
+            "not_applicable": 0,
+            "not_applicable_ids": [],
+            "applicability_overrides": [],
+            "preview_not_applicable": 0,
         },  # fmt: skip
         "check_groups": [
             {"group": "A", "checks": checks[:5]},
@@ -102,6 +106,60 @@ def _detail_with_preview() -> dict[str, Any]:
         repo_accepted=["accepted"],
     )  # fmt: skip
     return detail
+
+
+def _detail_with_not_applicable() -> dict[str, Any]:
+    """Spec 018: two scored checks do not apply (one derived, one by an operator override), a
+    third is overridden to apply (a pass), and one preview check does not apply either."""
+    detail = _detail_with_preview()
+    operator = {"source": "operator", "decision": "not_applicable"}
+    detail["check_groups"].append(
+        {
+            "group": "Supply chain",
+            "checks": [
+                {
+                    **_scored("pinned_deps", "not_applicable"),
+                    "applicability": {"source": "derived"},
+                },
+                {**_scored("lockfile", "not_applicable"), "applicability": operator},
+                {**_scored("two_fa", "pass"), "applicability": {"source": "operator"}},
+                _preview("signed_releases", "not_applicable"),
+            ],
+        }
+    )
+    detail["score"].update(
+        enabled=14, denominator=11, numerator=5, verified_pass=5, not_applicable=2,
+        not_applicable_ids=["pinned_deps", "lockfile"],
+        applicability_overrides=["lockfile", "two_fa"], preview_not_applicable=1,
+    )  # fmt: skip
+    return detail
+
+
+def test_not_applicable_checks_are_listed_but_in_neither_figure() -> None:
+    assert orh.score_reconciles(_detail_with_not_applicable()) == []
+
+
+def _na_group(d: dict[str, Any]) -> list[dict[str, Any]]:
+    return d["check_groups"][-1]["checks"]
+
+
+@pytest.mark.parametrize(
+    ("mutate", "needle"),
+    [
+        # Counted in the denominator, or as a pass.
+        (lambda d: d["score"].update(not_applicable=1, denominator=12), "not_applicable_ids"),
+        (lambda d: _na_group(d)[0].update(status="pass"), "checks show verified_pass"),
+        (lambda d: d["score"].update(not_applicable_ids=["pinned_deps", "x"]), "shown not"),
+        (lambda d: d["score"].update(applicability_overrides=["lockfile"]), "operator override"),
+        (lambda d: d["score"].update(preview_not_applicable=0), "show not_applicable"),
+        (lambda d: d["score"].pop("not_applicable_ids"), "missing a count"),
+    ],
+)
+def test_not_applicable_counts_that_do_not_add_up_are_reported(mutate: Any, needle: str) -> None:
+    detail = _detail_with_not_applicable()
+    mutate(detail)
+    problems = orh.score_reconciles(detail)
+    assert problems and any(needle in p for p in problems), problems
 
 
 def test_the_step_list_is_the_contracts() -> None:

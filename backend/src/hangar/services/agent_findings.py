@@ -28,6 +28,7 @@ from hangar.agent_contract import (
     UNTRUSTED_MAX_CHARS,
     AgentErrorCode,
     AgentFinding,
+    CheckApplicability,
     CheckRef,
     DeterminationCounts,
     EffectivePolicy,
@@ -363,6 +364,11 @@ def evaluation_id(ctx: RepoContext) -> str:
         "unknown_reasons": {k: v.value for k, v in sorted(r.unknown_reasons.items())},
         "evaluated": sorted(r.evaluated) if r.evaluated is not None else None,
         "suppressions": sorted(r.suppressions),
+        # An operator override flips a finding between applicable and not (spec 018) without a
+        # sync, so the id must move with it (review finding 3).
+        "applicability_overrides": {
+            k: v.decision for k, v in sorted(r.applicability_overrides.items())
+        },
         "policy": [e.model_dump(mode="json") for e in ctx.policy.entries if e.enabled],
         "overlay": overlay,
         "pr_urls": sorted([k[2], v] for k, v in ctx.pr_urls.items() if v),
@@ -403,6 +409,7 @@ _COUNT_FIELD = {
     Determination.pending: "pending",
     Determination.remediated: "remediated",
     Determination.verified_pass: "verified_pass",
+    Determination.not_applicable: "not_applicable",
 }
 
 
@@ -468,6 +475,7 @@ def _finding(c: dict[str, Any]) -> AgentFinding:
         open_pr_url=c["open_pr_url"],
         open_pr_number=c["open_pr_number"],
         untrusted_suppression_reason=untrusted(c["suppressed_reason"]) if suppressed else None,
+        applicability=CheckApplicability.model_validate(c["applicability"]),
     )
 
 
@@ -568,6 +576,10 @@ _STATE_GUIDANCE: dict[Determination, str] = {
     Determination.suppressed: "This repository opts out of the check in .hangar.json, so it "
     "is not scored. Do not add, remove or edit suppressions, and do not change the Hangar "
     "policy, to move the score.",
+    Determination.not_applicable: "This check does not apply to this repository (see the "
+    "applicability evidence), so it is not scored and there is nothing to fix. Do not add "
+    "files or settings only to make it apply, and do not change Hangar's applicability "
+    "overrides — only the operator does that.",
 }
 
 
@@ -694,6 +706,18 @@ async def fix_plan(
         )
     if det in _STATE_GUIDANCE:
         suggested.insert(0, _STATE_GUIDANCE[det])
+    if det is Determination.not_applicable:
+        # Nothing to change (spec 018): the guidance is the whole plan, and only the operator
+        # can say the check applies after all.
+        prerequisites = []
+        suggested = [_STATE_GUIDANCE[det]]
+        handoff = Handoff(
+            to_operator=True,
+            reason="The check does not apply to this repository. Only the operator can "
+            "override that, from Hangar's repo page, with a stated reason.",
+            side_effects="None from Hangar.",
+            deep_link_url=None,
+        )
     validation += [
         "Run the project's own checks locally and report them separately; local results do "
         "not establish compliance.",

@@ -62,6 +62,9 @@ export function ScorecardMatrix({ data, failingOnly, scope = "all" }: { data: Sc
           </div>
           {checks.map((c) => {
             const fails = c.fail_count ?? 0;
+            // Repos the check does not apply to (spec 018) are named, never counted as fails.
+            const na = c.not_applicable_count ?? 0;
+            const naNote = na ? ` · ${na} not applicable` : "";
             const actionable = fails > 0 && !!c.id;
             const count = (
               <span className="mono" style={{ fontSize: 9, fontWeight: 700, color: fails ? "var(--fail)" : "var(--muted)" }}>
@@ -78,16 +81,16 @@ export function ScorecardMatrix({ data, failingOnly, scope = "all" }: { data: Sc
                 type="button"
                 key={c.id}
                 onClick={() => setPrompt({ checkId: c.id as string, label: c.label ?? (c.id as string) })}
-                title={`Plan a bulk fix for "${c.label}" (${fails} failing)`}
+                title={`Plan a bulk fix for "${c.label}" (${fails} failing${naNote})`}
                 aria-label={`Plan a bulk fix for ${c.label}: ${fails} failing`}
                 style={{ ...cellStyle, cursor: "pointer", background: "transparent", border: "none", borderRight: cellStyle.borderRight, font: "inherit" }}
               >
                 {count}
               </button>
             ) : (
-              <div key={c.id} style={cellStyle} title={c.label}>
+              <div key={c.id} style={cellStyle} title={`${c.label}${naNote}`}>
                 <span aria-hidden="true">{count}</span>
-                <span className="sr-only">{c.label}: {fails} failing</span>
+                <span className="sr-only">{c.label}: {fails} failing{naNote}</span>
               </div>
             );
           })}
@@ -121,7 +124,7 @@ export function ScorecardMatrix({ data, failingOnly, scope = "all" }: { data: Sc
             {(row.cells ?? []).map((cell, i) => {
               const status = cell as FindingStatus;
               const v = viz(status);
-              const dim = failingOnly && status === "pass";
+              const dim = failingOnly && (status === "pass" || status === "not_applicable");
               return (
                 <div
                   key={i}

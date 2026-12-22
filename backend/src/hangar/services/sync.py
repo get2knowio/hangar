@@ -30,8 +30,8 @@ from hangar.domain.models import SyncErrorCode, SyncOutcome, SyncReason
 from hangar.persistence import repositories as repo
 from hangar.persistence.crypto import CredentialEncryptionError, CredentialMissingError
 from hangar.persistence.db import get_sessionmaker
-from hangar.persistence.models import ConnectionRow, RepoRow
-from hangar.persistence.seed import seed_if_empty
+from hangar.persistence.models import ConnectionRow, RepoRow, traits_to_json
+from hangar.persistence.seed import backfill_demo_facts, seed_if_empty
 from hangar.providers.base import (
     DiscoveredRepo,
     Discovery,
@@ -132,12 +132,14 @@ class SyncService:
         return lock is not None and lock.locked()
 
     async def ensure_seed(self) -> None:
-        if not get_settings().seed_demo_data:
-            return
         async with self._sessionmaker() as session:
-            seeded = await seed_if_empty(session)
-            if seeded:
+            if get_settings().seed_demo_data and await seed_if_empty(session):
                 log.info("sync.seeded", source="prototype-fixtures")
+            # Demo fixtures are never synced, so facts they were stored without (an upgrade
+            # past spec 018) come from the fixture itself; no-op without demo connections.
+            filled = await backfill_demo_facts(session)
+            if filled:
+                log.info("sync.demo_facts_backfilled", repos=filled)
 
     async def sync_connection(self, connection_id: str, *, trigger: str = "manual") -> int:
         """Run one sync attempt for a connection; returns the number of repos observed.
@@ -552,6 +554,9 @@ class SyncService:
         # Detector evidence is replaced on every observation. ``accepted_checks`` is NOT
         # written here: only an operator's acceptance changes it (issue #263).
         row.check_details = snapshot.check_details or None
+        # Repository facts (spec 018) are replaced on every observation, like the detector's
+        # evidence. ``applicability_overrides`` is NOT written here: only an operator changes it.
+        row.traits = traits_to_json(snapshot.traits)
         row.license_spdx = snapshot.license_spdx
         row.pull_requests = [p.model_dump() for p in snapshot.pull_requests]
         # A successful observation (fresh or revalidated): fresh, error cleared (FR-006).

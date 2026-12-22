@@ -8,44 +8,46 @@ Hangar's catalog has **34 checks** in 5 groups (Supply chain 11, Release 7, Gove
 
 Each check below lists, per provider, what the adapter observes, the grant (capability) it needs, and what is reported when it cannot be read. How the observations become a score — determinations, unknown reasons, numerator, denominator and coverage — is in [scoring.md](scoring.md).
 
+**Applicability.** A check with an *Applies to* rule is scored only on repositories where one of the named repository facts is true; elsewhere it is **not applicable** — in neither the numerator nor the denominator, never a pass. A fact that could not be read keeps the check applicable and `unknown`. Every other check applies to every repository. An operator can override either way with a reason (see [scoring.md](scoring.md#applicability)).
+
 **Actions.** A check's native tier degrades to deep-link, then report, when a connection lacks the grant. *Best action* is the ceiling an adapter's declared capabilities allow; a connection's granted capabilities can only lower it.
 
-| ID | Check | Group | Tier chain (grant) | Best action on GitHub | Best action on Gitea | Reference |
-|---|---|---|---|---|---|---|
-| `dependabot_alerts` | Dependabot alerts enabled | Supply chain | API (`write_settings`) → Deep-link (`deep_link`) → Report (no grant) | `API` | `Report` | [docs](https://docs.github.com/en/code-security/dependabot/dependabot-alerts) |
-| `dependabot_security_updates` | Dependabot security updates enabled | Supply chain | API (`write_settings`) → Deep-link (`deep_link`) → Report (no grant) | `API` | `Report` | [docs](https://docs.github.com/en/code-security/dependabot/dependabot-security-updates) |
-| `dependabot_updates` | Version updates configured | Supply chain | API · PR (`open_pull_request`, `read_files`) → Deep-link (`deep_link`) → Report (no grant) | `API · PR` | `API · PR` | [docs](https://docs.github.com/en/code-security/dependabot/dependabot-version-updates) |
-| `cooldown` | Update cooldown ≥ target | Supply chain | API · PR (`open_pull_request`, `read_files`) → Deep-link (`deep_link`) → Report (no grant) | `API · PR` | `API · PR` | — |
-| `lockfile` | Lockfile present | Supply chain | Report (no grant) | `Report` | `Report` | — |
-| `dep_review` | Dependency review workflow present | Supply chain | Deep-link (`deep_link`) → Report (no grant) | `Deep-link` | `Deep-link` | [docs](https://github.com/actions/dependency-review-action) |
-| `dependency_graph` | Dependency graph enabled | Supply chain | Deep-link (`deep_link`) → Report (no grant) | `Deep-link` | `Report` | [docs](https://docs.github.com/en/code-security/supply-chain-security/understanding-your-software-supply-chain/about-the-dependency-graph) |
-| `actions_pinned_sha` | Actions pinned to SHA | Supply chain | Deep-link (`deep_link`) → Report (no grant) | `Deep-link` | `Deep-link` | [docs](https://docs.github.com/en/actions/security-for-github-actions/security-guides/security-hardening-for-github-actions) |
-| `sbom` | SBOM generated | Supply chain | Report (no grant) | `Report` | `Report` | [docs](https://www.cisa.gov/sbom) |
-| `binary_artifacts` | No committed binaries | Supply chain | Report (no grant) | `Report` | `Report` | [docs](https://github.com/ossf/scorecard/blob/main/docs/checks.md#binary-artifacts) |
-| `pinned_deps` | Docker base images pinned | Supply chain | Report (no grant) | `Report` | `Report` | [docs](https://docs.docker.com/build/building/best-practices/) |
-| `release_please` | release-please configured | Release | API · PR (`open_pull_request`, `read_files`) → Deep-link (`deep_link`) → Report (no grant) | `API · PR` | `API · PR` | [docs](https://github.com/googleapis/release-please) |
-| `conventional` | Conventional commits enforced | Release | Deep-link (`deep_link`) → Report (no grant) | `Deep-link` | `Deep-link` | [docs](https://www.conventionalcommits.org/) |
-| `changelog` | CHANGELOG automated | Release | Report (no grant) | `Report` | `Report` | — |
-| `release_health` | Release health / commit age | Release | Report (no grant) | `Report` | `Report` | — |
-| `ci_workflow_green` | CI workflow green on default | Release | Report (no grant) | `Report` | `Report` | — |
-| `ci_tests_on_pr` | CI runs on pull requests | Release | Report (no grant) | `Report` | `Report` | [docs](https://github.com/ossf/scorecard/blob/main/docs/checks.md#ci-tests) |
-| `signed_releases` | Releases signed / provenance | Release | Report (no grant) | `Report` | `Report` | [docs](https://slsa.dev/) |
-| `branch_protection` | Branch protection on default | Governance | Deep-link (`deep_link`) → Report (no grant) | `Deep-link` | `Deep-link` | [docs](https://docs.github.com/en/repositories/configuring-branches-and-merges-in-your-repository/managing-protected-branches/about-protected-branches) |
-| `codeowners` | CODEOWNERS present | Governance | API · PR (`open_pull_request`, `read_files`) → Deep-link (`deep_link`) → Report (no grant) | `API · PR` | `API · PR` | [docs](https://docs.github.com/en/repositories/managing-your-repositorys-settings-and-features/customizing-your-repository/about-code-owners) |
-| `default_branch` | Default branch = main | Governance | Report (no grant) | `Report` | `Report` | — |
-| `signed_commits` | Signed commits required | Governance | Deep-link (`deep_link`) → Report (no grant) | `Deep-link` | `Deep-link` | [docs](https://docs.github.com/en/authentication/managing-commit-signature-verification/about-commit-signature-verification) |
-| `security_md` | SECURITY.md present | Security | API · PR (`open_pull_request`, `read_files`) → Deep-link (`deep_link`) → Report (no grant) | `API · PR` | `API · PR` | [docs](https://docs.github.com/en/code-security/getting-started/adding-a-security-policy-to-your-repository) |
-| `secret_scanning` | Secret scanning + push protection | Security | Deep-link (`deep_link`) → Report (no grant) | `Deep-link` | `Report` | [docs](https://docs.github.com/en/code-security/secret-scanning) |
-| `code_scanning` | Code scanning (CodeQL) | Security | Deep-link (`deep_link`) → Report (no grant) | `Deep-link` | `Report` | [docs](https://codeql.github.com/) |
-| `two_fa` | Org 2FA required | Security | Deep-link (`deep_link`) → Report (no grant) | `Deep-link` | `Report` | [docs](https://docs.github.com/en/organizations/keeping-your-organization-secure/managing-two-factor-authentication-for-your-organization) |
-| `workflow_permissions` | Workflow permissions least-privilege | Security | Deep-link (`deep_link`) → Report (no grant) | `Deep-link` | `Report` | [docs](https://docs.github.com/en/actions/security-for-github-actions/security-guides/automatic-token-authentication) |
-| `dangerous_workflow` | No dangerous workflow patterns | Security | Report (no grant) | `Report` | `Report` | [docs](https://securitylab.github.com/resources/github-actions-preventing-pwn-requests/) |
-| `license` | LICENSE present | Project meta | API · PR (`open_pull_request`, `read_files`) → Deep-link (`deep_link`) → Report (no grant) | `API · PR` | `API · PR` | [docs](https://choosealicense.com/) |
-| `readme` | README present | Project meta | Report (no grant) | `Report` | `Report` | — |
-| `description` | Description & topics set | Project meta | Deep-link (`deep_link`) → Report (no grant) | `Deep-link` | `Deep-link` | — |
-| `templates` | Issue / PR templates | Project meta | API · PR (`open_pull_request`, `read_files`) → Deep-link (`deep_link`) → Report (no grant) | `API · PR` | `API · PR` | [docs](https://docs.github.com/en/communities/using-templates-to-encourage-useful-issues-and-pull-requests) |
-| `contributing` | CONTRIBUTING present | Project meta | API · PR (`open_pull_request`, `read_files`) → Deep-link (`deep_link`) → Report (no grant) | `API · PR` | `API · PR` | [docs](https://docs.github.com/en/communities/setting-up-your-project-for-healthy-contributions/setting-guidelines-for-repository-contributors) |
-| `readme_badges` | README badge block | Project meta | Report (no grant) | `Report` | `Report` | [docs](https://shields.io/) |
+| ID | Check | Group | Applies to | Tier chain (grant) | Best action on GitHub | Best action on Gitea | Reference |
+|---|---|---|---|---|---|---|---|
+| `dependabot_alerts` | Dependabot alerts enabled | Supply chain | every repository | API (`write_settings`) → Deep-link (`deep_link`) → Report (no grant) | `API` | `Report` | [docs](https://docs.github.com/en/code-security/dependabot/dependabot-alerts) |
+| `dependabot_security_updates` | Dependabot security updates enabled | Supply chain | every repository | API (`write_settings`) → Deep-link (`deep_link`) → Report (no grant) | `API` | `Report` | [docs](https://docs.github.com/en/code-security/dependabot/dependabot-security-updates) |
+| `dependabot_updates` | Version updates configured | Supply chain | every repository | API · PR (`open_pull_request`, `read_files`) → Deep-link (`deep_link`) → Report (no grant) | `API · PR` | `API · PR` | [docs](https://docs.github.com/en/code-security/dependabot/dependabot-version-updates) |
+| `cooldown` | Update cooldown ≥ target | Supply chain | every repository | API · PR (`open_pull_request`, `read_files`) → Deep-link (`deep_link`) → Report (no grant) | `API · PR` | `API · PR` | — |
+| `lockfile` | Lockfile present | Supply chain | Repositories with a package.json, pyproject.toml or Cargo.toml — `package_manifest` (Has a package manifest) | Report (no grant) | `Report` | `Report` | — |
+| `dep_review` | Dependency review workflow present | Supply chain | every repository | Deep-link (`deep_link`) → Report (no grant) | `Deep-link` | `Deep-link` | [docs](https://github.com/actions/dependency-review-action) |
+| `dependency_graph` | Dependency graph enabled | Supply chain | every repository | Deep-link (`deep_link`) → Report (no grant) | `Deep-link` | `Report` | [docs](https://docs.github.com/en/code-security/supply-chain-security/understanding-your-software-supply-chain/about-the-dependency-graph) |
+| `actions_pinned_sha` | Actions pinned to SHA | Supply chain | Repositories with CI workflows — `has_workflows` (Has CI workflows) | Deep-link (`deep_link`) → Report (no grant) | `Deep-link` | `Deep-link` | [docs](https://docs.github.com/en/actions/security-for-github-actions/security-guides/security-hardening-for-github-actions) |
+| `sbom` | SBOM generated | Supply chain | every repository | Report (no grant) | `Report` | `Report` | [docs](https://www.cisa.gov/sbom) |
+| `binary_artifacts` | No committed binaries | Supply chain | every repository | Report (no grant) | `Report` | `Report` | [docs](https://github.com/ossf/scorecard/blob/main/docs/checks.md#binary-artifacts) |
+| `pinned_deps` | Docker base images pinned | Supply chain | Repositories with a Dockerfile at the root — `has_dockerfile` (Has a Dockerfile) | Report (no grant) | `Report` | `Report` | [docs](https://docs.docker.com/build/building/best-practices/) |
+| `release_please` | release-please configured | Release | every repository | API · PR (`open_pull_request`, `read_files`) → Deep-link (`deep_link`) → Report (no grant) | `API · PR` | `API · PR` | [docs](https://github.com/googleapis/release-please) |
+| `conventional` | Conventional commits enforced | Release | every repository | Deep-link (`deep_link`) → Report (no grant) | `Deep-link` | `Deep-link` | [docs](https://www.conventionalcommits.org/) |
+| `changelog` | CHANGELOG automated | Release | every repository | Report (no grant) | `Report` | `Report` | — |
+| `release_health` | Release health / commit age | Release | Repositories that publish releases — `publishes_releases` (Publishes releases) | Report (no grant) | `Report` | `Report` | — |
+| `ci_workflow_green` | CI workflow green on default | Release | every repository | Report (no grant) | `Report` | `Report` | — |
+| `ci_tests_on_pr` | CI runs on pull requests | Release | every repository | Report (no grant) | `Report` | `Report` | [docs](https://github.com/ossf/scorecard/blob/main/docs/checks.md#ci-tests) |
+| `signed_releases` | Releases signed / provenance | Release | Repositories that publish releases — `publishes_releases` (Publishes releases) | Report (no grant) | `Report` | `Report` | [docs](https://slsa.dev/) |
+| `branch_protection` | Branch protection on default | Governance | every repository | Deep-link (`deep_link`) → Report (no grant) | `Deep-link` | `Deep-link` | [docs](https://docs.github.com/en/repositories/configuring-branches-and-merges-in-your-repository/managing-protected-branches/about-protected-branches) |
+| `codeowners` | CODEOWNERS present | Governance | every repository | API · PR (`open_pull_request`, `read_files`) → Deep-link (`deep_link`) → Report (no grant) | `API · PR` | `API · PR` | [docs](https://docs.github.com/en/repositories/managing-your-repositorys-settings-and-features/customizing-your-repository/about-code-owners) |
+| `default_branch` | Default branch = main | Governance | every repository | Report (no grant) | `Report` | `Report` | — |
+| `signed_commits` | Signed commits required | Governance | every repository | Deep-link (`deep_link`) → Report (no grant) | `Deep-link` | `Deep-link` | [docs](https://docs.github.com/en/authentication/managing-commit-signature-verification/about-commit-signature-verification) |
+| `security_md` | SECURITY.md present | Security | every repository | API · PR (`open_pull_request`, `read_files`) → Deep-link (`deep_link`) → Report (no grant) | `API · PR` | `API · PR` | [docs](https://docs.github.com/en/code-security/getting-started/adding-a-security-policy-to-your-repository) |
+| `secret_scanning` | Secret scanning + push protection | Security | every repository | Deep-link (`deep_link`) → Report (no grant) | `Deep-link` | `Report` | [docs](https://docs.github.com/en/code-security/secret-scanning) |
+| `code_scanning` | Code scanning (CodeQL) | Security | every repository | Deep-link (`deep_link`) → Report (no grant) | `Deep-link` | `Report` | [docs](https://codeql.github.com/) |
+| `two_fa` | Org 2FA required | Security | Repositories owned by an organization — `org_owned` (Owned by an organization) | Deep-link (`deep_link`) → Report (no grant) | `Deep-link` | `Report` | [docs](https://docs.github.com/en/organizations/keeping-your-organization-secure/managing-two-factor-authentication-for-your-organization) |
+| `workflow_permissions` | Workflow permissions least-privilege | Security | every repository | Deep-link (`deep_link`) → Report (no grant) | `Deep-link` | `Report` | [docs](https://docs.github.com/en/actions/security-for-github-actions/security-guides/automatic-token-authentication) |
+| `dangerous_workflow` | No dangerous workflow patterns | Security | Repositories with CI workflows — `has_workflows` (Has CI workflows) | Report (no grant) | `Report` | `Report` | [docs](https://securitylab.github.com/resources/github-actions-preventing-pwn-requests/) |
+| `license` | LICENSE present | Project meta | every repository | API · PR (`open_pull_request`, `read_files`) → Deep-link (`deep_link`) → Report (no grant) | `API · PR` | `API · PR` | [docs](https://choosealicense.com/) |
+| `readme` | README present | Project meta | every repository | Report (no grant) | `Report` | `Report` | — |
+| `description` | Description & topics set | Project meta | every repository | Deep-link (`deep_link`) → Report (no grant) | `Deep-link` | `Deep-link` | — |
+| `templates` | Issue / PR templates | Project meta | every repository | API · PR (`open_pull_request`, `read_files`) → Deep-link (`deep_link`) → Report (no grant) | `API · PR` | `API · PR` | [docs](https://docs.github.com/en/communities/using-templates-to-encourage-useful-issues-and-pull-requests) |
+| `contributing` | CONTRIBUTING present | Project meta | every repository | API · PR (`open_pull_request`, `read_files`) → Deep-link (`deep_link`) → Report (no grant) | `API · PR` | `API · PR` | [docs](https://docs.github.com/en/communities/setting-up-your-project-for-healthy-contributions/setting-guidelines-for-repository-contributors) |
+| `readme_badges` | README badge block | Project meta | every repository | Report (no grant) | `Report` | `Report` | [docs](https://shields.io/) |
 
 ## Supply chain
 
@@ -88,11 +90,12 @@ Native tier **API · PR**. Fails with: _No update cooldown configured (Dependabo
 ### `lockfile` — Lockfile present
 
 Native tier **Report**. Fails with: _No lockfile committed_.
+Applies to: **Repositories with a package.json, pyproject.toml or Cargo.toml — `package_manifest` (Has a package manifest)**; not applicable elsewhere.
 
 | Provider | Observation | Grant | Fallback | Evaluated |
 |---|---|---|---|---|
-| GitHub | Default-branch tree (one read at the head commit): a known lockfile exists (poetry, npm, yarn, pnpm, bun, uv, Cargo) | `read_files` | unknown (missing_permission) without file reads or on a 403 | yes |
-| Gitea | Default-branch tree (one read at the head commit): a known lockfile exists (poetry, npm, yarn, pnpm, bun, uv, Cargo) | `read_files` | unknown (missing_permission) without file reads or on a 403 | yes |
+| GitHub | Default-branch tree (one read at the head commit): a known lockfile exists (poetry, npm, yarn, pnpm, bun, uv, Cargo). Not applicable without a root `package.json`, `pyproject.toml` or `Cargo.toml` (from the same tree) | `read_files` | unknown (missing_permission) without file reads or on a 403 | yes |
+| Gitea | Default-branch tree (one read at the head commit): a known lockfile exists (poetry, npm, yarn, pnpm, bun, uv, Cargo). Not applicable without a root `package.json`, `pyproject.toml` or `Cargo.toml` (from the same tree) | `read_files` | unknown (missing_permission) without file reads or on a 403 | yes |
 
 ### `dep_review` — Dependency review workflow present
 
@@ -101,8 +104,8 @@ Passes with: _Dependency-review action found in a workflow; whether the dependen
 
 | Provider | Observation | Grant | Fallback | Evaluated |
 |---|---|---|---|---|
-| GitHub | `.github/workflows/*` reference `actions/dependency-review-action`. Workflow presence only: whether the dependency graph it needs is enabled is the `dependency_graph` check | `read_files` | unknown (missing_permission) without file reads or on a 403 | yes |
-| Gitea | `.gitea/workflows/*` or `.github/workflows/*` reference `actions/dependency-review-action`. Workflow presence only (Gitea has no dependency graph) | `read_files` | unknown (missing_permission) without file reads or on a 403 | yes |
+| GitHub | `.github/workflows/*` reference `actions/dependency-review-action`. Workflow presence only: whether the dependency graph it needs is enabled is the `dependency_graph` check | `read_files` | unknown (missing_permission) without file reads or on a 403; undeterminable when the workflow directory cannot be listed (never a pass by vacuity, never a fail for what went unread) | yes |
+| Gitea | `.gitea/workflows/*` or `.github/workflows/*` reference `actions/dependency-review-action`. Workflow presence only (Gitea has no dependency graph) | `read_files` | unknown (missing_permission) without file reads or on a 403; undeterminable when the workflow directory cannot be listed (never a pass by vacuity, never a fail for what went unread) | yes |
 
 ### `dependency_graph` — Dependency graph enabled
 
@@ -117,11 +120,12 @@ Passes with: _The dependency graph answered a dependency-review comparison_.
 ### `actions_pinned_sha` — Actions pinned to SHA
 
 Native tier **Deep-link**. Fails with: _Workflow uses mutable action tags, not pinned SHAs_.
+Applies to: **Repositories with CI workflows — `has_workflows` (Has CI workflows)**; not applicable elsewhere.
 
 | Provider | Observation | Grant | Fallback | Evaluated |
 |---|---|---|---|---|
-| GitHub | `.github/workflows/*`: every `uses:` ref is pinned to a 40-hex commit SHA | `read_files` | unknown (missing_permission) without file reads or on a 403 | yes |
-| Gitea | `.gitea/workflows/*` or `.github/workflows/*`: every `uses:` ref is pinned to a 40-hex commit SHA | `read_files` | unknown (missing_permission) without file reads or on a 403 | yes |
+| GitHub | `.github/workflows/*`: every `uses:` ref is pinned to a 40-hex commit SHA. Not applicable when there is no workflow file | `read_files` | unknown (missing_permission) without file reads or on a 403; undeterminable when the workflow directory cannot be listed (never a pass by vacuity, never a fail for what went unread) | yes |
+| Gitea | `.gitea/workflows/*` or `.github/workflows/*`: every `uses:` ref is pinned to a 40-hex commit SHA. Not applicable when there is no workflow file | `read_files` | unknown (missing_permission) without file reads or on a 403; undeterminable when the workflow directory cannot be listed (never a pass by vacuity, never a fail for what went unread) | yes |
 
 ### `sbom` — SBOM generated
 
@@ -129,8 +133,8 @@ Native tier **Report**. Fails with: _No SBOM file committed and no SBOM-generati
 
 | Provider | Observation | Grant | Fallback | Evaluated |
 |---|---|---|---|---|
-| GitHub | A committed SBOM file, or a workflow that runs an SBOM generator (syft, CycloneDX, SPDX) | `read_files` | unknown (missing_permission) without file reads or on a 403 | yes |
-| Gitea | A committed SBOM file, or a workflow that runs an SBOM generator | `read_files` | unknown (missing_permission) without file reads or on a 403 | yes |
+| GitHub | A committed SBOM file, or a workflow that runs an SBOM generator (syft, CycloneDX, SPDX) | `read_files` | unknown (missing_permission) without file reads or on a 403; undeterminable when the workflow directory cannot be listed (never a pass by vacuity, never a fail for what went unread) | yes |
+| Gitea | A committed SBOM file, or a workflow that runs an SBOM generator | `read_files` | unknown (missing_permission) without file reads or on a 403; undeterminable when the workflow directory cannot be listed (never a pass by vacuity, never a fail for what went unread) | yes |
 
 ### `binary_artifacts` — No committed binaries
 
@@ -144,11 +148,12 @@ Native tier **Report**. Fails with: _Executable/compiled binary artifacts commit
 ### `pinned_deps` — Docker base images pinned
 
 Native tier **Report**. Fails with: _Dockerfile FROM uses a mutable tag, not a @sha256 digest_.
+Applies to: **Repositories with a Dockerfile at the root — `has_dockerfile` (Has a Dockerfile)**; not applicable elsewhere.
 
 | Provider | Observation | Grant | Fallback | Evaluated |
 |---|---|---|---|---|
-| GitHub | `Dockerfile` `FROM` lines pin by `@sha256` digest; no Dockerfile → pass | `read_files` | unknown (missing_permission) without file reads or on a 403 | yes |
-| Gitea | `Dockerfile` `FROM` lines pin by `@sha256` digest; no Dockerfile → pass | `read_files` | unknown (missing_permission) without file reads or on a 403 | yes |
+| GitHub | `Dockerfile` `FROM` lines pin by `@sha256` digest. Not applicable without a root `Dockerfile` (never a pass by vacuity) | `read_files` | unknown (missing_permission) without file reads or when the `Dockerfile` read is refused; undeterminable when it is there but unreadable | yes |
+| Gitea | `Dockerfile` `FROM` lines pin by `@sha256` digest. Not applicable without a root `Dockerfile` (never a pass by vacuity) | `read_files` | unknown (missing_permission) without file reads or when the `Dockerfile` read is refused; undeterminable when it is there but unreadable | yes |
 
 ## Release
 
@@ -167,8 +172,8 @@ Native tier **Deep-link**. Fails with: _No commitlint / PR-title workflow_.
 
 | Provider | Observation | Grant | Fallback | Evaluated |
 |---|---|---|---|---|
-| GitHub | A PR-title/commitlint action in `.github/workflows/*` or a commitlint config file | `read_files` | unknown (missing_permission) without file reads or on a 403 | yes |
-| Gitea | A PR-title/commitlint action in `.gitea/workflows/*` or `.github/workflows/*` or a commitlint config file | `read_files` | unknown (missing_permission) without file reads or on a 403 | yes |
+| GitHub | A PR-title/commitlint action in `.github/workflows/*` or a commitlint config file | `read_files` | unknown (missing_permission) without file reads or on a 403; undeterminable when the workflow directory cannot be listed (never a pass by vacuity, never a fail for what went unread) | yes |
+| Gitea | A PR-title/commitlint action in `.gitea/workflows/*` or `.github/workflows/*` or a commitlint config file | `read_files` | unknown (missing_permission) without file reads or on a 403; undeterminable when the workflow directory cannot be listed (never a pass by vacuity, never a fail for what went unread) | yes |
 
 ### `changelog` — CHANGELOG automated
 
@@ -182,11 +187,12 @@ Native tier **Report**. Fails with: _No CHANGELOG.md / release notes_.
 ### `release_health` — Release health / commit age
 
 Native tier **Report**. Fails with: _Last release behind main_.
+Applies to: **Repositories that publish releases — `publishes_releases` (Publishes releases)**; not applicable elsewhere.
 
 | Provider | Observation | Grant | Fallback | Evaluated |
 |---|---|---|---|---|
-| GitHub | Latest release date vs the default-branch HEAD commit date; fails at ≥ 14 days unreleased | — | pass when there is no release or no unreleased commit to age | yes |
-| Gitea | Latest release date vs the default-branch HEAD commit timestamp; fails at ≥ 14 days unreleased | — | pass when there is no release or no unreleased commit to age | yes |
+| GitHub | Latest release date vs the default-branch HEAD commit date; fails at ≥ 14 days unreleased. Not applicable when `releases/latest` reports no release | — | pass when no commit is unreleased; unknown (missing_permission) when the latest-release read is refused, (undeterminable) when it or the head commit has no usable date | yes |
+| Gitea | Latest release date vs the default-branch HEAD commit timestamp; fails at ≥ 14 days unreleased. Not applicable when `releases/latest` reports no release | — | pass when no commit is unreleased; unknown (missing_permission) when the latest-release read is refused, (undeterminable) when it or the head commit has no usable date | yes |
 
 ### `ci_workflow_green` — CI workflow green on default
 
@@ -203,17 +209,18 @@ Native tier **Report**. Fails with: _No workflow is triggered on pull_request_.
 
 | Provider | Observation | Grant | Fallback | Evaluated |
 |---|---|---|---|---|
-| GitHub | `.github/workflows/*`: at least one workflow triggers `on: pull_request` | `read_files` | unknown (missing_permission) without file reads or on a 403 | yes |
-| Gitea | `.gitea/workflows/*` or `.github/workflows/*`: at least one workflow triggers `on: pull_request` | `read_files` | unknown (missing_permission) without file reads or on a 403 | yes |
+| GitHub | `.github/workflows/*`: at least one workflow triggers `on: pull_request` | `read_files` | unknown (missing_permission) without file reads or on a 403; undeterminable when the workflow directory cannot be listed (never a pass by vacuity, never a fail for what went unread) | yes |
+| Gitea | `.gitea/workflows/*` or `.github/workflows/*`: at least one workflow triggers `on: pull_request` | `read_files` | unknown (missing_permission) without file reads or on a 403; undeterminable when the workflow directory cannot be listed (never a pass by vacuity, never a fail for what went unread) | yes |
 
 ### `signed_releases` — Releases signed / provenance
 
 Native tier **Report**. Fails with: _No release signing / provenance (cosign, sigstore, SLSA) detected_.
+Applies to: **Repositories that publish releases — `publishes_releases` (Publishes releases)**; not applicable elsewhere.
 
 | Provider | Observation | Grant | Fallback | Evaluated |
 |---|---|---|---|---|
-| GitHub | A signing/provenance action (cosign, sigstore, SLSA) in a workflow, or signature assets on the latest release | `read_files` | unknown (missing_permission) without file reads or on a 403 | yes |
-| Gitea | A signing/provenance action in `.gitea/workflows/*` or `.github/workflows/*` (Gitea exposes no release signature assets) | `read_files` | unknown (missing_permission) without file reads or on a 403 | yes |
+| GitHub | A signing/provenance action (cosign, sigstore, SLSA) in a workflow, or signature assets on the latest release. Not applicable when `releases/latest` reports no release | `read_files` | unknown (missing_permission) without file reads or on a 403; undeterminable when the workflow directory cannot be listed (never a pass by vacuity, never a fail for what went unread) | yes |
+| Gitea | A signing/provenance action in `.gitea/workflows/*` or `.github/workflows/*` (Gitea exposes no release signature assets). Not applicable when `releases/latest` reports no release | `read_files` | unknown (missing_permission) without file reads or on a 403; undeterminable when the workflow directory cannot be listed (never a pass by vacuity, never a fail for what went unread) | yes |
 
 ## Governance
 
@@ -285,10 +292,11 @@ Native tier **Deep-link**. Fails with: _CodeQL workflow not found_.
 ### `two_fa` — Org 2FA required
 
 Native tier **Deep-link**. Fails with: _Org 2FA enforcement not on_.
+Applies to: **Repositories owned by an organization — `org_owned` (Owned by an organization)**; not applicable elsewhere.
 
 | Provider | Observation | Grant | Fallback | Evaluated |
 |---|---|---|---|---|
-| GitHub | `GET /orgs/{owner}` `two_factor_requirement_enabled`: true → pass, false → fail | `read_org_policy` | unknown (missing_permission) without org-policy reads, on a 403, or when the field is hidden from a non-owner; unavailable when the owner is a user, not an org | yes |
+| GitHub | `GET /orgs/{owner}` `two_factor_requirement_enabled`: true → pass, false → fail. Not applicable when the repo body's `owner.type` is `User` | `read_org_policy` | unknown (missing_permission) without org-policy reads, on a 403, or when the field is hidden from a non-owner | yes |
 | Gitea | No org-wide 2FA-required flag on Gitea | — | always unknown (unavailable): OSS Gitea has no equivalent | no |
 
 ### `workflow_permissions` — Workflow permissions least-privilege
@@ -303,11 +311,12 @@ Native tier **Deep-link**. Fails with: _GITHUB_TOKEN defaults to write-all; no l
 ### `dangerous_workflow` — No dangerous workflow patterns
 
 Native tier **Report**. Fails with: _Workflow has a script-injection or untrusted-checkout (pwn-request) pattern_.
+Applies to: **Repositories with CI workflows — `has_workflows` (Has CI workflows)**; not applicable elsewhere.
 
 | Provider | Observation | Grant | Fallback | Evaluated |
 |---|---|---|---|---|
-| GitHub | `.github/workflows/*` free of script-injection and untrusted-checkout (`pull_request_target`) patterns | `read_files` | unknown (missing_permission) without file reads or on a 403 | yes |
-| Gitea | `.gitea/workflows/*` or `.github/workflows/*` free of script-injection and untrusted-checkout patterns | `read_files` | unknown (missing_permission) without file reads or on a 403 | yes |
+| GitHub | `.github/workflows/*` free of script-injection and untrusted-checkout (`pull_request_target`) patterns. Not applicable when there is no workflow file | `read_files` | unknown (missing_permission) without file reads or on a 403; undeterminable when the workflow directory cannot be listed (never a pass by vacuity, never a fail for what went unread) | yes |
+| Gitea | `.gitea/workflows/*` or `.github/workflows/*` free of script-injection and untrusted-checkout patterns. Not applicable when there is no workflow file | `read_files` | unknown (missing_permission) without file reads or on a 403; undeterminable when the workflow directory cannot be listed (never a pass by vacuity, never a fail for what went unread) | yes |
 
 ## Project meta
 

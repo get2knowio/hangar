@@ -193,6 +193,12 @@ class Binding:
     proposed_change: ProposedChange | None = None
 
 
+REASON_NOT_APPLICABLE = (
+    "not_applicable: the check does not apply to this repository (spec 018), so there is "
+    "nothing to fix; only the operator can override its applicability"
+)
+
+
 def _not_failing(det: Determination) -> str:
     return (
         f"not_failing: the finding is '{det.value}', not a confirmed failure; a pull request "
@@ -234,6 +240,8 @@ async def bind_plan(
         return Binding(plan_reason=REASON_DISABLED, diff_reason=REASON_DISABLED)
     connection, repo = ctx.connection, ctx.repo
     check = CATALOG[check_id]
+    if det is Determination.not_applicable:
+        return Binding(plan_reason=REASON_NOT_APPLICABLE, diff_reason=REASON_NOT_APPLICABLE)
     if check.tier is not RemediationTier.pr:
         return Binding(plan_reason=REASON_HANDOFF, diff_reason=REASON_HANDOFF)
     if effective_kind is not RemediationKind.config_pr or not connection.writes:

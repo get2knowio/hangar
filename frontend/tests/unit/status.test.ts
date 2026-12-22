@@ -22,6 +22,18 @@ describe("viz", () => {
       label: "Suppressed",
       color: "var(--muted)",
     });
+    // Not applicable (spec 018): neutral, and its glyph is neither a pass's nor a fail's.
+    expect(viz("not_applicable")).toMatchObject({
+      glyph: "–",
+      label: "Not applicable",
+      color: "var(--muted)",
+    });
+  });
+
+  it("gives every finding status its own glyph and label", () => {
+    const all = ["pass", "fail", "unknown", "working", "suppressed", "not_applicable"] as const;
+    expect(new Set(all.map((s) => viz(s).glyph)).size).toBe(all.length);
+    expect(new Set(all.map((s) => viz(s).label)).size).toBe(all.length);
   });
 });
 
@@ -72,6 +84,10 @@ describe("explainable-score helpers (spec 004)", () => {
     expect(determinationLabel("remediated")).toBe("Simulated fix (demo)");
     expect(determinationLabel("unknown", "missing_permission")).toBe("Missing permission");
     expect(determinationLabel("unknown", "not_evaluated")).toBe("Not evaluated");
+    expect(determinationLabel("not_applicable")).toBe("Not applicable");
+    expect(determinationLabel("unknown", "applicability_undetermined")).toBe("Applicability undetermined");
+    expect(determinationLabel("unknown", "override_without_subject")).toBe("Override: nothing to inspect");
+    expect(unmeasuredLabel("none_applicable")).toBe("no scored check applies");
   });
 
   it("explains a score as numerator ÷ denominator with coverage", () => {
@@ -80,6 +96,7 @@ describe("explainable-score helpers (spec 004)", () => {
       pending: 1, working: 0, fail: 2, unknown: 1, unknown_by_reason: {}, coverage_pct: 97,
       measured: true, unmeasured_reason: null, score_pct: 87, stale: false,
       preview: 0, preview_fail: 0, repo_accepted: [],
+      not_applicable: 0, not_applicable_ids: [], applicability_overrides: [], preview_not_applicable: 0,
     };
     expect(scoreExplanation(base)).toBe("26 ÷ 30 scored · coverage 97% · 2 suppressed");
     // Preview checks (issue #263) are named, but never part of the fraction.
@@ -89,6 +106,10 @@ describe("explainable-score helpers (spec 004)", () => {
     expect(scoreExplanation({ ...base, repo_accepted: ["readme_badges"] })).toBe(
       "26 ÷ 30 scored · coverage 97% · 2 suppressed · 1 accepted for this repo",
     );
+    // Checks that do not apply (spec 018) are named, and in neither side of the fraction.
+    expect(
+      scoreExplanation({ ...base, not_applicable: 2, not_applicable_ids: ["pinned_deps", "release_health"] }),
+    ).toBe("26 ÷ 30 scored · coverage 97% · 2 suppressed · 2 not applicable");
     expect(scoreExplanation({ ...base, measured: false, unmeasured_reason: "nothing_determined", score_pct: null }))
       .toBe("Not measured: nothing could be determined");
   });

@@ -67,6 +67,29 @@ def test_inventory_lists_every_check_and_the_dependency_graph_blind_spot() -> No
     assert "`dependency_graph`" in blind
 
 
+def test_inventory_states_each_checks_applicability_rule() -> None:
+    """Spec 018: every rule-bearing check names its rule and facts; every other check applies
+    to every repository, and the inventory says so."""
+    text = _load_script().render()
+    table = text.split("\n## ", 1)[0]
+    assert "| Applies to |" in table
+    for c in all_checks():
+        row = next(line for line in table.splitlines() if line.startswith(f"| `{c.id}` |"))
+        if c.applies_when is None:
+            assert "| every repository |" in row, c.id
+            continue
+        assert c.applies_when.description in row, c.id
+        section = text.split(f"### `{c.id}` — ", 1)[1].split("\n### ", 1)[0]
+        assert f"Applies to: **{c.applies_when.description}" in section, c.id
+        for trait in c.applies_when.any_of:
+            assert f"`{trait.value}`" in row and f"`{trait.value}`" in section, (c.id, trait)
+        # Each adapter that evaluates the check states when it does not apply (no vacuous
+        # pass). One that never evaluates it (two_fa on Gitea) reports it unknown everywhere.
+        for table_ in observations_by_provider().values():
+            if table_[c.id].evaluated:
+                assert "Not applicable" in table_[c.id].observation, (c.id, table_[c.id])
+
+
 _COUNT_RE = re.compile(r"\b(\d+)(?:-check\b| checks\b)")
 
 

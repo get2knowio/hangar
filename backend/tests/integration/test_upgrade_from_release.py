@@ -79,10 +79,36 @@ def test_upgrade_preserves_every_seeded_item(
         backups = sorted((db.parent / "backups").glob("hangar-pre-migration-pre-alembic-*.db"))
         assert len(backups) == 1
         assert revision(backups[0]) is None and table_counts(backups[0]) == expected
-        # Every legacy table keeps its rows; tables added since the release start empty.
+        # Every legacy table keeps its rows; tables added since the release start empty —
+        # except the one announcement of the applicability rules (spec 018, research R9),
+        # written because this install has a policy.
         upgraded = app_counts(db)
         assert {t: upgraded[t] for t in expected} == expected
-        assert {t: n for t, n in upgraded.items() if t not in expected and n} == {}
+        assert {t: n for t, n in upgraded.items() if t not in expected and n} == {
+            "score_set_events": 1
+        }
+        (announced,) = client.get("/api/v1/policy/history").json()["events"]
+        assert announced["actor"] == "hangar upgrade" and announced["scope"] == "install"
+        assert announced["added"] == [] and announced["removed"] == []
+        assert announced["annotation"].startswith("Applicability rules introduced: pinned_deps")
+
+        # Snapshots taken before repository facts existed are not scored on a guess: they wait
+        # for the next sync (spec 018), with no override. A live repo's facts await that sync; a
+        # demo fixture is never synced, so startup records the fixture's own facts (review
+        # finding 4) — these legacy demo rows still wait, on the pre-#204 ``evaluated``.
+        for row in client.get("/api/v1/fleet/scorecard").json()["rows"]:
+            assert row["score"]["score_pct"] is None
+            assert row["score"]["unmeasured_reason"] in {
+                "awaiting_evaluation",
+                "all_suppressed",
+                "nothing_determined",
+            }, (
+                row["connection_id"],
+                row["repo_id"],
+                row["score"],
+            )
+            if row["connection_id"] == LIVE_ID:
+                assert row["score"]["not_applicable"] == 0
 
         # Connections: credential-less seeded rows are demo, the credentialed one is live,
         # and its stored credential decrypts with the key it was written under.
@@ -115,8 +141,24 @@ def test_upgrade_preserves_every_seeded_item(
         pending = _check(hangar, "license")
         assert pending["status"] == "pending" and pending["open_pr_number"] == 143
 
-        # The same repo NAME under the live connection is its own row with its own state.
+        # The demo fixture's facts were backfilled at startup; no override was created.
+        assert hangar["score"]["unmeasured_reason"] == "awaiting_evaluation"
+        assert {t["evidence"] for t in hangar["traits"]} == {
+            "Demo fixture (simulated; no provider was read)"
+        }
+        assert all(
+            c["applicability"]["override"] is None
+            for g in hangar["check_groups"]
+            for c in g["checks"]
+        )
+        # The same repo NAME under the live connection is its own row with its own state: its
+        # facts were never read, so they await the next sync — never taken from a fixture.
         twin = client.get(f"/api/v1/repos/{LIVE_ID}/hangar").json()
+        assert twin["score"]["unmeasured_reason"] == "awaiting_evaluation"
+        assert {t["value"] for t in twin["traits"]} == {None}
+        assert {t["evidence"] for t in twin["traits"]} == {
+            "Awaiting re-evaluation on the next sync"
+        }
         assert _check(twin, "two_fa")["status"] == "suppressed"
         assert _check(twin, "license")["status"] != "pending"
 

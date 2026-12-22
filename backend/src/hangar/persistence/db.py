@@ -181,6 +181,8 @@ def _reconcile_columns(conn: Connection) -> None:
                 _backfill_is_demo(conn)
             if (table.name, column.name) == ("remediations", "simulated"):
                 _convert_legacy_fixed(conn)
+            if (table.name, column.name) == ("repos", "traits"):
+                _announce_applicability(conn)
 
 
 def _backfill_is_demo(conn: Connection) -> None:
@@ -214,6 +216,44 @@ def _convert_legacy_fixed(conn: Connection) -> None:
         ).bindparams(t=True)
     )
     log.info("schema.reconcile.converted_legacy_fixed", table="remediations")
+
+
+# Mirrors migration f3b8d2a6c4e1 (spec 018): the upgrade announcement, its actor and its date.
+_APPLICABILITY_ANNOUNCEMENT = (
+    "Applicability rules introduced: pinned_deps, actions_pinned_sha, dangerous_workflow, "
+    "release_health, signed_releases, lockfile, two_fa now count only where they apply"
+)
+_APPLICABILITY_ANNOUNCED_AT = datetime(2026, 12, 22, tzinfo=UTC)
+
+
+def _announce_applicability(conn: Connection) -> None:
+    """Mirror migration f3b8d2a6c4e1's data step on the pre-Alembic reconcile path (spec 018):
+    an install that already holds a policy gets one install-scope score-history entry naming
+    the applicability rules introduced, so its changed figures read as a rule change. Written
+    at most once, dated when the rules entered the catalog (an upgrade replays identically)."""
+    if not conn.execute(text("SELECT count(*) FROM policy")).scalar_one():
+        return
+    if conn.execute(
+        text("SELECT count(*) FROM score_set_events WHERE annotation = :a").bindparams(
+            a=_APPLICABILITY_ANNOUNCEMENT
+        )
+    ).scalar_one():
+        return
+    from sqlalchemy import insert
+
+    from hangar.persistence.models import ScoreSetEventRow
+
+    conn.execute(
+        insert(ScoreSetEventRow).values(
+            timestamp=_APPLICABILITY_ANNOUNCED_AT,
+            actor="hangar upgrade",
+            scope="install",
+            added=[],
+            removed=[],
+            annotation=_APPLICABILITY_ANNOUNCEMENT,
+        )
+    )
+    log.info("schema.reconcile.announced", table="score_set_events", change="applicability")
 
 
 def _migrations_dir() -> Path:

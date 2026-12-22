@@ -7,8 +7,11 @@ all-suppressed repo scoring 100 and the empty fleet scoring 0, and for evidence 
 
 from __future__ import annotations
 
+from datetime import UTC, datetime
+
 from hangar.domain.checks import CATALOG, all_checks
 from hangar.domain.models import (
+    ApplicabilityOverride,
     Check,
     Determination,
     FindingStatus,
@@ -31,12 +34,14 @@ from hangar.domain.policy import (
     pass_count,
     score_breakdown,
 )
+from tests.applicability_helpers import ALL_FACTS, all_facts
 
 ALL = [c.id for c in all_checks()]
 
 
 def _repo(**kw) -> Repo:
     kw.setdefault("evaluated", list(ALL))
+    kw.setdefault("traits", ALL_FACTS)  # every catalog check applies (spec 018)
     return Repo(id="r1", connection_id="c1", **kw)
 
 
@@ -243,3 +248,258 @@ def test_fleet_mean_excludes_unmeasured_and_empty_fleet_has_no_figure() -> None:
     assert fleet_score([measured, unmeasured]) == (97, None, 1)
     assert fleet_score([]) == (None, UnmeasuredReason.no_repos, 0)
     assert fleet_score([unmeasured]) == (None, UnmeasuredReason.no_measured_repos, 0)
+
+
+# ------------------------------------------------------------------ spec 018: applicability
+def _no(*facts: str) -> dict:
+    return all_facts(True, **dict.fromkeys(facts, False))
+
+
+def _undetermined(*facts: str) -> dict:
+    return all_facts(True, **dict.fromkeys(facts, None))
+
+
+def _override(decision: str, reason: str = "Operator said so") -> ApplicabilityOverride:
+    return ApplicabilityOverride(
+        decision=decision, reason=reason, by="ops", at=datetime(2026, 12, 1, tzinfo=UTC)
+    )
+
+
+def test_not_applicable_is_never_a_pass_even_when_the_detector_passed_vacuously() -> None:
+    repo = _repo(traits=_no("has_dockerfile"))  # pinned_deps evaluated, not failing: "pass"
+    assert determination(repo, "pinned_deps") == (Determination.not_applicable, None)
+    assert effective_status(repo, "pinned_deps") is FindingStatus.not_applicable
+    assert "Does not apply" in evidence_for(repo, "pinned_deps", Determination.not_applicable)
+
+
+def test_not_applicable_is_never_remediated_or_pending_whatever_the_overlay_says() -> None:
+    repo = _repo(fails=["pinned_deps"], traits=_no("has_dockerfile"))
+    key = ("c1", "r1", "pinned_deps")
+    for state in (RemediationState.fixed, RemediationState.pr_open, RemediationState.working):
+        overlay = FilteredRemediationMap({key: state})
+        assert determination(repo, "pinned_deps", overlay)[0] is Determination.not_applicable
+        assert effective_status(repo, "pinned_deps", overlay) is FindingStatus.not_applicable
+
+
+def test_a_not_applicable_check_leaves_numerator_and_denominator() -> None:
+    """33 enabled; no Dockerfile, no workflows (pinned_deps, actions_pinned_sha,
+    dangerous_workflow do not apply — all three "passed"); license fails; signed_releases
+    suppressed → 29 ÷ 29 … minus the fail: 28 ÷ 29 = 96.55 → 97."""
+    repo = _repo(
+        fails=["license"],
+        suppressions={"signed_releases": ""},
+        traits=_no("has_dockerfile", "has_workflows"),
+    )
+    b = score_breakdown(repo, default_policy())
+    assert (b.enabled, b.suppressed, b.not_applicable) == (33, 1, 3)
+    assert b.denominator == b.enabled - b.suppressed - b.not_applicable == 29
+    assert (b.numerator, b.verified_pass, b.fail) == (28, 28, 1)
+    assert b.score_pct == 97
+    # Catalog order, not rule order.
+    order = [c.id for c in all_checks()]
+    assert b.not_applicable_ids == sorted(
+        ["pinned_deps", "actions_pinned_sha", "dangerous_workflow"], key=order.index
+    )
+    assert b.applicability_overrides == []
+    assert pass_count(repo, default_policy()) == 28
+
+
+def test_a_suppression_wins_over_not_applicable() -> None:
+    repo = _repo(suppressions={"pinned_deps": "no"}, traits=_no("has_dockerfile"))
+    assert determination(repo, "pinned_deps")[0] is Determination.suppressed
+    b = score_breakdown(repo, default_policy())
+    assert (b.suppressed, b.not_applicable) == (1, 0)
+
+
+def test_every_check_excluded_with_one_not_applicable_is_none_applicable() -> None:
+    policy = Policy(
+        entries=[PolicyEntry(check_id=c, enabled=c in ("pinned_deps", "license")) for c in ALL]
+    )
+    repo = _repo(suppressions={"license": ""}, traits=_no("has_dockerfile"))
+    b = score_breakdown(repo, policy)
+    assert (b.denominator, b.score_pct, b.measured) == (0, None, False)
+    assert b.unmeasured_reason is UnmeasuredReason.none_applicable
+    # Only suppressions: still all_suppressed.
+    only_suppressed = _repo(suppressions={"license": "", "pinned_deps": ""}, traits=ALL_FACTS)
+    assert (
+        score_breakdown(only_suppressed, policy).unmeasured_reason
+        is UnmeasuredReason.all_suppressed
+    )
+
+
+def test_a_preview_check_that_does_not_apply_is_counted_apart() -> None:
+    # pinned_deps has no policy entry → preview (issue #263).
+    policy = Policy(entries=[PolicyEntry(check_id=c) for c in ALL if c != "pinned_deps"])
+    repo = _repo(fails=["pinned_deps"], traits=_no("has_dockerfile"))
+    b = score_breakdown(repo, policy)
+    assert (b.preview_not_applicable, b.preview, b.preview_fail) == (1, 0, 0)
+    assert b.not_applicable == 0 and b.enabled == len(ALL) - 1
+    applies = score_breakdown(_repo(fails=["pinned_deps"], traits=ALL_FACTS), policy)
+    assert (applies.preview_not_applicable, applies.preview, applies.preview_fail) == (0, 1, 1)
+
+
+# --- undetermined facts (US2)
+def test_undetermined_keeps_the_detectors_own_unknown_reason() -> None:
+    repo = _repo(
+        unknowns=["two_fa"],
+        unknown_reasons={"two_fa": UnknownReason.unavailable},
+        traits=_undetermined("org_owned"),
+    )
+    assert determination(repo, "two_fa") == (Determination.unknown, UnknownReason.unavailable)
+
+
+def test_undetermined_turns_a_detector_fail_or_pass_into_unknown() -> None:
+    for fails in ([], ["pinned_deps"]):
+        repo = _repo(fails=fails, traits=_undetermined("has_dockerfile"))
+        assert determination(repo, "pinned_deps") == (
+            Determination.unknown,
+            UnknownReason.applicability_undetermined,
+        )
+        assert effective_status(repo, "pinned_deps") is FindingStatus.unknown
+        b = score_breakdown(repo, default_policy())
+        assert b.not_applicable == 0 and b.denominator == 33  # stays in the denominator
+        assert b.unknown_by_reason == {"applicability_undetermined": 1}
+    text = evidence_for(
+        _repo(traits=_undetermined("has_dockerfile")),
+        "pinned_deps",
+        Determination.unknown,
+        UnknownReason.applicability_undetermined,
+    )
+    assert "could not be determined" in text and "Dockerfile" in text
+
+
+def test_undetermined_and_not_evaluated_is_not_evaluated() -> None:
+    repo = _repo(
+        evaluated=[c for c in ALL if c != "pinned_deps"], traits=_undetermined("has_dockerfile")
+    )
+    assert determination(repo, "pinned_deps") == (
+        Determination.unknown,
+        UnknownReason.not_evaluated,
+    )
+
+
+def test_undetermined_is_never_higher_than_known() -> None:
+    """SC-003 in the small: losing the fact never raises the score."""
+    known = score_breakdown(_repo(traits=ALL_FACTS), default_policy())
+    lost = score_breakdown(_repo(traits=_undetermined("has_dockerfile")), default_policy())
+    assert lost.score_pct is not None and known.score_pct is not None
+    assert lost.score_pct <= known.score_pct
+
+
+def test_a_snapshot_without_facts_awaits_evaluation() -> None:
+    b = score_breakdown(_repo(traits=None), default_policy())
+    assert b.score_pct is None and not b.measured
+    assert b.unmeasured_reason is UnmeasuredReason.awaiting_evaluation
+
+
+# --- operator overrides (US4)
+def test_override_applies_where_the_fact_is_no_keeps_a_detector_fail() -> None:
+    repo = _repo(
+        fails=["pinned_deps"],
+        traits=_no("has_dockerfile"),
+        applicability_overrides={"pinned_deps": _override("applies", "Dockerfile under docker/")},
+    )
+    assert determination(repo, "pinned_deps") == (Determination.fail, None)
+    text = evidence_for(repo, "pinned_deps", Determination.fail)
+    assert "operator override" in text and "Dockerfile under docker/" in text
+
+
+def test_override_applies_never_makes_a_pass_of_a_subject_the_facts_say_is_absent() -> None:
+    """Constitution VIII: the override decides the check counts; it cannot supply a Dockerfile.
+    A detector that found nothing to fail in a repository without one found nothing at all."""
+    repo = _repo(
+        traits=_no("has_dockerfile"),
+        applicability_overrides={"pinned_deps": _override("applies", "Dockerfile under docker/")},
+    )
+    assert determination(repo, "pinned_deps") == (
+        Determination.unknown,
+        UnknownReason.override_without_subject,
+    )
+    text = evidence_for(
+        repo, "pinned_deps", Determination.unknown, UnknownReason.override_without_subject
+    )
+    assert "has_dockerfile=False" in text and "Dockerfile under docker/" in text
+    b = score_breakdown(repo, default_policy())
+    assert b.unknown_by_reason == {"override_without_subject": 1}
+    assert (
+        b.numerator
+        == score_breakdown(_repo(traits=_no("has_dockerfile")), default_policy()).numerator
+    )  # the override did not add a pass
+
+
+def test_override_applies_never_makes_a_pass_of_an_unread_subject() -> None:
+    """Review finding 1: refused Dockerfile / latest-release reads + an applies override were
+    verified passes (score 91% → 97%). Undetermined facts give no pass under an override."""
+    traits = {**ALL_FACTS, **_undetermined("has_dockerfile", "publishes_releases")}
+    repo = _repo(traits=traits)
+    forced = repo.model_copy(
+        update={
+            "applicability_overrides": {
+                "pinned_deps": _override("applies"),
+                "release_health": _override("applies"),
+            }
+        }
+    )
+    for cid in ("pinned_deps", "release_health"):
+        assert determination(forced, cid) == (
+            Determination.unknown,
+            UnknownReason.applicability_undetermined,
+        ), cid
+    before = score_breakdown(repo, default_policy())
+    after = score_breakdown(forced, default_policy())
+    assert (after.numerator, after.denominator, after.score_pct) == (
+        before.numerator,
+        before.denominator,
+        before.score_pct,
+    )
+    # A recorded fail or detector unknown is evidence: under the override it stands.
+    failing = forced.model_copy(update={"fails": ["pinned_deps"]})
+    assert determination(failing, "pinned_deps") == (Determination.fail, None)
+    refused = forced.model_copy(
+        update={
+            "unknowns": ["release_health"],
+            "unknown_reasons": {"release_health": UnknownReason.missing_permission},
+        }
+    )
+    assert determination(refused, "release_health") == (
+        Determination.unknown,
+        UnknownReason.missing_permission,
+    )
+
+
+def test_override_applies_passes_when_the_subject_is_there() -> None:
+    repo = _repo(
+        traits=ALL_FACTS,
+        applicability_overrides={"pinned_deps": _override("applies")},
+    )
+    assert determination(repo, "pinned_deps") == (Determination.verified_pass, None)
+    universal = _repo(
+        traits=ALL_FACTS, applicability_overrides={"license": _override("not_applicable")}
+    )
+    assert determination(universal, "readme") == (Determination.verified_pass, None)
+
+
+def test_override_not_applicable_excludes_and_suppression_still_wins() -> None:
+    repo = _repo(
+        fails=["license"],
+        traits=ALL_FACTS,
+        applicability_overrides={"license": _override("not_applicable")},
+    )
+    assert determination(repo, "license")[0] is Determination.not_applicable
+    suppressed = repo.model_copy(update={"suppressions": {"license": "opt out"}})
+    assert determination(suppressed, "license")[0] is Determination.suppressed
+    assert score_breakdown(suppressed, default_policy()).applicability_overrides == []
+
+
+def test_the_breakdown_names_every_overridden_check_in_both_directions() -> None:
+    repo = _repo(
+        traits=_no("has_dockerfile"),
+        applicability_overrides={
+            "pinned_deps": _override("applies"),
+            "readme": _override("not_applicable"),
+        },
+    )
+    b = score_breakdown(repo, default_policy())
+    order = [c.id for c in all_checks()]
+    assert b.applicability_overrides == sorted(["pinned_deps", "readme"], key=order.index)
+    assert b.not_applicable_ids == ["readme"]

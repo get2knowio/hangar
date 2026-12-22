@@ -31,10 +31,13 @@ from hangar.domain.models import (
     ProviderConnection,
     PullRequestSummary,
     Repo,
+    RepoTrait,
+    TraitObservation,
     UnknownReason,
 )
 from hangar.domain.repo_config import HangarRepoConfig
 from hangar.providers import readme_badges
+from hangar.providers import traits as facts
 from hangar.providers.base import CheckObservation
 from hangar.providers.tree import TreeIndex, build_tree_index, object_id
 
@@ -184,6 +187,9 @@ _TREE_PATHS = frozenset(
     + _SBOM_FILE_CANDIDATES
     + list(_CONVENTIONAL_CONFIGS)
     + [_DOCKERFILE, _SUPPRESSIONS_FILE, readme_badges.RUST_MARKER]
+    # Root package manifests for the ``package_manifest`` fact (spec 018): presence only,
+    # filtered in memory from the one tree already read — no blob is read for them.
+    + list(facts.MANIFEST_PATHS)
 )
 
 
@@ -359,6 +365,7 @@ async def interrogate_repo(
     if Capability.read_files in granted:
         await files.load_tree()
 
+    signals = _FactSignals()
     (
         dyn_fails,
         dyn_unknowns,
@@ -381,6 +388,7 @@ async def interrogate_repo(
         files,
         head,
         public_source,
+        signals,
     )
 
     # The repo's committed .hangar.json opt-outs. Gated on file reads; unreadable → {}.
@@ -439,6 +447,70 @@ async def interrogate_repo(
         ),
         observed_revision=head.sha,
         check_details=details,
+        traits=_traits(
+            signals,
+            files,
+            can_files=Capability.read_files in granted,
+            revision=head.sha,
+            owner=owner,
+            repo_data=repo_data,
+            previous=previous,
+        ),
+    )
+
+
+@dataclass(slots=True)
+class _FactSignals:
+    """What the detector groups observed that a repository fact rests on (spec 018), filled
+    as they run so deriving the facts needs no read of its own."""
+
+    dockerfile: str = "unknown"  # present | absent | unknown
+    release: str = "unread"  # present | absent | forbidden | unread
+
+
+def _owner_kind(repo_data: Any) -> str | None:
+    owner_type = (repo_data.get("owner") or {}).get("type") if isinstance(repo_data, dict) else None
+    if owner_type == "Organization":
+        return "organization"
+    if owner_type == "User":
+        return "user"
+    return None
+
+
+def _traits(
+    signals: _FactSignals,
+    files: _Files,
+    *,
+    can_files: bool,
+    revision: str | None,
+    owner: str,
+    repo_data: Any,
+    previous: Repo | None,
+) -> dict[RepoTrait, TraitObservation]:
+    """The repository facts, from reads this interrogation already made (spec 018)."""
+    if isinstance(repo_data, dict):
+        org = facts.org_owned(_owner_kind(repo_data), owner)
+    elif previous is not None and previous.traits and RepoTrait.org_owned in previous.traits:
+        # A 304: the repository body is unchanged, so is what it said about the owner.
+        org = previous.traits[RepoTrait.org_owned]
+    else:
+        org = facts.org_owned(None, owner)
+    if can_files:
+        docker = facts.dockerfile(signals.dockerfile, revision)
+        workflows = facts.workflows(files.workflows_state, revision, _WORKFLOW_DIR)
+        manifest = facts.package_manifest(
+            {p: files.known_presence(p) for p in facts.MANIFEST_PATHS}, revision
+        )
+    else:
+        docker = facts.dockerfile("no_grant", revision)
+        workflows = facts.workflows("no_grant", revision, _WORKFLOW_DIR)
+        manifest = facts.package_manifest({}, revision, no_grant=True)
+    return facts.assemble(
+        dockerfile_fact=docker,
+        workflows_fact=workflows,
+        releases_fact=facts.releases(signals.release),
+        manifest_fact=manifest,
+        org_fact=org,
     )
 
 
@@ -515,6 +587,7 @@ async def _dynamic_checks(
     files: _Files,
     head: _Head,
     public_source: bool | None = None,
+    signals: _FactSignals | None = None,
 ) -> tuple[
     list[str],
     dict[str, UnknownReason],
@@ -542,6 +615,7 @@ async def _dynamic_checks(
 
     cget = adapter._conditional_get
     cached = adapter._cached_get
+    sig = signals if signals is not None else _FactSignals()
     fails: list[str] = []
     unknowns: dict[str, UnknownReason] = {}
     # Check ids each group evaluates, recorded when the group runs (#204).
@@ -566,6 +640,10 @@ async def _dynamic_checks(
     # Signals for checks whose outcome combines a workflow read with a file/release read
     # (sbom, signed_releases). Set by the groups; combined once, race-free, after the gather.
     sbom_wf = signing_wf = sbom_file = release_signed = False
+    # Reads that could not be made (spec 018 review): a check that inspects them has no evidence
+    # either way, so it is unknown — never a pass by vacuity, never a fail for what went unread.
+    workflows_unread = False
+    release_unread: UnknownReason | None = None
 
     async def _present(path: str) -> bool:
         return await files.exists(path) == "present"
@@ -610,9 +688,17 @@ async def _dynamic_checks(
             fails.append("cooldown")
 
         # pinned_deps: a committed Dockerfile must pin its base image(s) by @sha256 digest.
-        # No Dockerfile → nothing of this kind to pin → passes (no entry).
-        docker = await files.read_text(_DOCKERFILE)
-        if docker is not None and dockerfile_has_unpinned_base(docker):
+        # The same read records whether there is a Dockerfile at all: the check's
+        # applicability rests on it (spec 018), so a repo without one is not applicable, never
+        # a pass by vacuity.
+        sig.dockerfile, docker = await files.read_text_state(_DOCKERFILE)
+        if sig.dockerfile == "unknown":
+            # Whether there is a Dockerfile could not be read: nothing was inspected, so no
+            # result — even when an operator override says the check applies.
+            _unknown(UnknownReason.missing_permission, "pinned_deps")
+        elif sig.dockerfile == "present" and docker is None:
+            _unknown(UnknownReason.undeterminable, "pinned_deps")  # there, but unreadable
+        elif docker is not None and dockerfile_has_unpinned_base(docker):
             fails.append("pinned_deps")
 
         # sbom: a committed SBOM file satisfies half of the check (workflow marker is the other).
@@ -731,7 +817,7 @@ async def _dynamic_checks(
         # Everything derived from parsing .github/workflows/*: dep_review / conventional /
         # actions_pinned_sha / dangerous_workflow / ci_tests_on_pr, plus the workflow-side
         # signals for sbom and signed_releases.
-        nonlocal sbom_wf, signing_wf
+        nonlocal sbom_wf, signing_wf, workflows_unread
         evaluated.update(
             [
                 "dep_review",
@@ -752,6 +838,23 @@ async def _dynamic_checks(
             )
             return
         texts = await files.workflow_texts()
+        if files.workflows_state == "unknown":
+            # The workflow directory could not be listed: the workflow-derived checks have
+            # nothing to read (a refused listing is not "no workflows"). conventional can still
+            # pass on a commitlint config file.
+            workflows_unread = True
+            _unknown(
+                UnknownReason.undeterminable,
+                "dep_review",
+                "actions_pinned_sha",
+                "dangerous_workflow",
+                "ci_tests_on_pr",
+            )
+            for p in _CONVENTIONAL_CONFIGS:
+                if await _present(p):
+                    return
+            _unknown(UnknownReason.undeterminable, "conventional")
+            return
         refs = [r for t in texts for r in _extract_refs(t)]
         if not any("dependency-review-action" in r for r in refs):
             fails.append("dep_review")
@@ -775,7 +878,7 @@ async def _dynamic_checks(
     async def _release_group() -> None:
         # release_health: age of unreleased commits = default-branch HEAD date − last release.
         # signed_releases (workflow-independent side): the latest release's signature assets.
-        nonlocal release_pending, release_signed
+        nonlocal release_pending, release_signed, release_unread
         evaluated.add("release_health")
         rel = await cached(
             gh,
@@ -785,6 +888,24 @@ async def _dynamic_checks(
         )
         if isinstance(rel, dict):
             release_signed = release_assets_signed(rel.get("assets") or [])
+            sig.release = "present"
+        elif rel is _NOT_FOUND:
+            sig.release = "absent"
+        elif rel is _FORBIDDEN:
+            sig.release = "forbidden"
+            release_unread = UnknownReason.missing_permission
+        else:
+            release_unread = UnknownReason.undeterminable
+        if release_unread is not None:
+            # The latest release could not be read: there is no baseline to measure from, and
+            # "no answer" is not "no unreleased commits".
+            _unknown(release_unread, "release_health")
+            return
+        if isinstance(rel, dict) and (
+            _parse_dt(rel.get("published_at")) is None or head.committed_at is None
+        ):
+            _unknown(UnknownReason.undeterminable, "release_health")  # one side has no date
+            return
         release_pending = _release_pending_days(rel, head.committed_at)
         if release_pending is not None and release_pending >= _RELEASE_STALE_DAYS:
             fails.append("release_health")
@@ -931,16 +1052,24 @@ async def _dynamic_checks(
     # reads, so they are honestly `unknown` when the file capability is absent.
     evaluated.update(["sbom", "signed_releases"])
     if can_files:
-        if not (sbom_file or sbom_wf):
+        if sbom_file or sbom_wf:
+            pass
+        elif workflows_unread:
+            _unknown(UnknownReason.undeterminable, "sbom")
+        else:
             fails.append("sbom")
     else:
         _unknown(UnknownReason.missing_permission, "sbom")
     if signing_wf or release_signed:
         pass
-    elif can_files:
-        fails.append("signed_releases")
-    else:
+    elif not can_files:
         _unknown(UnknownReason.missing_permission, "signed_releases")
+    elif workflows_unread:
+        _unknown(UnknownReason.undeterminable, "signed_releases")
+    elif release_unread is not None:
+        _unknown(release_unread, "signed_releases")  # its signature assets went unread
+    else:
+        fails.append("signed_releases")
 
     return (
         fails,
@@ -1018,6 +1147,11 @@ class _Files:
         self._root_lock = asyncio.Lock()
         self._root_read = False
         self._root: str | None = None
+        # The root directory's entry names when the root listing was read and listed them.
+        self._root_names: frozenset[str] | None = None
+        # Whether the workflow directory holds a workflow file, as ``workflow_texts`` read it:
+        # present | absent | unknown (spec 018).
+        self.workflows_state = "unknown"
 
     @property
     def _ref(self) -> dict[str, str] | None:
@@ -1044,8 +1178,28 @@ class _Files:
                     self._root = "absent"
                 elif root is _FORBIDDEN:
                     self._root = "forbidden"
+                elif isinstance(root, list):
+                    self._root_names = frozenset(
+                        str(item.get("name")) for item in root if isinstance(item, dict)
+                    )
                 self._root_read = True
             return self._root
+
+    def known_presence(self, path: str) -> bool | None:
+        """Whether ``path`` exists as far as reads ALREADY made settle it — never a probe.
+
+        The tree index answers when it can; with no tree, a root listing that was read settles
+        a root path (an empty or missing root settles every path). Otherwise None: not known.
+        """
+        if self.index is not None:
+            return self.index.lookup(path)
+        if not self._root_read or self._root == "forbidden":
+            return None
+        if self._root == "absent":
+            return False
+        if self._root_names is not None and "/" not in path:
+            return path in self._root_names
+        return None
 
     async def load_tree(self) -> None:
         """Index the head commit's tree (once per commit SHA, remembered per connection)."""
@@ -1110,19 +1264,26 @@ class _Files:
 
     async def read_text(self, path: str) -> str | None:
         """The file's text, or None when absent, unreadable, a directory or not text."""
+        return (await self.read_text_state(path))[1]
+
+    async def read_text_state(self, path: str) -> tuple[str, str | None]:
+        """``read_text`` plus whether the file is there: (``present`` | ``absent`` |
+        ``unknown``, text). The same reads as ``read_text``, so knowing the state costs nothing
+        (spec 018); ``unknown`` = the read was refused or gave no usable answer."""
         if self.index is not None:
             known = self.index.lookup(path)
             if known is False:
-                return None
+                return "absent", None
             if known:
                 entry = self.index.entries[path]
                 if entry.type == "tree":
-                    return None  # a directory has no text (the contents API lists it)
+                    return "absent", None  # a directory is not the file (no text either)
                 if entry.is_regular_file:
-                    return await self._blob_text(entry.sha)
-        elif await self._without_tree() is not None:
-            return None  # every path is absent, or every read is forbidden
-        return await _read_text(
+                    return "present", await self._blob_text(entry.sha)
+        elif (settled := await self._without_tree()) is not None:
+            # every path is absent, or every read is forbidden
+            return ("absent" if settled == "absent" else "unknown"), None
+        return await _read_text_state(
             self._adapter._conditional_get,
             self._gh,
             self._cid,
@@ -1158,10 +1319,14 @@ class _Files:
         have cut the directory short) from the directory listing, pinned to the head commit.
         Returns [] when there is no workflows directory.
         """
+        from hangar.providers.github.adapter import _NOT_FOUND
+
         if self.index is not None and not self.index.truncated:
+            self.workflows_state = "present" if self.index.workflows else "absent"
             texts = [await self._blob_text(entry.sha) for _path, entry in self.index.workflows]
             return [t for t in texts if t]
-        if self.index is None and await self._without_tree() is not None:
+        if self.index is None and (settled := await self._without_tree()) is not None:
+            self.workflows_state = "absent" if settled == "absent" else "unknown"
             return []  # no workflows directory, or none readable
         listing = await self._adapter._conditional_get(
             self._gh,
@@ -1170,7 +1335,16 @@ class _Files:
             self._ref,
         )
         if not isinstance(listing, list):
+            self.workflows_state = "absent" if listing is _NOT_FOUND else "unknown"
             return []
+        self.workflows_state = (
+            "present"
+            if any(
+                item.get("type") == "file" and str(item.get("name", "")).endswith((".yml", ".yaml"))
+                for item in listing
+            )
+            else "absent"
+        )
         out: list[str] = []
         for item in listing:
             name = item.get("name", "")
@@ -1369,12 +1543,29 @@ async def _read_text(
     path: str,
     ref: dict[str, str] | None = None,
 ) -> str | None:
-    from hangar.providers.github.adapter import _FORBIDDEN, _NOT_FOUND, _NOT_MODIFIED
+    return (await _read_text_state(cget, gh, cid, owner, repo, path, ref))[1]
+
+
+async def _read_text_state(
+    cget: Any,
+    gh: GitHub,
+    cid: str,
+    owner: str,
+    repo: str,
+    path: str,
+    ref: dict[str, str] | None = None,
+) -> tuple[str, str | None]:
+    """One contents read: (``present`` | ``absent`` | ``unknown``, decoded text or None)."""
+    from hangar.providers.github.adapter import _NOT_FOUND
 
     data = await cget(gh, cid, f"/repos/{owner}/{repo}/contents/{path}", ref)
-    if data in (_NOT_FOUND, _NOT_MODIFIED, _FORBIDDEN) or not isinstance(data, dict):
-        return None
-    return _decode(data)
+    if data is _NOT_FOUND:
+        return "absent", None
+    if isinstance(data, list):
+        return "absent", None  # a directory listing: the path is not a file
+    if not isinstance(data, dict):
+        return "unknown", None  # refused (403), unchanged-without-memory (304) or unusable
+    return "present", _decode(data)
 
 
 async def _read_suppressions(files: _Files) -> dict[str, str]:
@@ -1571,6 +1762,14 @@ _FILES = Capability.read_files
 _SETTINGS = Capability.read_settings
 _ALERTS = Capability.read_alerts
 _NO_FILES = "unknown (missing_permission) without file reads or on a 403"
+_NO_WORKFLOWS = (
+    f"{_NO_FILES}; undeterminable when the workflow directory cannot be listed (never a "
+    "pass by vacuity, never a fail for what went unread)"
+)
+_NO_DOCKERFILE = (
+    "unknown (missing_permission) without file reads or when the `Dockerfile` read is refused; "
+    "undeterminable when it is there but unreadable"
+)
 _NO_SETTINGS = "unknown (missing_permission) without settings reads or on a 403"
 _NO_ALERTS = "unknown (missing_permission) without alert reads or on a 403; undeterminable on any other response"
 
@@ -1601,24 +1800,24 @@ OBSERVATIONS: dict[str, CheckObservation] = {
         _NO_FILES,
     ),
     "lockfile": CheckObservation(
-        "Default-branch tree (one read at the head commit): a known lockfile exists (poetry, npm, yarn, pnpm, bun, uv, Cargo)",
+        "Default-branch tree (one read at the head commit): a known lockfile exists (poetry, npm, yarn, pnpm, bun, uv, Cargo). Not applicable without a root `package.json`, `pyproject.toml` or `Cargo.toml` (from the same tree)",
         _FILES,
         _NO_FILES,
     ),
     "dep_review": CheckObservation(
         "`.github/workflows/*` reference `actions/dependency-review-action`. Workflow presence only: whether the dependency graph it needs is enabled is the `dependency_graph` check",
         _FILES,
-        _NO_FILES,
+        _NO_WORKFLOWS,
     ),
     "actions_pinned_sha": CheckObservation(
-        "`.github/workflows/*`: every `uses:` ref is pinned to a 40-hex commit SHA",
+        "`.github/workflows/*`: every `uses:` ref is pinned to a 40-hex commit SHA. Not applicable when there is no workflow file",
         _FILES,
-        _NO_FILES,
+        _NO_WORKFLOWS,
     ),
     "sbom": CheckObservation(
         "A committed SBOM file, or a workflow that runs an SBOM generator (syft, CycloneDX, SPDX)",
         _FILES,
-        _NO_FILES,
+        _NO_WORKFLOWS,
     ),
     "binary_artifacts": CheckObservation(
         "Recursive git tree of the default branch contains no executable/compiled artifacts",
@@ -1626,7 +1825,9 @@ OBSERVATIONS: dict[str, CheckObservation] = {
         "unknown (missing_permission) without file reads or on a 403; undeterminable when the tree is truncated or unreadable",
     ),
     "pinned_deps": CheckObservation(
-        "`Dockerfile` `FROM` lines pin by `@sha256` digest; no Dockerfile → pass", _FILES, _NO_FILES
+        "`Dockerfile` `FROM` lines pin by `@sha256` digest. Not applicable without a root `Dockerfile` (never a pass by vacuity)",
+        _FILES,
+        _NO_DOCKERFILE,
     ),
     "release_please": CheckObservation(
         "Default-branch tree (one read at the head commit): `release-please-config.json` or `.release-please-manifest.json` exists",
@@ -1636,7 +1837,7 @@ OBSERVATIONS: dict[str, CheckObservation] = {
     "conventional": CheckObservation(
         "A PR-title/commitlint action in `.github/workflows/*` or a commitlint config file",
         _FILES,
-        _NO_FILES,
+        _NO_WORKFLOWS,
     ),
     "changelog": CheckObservation(
         "Default-branch tree (one read at the head commit): `CHANGELOG.md` or `CHANGELOG` exists",
@@ -1644,9 +1845,9 @@ OBSERVATIONS: dict[str, CheckObservation] = {
         _NO_FILES,
     ),
     "release_health": CheckObservation(
-        "Latest release date vs the default-branch HEAD commit date; fails at ≥ 14 days unreleased",
+        "Latest release date vs the default-branch HEAD commit date; fails at ≥ 14 days unreleased. Not applicable when `releases/latest` reports no release",
         None,
-        "pass when there is no release or no unreleased commit to age",
+        "pass when no commit is unreleased; unknown (missing_permission) when the latest-release read is refused, (undeterminable) when it or the head commit has no usable date",
     ),
     "ci_workflow_green": CheckObservation(
         "The latest Actions run on the default branch: success → pass; failure, timed-out or cancelled → fail",
@@ -1656,12 +1857,12 @@ OBSERVATIONS: dict[str, CheckObservation] = {
     "ci_tests_on_pr": CheckObservation(
         "`.github/workflows/*`: at least one workflow triggers `on: pull_request`",
         _FILES,
-        _NO_FILES,
+        _NO_WORKFLOWS,
     ),
     "signed_releases": CheckObservation(
-        "A signing/provenance action (cosign, sigstore, SLSA) in a workflow, or signature assets on the latest release",
+        "A signing/provenance action (cosign, sigstore, SLSA) in a workflow, or signature assets on the latest release. Not applicable when `releases/latest` reports no release",
         _FILES,
-        _NO_FILES,
+        _NO_WORKFLOWS,
     ),
     "branch_protection": CheckObservation(
         "`GET /repos/{o}/{r}/branches/{default}/protection`: 200 → pass, 404 → fail",
@@ -1699,9 +1900,9 @@ OBSERVATIONS: dict[str, CheckObservation] = {
         _NO_SETTINGS,
     ),
     "two_fa": CheckObservation(
-        "`GET /orgs/{owner}` `two_factor_requirement_enabled`: true → pass, false → fail",
+        "`GET /orgs/{owner}` `two_factor_requirement_enabled`: true → pass, false → fail. Not applicable when the repo body's `owner.type` is `User`",
         Capability.read_org_policy,
-        "unknown (missing_permission) without org-policy reads, on a 403, or when the field is hidden from a non-owner; unavailable when the owner is a user, not an org",
+        "unknown (missing_permission) without org-policy reads, on a 403, or when the field is hidden from a non-owner",
     ),
     "workflow_permissions": CheckObservation(
         "`GET /repos/{o}/{r}/actions/permissions/workflow`: default `read` → pass; `write` or 404 → fail",
@@ -1709,9 +1910,9 @@ OBSERVATIONS: dict[str, CheckObservation] = {
         _NO_SETTINGS,
     ),
     "dangerous_workflow": CheckObservation(
-        "`.github/workflows/*` free of script-injection and untrusted-checkout (`pull_request_target`) patterns",
+        "`.github/workflows/*` free of script-injection and untrusted-checkout (`pull_request_target`) patterns. Not applicable when there is no workflow file",
         _FILES,
-        _NO_FILES,
+        _NO_WORKFLOWS,
     ),
     "license": CheckObservation(
         "Repo metadata `license` (GitHub's license detection; the SPDX id is shown as evidence)",
