@@ -34,6 +34,7 @@ import json
 import os
 import re
 import sys
+import time
 import tomllib
 import urllib.error
 import urllib.parse
@@ -46,6 +47,14 @@ from typing import Any
 USER_AGENT = "hangar-release-promotion/1"
 HTTP_TIMEOUT_SECONDS = 30
 DEFAULT_REGISTRY = "ghcr.io"
+# A registry's read path can lag its write path: GHCR answered a tag read-back with 404 or the
+# previous digest moments after a successful PUT, three times while publishing 0.4.0 (#267).
+# Read-backs therefore retry for a bounded time — 6 reads over at most ~31 s — and still fail
+# closed when the tag never settles.
+SETTLE_ATTEMPTS = 6
+SETTLE_BASE_DELAY = 1.0
+SETTLE_MAX_DELAY = 16.0
+sleep = time.sleep  # seam: tests replace it so a lagging fake costs no wall time
 GITHUB_API = "https://api.github.com"
 RECORD_ASSET = "release-record.json"
 
@@ -367,14 +376,41 @@ class Registry:
         body, media_type, actual = got
         if actual != digest:
             raise PromotionError(f"{digest} resolved to different content ({actual})")
+        self.forget(tag)
+        before = self.digest_of(tag)
         url = f"https://{self.host}/v2/{self.name}/manifests/{urllib.parse.quote(tag)}"
         resp = fetch("PUT", url, self._auth({"Content-Type": media_type}), body)
         if resp.status not in (200, 201):
             raise RegistryError(f"PUT {tag} returned HTTP {resp.status}")
-        self.forget(tag)
-        now = self.digest_of(tag)
-        if now != digest:
-            raise PromotionError(f"after writing, {tag} resolves to {now}, not {digest}")
+        self.await_digest(tag, digest, stale=before)
+
+    def await_digest(self, tag: str, digest: str, *, stale: str | None) -> None:
+        """Read `tag` back until it resolves to `digest`, for a bounded time (#267).
+
+        A read of ``None`` or of ``stale`` (what the tag held before our write) is the read
+        path lagging, and is retried with exponential backoff. Any OTHER digest means someone
+        else wrote the tag: that fails at once. Running out of attempts fails closed with the
+        last digest observed — a write is never assumed to have landed.
+        """
+        delay = SETTLE_BASE_DELAY
+        now: str | None = None
+        for attempt in range(SETTLE_ATTEMPTS):
+            self.forget(tag)
+            now = self.digest_of(tag)
+            if now == digest:
+                return
+            if now is not None and now != stale:
+                raise PromotionError(
+                    f"after writing, {tag} resolves to {now}, not {digest}: another write "
+                    "replaced it"
+                )
+            if attempt + 1 < SETTLE_ATTEMPTS:
+                sleep(delay)
+                delay = min(delay * 2, SETTLE_MAX_DELAY)
+        raise PromotionError(
+            f"after writing, {tag} resolves to {now}, not {digest} "
+            f"(still after {SETTLE_ATTEMPTS} reads)"
+        )
 
 
 def _next_link(link: str | None, host: str) -> str | None:
@@ -497,8 +533,9 @@ def publish(registry: Registry, version: str, digest: str, prerelease: bool) -> 
     if vt["action"] == "create":
         registry.retag(digest, version)
     # Re-plan after the version write: another promotion may have landed meanwhile, and the
-    # aliases must reflect what is actually published now.
-    registry.forget(version)
+    # aliases must reflect what is actually published now. Confirm the version tag through
+    # the bounded read-back first, so a lagging read is not mistaken for a lost write (#267).
+    registry.await_digest(version, digest, stale=None)
     final = plan(registry, version, digest, prerelease)
     if final["version_tag"]["action"] != "noop":
         raise PromotionError(f"version tag {version} did not settle on {digest}")
@@ -524,8 +561,18 @@ def verify(registry: Registry, digest: str, tags: Sequence[str]) -> list[str]:
     _require_digest(digest)
     problems: list[str] = []
     for tag in tags:
-        registry.forget(tag)
-        got = registry.digest_of(tag)
+        # The tags were just written, so a mismatch may be the read path lagging (#267):
+        # re-read for a bounded time before reporting it.
+        delay = SETTLE_BASE_DELAY
+        got: str | None = None
+        for attempt in range(SETTLE_ATTEMPTS):
+            registry.forget(tag)
+            got = registry.digest_of(tag)
+            if got == digest:
+                break
+            if attempt + 1 < SETTLE_ATTEMPTS:
+                sleep(delay)
+                delay = min(delay * 2, SETTLE_MAX_DELAY)
         if got != digest:
             problems.append(f"{registry.image}:{tag} resolves to {got}, expected {digest}")
     return problems

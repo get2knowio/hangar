@@ -78,6 +78,10 @@ class FakeRegistry:
         self.puts: list[tuple[str, str]] = []  # (tag, digest)
         self.token_auth: list[str | None] = []
         self.page_size = 1000
+        # #267: after a PUT, this many reads of that tag still see what it held before (None
+        # for a new tag), as GHCR's read path did while publishing 0.4.0.
+        self.lag_after_put = 0
+        self.stale_reads: dict[str, list[str | None]] = {}
 
     def add(self, label: str, *tags: str) -> str:
         body = _index(label)
@@ -115,7 +119,10 @@ class FakeRegistry:
             return promo.Response(200, hdrs, json.dumps({"tags": page}).encode())
         ref = unquote(parts.path.rsplit("/manifests/", 1)[1])
         if method == "GET":
-            digest = ref if ref.startswith("sha256:") else self.tags.get(ref)
+            if self.stale_reads.get(ref):
+                digest = self.stale_reads[ref].pop(0)
+            else:
+                digest = ref if ref.startswith("sha256:") else self.tags.get(ref)
             if digest is None or digest not in self.blobs:
                 return promo.Response(404, {}, b"")
             return promo.Response(
@@ -130,6 +137,8 @@ class FakeRegistry:
             assert headers.get("Content-Type") == INDEX
             digest = _digest(body)
             self.blobs.setdefault(digest, body)
+            if self.lag_after_put:
+                self.stale_reads[ref] = [self.tags.get(ref)] * self.lag_after_put
             self.tags[ref] = digest
             self.puts.append((ref, digest))
             return promo.Response(201, {"docker-content-digest": digest}, b"")
@@ -141,6 +150,14 @@ def reg(monkeypatch: pytest.MonkeyPatch) -> FakeRegistry:
     fake = FakeRegistry()
     monkeypatch.setattr(promo, "fetch", fake.fetch)
     return fake
+
+
+@pytest.fixture(autouse=True)
+def sleeps(monkeypatch: pytest.MonkeyPatch) -> list[float]:
+    """Record the read-back backoff instead of waiting it out (#267)."""
+    slept: list[float] = []
+    monkeypatch.setattr(promo, "sleep", slept.append)
+    return slept
 
 
 def _client(push: bool = False) -> Any:
@@ -509,3 +526,90 @@ def test_resolve_cli_prints_digest_or_nothing(
     assert capsys.readouterr().out.strip() == digest
     assert promo.main(["resolve", "--repo", "ghcr.io/acme/hangar", "--tag", "0.9.9"]) == 0
     assert capsys.readouterr().out.strip() == ""
+
+
+# --- read-after-write lag (#267) ----------------------------------------------------------
+
+
+def test_retag_waits_out_a_lagging_read_of_a_new_tag(
+    reg: FakeRegistry, sleeps: list[float]
+) -> None:
+    digest = reg.add("x")
+    reg.lag_after_put = 3  # three reads still 404 after the PUT
+    _client(push=True).retag(digest, "0.5.0")
+    assert reg.tags["0.5.0"] == digest
+    assert sleeps == [1.0, 2.0, 4.0]
+
+
+def test_retag_waits_out_a_lagging_read_of_a_moved_tag(
+    reg: FakeRegistry, sleeps: list[float]
+) -> None:
+    reg.add("old", "0.3")
+    new = reg.add("new")
+    reg.lag_after_put = 2  # two reads still see the old digest
+    _client(push=True).retag(new, "0.3")
+    assert reg.tags["0.3"] == new
+    assert sleeps == [1.0, 2.0]
+
+
+def test_retag_fails_closed_when_the_tag_never_settles(
+    reg: FakeRegistry, sleeps: list[float]
+) -> None:
+    digest = reg.add("x")
+    reg.lag_after_put = promo.SETTLE_ATTEMPTS + 2
+    with pytest.raises(promo.PromotionError, match=r"still after 6 reads"):
+        _client(push=True).retag(digest, "0.5.0")
+    assert len(sleeps) == promo.SETTLE_ATTEMPTS - 1
+    assert max(sleeps) <= promo.SETTLE_MAX_DELAY
+    assert sum(sleeps) == 1.0 + 2.0 + 4.0 + 8.0 + 16.0  # bounded: ~31 s
+
+
+def test_retag_fails_at_once_when_another_write_replaced_the_tag(
+    reg: FakeRegistry, sleeps: list[float]
+) -> None:
+    digest = reg.add("x")
+    foreign = reg.add("someone-else")
+    reg.stale_reads["0.5.0"] = []
+    client = _client(push=True)
+    real_fetch = reg.fetch
+
+    def racing_fetch(method: str, url: str, headers: Any = None, body: Any = None) -> Any:
+        resp = real_fetch(method, url, headers, body)
+        if method == "PUT":
+            reg.tags["0.5.0"] = foreign  # a concurrent writer lands right after ours
+        return resp
+
+    promo.fetch = racing_fetch
+    try:
+        with pytest.raises(promo.PromotionError, match="another write replaced it"):
+            client.retag(digest, "0.5.0")
+    finally:
+        promo.fetch = real_fetch
+    assert sleeps == []
+
+
+def test_publish_converges_in_one_run_despite_read_lag(
+    reg: FakeRegistry, sleeps: list[float]
+) -> None:
+    """The 0.4.0 publish needed three reruns; with the bounded read-back it needs none."""
+    _promote(reg, "0.3.11", "b311")
+    reg.lag_after_put = 2
+    result = _promote(reg, "0.4.0", "b400")
+    assert result["version_tag"]["action"] == "create"
+    assert _aliases(reg) == {"latest": "0.4.0", "0": "0.4.0", "0.3": "0.3.11", "0.4": "0.4.0"}
+    assert sleeps  # it did have to wait
+
+
+def test_verify_retries_a_lagging_read_then_passes(reg: FakeRegistry, sleeps: list[float]) -> None:
+    a = reg.add("a", "0.4.0")
+    reg.stale_reads["0.4.0"] = [None, None]
+    assert promo.verify(_client(), a, ["0.4.0"]) == []
+    assert sleeps == [1.0, 2.0]
+
+
+def test_verify_still_reports_a_persistent_mismatch(reg: FakeRegistry, sleeps: list[float]) -> None:
+    a = reg.add("a", "0.4.0")
+    reg.add("b", "0.4")
+    problems = promo.verify(_client(), a, ["0.4"])
+    assert len(problems) == 1 and "0.4" in problems[0]
+    assert len(sleeps) == promo.SETTLE_ATTEMPTS - 1
