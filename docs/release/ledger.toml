@@ -10,11 +10,52 @@
 # result at the current candidate revision.
 
 schema_version = 1
-updated = 2026-12-22
+updated = 2026-12-23
 
 # --- current release candidate (output of `compare`, observed values only) ---
 
 [candidate]
+id = "cand-2026-12-23"
+observed = 2026-12-23
+release_tag = "v0.5.0"
+release_commit = "640bff0eaf8ebb2b7b9edf46b6babc0411b0952b"
+main_commit = "640bff0eaf8ebb2b7b9edf46b6babc0411b0952b"
+commits_ahead = 0
+candidate_revision = "640bff0eaf8ebb2b7b9edf46b6babc0411b0952b"
+candidate_digest = "sha256:fa44c1f653421dfbd3b012ad270832b790c1c73b343fb210928f0a93d9902e22"
+notes = "Observed by scripts/release_ledger.py compare using anonymous endpoints only, after v0.5.0 was published by release run https://github.com/get2knowio/hangar/actions/runs/51353580581 (attempt 1). candidate_digest is the promoted index digest named in that run's release-record.json."
+
+[[candidate.tags]]
+tag = "latest"
+digest = "sha256:fa44c1f653421dfbd3b012ad270832b790c1c73b343fb210928f0a93d9902e22"
+platforms = ["linux/amd64", "linux/arm64"]
+matches_release = true
+platform_digests = { "linux/amd64" = "sha256:066e0291e65878e792c5f33c0de2e9b8da34bff1f52317d0655c3138eef59b47", "linux/arm64" = "sha256:b0a0d82674a654b3d99d519ec28e57fcd2a035ab3f5eda6de4f9854cf9145c0a" }
+
+[[candidate.tags]]
+tag = "0"
+digest = "sha256:fa44c1f653421dfbd3b012ad270832b790c1c73b343fb210928f0a93d9902e22"
+platforms = ["linux/amd64", "linux/arm64"]
+matches_release = true
+platform_digests = { "linux/amd64" = "sha256:066e0291e65878e792c5f33c0de2e9b8da34bff1f52317d0655c3138eef59b47", "linux/arm64" = "sha256:b0a0d82674a654b3d99d519ec28e57fcd2a035ab3f5eda6de4f9854cf9145c0a" }
+
+[[candidate.tags]]
+tag = "0.5"
+digest = "sha256:fa44c1f653421dfbd3b012ad270832b790c1c73b343fb210928f0a93d9902e22"
+platforms = ["linux/amd64", "linux/arm64"]
+matches_release = true
+platform_digests = { "linux/amd64" = "sha256:066e0291e65878e792c5f33c0de2e9b8da34bff1f52317d0655c3138eef59b47", "linux/arm64" = "sha256:b0a0d82674a654b3d99d519ec28e57fcd2a035ab3f5eda6de4f9854cf9145c0a" }
+
+[[candidate.tags]]
+tag = "0.5.0"
+digest = "sha256:fa44c1f653421dfbd3b012ad270832b790c1c73b343fb210928f0a93d9902e22"
+platforms = ["linux/amd64", "linux/arm64"]
+matches_release = true
+platform_digests = { "linux/amd64" = "sha256:066e0291e65878e792c5f33c0de2e9b8da34bff1f52317d0655c3138eef59b47", "linux/arm64" = "sha256:b0a0d82674a654b3d99d519ec28e57fcd2a035ab3f5eda6de4f9854cf9145c0a" }
+
+# --- earlier candidates, newest first ---
+
+[[candidate_history]]
 id = "cand-2026-12-22"
 observed = 2026-12-22
 release_tag = "v0.4.0"
@@ -25,35 +66,33 @@ candidate_revision = "2efbd6162331c5535efa191828e1a95065478ce8"
 candidate_digest = "sha256:ed89b5668749a6893bbd0f5cb6a56c7e12e04ad53ef8d51db3515f31d3f9e4c7"
 notes = "Observed by scripts/release_ledger.py compare using anonymous endpoints only, after v0.4.0 was published by release run https://github.com/get2knowio/hangar/actions/runs/50954376786. candidate_digest is the promoted index digest named in that run's release-record.json."
 
-[[candidate.tags]]
+[[candidate_history.tags]]
 tag = "latest"
 digest = "sha256:ed89b5668749a6893bbd0f5cb6a56c7e12e04ad53ef8d51db3515f31d3f9e4c7"
 platforms = ["linux/amd64", "linux/arm64"]
 matches_release = true
 platform_digests = { "linux/amd64" = "sha256:a1fdc131300b0279bc204a450fa58e66cd11ec85abfab0c02fe0076f0ab499bb", "linux/arm64" = "sha256:e7b6ae10cb6e4297abbee0e454e9ed396c758d4ef25302c38fc748771103b0a7" }
 
-[[candidate.tags]]
+[[candidate_history.tags]]
 tag = "0"
 digest = "sha256:ed89b5668749a6893bbd0f5cb6a56c7e12e04ad53ef8d51db3515f31d3f9e4c7"
 platforms = ["linux/amd64", "linux/arm64"]
 matches_release = true
 platform_digests = { "linux/amd64" = "sha256:a1fdc131300b0279bc204a450fa58e66cd11ec85abfab0c02fe0076f0ab499bb", "linux/arm64" = "sha256:e7b6ae10cb6e4297abbee0e454e9ed396c758d4ef25302c38fc748771103b0a7" }
 
-[[candidate.tags]]
+[[candidate_history.tags]]
 tag = "0.4"
 digest = "sha256:ed89b5668749a6893bbd0f5cb6a56c7e12e04ad53ef8d51db3515f31d3f9e4c7"
 platforms = ["linux/amd64", "linux/arm64"]
 matches_release = true
 platform_digests = { "linux/amd64" = "sha256:a1fdc131300b0279bc204a450fa58e66cd11ec85abfab0c02fe0076f0ab499bb", "linux/arm64" = "sha256:e7b6ae10cb6e4297abbee0e454e9ed396c758d4ef25302c38fc748771103b0a7" }
 
-[[candidate.tags]]
+[[candidate_history.tags]]
 tag = "0.4.0"
 digest = "sha256:ed89b5668749a6893bbd0f5cb6a56c7e12e04ad53ef8d51db3515f31d3f9e4c7"
 platforms = ["linux/amd64", "linux/arm64"]
 matches_release = true
 platform_digests = { "linux/amd64" = "sha256:a1fdc131300b0279bc204a450fa58e66cd11ec85abfab0c02fe0076f0ab499bb", "linux/arm64" = "sha256:e7b6ae10cb6e4297abbee0e454e9ed396c758d4ef25302c38fc748771103b0a7" }
-
-# --- earlier candidates, newest first ---
 
 [[candidate_history]]
 id = "cand-2026-12-15"
@@ -109,7 +148,7 @@ implementation = [
   "scripts/release/promotion.py",
   "scripts/release/release_record.py",
 ]
-missing_proof = "A second person repeats `compare` with no credentials and reaches the same digests, and the announced revision is chosen (go/no-go is #251). v0.4.0 is the first release through the spec 005 pipeline: its GitHub Release carries release-record.json naming the candidate tag, source SHA 2efbd61 and the index and platform digests, `compare` on 2026-12-22 found main equal to the release commit, and packaged evidence is now bound to that index digest (REL-PACKAGED-SMOKE). No second person has repeated the comparison yet."
+missing_proof = "A second person repeats `compare` with no credentials and reaches the same digests, and the announced revision is chosen (go/no-go is #251). Two releases have now gone through the spec 005 pipeline: v0.4.0 and v0.5.0. v0.5.0's GitHub Release carries release-record.json naming the candidate tag, source SHA 640bff0 and the index and platform digests; `compare` on 2026-12-23 found main equal to the release commit, and packaged evidence is bound to that index digest (REL-PACKAGED-SMOKE). No second person has repeated the comparison yet."
 status = "unverified"
 follow_up = ["spec 08", "#216", "#251"]
 beta_gating = true
@@ -142,6 +181,15 @@ expected = "Release, main, ahead-by and per-tag index digests are observed witho
 observed = "Observed v0.4.0 at 2efbd61, main at the same commit (0 ahead), and latest, 0, 0.4 and 0.4.0 all at sha256:ed89b5668749a6893bbd0f5cb6a56c7e12e04ad53ef8d51db3515f31d3f9e4c7 with linux/amd64 and linux/arm64; recorded in [candidate]. The release record (run https://github.com/get2knowio/hangar/actions/runs/50954376786) names the same source SHA, index digest and platform digests. Reproduction by a second person has not happened yet, so the claim stays unverified."
 revision = "2efbd6162331c5535efa191828e1a95065478ce8"
 
+[[claim.evidence]]
+date = 2026-12-23
+class = "inspection"
+environment = "Anonymous GitHub REST and GHCR from a development container; GITHUB_TOKEN and GH_TOKEN unset for compare"
+steps = "env -u GITHUB_TOKEN -u GH_TOKEN python scripts/release_ledger.py compare; gh api repos/get2knowio/hangar/releases/tags/v0.5.0, then download its release-record.json asset (Accept: application/octet-stream) and read it"
+expected = "Release, main, ahead-by and per-tag index digests are observed without credentials and agree with the release record."
+observed = "Observed v0.5.0 at 640bff0, main at the same commit (0 ahead), and latest, 0, 0.5 and 0.5.0 all at sha256:fa44c1f653421dfbd3b012ad270832b790c1c73b343fb210928f0a93d9902e22 with linux/amd64 sha256:066e0291e65878e792c5f33c0de2e9b8da34bff1f52317d0655c3138eef59b47 and linux/arm64 sha256:b0a0d82674a654b3d99d519ec28e57fcd2a035ab3f5eda6de4f9854cf9145c0a; recorded in [candidate]. The release record (asset sha256:ef3b8f29e0c6bc149e9c63ff1e04924ad8715d3daa5179509186e36726b05b4d, run https://github.com/get2knowio/hangar/actions/runs/51353580581) names the same source SHA, index digest and platform digests, and candidate tag candidate-640bff0eaf8e-51353580581-1. Reproduction by a second person has not happened yet, so the claim stays unverified."
+revision = "640bff0eaf8ebb2b7b9edf46b6babc0411b0952b"
+
 [[claim]]
 id = "REL-TAGS"
 title = "Moving image tags resolve to the latest release"
@@ -155,9 +203,9 @@ implementation = [
   "scripts/release/promotion.py",
   "docs/release/image-verification.md",
 ]
-missing_proof = "Verified for the registry state at v0.4.0: `compare` shows latest, 0 and 0.4 at the 0.4.0 digest, and 0.3 stays on 0.3.11. That the promotion mechanism converges on its own is REL-PROMOTION-RULE, which is not verified: the v0.4.0 publish job needed three re-runs because the alias read-back raced GHCR."
+missing_proof = "Verified for the registry state at v0.5.0: `compare` shows latest, 0 and 0.5 at the 0.5.0 digest, and anonymous lookups show 0.4 still on 0.4.0 and 0.3 on 0.3.11. Re-observe after every release. Whether promotion converges on its own is REL-PROMOTION-RULE."
 status = "verified"
-revision = "2efbd6162331c5535efa191828e1a95065478ce8"
+revision = "640bff0eaf8ebb2b7b9edf46b6babc0411b0952b"
 follow_up = ["spec 08", "#202", "#216"]
 beta_gating = true
 
@@ -207,6 +255,15 @@ steps = "python scripts/release_ledger.py compare; anonymous GHCR manifest looku
 expected = "latest, 0 and 0.4 resolve to the same index digest as 0.4.0, the newest published release; 0.3 resolves to 0.3.11, the newest of its line."
 observed = "latest, 0, 0.4 and 0.4.0 resolve to sha256:ed89b5668749a6893bbd0f5cb6a56c7e12e04ad53ef8d51db3515f31d3f9e4c7; 0.3 resolves to sha256:fd57a43e07e796d204d5b181ac712f8260f8ebbe464522b5a62708dc512c9c77 (0.3.11). The release record lists the same alias targets (latest moved from sha256:44449ec0e63c735d335c631ea7d729849dcf334185af5900998d1eacb7910cfc). Reaching this state took three re-runs of the failed publish job in run https://github.com/get2knowio/hangar/actions/runs/50954376786: promotion read each tag back immediately after writing it and GHCR returned nothing or the previous digest, so each re-run converged one more tag."
 revision = "2efbd6162331c5535efa191828e1a95065478ce8"
+
+[[claim.evidence]]
+date = 2026-12-23
+class = "inspection"
+environment = "Anonymous GHCR manifest lookups (pull token from ghcr.io/token, no login) from a development container, after v0.5.0 was published"
+steps = "python scripts/release_ledger.py compare; anonymous HEAD /v2/get2knowio/hangar/manifests/<tag> for 0.5.0, 0.5, 0, latest, 0.4, 0.4.0, 0.3 and 0.3.11; read the aliases of release-record.json attached to the v0.5.0 GitHub Release"
+expected = "latest, 0 and 0.5 resolve to the same index digest as 0.5.0, the newest published release; 0.4 resolves to 0.4.0 and 0.3 to 0.3.11, the newest of their lines."
+observed = "0.5.0, 0.5, 0 and latest resolve to sha256:fa44c1f653421dfbd3b012ad270832b790c1c73b343fb210928f0a93d9902e22; 0.4 and 0.4.0 to sha256:ed89b5668749a6893bbd0f5cb6a56c7e12e04ad53ef8d51db3515f31d3f9e4c7; 0.3 and 0.3.11 to sha256:fd57a43e07e796d204d5b181ac712f8260f8ebbe464522b5a62708dc512c9c77. The release record lists the same targets: 0 and latest moved from sha256:ed89b5668749a6893bbd0f5cb6a56c7e12e04ad53ef8d51db3515f31d3f9e4c7, 0.5 created, 0.1, 0.2, 0.3 and 0.4 noop. This state was reached by one Publish attempt (see REL-PROMOTION-RULE)."
+revision = "640bff0eaf8ebb2b7b9edf46b6babc0411b0952b"
 
 [[claim]]
 id = "SC-001"
@@ -732,10 +789,10 @@ implementation = [
   "deploy/platforms.json",
   "scripts/release/smoke_image.sh",
 ]
-missing_proof = "Verified for v0.4.0 (index sha256:ed89b5668749a6893bbd0f5cb6a56c7e12e04ad53ef8d51db3515f31d3f9e4c7) by the release run's native smoke on both platforms and the anonymous pulls after promotion; see REL-PACKAGED-SMOKE. The current scope decision still classifies the arm64 image as experimental; changing that is a scope decision, not this claim. Re-run on every new candidate digest."
+missing_proof = "Verified for v0.5.0 (index sha256:fa44c1f653421dfbd3b012ad270832b790c1c73b343fb210928f0a93d9902e22) by the release run's native smoke on both platforms and the anonymous pulls after promotion; see REL-PACKAGED-SMOKE. The current scope decision still classifies the arm64 image as experimental; changing that is a scope decision, not this claim. Re-run on every new candidate digest."
 status = "verified"
-revision = "2efbd6162331c5535efa191828e1a95065478ce8"
-digest = "sha256:ed89b5668749a6893bbd0f5cb6a56c7e12e04ad53ef8d51db3515f31d3f9e4c7"
+revision = "640bff0eaf8ebb2b7b9edf46b6babc0411b0952b"
+digest = "sha256:fa44c1f653421dfbd3b012ad270832b790c1c73b343fb210928f0a93d9902e22"
 follow_up = ["spec 08", "#216"]
 
 [[claim.tests]]
@@ -771,6 +828,17 @@ observed = "Both smoke jobs passed every step (native-host, anonymous-pull, plat
 revision = "2efbd6162331c5535efa191828e1a95065478ce8"
 digest = "sha256:ed89b5668749a6893bbd0f5cb6a56c7e12e04ad53ef8d51db3515f31d3f9e4c7"
 artifact = "https://github.com/get2knowio/hangar/actions/runs/50954376786/job/157304434832"
+
+[[claim.evidence]]
+date = 2026-12-23
+class = "packaged"
+environment = "Release run https://github.com/get2knowio/hangar/actions/runs/51353580581 (attempt 1): 'Smoke (linux/amd64)' on ubuntu-24.04 and 'Smoke (linux/arm64)' on ubuntu-24.04-arm (native, checked by the script), then 'Verify published (linux/amd64|arm64)' after promotion; each pulled with an empty Docker config"
+steps = "Smoke: scripts/release/smoke_image.sh --image ghcr.io/get2knowio/hangar@sha256:fa44c1f653421dfbd3b012ad270832b790c1c73b343fb210928f0a93d9902e22 --platform <platform> --expect-version 0.5.0 --previous ghcr.io/get2knowio/hangar@sha256:ed89b5668749a6893bbd0f5cb6a56c7e12e04ad53ef8d51db3515f31d3f9e4c7. Verify published: docker pull --platform <platform> ghcr.io/get2knowio/hangar:0.5.0 and compare RepoDigests with the index digest. Logs: jobs 158660328458, 158660328569, 158663036625, 158663036561."
+expected = "The published image pulls anonymously and runs on native amd64 and native arm64."
+observed = "Both smoke jobs passed every step (native-host, anonymous-pull, platform, upgrade from the previous latest 0.4.0, health, migrations at head, version, UI, data write, restart) for sha256:fa44c1f653421dfbd3b012ad270832b790c1c73b343fb210928f0a93d9902e22. After promotion, ghcr.io/get2knowio/hangar:0.5.0 pulled anonymously on both platforms as that digest ('verified: 0.5.0 -> sha256:fa44c1f653421dfbd3b012ad270832b790c1c73b343fb210928f0a93d9902e22'). The index lists linux/amd64 sha256:066e0291e65878e792c5f33c0de2e9b8da34bff1f52317d0655c3138eef59b47 and linux/arm64 sha256:b0a0d82674a654b3d99d519ec28e57fcd2a035ab3f5eda6de4f9854cf9145c0a."
+revision = "640bff0eaf8ebb2b7b9edf46b6babc0411b0952b"
+digest = "sha256:fa44c1f653421dfbd3b012ad270832b790c1c73b343fb210928f0a93d9902e22"
+artifact = "https://github.com/get2knowio/hangar/actions/runs/51353580581/job/158660328569"
 
 [[claim]]
 id = "README-QUICKSTART"
@@ -1600,9 +1668,9 @@ journey = "A prospective user checks the terms."
 owner = "@pofallon"
 role = "launch"
 implementation = ["README.md", "LICENSE"]
-missing_proof = "Verified at the v0.4.0 commit by reading README.md § License. Re-observe at every new candidate revision."
+missing_proof = "Verified at the v0.5.0 commit by reading README.md § License. Re-observe at every new candidate revision."
 status = "verified"
-revision = "2efbd6162331c5535efa191828e1a95065478ce8"
+revision = "640bff0eaf8ebb2b7b9edf46b6babc0411b0952b"
 follow_up = ["#216"]
 tests = []
 
@@ -1632,6 +1700,15 @@ steps = "git show 2efbd61:README.md (§ License and the introduction); git show 
 expected = "README § License names the GNU AGPLv3 and links LICENSE and the source repository."
 observed = "§ License: 'Hangar is free software under the GNU Affero General Public License v3.0 — see LICENSE', with the network-use source obligation and 'Source code: https://github.com/get2knowio/hangar'. The introduction says 'Source: https://github.com/get2knowio/hangar · License: GNU AGPLv3 (LICENSE)' and the badge row has an AGPL-3.0 badge linking LICENSE. LICENSE is the GNU Affero General Public License, Version 3. GitHub reports AGPL-3.0."
 revision = "2efbd6162331c5535efa191828e1a95065478ce8"
+
+[[claim.evidence]]
+date = 2026-12-23
+class = "inspection"
+environment = "Read-only source inspection of the v0.5.0 commit (git show 640bff0:README.md, 640bff0:LICENSE) and anonymous GitHub REST; no product run"
+steps = "git show 640bff0:README.md (§ License and the introduction); git show 640bff0:LICENSE | head -3; gh api repos/get2knowio/hangar --jq .license.spdx_id"
+expected = "README § License names the GNU AGPLv3 and links LICENSE and the source repository."
+observed = "§ License: 'Hangar is free software under the GNU Affero General Public License v3.0 — see LICENSE', with the network-use source obligation and 'Source code: https://github.com/get2knowio/hangar'. The introduction says 'Source: https://github.com/get2knowio/hangar · License: GNU AGPLv3 (LICENSE)' and the badge row has an AGPL-3.0 badge linking LICENSE. LICENSE is the GNU Affero General Public License, Version 3. GitHub reports AGPL-3.0."
+revision = "640bff0eaf8ebb2b7b9edf46b6babc0411b0952b"
 
 [[claim]]
 id = "README-REMEDIATION-VERIFIED"
@@ -1868,8 +1945,9 @@ journey = "A maintainer pushes several tags at once, or retries a release; opera
 owner = "@pofallon"
 role = "release"
 implementation = [".github/workflows/release.yml", "scripts/release/promotion.py"]
-missing_proof = "A real release through the pipeline whose Publish job succeeds on its first attempt and whose release record shows the alias moves, followed by `compare` (#216). v0.4.0 ended with the right tags (REL-TAGS), but its Publish job failed three times on the read-back after writing because GHCR had not yet caught up, and passed only on the fourth attempt, so the rule is not shown to converge on its own. #268 (merged after v0.4.0, in main at 15030fa) makes the read-back wait out that lag; the next release through the pipeline is the one that can show it."
-status = "unverified"
+missing_proof = "Verified on the stable-release path by v0.5.0: one Publish attempt wrote 0.5.0 once, moved latest and 0, created 0.5, left 0.1 to 0.4 on the newest of their lines, read every write back, and `compare` agrees (REL-TAGS). Re-observe on every release. Two parts of the rule have not happened in a real run and are covered by test_release_promotion.py only: tags finishing out of order (the #202 burst) and a prerelease moving no alias. The Publish log does not say whether a read-back retried before settling."
+status = "verified"
+revision = "640bff0eaf8ebb2b7b9edf46b6babc0411b0952b"
 follow_up = ["spec 08", "#216", "#268"]
 
 [[claim.tests]]
@@ -1887,6 +1965,16 @@ observed = "Attempt 1 (02:40 UTC): 'refused: after writing, 0.4.0 resolves to No
 revision = "2efbd6162331c5535efa191828e1a95065478ce8"
 artifact = "https://github.com/get2knowio/hangar/actions/runs/50954376786/job/157311411274"
 
+[[claim.evidence]]
+date = 2026-12-23
+class = "inspection"
+environment = "Release run https://github.com/get2knowio/hangar/actions/runs/51353580581 (tag push v0.5.0), run_attempt 1, every job success; Publish job log read with gh api; release-record.json asset of the v0.5.0 GitHub Release; anonymous compare recorded in [candidate]"
+steps = "gh api repos/get2knowio/hangar/actions/runs/51353580581 (run_attempt) and .../jobs; gh api repos/get2knowio/hangar/actions/jobs/158662827657/logs (Publish); read release-record.json version_tag_action and aliases; python scripts/release_ledger.py compare."
+expected = "One Publish run, on its first attempt, writes 0.5.0 once, moves latest and 0 to it, creates 0.5, leaves 0.1, 0.2, 0.3 and 0.4 on the newest of their lines, and its read-back confirms every write; compare then agrees."
+observed = "The run has one attempt and Publish succeeded on it. Its plan: version tag 0.5.0 create at sha256:fa44c1f653421dfbd3b012ad270832b790c1c73b343fb210928f0a93d9902e22; aliases 0 move and latest move from sha256:ed89b5668749a6893bbd0f5cb6a56c7e12e04ad53ef8d51db3515f31d3f9e4c7 (0.4.0) to sha256:fa44c1f653421dfbd3b012ad270832b790c1c73b343fb210928f0a93d9902e22; 0.5 create; 0.1 noop at 0.1.0, 0.2 noop at 0.2.0, 0.3 noop at 0.3.11, 0.4 noop at 0.4.0 (stable_versions 0.1.0 to 0.5.0). Read-back: 'verified: 0.5.0, 0, 0.5, latest -> sha256:fa44c1f653421dfbd3b012ad270832b790c1c73b343fb210928f0a93d9902e22'. The release record lists the same actions with each alias's previous digest. compare on 2026-12-23 shows the same end state (REL-TAGS)."
+revision = "640bff0eaf8ebb2b7b9edf46b6babc0411b0952b"
+artifact = "https://github.com/get2knowio/hangar/actions/runs/51353580581/job/158662827657"
+
 [[claim]]
 id = "REL-IMMUTABLE-VERSION"
 title = "A rebuild cannot replace a tested release"
@@ -1896,7 +1984,7 @@ journey = "A maintainer re-runs a release; the image operators already pulled st
 owner = "@pofallon"
 role = "release"
 implementation = ["scripts/release/promotion.py", ".github/workflows/release.yml"]
-missing_proof = "A rehearsal (or a rebuilt candidate) promoting a different digest to a published version, observed as `conflict` and refused before anything is signed or written, in Actions (#216). The re-run half is observed: v0.4.0's fourth Publish attempt found 0.4.0 already at the same digest and reported `noop`."
+missing_proof = "A rehearsal (or a rebuilt candidate) promoting a different digest to a published version, observed as `conflict` and refused before anything is signed or written, in Actions (#216). The other two paths are observed: v0.5.0's Publish wrote its version tag once (`create`, see REL-PROMOTION-RULE), and v0.4.0's fourth Publish attempt found 0.4.0 already at the same digest and reported `noop`."
 status = "unverified"
 follow_up = ["spec 08", "#216"]
 
@@ -1989,9 +2077,9 @@ journey = "A maintainer knows the image runs the dependencies CI tested."
 owner = "@pofallon"
 role = "release"
 implementation = ["deploy/Dockerfile", ".github/workflows/ci.yml", ".github/workflows/image.yml"]
-missing_proof = "Verified at v0.4.0 from the Image workflow on main and the release build. A lockfile that drifted from its manifest has not been observed failing a real build; uv export --locked refuses one, and test_ci_is_reusable_and_gates_contract_and_lock covers the wiring. Re-observe at every new candidate revision."
+missing_proof = "Verified at v0.5.0 from the release build, the release run's CI checks and the Image workflow on main. A lockfile that drifted from its manifest has not been observed failing a real build; uv export --locked refuses one, and test_ci_is_reusable_and_gates_contract_and_lock covers the wiring. Re-observe at every new candidate revision."
 status = "verified"
-revision = "2efbd6162331c5535efa191828e1a95065478ce8"
+revision = "640bff0eaf8ebb2b7b9edf46b6babc0411b0952b"
 follow_up = ["spec 08", "#216"]
 
 [[claim.tests]]
@@ -2018,6 +2106,16 @@ observed = "Release build (one buildx invocation for linux/amd64,linux/arm64; th
 revision = "2efbd6162331c5535efa191828e1a95065478ce8"
 artifact = "https://github.com/get2knowio/hangar/actions/runs/50954376786/job/157301491245"
 
+[[claim.evidence]]
+date = 2026-12-23
+class = "inspection"
+environment = "GitHub Actions logs read with gh api: release run https://github.com/get2knowio/hangar/actions/runs/51353580581 ('Build candidate', 'Checks / Backend', 'Checks / Frontend') and Image workflow run https://github.com/get2knowio/hangar/actions/runs/51214536938 (push to main at 640bff0); anonymous GHCR reads of the BuildKit provenance"
+steps = "Read job logs 158655313932 (release build), 158655315262 and 158655315006 (CI checks); list the jobs of Image run 51214536938; read the SLSA provenance layer of both attestation manifests in the index sha256:fa44c1f653421dfbd3b012ad270832b790c1c73b343fb210928f0a93d9902e22."
+expected = "deploy/Dockerfile builds for linux/amd64 and linux/arm64 from locked, hash-checked inputs and digest-pinned base images, with a production SPA build; CI installs from the same lock."
+observed = "Release build: uv export --locked --no-dev --no-emit-project --extra postgres; pip install --require-hashes, then pip check 'No broken requirements found.' in the runtime stage of both platforms; npm ci 'added 295 packages'; 'vite v8.4.4 building client environment for production' and test -s dist/index.html; FROM lines pinned by digest (python:3.14-slim@sha256:03d49e06…, node:26-slim@sha256:d1bc497d…, ghcr.io/astral-sh/uv:0.11.32@sha256:df4cae8f…); exported manifest list sha256:fa44c1f653421dfbd3b012ad270832b790c1c73b343fb210928f0a93d9902e22. The provenance of both platform manifests lists the same three images by digest. CI: uv export --locked --all-extras, pip install --require-hashes, pip check 'No broken requirements found.', npm ci 'added 295 packages'. Image workflow at 640bff0: Build & smoke and the four Upgrade & recovery rehearsal jobs (from v0.3.11 and v0.4.0, each platform) all succeeded."
+revision = "640bff0eaf8ebb2b7b9edf46b6babc0411b0952b"
+artifact = "https://github.com/get2knowio/hangar/actions/runs/51353580581/job/158655313932"
+
 [[claim]]
 id = "REL-PACKAGED-SMOKE"
 title = "Every claimed platform is smoke-tested as packaged"
@@ -2032,10 +2130,10 @@ implementation = [
   "frontend/playwright.config.ts",
   ".github/workflows/release.yml",
 ]
-missing_proof = "Verified for v0.4.0 from the smoke jobs' own output in release run https://github.com/get2knowio/hangar/actions/runs/50954376786. The smoke-linux_amd64 and smoke-linux_arm64 artifacts (smoke-result.json and the Playwright reports) exist on the run but were not opened: this environment cannot download Actions artifacts. Re-run on every new candidate digest."
+missing_proof = "Verified for v0.5.0 from the smoke jobs' own output in release run https://github.com/get2knowio/hangar/actions/runs/51353580581. The smoke-linux_amd64 and smoke-linux_arm64 artifacts (smoke-result.json and the Playwright reports) exist on the run but were not opened: this environment cannot download Actions artifacts. Re-run on every new candidate digest."
 status = "verified"
-revision = "2efbd6162331c5535efa191828e1a95065478ce8"
-digest = "sha256:ed89b5668749a6893bbd0f5cb6a56c7e12e04ad53ef8d51db3515f31d3f9e4c7"
+revision = "640bff0eaf8ebb2b7b9edf46b6babc0411b0952b"
+digest = "sha256:fa44c1f653421dfbd3b012ad270832b790c1c73b343fb210928f0a93d9902e22"
 follow_up = ["spec 08", "#216"]
 
 [[claim.tests]]
@@ -2054,6 +2152,17 @@ revision = "2efbd6162331c5535efa191828e1a95065478ce8"
 digest = "sha256:ed89b5668749a6893bbd0f5cb6a56c7e12e04ad53ef8d51db3515f31d3f9e4c7"
 artifact = "https://github.com/get2knowio/hangar/actions/runs/50954376786/job/157304434899 and https://github.com/get2knowio/hangar/actions/runs/50954376786/job/157304434832"
 
+[[claim.evidence]]
+date = 2026-12-23
+class = "packaged"
+environment = "GitHub-hosted native runners from deploy/platforms.json (ubuntu-24.04 for linux/amd64, ubuntu-24.04-arm for linux/arm64), release workflow jobs 'Smoke (linux/amd64)' and 'Smoke (linux/arm64)', run attempt 1; the image pulled with an empty Docker config"
+steps = "scripts/release/smoke_image.sh --image ghcr.io/get2knowio/hangar@sha256:fa44c1f653421dfbd3b012ad270832b790c1c73b343fb210928f0a93d9902e22 --platform <platform> --expect-version 0.5.0 --previous ghcr.io/get2knowio/hangar@sha256:ed89b5668749a6893bbd0f5cb6a56c7e12e04ad53ef8d51db3515f31d3f9e4c7 (0.4.0, what latest pointed at before promotion). Read the job logs with gh api repos/get2knowio/hangar/actions/jobs/158660328458/logs (amd64) and .../158660328569/logs (arm64)."
+expected = "On each platform: native host, anonymous pull, platform, upgrade from the previous latest, health, migrations at the packaged head, reported version, the SPA in a browser and a data write all pass, and pass again after a restart."
+observed = "Both jobs printed SMOKE PASS for native-host, anonymous-pull, platform, previous-release-initialised-volume, health, migrations-at-head (alembic current f3b8d2a6c4e1 = head, so the volume 0.4.0 initialised at e7f1a3c5b9d2 was upgraded), version, ui (Playwright 3 passed), data-write and restart (migrations, version, Playwright 3 passed and the policy write all re-checked), ending 'smoke passed for ghcr.io/get2knowio/hangar@sha256:fa44c1f653421dfbd3b012ad270832b790c1c73b343fb210928f0a93d9902e22 on linux/amd64' and '... on linux/arm64'. The smoke-result.json artifacts were uploaded (amd64 artifact sha256:e5f93632a209ae9bee797964e2f1b63e4b8e2f3307bcea5083c333210fcf1901, arm64 sha256:02290463e85a4fc606486c6c158a354ecf13760f0deaf60c2a0a9d813e13546e) but not downloaded here."
+revision = "640bff0eaf8ebb2b7b9edf46b6babc0411b0952b"
+digest = "sha256:fa44c1f653421dfbd3b012ad270832b790c1c73b343fb210928f0a93d9902e22"
+artifact = "https://github.com/get2knowio/hangar/actions/runs/51353580581/job/158660328458 and https://github.com/get2knowio/hangar/actions/runs/51353580581/job/158660328569"
+
 [[claim]]
 id = "REL-SBOM"
 title = "Each release carries an SBOM"
@@ -2063,9 +2172,9 @@ journey = "A security reviewer lists what is inside an image."
 owner = "@pofallon"
 role = "security"
 implementation = [".github/workflows/release.yml"]
-missing_proof = "Verified for v0.4.0 by reading the registry anonymously. The SBOM is not separately signed (see docs/release/image-verification.md); it is reachable from the index digest that the build provenance attestation names. Re-observe on every new candidate digest."
+missing_proof = "Verified for v0.5.0 by reading the registry anonymously. The SBOM is not separately signed (see docs/release/image-verification.md); it is reachable from the index digest that the build provenance attestation names. Re-observe on every new candidate digest."
 status = "verified"
-revision = "2efbd6162331c5535efa191828e1a95065478ce8"
+revision = "640bff0eaf8ebb2b7b9edf46b6babc0411b0952b"
 follow_up = ["spec 08", "#216"]
 
 [[claim.tests]]
@@ -2083,6 +2192,16 @@ observed = "The index lists the two platform manifests and two attestation manif
 revision = "2efbd6162331c5535efa191828e1a95065478ce8"
 artifact = "https://github.com/get2knowio/hangar/actions/runs/50954376786/job/157301491245"
 
+[[claim.evidence]]
+date = 2026-12-23
+class = "inspection"
+environment = "Anonymous GHCR registry API (pull token from ghcr.io/token, no login) from a development container; nothing written"
+steps = "GET /v2/get2knowio/hangar/manifests/sha256:fa44c1f653421dfbd3b012ad270832b790c1c73b343fb210928f0a93d9902e22 (OCI index); GET each attestation-manifest entry; GET its blobs and check each blob's sha256; parse the in-toto statements. This reads the same data as docker buildx imagetools inspect <image>@<digest> --format '{{ json .SBOM }}'. Build log: gh api repos/get2knowio/hangar/actions/jobs/158655313932/logs."
+expected = "The index carries an SPDX SBOM for linux/amd64 and for linux/arm64, each bound to that platform's manifest digest."
+observed = "The index lists the two platform manifests and two attestation manifests: sha256:f2af8d8795de3b153aabed7ebfda86753be7c7ff2574c4e5038ab6c9946f0c5e references linux/amd64 (sha256:066e0291…) and sha256:8fcdfc21ebaa11aa5d7736fa99d90eb89b8831f2a9e26f539f8887a282e614bc references linux/arm64 (sha256:b0a0d826…). Each holds an in-toto layer with predicate type https://spdx.dev/Document (SPDX-2.3, 193 packages, including hangar 0.5.0) whose subject is that platform's manifest digest, plus a SLSA provenance v1 layer with the same subject. Blob hashes matched their digests. The build log shows 'generating sbom using docker.io/docker/buildkit-syft-scanner:stable-1' for both platforms."
+revision = "640bff0eaf8ebb2b7b9edf46b6babc0411b0952b"
+artifact = "https://github.com/get2knowio/hangar/actions/runs/51353580581/job/158655313932"
+
 [[claim]]
 id = "REL-PROVENANCE"
 title = "Each release carries verifiable build provenance"
@@ -2092,7 +2211,7 @@ journey = "A security reviewer checks which workflow and commit built an image."
 owner = "@pofallon"
 role = "security"
 implementation = [".github/workflows/release.yml", "scripts/release/release_record.py"]
-missing_proof = "gh attestation verify oci://ghcr.io/get2knowio/hangar@sha256:ed89b5668749a6893bbd0f5cb6a56c7e12e04ad53ef8d51db3515f31d3f9e4c7 --repo get2knowio/hangar --signer-workflow get2knowio/hangar/.github/workflows/release.yml --bundle-from-oci, run and passing. Nothing has run it yet: the release workflow does not, and the 2026-12-22 attempt from a development container could not start (its proxy refuses the Sigstore and GitHub trust-root hosts). The BuildKit provenance and the pushed attestation were both observed in the registry. No SLSA level is claimed."
+missing_proof = "gh attestation verify oci://ghcr.io/get2knowio/hangar@sha256:fa44c1f653421dfbd3b012ad270832b790c1c73b343fb210928f0a93d9902e22 --repo get2knowio/hangar --signer-workflow get2knowio/hangar/.github/workflows/release.yml --bundle-from-oci (the current candidate, v0.5.0), run and passing. Nothing has run it yet: the release workflow does not, and the 2026-12-22 attempt from a development container (against v0.4.0) could not start (its proxy refuses the Sigstore and GitHub trust-root hosts). For v0.4.0 the BuildKit provenance and the pushed attestation were both observed in the registry; for v0.5.0 the BuildKit provenance layer is present for both platforms (see REL-SBOM). No SLSA level is claimed."
 status = "unverified"
 follow_up = ["spec 08", "#216"]
 
@@ -2120,7 +2239,7 @@ journey = "An operator verifies the image they pull came from this repository's 
 owner = "@pofallon"
 role = "security"
 implementation = [".github/workflows/release.yml", "docs/release/image-verification.md"]
-missing_proof = "cosign verify ghcr.io/get2knowio/hangar@sha256:ed89b5668749a6893bbd0f5cb6a56c7e12e04ad53ef8d51db3515f31d3f9e4c7 (and each platform manifest) --certificate-identity https://github.com/get2knowio/hangar/.github/workflows/release.yml@refs/tags/v0.4.0 --certificate-oidc-issuer https://token.actions.githubusercontent.com, run by a person outside the release workflow, on a machine with no registry login (#216). The only cryptographic verification so far is the release workflow checking its own signature (verify-signature and verify-published jobs, all passing); a development container could not run cosign because its proxy refuses the Sigstore trust-root host."
+missing_proof = "cosign verify ghcr.io/get2knowio/hangar@sha256:fa44c1f653421dfbd3b012ad270832b790c1c73b343fb210928f0a93d9902e22 (and each platform manifest) --certificate-identity https://github.com/get2knowio/hangar/.github/workflows/release.yml@refs/tags/v0.5.0 --certificate-oidc-issuer https://token.actions.githubusercontent.com, run by a person outside the release workflow, on a machine with no registry login (#216). The only cryptographic verification so far is the release workflow checking its own signature: for v0.4.0 and for v0.5.0 (run https://github.com/get2knowio/hangar/actions/runs/51353580581, both Verify signature jobs and both Verify published jobs passed, printing 'verified' for the index and each platform manifest). A development container could not run cosign because its proxy refuses the Sigstore trust-root host."
 status = "unverified"
 follow_up = ["spec 08", "#216"]
 
@@ -2148,8 +2267,9 @@ journey = "An operator rolls back by digest after a bad release."
 owner = "@pofallon"
 role = "operator"
 implementation = ["scripts/release/promotion.py", "docs/release/image-verification.md"]
-missing_proof = "known-good after two releases through the pipeline, showing the first as previous known-good (#216). After v0.4.0 (the first) it reports 0.4.0 as current and promoted, and previous_known_good as null."
-status = "unverified"
+missing_proof = "Verified after the second release through the pipeline: known-good names 0.5.0 current and 0.4.0 previous known-good, both promoted, and the v0.5.0 release record gives each alias's previous digest. Re-observe after every release. A release whose record does not match the registry has not happened in a real run; that it is not counted is covered by test_release_promotion.py only."
+status = "verified"
+revision = "640bff0eaf8ebb2b7b9edf46b6babc0411b0952b"
 follow_up = ["spec 08", "#216"]
 
 [[claim.tests]]
@@ -2175,6 +2295,15 @@ expected = "0.4.0 is reported promoted and current at its index digest; earlier 
 observed = "current: 0.4.0, status promoted, sha256:ed89b5668749a6893bbd0f5cb6a56c7e12e04ad53ef8d51db3515f31d3f9e4c7, is_latest true; latest_digest is the same; 0.1.0 to 0.3.11 are legacy-unverified; previous_known_good is null. The record-matches-registry path is now observed for one release; the previous known-good still needs a second one."
 revision = "2efbd6162331c5535efa191828e1a95065478ce8"
 
+[[claim.evidence]]
+date = 2026-12-23
+class = "inspection"
+environment = "Anonymous GitHub REST and GHCR from a development container, GITHUB_TOKEN and GH_TOKEN unset; scripts/release from the v0.5.0 commit; release-record.json asset of the v0.5.0 GitHub Release"
+steps = "git archive 640bff0 scripts/release into an empty directory; env -u GITHUB_TOKEN -u GH_TOKEN python3 -I scripts/release/promotion.py known-good; read the aliases of release-record.json"
+expected = "0.5.0 is reported promoted and current at its index digest, 0.4.0 promoted and previous known-good at its digest, earlier versions legacy-unverified; the release record lists each alias's previous digest."
+observed = "current: 0.5.0, status promoted, sha256:fa44c1f653421dfbd3b012ad270832b790c1c73b343fb210928f0a93d9902e22, is_latest true; latest_digest is the same; previous_known_good: 0.4.0, status promoted, sha256:ed89b5668749a6893bbd0f5cb6a56c7e12e04ad53ef8d51db3515f31d3f9e4c7, is_latest false; 0.1.0 to 0.3.11 are legacy-unverified (16 versions listed). The release record lists previous_digest for every alias: 0 and latest sha256:ed89b5668749a6893bbd0f5cb6a56c7e12e04ad53ef8d51db3515f31d3f9e4c7, 0.5 null (created), 0.1 to 0.4 equal to their targets."
+revision = "640bff0eaf8ebb2b7b9edf46b6babc0411b0952b"
+
 [[claim]]
 id = "REL-VULN-TRIAGE"
 title = "Vulnerabilities are triaged before promotion"
@@ -2188,9 +2317,9 @@ implementation = [
   "docs/release/vulnerability-triage.toml",
   ".github/workflows/release.yml",
 ]
-missing_proof = "Verified for v0.4.0 from the release run's logs and release record. The grype JSON reports were not opened here (this environment cannot download Actions artifacts); the Publish job downloaded them by digest and summarized them. A reviewed exception has never been exercised in a real run (the triage file has no entries); that path is covered by test_vuln_triage.py only. Re-observe on every new candidate."
+missing_proof = "Verified for v0.5.0 from the release run's logs and release record. The grype JSON reports were not opened here (this environment cannot download Actions artifacts); the Publish job downloaded them by digest and summarized them. A reviewed exception has never been exercised in a real run (the triage file has no entries); that path is covered by test_vuln_triage.py only. Re-observe on every new candidate."
 status = "verified"
-revision = "2efbd6162331c5535efa191828e1a95065478ce8"
+revision = "640bff0eaf8ebb2b7b9edf46b6babc0411b0952b"
 follow_up = ["spec 08", "#216"]
 
 [[claim.tests]]
@@ -2218,6 +2347,16 @@ observed = "On 2026-12-16 at 0725f1c, grype ended with 'discovered vulnerabiliti
 revision = "0725f1cdaf11fa41bff419090859014a726fd5d8"
 artifact = "https://github.com/get2knowio/hangar/actions/runs/49927182130/job/153885419901"
 
+[[claim.evidence]]
+date = 2026-12-23
+class = "inspection"
+environment = "Release run job logs and run artifact list read with gh api; release-record.json asset of the v0.5.0 GitHub Release"
+steps = "Read the Prepare, 'Scan (linux/amd64)', 'Scan (linux/arm64)' and Publish job logs of https://github.com/get2knowio/hangar/actions/runs/51353580581 (jobs 158655201946, 158660328441, 158660328497, 158662827657); gh api repos/get2knowio/hangar/actions/runs/51353580581/artifacts; read the vulnerabilities block of release-record.json."
+expected = "Each platform manifest is scanned with grype, failing on a fixable high or critical finding; each report is attached to the run; the release record summarizes both."
+observed = "Prepare: 'triage OK: 0 entries (0 live)'. Each Scan job ran grype v0.122.1 (DB v6.1.11 built 2026-12-23) with --fail-on high --only-fixed and the generated config on its platform manifest (sha256:066e0291… and sha256:b0a0d826…): 380 matches across 173 packages, 371 ignored, no failure. Reports were uploaded as run artifacts grype-linux_amd64 (sha256:570fb74e91ef70ea82a94a5dabba99c1363f55ed13e7a59f6f6779e5455c6217) and grype-linux_arm64 (sha256:18651f9a6f7f58e1644e3db3306896bff8215e1e51ca6965698b376607dc1b31), both listed on the run and not expired. Publish downloaded both with digest checks; release-record.json reports per platform critical 0, high 0, fixable_high_or_critical 0, medium 6, low 2, negligible 1, unknown 0, ignored 371."
+revision = "640bff0eaf8ebb2b7b9edf46b6babc0411b0952b"
+artifact = "https://github.com/get2knowio/hangar/actions/runs/51353580581/job/158660328441"
+
 [[claim]]
 id = "REL-VERSION-SOURCE"
 title = "The image reports the version it was released as"
@@ -2227,10 +2366,10 @@ journey = "An operator reads the version in the UI or API and it matches the tag
 owner = "@pofallon"
 role = "release"
 implementation = ["backend/src/hangar/__init__.py", "backend/src/hangar/main.py", "scripts/release/promotion.py"]
-missing_proof = "Verified for v0.4.0 by the release run's packaged smoke and version check. Refusing a tag that differs from the package versions has not happened in a real run; that path is covered by test_version_consistency.py only. Re-run on every new candidate digest."
+missing_proof = "Verified for v0.5.0 by the release run's packaged smoke and version check. Refusing a tag that differs from the package versions has not happened in a real run; that path is covered by test_version_consistency.py only. Re-run on every new candidate digest."
 status = "verified"
-revision = "2efbd6162331c5535efa191828e1a95065478ce8"
-digest = "sha256:ed89b5668749a6893bbd0f5cb6a56c7e12e04ad53ef8d51db3515f31d3f9e4c7"
+revision = "640bff0eaf8ebb2b7b9edf46b6babc0411b0952b"
+digest = "sha256:fa44c1f653421dfbd3b012ad270832b790c1c73b343fb210928f0a93d9902e22"
 follow_up = ["spec 08", "#216"]
 
 [[claim.tests]]
@@ -2249,6 +2388,17 @@ revision = "2efbd6162331c5535efa191828e1a95065478ce8"
 digest = "sha256:ed89b5668749a6893bbd0f5cb6a56c7e12e04ad53ef8d51db3515f31d3f9e4c7"
 artifact = "https://github.com/get2knowio/hangar/actions/runs/50954376786/job/157304434899"
 
+[[claim.evidence]]
+date = 2026-12-23
+class = "packaged"
+environment = "Release run https://github.com/get2knowio/hangar/actions/runs/51353580581: Prepare on ubuntu-24.04; 'Smoke (linux/amd64)' and 'Smoke (linux/arm64)' on native runners, image pulled anonymously by index digest"
+steps = "Prepare ran python3 scripts/release/promotion.py check-versions --version 0.5.0 (from tag v0.5.0). Each smoke job ran scripts/release/smoke_image.sh --expect-version 0.5.0, which compares GET /openapi.json info.version with the normalized tag after first start and after restart, and the packaged Playwright test, which expects 'Hangar v0.5.0' in the UI. Job logs: 158655201946, 158660328458, 158660328569."
+expected = "The packages declare 0.5.0, and the released image reports 0.5.0 through OpenAPI and the UI on both platforms."
+observed = "Prepare: 'versions consistent: 0.5.0'. Both smoke jobs: 'SMOKE PASS version' after first start, the UI test (including the version text) passed, and the restart step re-checked the version and passed, for ghcr.io/get2knowio/hangar@sha256:fa44c1f653421dfbd3b012ad270832b790c1c73b343fb210928f0a93d9902e22 on linux/amd64 and linux/arm64. The SBOM in the index lists the hangar package at 0.5.0 (see REL-SBOM)."
+revision = "640bff0eaf8ebb2b7b9edf46b6babc0411b0952b"
+digest = "sha256:fa44c1f653421dfbd3b012ad270832b790c1c73b343fb210928f0a93d9902e22"
+artifact = "https://github.com/get2knowio/hangar/actions/runs/51353580581/job/158660328458"
+
 [[claim]]
 id = "REL-CONTRACT-TYPES"
 title = "The API, the OpenAPI contract and the generated types agree"
@@ -2258,9 +2408,9 @@ journey = "A maintainer cannot release a frontend built against a stale contract
 owner = "@pofallon"
 role = "release"
 implementation = [".github/workflows/ci.yml", "backend/tests/unit/test_contract_consistency.py"]
-missing_proof = "Verified at v0.4.0 from the release run's CI checks. A drifted contract has not been observed failing a real run; the failure is git diff --exit-code and test_contract_consistency.py failing, both of which fail the job. Re-observe at every new candidate revision."
+missing_proof = "Verified at v0.5.0 from the release run's CI checks. A drifted contract has not been observed failing a real run; the failure is git diff --exit-code and test_contract_consistency.py failing, both of which fail the job. Re-observe at every new candidate revision."
 status = "verified"
-revision = "2efbd6162331c5535efa191828e1a95065478ce8"
+revision = "640bff0eaf8ebb2b7b9edf46b6babc0411b0952b"
 follow_up = ["spec 08", "#216"]
 
 [[claim.tests]]
@@ -2277,6 +2427,16 @@ expected = "The drift step regenerates the types with no diff, and the backend s
 observed = "Checks / Frontend: gen:api ran and git diff --exit-code reported no change; lint, build and 138 Vitest tests passed; job success. Checks / Backend: ruff and mypy clean (123 source files), pytest '1568 passed'; job success. test_contract_consistency.py is present at 2efbd61."
 revision = "2efbd6162331c5535efa191828e1a95065478ce8"
 artifact = "https://github.com/get2knowio/hangar/actions/runs/50954376786/job/157301491743"
+
+[[claim.evidence]]
+date = 2026-12-23
+class = "inspection"
+environment = "Release run https://github.com/get2knowio/hangar/actions/runs/51353580581, jobs 'Checks / Backend' and 'Checks / Frontend' (the release reuses .github/workflows/ci.yml) on ubuntu-24.04 at the v0.5.0 commit; logs read with gh api"
+steps = "gh api repos/get2knowio/hangar/actions/jobs/158655315006/logs (frontend: npm ci, npm run lint, npm run gen:api followed by git diff --exit-code -- src/lib/api-types.ts, build, tests) and .../158655315262/logs (backend: ruff, mypy, pytest including tests/unit/test_contract_consistency.py)."
+expected = "The drift step regenerates the types with no diff, and the backend suite, which includes the route-versus-contract test, passes."
+observed = "Checks / Frontend: gen:api ran and git diff --exit-code exited 0 (the step succeeded with no diff output); eslint --max-warnings 0, build and 153 Vitest tests in 23 files passed; job success. Checks / Backend: ruff check and ruff format clean (281 files), mypy 'no issues found in 129 source files', pytest '1772 passed' with tests/unit/test_contract_consistency.py passing; job success."
+revision = "640bff0eaf8ebb2b7b9edf46b6babc0411b0952b"
+artifact = "https://github.com/get2knowio/hangar/actions/runs/51353580581/job/158655315006"
 
 [[claim]]
 id = "OPS-BACKUP-RESTORE"
@@ -3009,13 +3169,13 @@ revision = "2efbd6162331c5535efa191828e1a95065478ce8"
 [[claim]]
 id = "README-VERSION-STATUS"
 title = "The README names the newest release, what it lacks and how to pin"
-claim = "The newest published release is 0.4.0, named with its digest; the docs describe main; latest, 0 and 0.4 point at 0.4.0 and 0.3 at 0.3.11; 0.4.0 is signed and 0.3.11 and earlier are unsigned; operators pin a version and digest."
+claim = "The newest published release is 0.5.0, named with its digest; the docs describe main; latest, 0 and 0.5 point at 0.5.0, 0.4 at 0.4.0 and 0.3 at 0.3.11; 0.4.0 and 0.5.0 are signed and 0.3.11 and earlier are unsigned; operators pin a version and digest."
 source = "README § Status and versions"
 journey = "An operator chooses which image to run."
 owner = "@pofallon"
 role = "release"
 implementation = ["README.md", "docs/operator-guide.md", "SECURITY.md", "CHANGELOG.md"]
-missing_proof = "Re-observe at a candidate revision that includes the post-0.4.0 README update: the README names 0.4.0 and its digest, and its alias statement matches compare (2026-12-22 observation: it does). The candidate revision (the v0.4.0 commit) still carries the pre-release text, so the claim stays unverified until the next candidate."
+missing_proof = "Re-observe at a candidate revision that includes the post-0.5.0 README update: the README names 0.5.0 and its digest, and its alias statement matches compare and the anonymous tag lookups (2026-12-23 observation: it does). The candidate revision (the v0.5.0 commit) still carries the post-0.4.0 text, so the claim stays unverified until the next candidate."
 status = "unverified"
 follow_up = ["#216"]
 tests = []
@@ -3112,9 +3272,9 @@ journey = "A reader with no GitHub account follows the docs' links."
 owner = "@pofallon"
 role = "launch"
 implementation = ["scripts/check_links.py", "scripts/links_pending.txt", ".github/workflows/docs-links.yml"]
-missing_proof = "Verified at the v0.4.0 commit by the scheduled Docs links run on main. Re-observe at every new candidate revision. From the spec 015 sandbox 38 of 55 absolute links could not be fetched (egress limits), which is not evidence either way."
+missing_proof = "Verified for the v0.5.0 tree by the Docs links run on the release pull request (#278), whose merge commit has the same tree as 640bff0. Re-observe at every new candidate revision. From the spec 015 sandbox 38 of 55 absolute links could not be fetched (egress limits), which is not evidence either way."
 status = "verified"
-revision = "2efbd6162331c5535efa191828e1a95065478ce8"
+revision = "640bff0eaf8ebb2b7b9edf46b6babc0411b0952b"
 follow_up = ["#216"]
 
 [[claim.tests]]
@@ -3149,6 +3309,16 @@ expected = "0 broken relative links or anchors; no absolute link broken."
 observed = "relative links: 0 broken across 33 Markdown files; external links: 63 ok, 0 broken, 0 unavailable to an unauthenticated reader; job success (2026-12-21)."
 revision = "2efbd6162331c5535efa191828e1a95065478ce8"
 artifact = "https://github.com/get2knowio/hangar/actions/runs/50835125956/job/156892298750"
+
+[[claim.evidence]]
+date = 2026-12-23
+class = "inspection"
+environment = "GitHub-hosted ubuntu runner, workflow 'Docs links' (pull_request) job 'Docs links (unauthenticated)' on refs/pull/278/merge (141279e); the script reads no token and sends no credentials; log read with gh api. No scheduled run on main has happened since 640bff0."
+steps = "python scripts/check_links.py --external --timeout 20 (workflow step); run https://github.com/get2knowio/hangar/actions/runs/51212841277, job 158183526383; gh api repos/get2knowio/hangar/git/commits/141279e8670017be0504d0ff0517e5cfcd52b06c and .../commits/640bff0 to compare trees"
+expected = "0 broken relative links or anchors; no absolute link broken."
+observed = "relative links: 0 broken across 33 Markdown files; external links: 65 ok, 0 broken, 0 unavailable to an unauthenticated reader; job success (2026-12-23). The checked merge commit 141279e and the release commit 640bff0 have the same tree (08a5d32fe25762092697cfef4737d9bc68624bad), so the same Markdown was checked."
+revision = "640bff0eaf8ebb2b7b9edf46b6babc0411b0952b"
+artifact = "https://github.com/get2knowio/hangar/actions/runs/51212841277/job/158183526383"
 
 [[claim]]
 id = "REPO-CONTROLS-62"
@@ -3279,7 +3449,7 @@ journey = "Right after the owner promotes, a maintainer checks what a stranger w
 owner = "@pofallon"
 role = "release"
 implementation = ["scripts/release/go_no_go.py", "scripts/release/promotion.py"]
-missing_proof = "It has run only against a fake registry and fake file fetcher; v0.4.0 is the first release promoted through the spec 005 pipeline, and verify-public has not yet been run against it; the post-promotion check is #251."
+missing_proof = "It has run only against a fake registry and fake file fetcher; v0.4.0 and v0.5.0 have been promoted through the spec 005 pipeline, and verify-public has not been run against either; the post-promotion check is #251."
 status = "unverified"
 follow_up = ["#251", "#216"]
 
@@ -3883,9 +4053,9 @@ requalify = "Not assumed merged. It changes versioning (hatch-vcs), CI gates, re
 
 [[pending]]
 ref = "dependabot-backlog"
-title = "Open dependency PRs: on 2026-12-15 thirty (#147-#201); on 2026-12-22 only the Python 3.15 base image (#201) remains open"
+title = "Open dependency PRs: on 2026-12-15 thirty (#147-#201); on 2026-12-22 and again on 2026-12-23 only the Python 3.15 base image (#201) remains open"
 state = "open"
-observed = 2026-12-22
+observed = 2026-12-23
 affects = ["README-IMAGE-MULTIARCH", "README-ACCESS-MODES", "REL-CANDIDATE"]
 requalify = "Any merge moves the candidate revision. Packaged and real-provider evidence is bound to a digest and must be re-run on the new one."
 
@@ -3893,6 +4063,6 @@ requalify = "Any merge moves the candidate revision. Packaged and real-provider 
 ref = "release-workflow"
 title = "release.yml double trigger (push tags and release published), tracked by #202"
 state = "closed"
-observed = 2026-12-22
+observed = 2026-12-23
 affects = ["REL-TAGS", "README-IMAGE-MULTIARCH", "REL-PROMOTION-RULE"]
-requalify = "Spec 005 replaced the workflow (single tag-push trigger, serialized convergent promotion) and #202 is closed. v0.4.0 was published through it on 2026-12-22 and `compare` then showed latest, 0 and 0.4 on 0.4.0 (REL-TAGS)."
+requalify = "Spec 005 replaced the workflow (single tag-push trigger, serialized convergent promotion) and #202 is closed. v0.4.0 was published through it on 2026-12-22 and v0.5.0 on 2026-12-23, the latter on its first Publish attempt; `compare` then showed latest, 0 and 0.5 on 0.5.0 (REL-TAGS)."

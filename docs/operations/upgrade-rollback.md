@@ -1,18 +1,22 @@
 # Upgrade and rollback
 
-The newest release is **v0.4.0**
-(`ghcr.io/get2knowio/hangar@sha256:ed89b5668749a6893bbd0f5cb6a56c7e12e04ad53ef8d51db3515f31d3f9e4c7`).
-CI rehearses the upgrade from **both** starting points in `deploy/upgrade-starts.json`: every
-pull request upgrades from each to the PR's image, on each platform.
+The newest release is **v0.5.0**
+(`ghcr.io/get2knowio/hangar@sha256:fa44c1f653421dfbd3b012ad270832b790c1c73b343fb210928f0a93d9902e22`),
+at Alembic revision `f3b8d2a6c4e1`. CI rehearses the upgrade from **both** starting points in
+`deploy/upgrade-starts.json`: every pull request upgrades from each to the PR's image, on each
+platform.
 
 | Start | Image | Database | What the upgrade does |
 |---|---|---|---|
 | **v0.3.11** | `ghcr.io/get2knowio/hangar@sha256:fd57a43e07e796d204d5b181ac712f8260f8ebbe464522b5a62708dc512c9c77` | pre-Alembic (the last release before the schema-migration tooling) | pre-migration backup `hangar-pre-migration-pre-alembic-*`, then the legacy reconcile |
-| **v0.4.0** | `ghcr.io/get2knowio/hangar@sha256:ed89b5668749a6893bbd0f5cb6a56c7e12e04ad53ef8d51db3515f31d3f9e4c7` | Alembic-managed, revision `e7f1a3c5b9d2` | at the same head, nothing (`schema.migrate.current`, no backup); once a newer release adds a migration, a pre-migration backup `hangar-pre-migration-e7f1a3c5b9d2-*`, then `schema.migrate.upgrade` |
+| **v0.4.0** | `ghcr.io/get2knowio/hangar@sha256:ed89b5668749a6893bbd0f5cb6a56c7e12e04ad53ef8d51db3515f31d3f9e4c7` | Alembic-managed, revision `e7f1a3c5b9d2` | pre-migration backup `hangar-pre-migration-e7f1a3c5b9d2-*`, then `schema.migrate.upgrade` (v0.5.0 added migration `f3b8d2a6c4e1`); against an image at the same head it would do nothing (`schema.migrate.current`, no backup) |
 
-While the packaged head is still v0.4.0's (`e7f1a3c5b9d2`), the v0.4.0 rehearsal has no
-migration to interrupt: its read-only interrupted-migration scenario is recorded
-`not-applicable` (never a pass), and the v0.3.11 rehearsal still gates that path.
+Since v0.5.0 the packaged head (`f3b8d2a6c4e1`) is ahead of v0.4.0's, so the v0.4.0 rehearsal
+migrates and its interrupted-migration scenarios run as well. Were the head ever equal to a
+start's revision again, that start's read-only interrupted-migration scenario would be recorded
+`not-applicable` (never a pass), and the v0.3.11 rehearsal would still gate that path.
+Upgrades from v0.5.0 are not rehearsed yet: `deploy/upgrade-starts.json` lists v0.3.11 and
+v0.4.0 only.
 
 ## Upgrade
 
@@ -30,7 +34,7 @@ migration to interrupt: its read-only interrupted-migration scenario is recorded
    - `schema.migrate.legacy_reconcile` (from v0.3.11) or `schema.migrate.upgrade` (from v0.4.0 or later, when the image has newer migrations);
    - `schema.migrate.complete`.
 
-   A restart at the same version logs `schema.migrate.current`, migrates nothing and takes no backup. So does an upgrade between two releases with the same schema revision (today: v0.4.0 to the current image).
+   A restart at the same version logs `schema.migrate.current`, migrates nothing and takes no backup. So does an upgrade between two releases with the same schema revision (v0.4.0 to v0.5.0 is not one: v0.5.0 adds `f3b8d2a6c4e1`).
 5. Verify the instance:
    - `/health` returns ok;
    - `GET /api/v1/access` shows `credentials.unreadable: 0`;

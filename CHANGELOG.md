@@ -12,6 +12,17 @@ is the human-readable summary going forward.
 
 _Changes landing on `main` that have not yet been released._
 
+### Docs — 0.5.0 is the newest release
+
+- The README, SECURITY.md, the operator guide, the configuration reference, known limitations,
+  upgrade and rollback, and image verification name 0.5.0
+  (`ghcr.io/get2knowio/hangar:0.5.0@sha256:fa44c1f653421dfbd3b012ad270832b790c1c73b343fb210928f0a93d9902e22`)
+  as the newest release, with `latest`, `0` and `0.5` on it, `0.4` on 0.4.0 and `0.3` on 0.3.11.
+  The README says what upgrading from 0.4.0 changes and that 0.3.11 can go straight to 0.5.0.
+- The release ledger records candidate `cand-2026-12-23` (v0.5.0, `640bff0`) and re-observes the
+  evidence the v0.5.0 release run produced. `REL-PROMOTION-RULE` (the publish succeeded on its
+  first attempt) and `REL-KNOWN-GOOD` (0.4.0 is now the previous known-good) are verified.
+
 ## [0.5.0] - 2026-12-23
 
 ### Added — checks that do not apply to a repository leave its score (spec 018)
@@ -539,5 +550,6 @@ every problem at startup and exits; fix the listed variables and restart.
 - **0.2.0** – 2026-07-07
 - **0.1.0** – 2026-06-28 – initial release
 
-[Unreleased]: https://github.com/get2knowio/hangar/compare/v0.4.0...HEAD
+[Unreleased]: https://github.com/get2knowio/hangar/compare/v0.5.0...HEAD
+[0.5.0]: https://github.com/get2knowio/hangar/compare/v0.4.0...v0.5.0
 [0.4.0]: https://github.com/get2knowio/hangar/compare/v0.3.11...v0.4.0
