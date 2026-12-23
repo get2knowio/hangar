@@ -4,7 +4,9 @@
 by ``scripts/ops/make_legacy_fixture.py``): pre-Alembic, with demo and live connections, a
 repo selection, cached findings, suppressions, captured and pending pull requests, a policy
 change and audit entries. ``fixtures/v0_4_0_seeded.sql`` is the same state written by the real
-v0.4.0 code, the first Alembic-managed release (generated the same way, ``--release v0.4.0``).
+v0.4.0 code, the first Alembic-managed release (generated the same way, ``--release v0.4.0``),
+and ``fixtures/v0_5_0_seeded.sql`` the same state written by the real v0.5.0 code, the first
+release past the spec 018 applicability migration (``--release v0.5.0``).
 """
 
 from __future__ import annotations
@@ -23,6 +25,7 @@ from hangar.persistence.db import reset_engine
 
 FIXTURE = Path(__file__).resolve().parent / "fixtures" / "v0_3_11_seeded.sql"
 FIXTURE_V0_4_0 = Path(__file__).resolve().parent / "fixtures" / "v0_4_0_seeded.sql"
+FIXTURE_V0_5_0 = Path(__file__).resolve().parent / "fixtures" / "v0_5_0_seeded.sql"
 # The fixture's credentials are encrypted under this passphrase (folded into a Fernet key).
 FIXTURE_KEY = "rehearsal-fixture-passphrase-not-a-secret-0001"
 LIVE_ID = "gh-rehearsal-org"

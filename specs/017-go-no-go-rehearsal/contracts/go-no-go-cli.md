@@ -32,7 +32,7 @@ otherwise `null`, with the local `image_id` from `docker image inspect` (`releas
 Reads, for each platform leg directory under `DIR`, its `frozen-inputs.json` and the
 `journey-report.json`, `operator-rehearsal.json` and `rehearsal-report.json` files found beneath it.
 There is one recovery component per starting release in `deploy/upgrade-starts.json`,
-`recovery@<release>` (today `recovery@v0.3.11` and `recovery@v0.4.0`), read from the
+`recovery@<release>` (today `recovery@v0.3.11`, `recovery@v0.4.0` and `recovery@v0.5.0`), read from the
 `rehearsal-report.json` whose `from` names it; a recovery report from an unlisted start, or a
 second one from the same start, is `no-go`.
 `--surface` defaults to `docs/release/announcement-draft.md`. Writes `go-no-go-record.json` and `.md` (and appends the Markdown to

@@ -160,8 +160,8 @@ jobs:
             --report-dir gng/operator
 
       - name: Backup restore and upgrade from every starting release (spec 007)
-        # Once per release in deploy/upgrade-starts.json (v0.3.11 pre-Alembic, v0.4.0
-        # Alembic-managed), as in image.yml; the record requires a passing report from each.
+        # Once per release in deploy/upgrade-starts.json (v0.3.11 pre-Alembic, v0.4.0 and
+        # v0.5.0 Alembic-managed), as in image.yml; the record requires a passing report from each.
         if: ${{ !cancelled() }}
         env:
           IMAGE: ${{ steps.image.outputs.ref }}

@@ -46,7 +46,7 @@ the candidate anonymously and changes nothing it rehearses. Each claimed platfor
 | Verified pass | Before the merge "Check with provider" is still failing; after a separate reviewer merges, a fresh read records `verified` at the merge commit. | `operator_rehearsal.py` | The same on GitHub.com. |
 | Audit review | The audit holds exactly the four entries for that fix, in order, attributed to the operator, naming the PR. | `operator_rehearsal.py` | — |
 | Backup restore | Backup before upgrade, restore into a clean isolated instance, roll back (spec 007). | `scripts/ops/rehearse.py` | The same with your production key and volume. |
-| Upgrade | From each starting release in `deploy/upgrade-starts.json` (v0.3.11 pre-Alembic, v0.4.0 Alembic-managed), restart without a new migration, upgrade again from the backup (spec 007). | `scripts/ops/rehearse.py` | — |
+| Upgrade | From each starting release in `deploy/upgrade-starts.json` (v0.3.11 pre-Alembic, v0.4.0 and v0.5.0 Alembic-managed), restart without a new migration, upgrade again from the backup (spec 007). | `scripts/ops/rehearse.py` | — |
 
 The **authorized test fleet** in the automation is a disposable real Gitea 1.24.6 server the run
 starts on the runner and provisions itself (one organization, three repositories, an operator

@@ -310,7 +310,8 @@ def test_every_starting_release_is_a_required_recovery_component(tmp_path: Path)
     """The upgrade is rehearsed from each start in deploy/upgrade-starts.json. A start without
     its report, a failing start, a report for an unlisted start and two reports from one start
     are each no-go; none is passed by omission."""
-    assert STARTS[:2] == ("v0.3.11", "v0.4.0")  # the legacy and the first managed release
+    # The legacy release, the first managed one, and the first past spec 018's migration.
+    assert STARTS == ("v0.3.11", "v0.4.0", "v0.5.0")
     for p in PLATFORMS:
         _leg(tmp_path, p)
     record = _record(tmp_path)
@@ -319,7 +320,8 @@ def test_every_starting_release_is_a_required_recovery_component(tmp_path: Path)
     for start in STARTS:
         assert f"recovery@{start}:upgrade-1" in upgrade[0]["evidence"]
     backup = next(r for r in record["rehearsal"] if r["step"] == "backup restore")
-    assert f"recovery@{STARTS[1]}:rollback" in backup["evidence"]
+    for start in STARTS:
+        assert f"recovery@{start}:rollback" in backup["evidence"]
 
     leg = tmp_path / "gng-linux_amd64"
 
@@ -350,6 +352,14 @@ def test_every_starting_release_is_a_required_recovery_component(tmp_path: Path)
     reasons = _record(tmp_path / "c")["reasons"]
     assert "linux/arm64: more than one recovery report from v0.3.11" in reasons
     assert _record(tmp_path / "c")["recommendation"] == "no-go"
+
+    # The newest start is required like the others: its report missing on one leg is no-go.
+    for p in PLATFORMS:
+        _leg(tmp_path / "d", p)
+    (tmp_path / "d" / "gng-linux_arm64" / "recovery-v0.5.0" / "rehearsal-report.json").unlink()
+    record = _record(tmp_path / "d")
+    assert "linux/arm64: the recovery@v0.5.0 report is missing" in record["reasons"]
+    assert record["recommendation"] == "no-go"
 
 
 def test_the_starting_releases_file_is_read_strictly(tmp_path: Path) -> None:

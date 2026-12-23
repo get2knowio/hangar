@@ -7,9 +7,10 @@
 
 ``--from`` names a starting release in ``deploy/upgrade-starts.json`` and ``--previous`` must be
 that release's pinned image. Each start is rehearsed separately: v0.3.11 is the pre-Alembic
-(legacy) path, v0.4.0 the first Alembic-managed one. What the upgrade must log, and which
-pre-migration backup it must write, follow from the start's revision and the image's head
-(:func:`expected_upgrade`).
+(legacy) path, v0.4.0 the first Alembic-managed one, v0.5.0 the first past spec 018's
+applicability migration. What the upgrade must log, which pre-migration backup it must write,
+and whether it adds the applicability announcement row, follow from the start's revision and
+the image's head (:func:`expected_upgrade`).
 
 Requires Docker. Standard library only. Every container publishes on 127.0.0.1 only and every
 container and volume it creates is removed at the end. Writes ``rehearsal-report.json``,
@@ -232,8 +233,9 @@ class Rehearsal:
 
     def previous_env(self, **extra: str) -> dict[str, str]:
         # The canonical selector plus what the starting release itself reads: v0.3.11 reads only
-        # the legacy HANGAR_FORWARD_AUTH (the canonical one is harmless to it); v0.4.0 reads the
-        # canonical one and would refuse a disagreeing legacy one (deploy/upgrade-starts.json).
+        # the legacy HANGAR_FORWARD_AUTH (the canonical one is harmless to it); v0.4.0 and later
+        # read the canonical one and would refuse a disagreeing legacy one
+        # (deploy/upgrade-starts.json).
         return self.new_env(**{**self.start.env, **extra})
 
     def run(self, suffix: str, image: str, volume: str, env: dict[str, str]) -> str:

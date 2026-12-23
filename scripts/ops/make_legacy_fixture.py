@@ -5,7 +5,7 @@ The hermetic upgrade tests start from these dumps, so each must be what that rel
 writes, not a hand-built approximation. This script imports a release's backend source from a
 checkout of its tag, boots it in-process (demo seed on, its own schema setup), seeds the same
 representative state the CI rehearsal seeds (``seeding.py``), stops it, enriches the cached
-snapshots, and dumps the database as SQL. Two starting points are kept:
+snapshots, and dumps the database as SQL. Three starting points are kept:
 
 * ``v0.3.11`` — the last pre-Alembic (legacy) release:
 
@@ -19,10 +19,18 @@ snapshots, and dumps the database as SQL. Two starting points are kept:
       python scripts/ops/make_legacy_fixture.py --release v0.4.0 \\
           --previous-src /tmp/v040/backend/src --out backend/tests/fixtures/v0_4_0_seeded.sql
 
+* ``v0.5.0`` — the first release past spec 018's applicability migration (stamped at it):
+
+      git worktree add --detach /tmp/v050 v0.5.0
+      python scripts/ops/make_legacy_fixture.py --release v0.5.0 \\
+          --previous-src /tmp/v050/backend/src --out backend/tests/fixtures/v0_5_0_seeded.sql
+
 Run it with the backend's virtualenv (each release's dependencies are a subset of the current
-lockfile's). The key is a fixture passphrase (Hangar folds it into a Fernet key), never a real
-secret. The generator refuses a dump whose schema state is not the release's own (a legacy
-release that wrote an Alembic stamp, or a managed release stamped at another revision).
+lockfile's). Wall-clock timestamps, Fernet ciphertexts and set ordering differ between runs;
+the rows, revision and schema do not. The key is a fixture passphrase (Hangar folds it into a
+Fernet key), never a real secret. The generator refuses a dump whose schema state is not the
+release's own (a legacy release that wrote an Alembic stamp, or a managed release stamped at
+another revision).
 """
 
 from __future__ import annotations

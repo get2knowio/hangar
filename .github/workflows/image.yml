@@ -127,9 +127,9 @@ jobs:
     # it up, upgrade to this image twice, interrupt a migration, make the database unavailable,
     # start with the wrong key, restore into a clean isolated instance and roll back with the
     # pre-upgrade backup. It runs once per starting release in deploy/upgrade-starts.json and
-    # per platform: v0.3.11 (pre-Alembic, the legacy reconcile) and v0.4.0 (the first
-    # Alembic-managed release). Every container publishes on 127.0.0.1 only and contacts no
-    # provider.
+    # per platform: v0.3.11 (pre-Alembic, the legacy reconcile), v0.4.0 (the first
+    # Alembic-managed release) and v0.5.0 (the first past spec 018's migration). Every
+    # container publishes on 127.0.0.1 only and contacts no provider.
     name: Upgrade & recovery rehearsal from ${{ matrix.from }} (${{ matrix.start }}, ${{ matrix.platform }})
     needs: platforms
     runs-on: ${{ matrix.runner }}
