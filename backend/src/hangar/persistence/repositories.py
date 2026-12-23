@@ -448,7 +448,7 @@ def overlay_state(state: str, *, is_demo: bool) -> RemediationState | None:
     return None
 
 
-def _demo_ids_stmt() -> Select[tuple[str]]:
+def _demo_ids_stmt() -> Select[str]:
     return select(ConnectionRow.id).where(ConnectionRow.is_demo.is_(True))
 
 
