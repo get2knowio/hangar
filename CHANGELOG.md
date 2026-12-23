@@ -24,8 +24,12 @@ _Changes landing on `main` that have not yet been released._
 - CI: actions/setup-node v7.2.0, actions/setup-python v7.1.0,
   actions/dependency-review-action v5.0.1 and amannn/action-semantic-pull-request v6.1.4,
   pinned by commit SHA in every workflow that uses them.
-- Not taken: @testing-library/jest-dom 8, which supports only vitest 5 (the suite runs on
-  vitest 4), and the Python 3.15 base image (#249).
+- Frontend tests: vitest 5.1.2 (from 4.1.12) and @testing-library/jest-dom 8.0.0, which
+  supports only vitest 5 (#291). The test setup now imports `@testing-library/jest-dom/vitest`,
+  because vitest 5 no longer reads matcher types from the global `jest.Matchers` that the bare
+  entry declares. Vitest 5 also clears mock call history before every test by default; the
+  suite already reset its mocks per test, so all 153 tests pass unchanged.
+- Not taken: the Python 3.15 base image (#249).
 
 ### CI — upgrades are rehearsed from v0.5.0 too (spec 007)
 
