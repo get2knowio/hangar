@@ -21,7 +21,8 @@ Nothing here contacts a real provider: the live connection points at an unroutab
 (``*.invalid``) with a fake token, so its credential can be decrypted but never used.
 
 :func:`load_starts` reads ``deploy/upgrade-starts.json``, the releases an upgrade is rehearsed
-from (v0.3.11, the last pre-Alembic release, and v0.4.0, the first Alembic-managed one).
+from (v0.3.11, the last pre-Alembic release; v0.4.0, the first Alembic-managed one; and v0.5.0,
+the first past spec 018's applicability migration).
 """
 
 from __future__ import annotations

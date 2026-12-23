@@ -12,6 +12,24 @@ is the human-readable summary going forward.
 
 _Changes landing on `main` that have not yet been released._
 
+### CI — upgrades are rehearsed from v0.5.0 too (spec 007)
+
+- `deploy/upgrade-starts.json` adds v0.5.0
+  (`ghcr.io/get2knowio/hangar@sha256:fa44c1f653421dfbd3b012ad270832b790c1c73b343fb210928f0a93d9902e22`,
+  Alembic revision `f3b8d2a6c4e1`) as a third starting release beside v0.3.11 (pre-Alembic) and
+  v0.4.0. Every pull request's Image workflow, and the go/no-go rehearsal, now upgrade from each
+  of the three to the image under test, on each platform; the go/no-go record requires a passing
+  `recovery@v0.5.0` report.
+- While the packaged head is still v0.5.0's, the upgrade from it migrates nothing
+  (`schema.migrate.current`, no pre-migration backup) and adds no applicability announcement
+  row, which only an upgrade crossing spec 018's migration (from v0.3.11 or v0.4.0) writes. Its
+  read-only interrupted-migration scenario is recorded `not-applicable`, never a pass; the
+  v0.3.11 and v0.4.0 starts gate that fault.
+- New hermetic fixture `backend/tests/fixtures/v0_5_0_seeded.sql`, written by the real v0.5.0
+  code (`scripts/ops/make_legacy_fixture.py --release v0.5.0`), and tests for the upgrade from
+  it. `docs/operations/upgrade-rollback.md` lists all three starts; the note that upgrades from
+  v0.5.0 are not rehearsed is gone.
+
 ### Docs — 0.5.0 is the newest release
 
 - The README, SECURITY.md, the operator guide, the configuration reference, known limitations,

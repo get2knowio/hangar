@@ -21,6 +21,9 @@ python scripts/ops/make_legacy_fixture.py --release v0.3.11 --previous-src /tmp/
 git worktree add --detach /tmp/v040 v0.4.0
 python scripts/ops/make_legacy_fixture.py --release v0.4.0 --previous-src /tmp/v040/backend/src \
     --out backend/tests/fixtures/v0_4_0_seeded.sql
+git worktree add --detach /tmp/v050 v0.5.0
+python scripts/ops/make_legacy_fixture.py --release v0.5.0 --previous-src /tmp/v050/backend/src \
+    --out backend/tests/fixtures/v0_5_0_seeded.sql
 ```
 
 ## Packaged (CI, Docker)
@@ -35,6 +38,9 @@ python3 scripts/ops/rehearse.py --image hangar:rehearsal --from v0.3.11 \
 python3 scripts/ops/rehearse.py --image hangar:rehearsal --from v0.4.0 \
   --previous ghcr.io/get2knowio/hangar@sha256:ed89b5668749a6893bbd0f5cb6a56c7e12e04ad53ef8d51db3515f31d3f9e4c7 \
   --platform linux/amd64 --report-dir rehearsal-report-v0.4.0
+python3 scripts/ops/rehearse.py --image hangar:rehearsal --from v0.5.0 \
+  --previous ghcr.io/get2knowio/hangar@sha256:fa44c1f653421dfbd3b012ad270832b790c1c73b343fb210928f0a93d9902e22 \
+  --platform linux/amd64 --report-dir rehearsal-report-v0.5.0
 ```
 
 Download the `rehearsal-<release>-<platform>` artifact for `rehearsal-report.md` (timings, signals, counts).

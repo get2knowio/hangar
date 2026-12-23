@@ -249,8 +249,9 @@ def test_dockerfile_uses_only_locked_pinned_inputs() -> None:
 
 def test_pr_image_workflow_rehearses_upgrade_and_recovery() -> None:
     """Spec 007: the rehearsal runs on every pull request, per claimed platform AND per starting
-    release in deploy/upgrade-starts.json (v0.3.11 pre-Alembic, v0.4.0 Alembic-managed), on the
-    image built from the PR and each release pinned by digest, and keeps each report."""
+    release in deploy/upgrade-starts.json (v0.3.11 pre-Alembic, v0.4.0 and v0.5.0
+    Alembic-managed), on the image built from the PR and each release pinned by digest, and
+    keeps each report."""
     image = _load(WORKFLOWS / "image.yml")
     assert "pull_request" in image["on"]
     job = image["jobs"]["rehearsal"]
@@ -269,7 +270,7 @@ def test_pr_image_workflow_rehearses_upgrade_and_recovery() -> None:
     assert "for s in starts" in read and "for p in include" in read
     assert "sha256:" not in json.dumps(image["jobs"]["rehearsal"])
     starts = json.loads((REPO_ROOT / "deploy" / "upgrade-starts.json").read_text())["starts"]
-    assert [s["release"] for s in starts] == ["v0.3.11", "v0.4.0"]
+    assert [s["release"] for s in starts] == ["v0.3.11", "v0.4.0", "v0.5.0"]
     for s in starts:
         assert re.fullmatch(r"ghcr\.io/get2knowio/hangar@sha256:[0-9a-f]{64}", s["image"])
     builds = [s for s in job["steps"] if s.get("uses", "").startswith("docker/build-push-action@")]

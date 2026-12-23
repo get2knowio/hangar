@@ -4,7 +4,8 @@
 EXPECTS is pure and pinned here: which releases it starts from (``deploy/upgrade-starts.json``),
 the environment each previous image gets, and the upgrade each start must get from an image —
 the legacy reconcile from v0.3.11, an Alembic upgrade (or nothing, at the same head) from
-v0.4.0 — including that no expectation for the v0.3.11 path is looser than before.
+v0.4.0 and v0.5.0 — including that no expectation for the v0.3.11 path is looser than before,
+and that only a start before spec 018's migration expects its announcement row.
 """
 
 from __future__ import annotations
@@ -15,23 +16,27 @@ from pathlib import Path
 import pytest
 
 from hangar.persistence.db import _script_directory
-from tests.recovery_helpers import FIXTURE, FIXTURE_V0_4_0, REPO_ROOT, ops_module
+from tests.recovery_helpers import FIXTURE, FIXTURE_V0_4_0, FIXTURE_V0_5_0, REPO_ROOT, ops_module
 
 rehearse = ops_module("rehearse")
 seeding = rehearse.seeding
 HEAD = _script_directory().get_current_head()
 V0_3_11 = "ghcr.io/get2knowio/hangar@sha256:fd57a43e07e796d204d5b181ac712f8260f8ebbe464522b5a62708dc512c9c77"
 V0_4_0 = "ghcr.io/get2knowio/hangar@sha256:ed89b5668749a6893bbd0f5cb6a56c7e12e04ad53ef8d51db3515f31d3f9e4c7"
+V0_5_0 = "ghcr.io/get2knowio/hangar@sha256:fa44c1f653421dfbd3b012ad270832b790c1c73b343fb210928f0a93d9902e22"
 
 
-def test_ci_rehearses_from_the_legacy_and_the_first_managed_release() -> None:
+def test_ci_rehearses_from_the_legacy_and_both_managed_releases() -> None:
     starts = seeding.load_starts()
-    assert list(starts) == ["v0.3.11", "v0.4.0"]
-    legacy, managed = starts["v0.3.11"], starts["v0.4.0"]
+    assert list(starts) == ["v0.3.11", "v0.4.0", "v0.5.0"]
+    legacy, managed, latest = starts["v0.3.11"], starts["v0.4.0"], starts["v0.5.0"]
     assert (legacy.image, legacy.revision, legacy.legacy) == (V0_3_11, None, True)
     assert (managed.image, managed.revision, managed.legacy) == (V0_4_0, "e7f1a3c5b9d2", False)
+    assert (latest.image, latest.revision, latest.legacy) == (V0_5_0, "f3b8d2a6c4e1", False)
+    assert latest.env == managed.env == {}
     assert REPO_ROOT / legacy.fixture == FIXTURE
     assert REPO_ROOT / managed.fixture == FIXTURE_V0_4_0
+    assert REPO_ROOT / latest.fixture == FIXTURE_V0_5_0
 
 
 def _write(tmp_path: Path, starts: list[dict]) -> Path:
@@ -113,6 +118,19 @@ def test_an_upgrade_across_spec_018_expects_exactly_one_announcement_row() -> No
     assert rehearse.expected_upgrade("d4c1e8a7f3b6", "e7f1a3c5b9d2").announces == ()
 
 
+def test_only_a_start_before_spec_018_expects_the_announcement() -> None:
+    """v0.4.0 is before the applicability migration, so its upgrade must add the one row;
+    v0.5.0 stamps it, so its upgrade (a no-op today, a real one once the head moves) adds none."""
+    starts = seeding.load_starts()
+    future = "ffffffffffff"  # a later head: v0.5.0 then migrates, but still announces nothing
+    for head in (HEAD, future):
+        v040 = rehearse.expected_upgrade(starts["v0.4.0"].revision, head)
+        assert v040.announces == (("score_set_events", 1),), head
+        v050 = rehearse.expected_upgrade(starts["v0.5.0"].revision, head)
+        assert v050.announces == (), head
+    assert rehearse.expected_upgrade(starts["v0.5.0"].revision, future).migrates
+
+
 def _counting_driver(tmp_path: Path, baseline: dict[str, int], start: str | None):  # noqa: ANN202
     driver = _driver(tmp_path, "v0.4.0")
     driver.baseline = dict(baseline)
@@ -181,7 +199,10 @@ def test_each_previous_image_gets_the_access_selector_it_reads(tmp_path: Path) -
     managed = _driver(tmp_path, "v0.4.0")
     assert "HANGAR_FORWARD_AUTH" not in managed.previous_env()
     assert managed.previous_env(HANGAR_SEED_DEMO_DATA="true")["HANGAR_SEED_DEMO_DATA"] == "true"
-    for d in (legacy, managed):
+    latest = _driver(tmp_path, "v0.5.0")
+    assert "HANGAR_FORWARD_AUTH" not in latest.previous_env()
+    assert latest.previous_env()["HANGAR_ACCESS_MODE"] == "disabled"
+    for d in (legacy, managed, latest):
         d.tmp.rmdir()
 
 
@@ -214,6 +235,24 @@ def test_not_applicable_is_recorded_never_a_pass(tmp_path: Path) -> None:
     driver.tmp.rmdir()
 
 
+def test_the_v0_5_0_start_at_this_head_has_no_migration_to_interrupt(tmp_path: Path) -> None:
+    """Today's head is v0.5.0's, so its rehearsal records the read-only interrupted migration
+    not-applicable (the v0.3.11 and v0.4.0 starts migrate, and gate it)."""
+    driver = _driver(tmp_path, "v0.5.0")
+    driver.head = HEAD
+    driver.plan = rehearse.expected_upgrade(driver.start.revision, driver.head)
+    if HEAD != driver.start.revision:
+        assert driver.plan.migrates  # the head has moved: the scenario now gates from v0.5.0
+    else:
+        assert driver.scenario("interrupted-migration-readonly", driver.interrupted_readonly)
+        assert driver.scenarios[-1]["result"] == "not-applicable"
+        assert not rehearse.expected_upgrade(driver.start.revision, HEAD).migrates
+    for release in ("v0.3.11", "v0.4.0"):
+        start = seeding.load_starts()[release]
+        assert rehearse.expected_upgrade(start.revision, HEAD).migrates, release
+    driver.tmp.rmdir()
+
+
 def test_the_report_names_its_start(tmp_path: Path) -> None:
     driver = _driver(tmp_path, "v0.4.0")
     driver.report.mkdir(parents=True)
@@ -227,7 +266,7 @@ def test_the_report_names_its_start(tmp_path: Path) -> None:
     driver.tmp.rmdir()
 
 
-@pytest.mark.parametrize("release", ["v0.3.11", "v0.4.0"])
+@pytest.mark.parametrize("release", ["v0.3.11", "v0.4.0", "v0.5.0"])
 def test_the_pre_upgrade_backup_is_compared_without_alembic_bookkeeping(
     tmp_path: Path, release: str, monkeypatch: pytest.MonkeyPatch
 ) -> None:

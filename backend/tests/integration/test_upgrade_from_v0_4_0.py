@@ -103,6 +103,10 @@ def test_upgrade_plan_follows_the_head() -> None:
             "schema.migrate.upgrade",
             "schema.migrate.complete",
         )
+        # v0.4.0 predates spec 018's migration, so crossing it adds its one announcement row
+        # (a v0.5.0 start, already past it, adds none: test_upgrade_from_v0_5_0.py).
+        assert V0_4_0_REVISION in rehearse.PRE_ANNOUNCEMENT_REVISIONS
+        assert PLAN.announces == (("score_set_events", 1),)
 
 
 def test_upgrade_preserves_every_seeded_item(

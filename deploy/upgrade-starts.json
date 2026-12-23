@@ -14,6 +14,13 @@
       "revision": "e7f1a3c5b9d2",
       "env": {},
       "fixture": "backend/tests/fixtures/v0_4_0_seeded.sql"
+    },
+    {
+      "release": "v0.5.0",
+      "image": "ghcr.io/get2knowio/hangar@sha256:fa44c1f653421dfbd3b012ad270832b790c1c73b343fb210928f0a93d9902e22",
+      "revision": "f3b8d2a6c4e1",
+      "env": {},
+      "fixture": "backend/tests/fixtures/v0_5_0_seeded.sql"
     }
   ]
 }
