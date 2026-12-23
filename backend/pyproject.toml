@@ -16,7 +16,7 @@ dependencies = [
     "cryptography>=50.0.1",
     "structlog>=24.4",
     "httpx>=0.27",
-    "authlib>=1.9.1",
+    "authlib>=1.9.12",
     "itsdangerous>=2.2",
     # The MCP server at /mcp (spec 016; MIT-licensed official SDK). Pinned to the 1.x line: 2.x
     # pulls in httpx2, which authlib (the OIDC client) prefers when importable, changing the
