@@ -52,7 +52,7 @@ def upgrade() -> None:
     op.add_column("repos", sa.Column("applicability_overrides", sa.JSON(), nullable=True))
     bind = op.get_bind()
     has_policy = bind.execute(sa.text("SELECT count(*) FROM policy")).scalar_one() > 0
-    already = bind.execute(
+    already: int = bind.execute(
         sa.text("SELECT count(*) FROM score_set_events WHERE annotation = :a").bindparams(
             a=ANNOUNCEMENT
         )

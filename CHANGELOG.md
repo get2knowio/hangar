@@ -12,6 +12,21 @@ is the human-readable summary going forward.
 
 _Changes landing on `main` that have not yet been released._
 
+### Dependencies — the open Dependabot updates, batched
+
+- Backend: SQLAlchemy 2.1.10 (from 2.0.54; the floor is now `>=2.1.10`) and authlib 1.9.12.
+  SQLAlchemy 2.1 types `Select` by its column types rather than a tuple, and its untyped
+  `text()` results no longer infer a type, so two type annotations change (a statement helper
+  and a migration's count). Runtime code is unchanged; the full backend suite passes on 2.1.
+- Frontend: react and react-dom 19.3.1, @types/react 19.3.4, jsdom 31.0.1 (test environment),
+  and the dev group (Playwright 1.66.0, Tailwind CSS 4.3.5, @vitejs/plugin-react 6.3.1,
+  eslint-plugin-react-refresh 0.5.8, globals 17.15.0, Prettier 3.10.3).
+- CI: actions/setup-node v7.2.0, actions/setup-python v7.1.0,
+  actions/dependency-review-action v5.0.1 and amannn/action-semantic-pull-request v6.1.4,
+  pinned by commit SHA in every workflow that uses them.
+- Not taken: @testing-library/jest-dom 8, which supports only vitest 5 (the suite runs on
+  vitest 4), and the Python 3.15 base image (#249).
+
 ### CI — upgrades are rehearsed from v0.5.0 too (spec 007)
 
 - `deploy/upgrade-starts.json` adds v0.5.0
