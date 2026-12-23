@@ -12,6 +12,8 @@ is the human-readable summary going forward.
 
 _Changes landing on `main` that have not yet been released._
 
+## [0.5.0] - 2026-12-23
+
 ### Added — checks that do not apply to a repository leave its score (spec 018)
 
 - Seven checks now count only where they apply, decided from repository facts each sync
@@ -527,6 +529,7 @@ every problem at startup and exits; fix the listed variables and restart.
 
 ## Released
 
+- **0.5.0** – 2026-12-23 – check applicability (spec 018), lockfile for Go/Ruby/PHP/Pipenv, no-CI repositories fail `ci_workflow_green`, credential rejections on remediation writes, upgrade rehearsal from 0.4.0
 - **0.4.0** – 2026-12-22 – access boundary, agent access over MCP at `/mcp`, verified remediation, least-privilege first connection, first-run journey, operator docs, go/no-go rehearsal (specs 003–017), catalog versions and preview checks (#263)
 - **0.3.11** – 2026-07-07
 - **0.3.10** – 2026-07-07 – auto-refresh a connection after connect / repo-select
