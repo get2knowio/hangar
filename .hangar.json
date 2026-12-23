@@ -4,6 +4,10 @@
     {
       "check": "lockfile",
       "reason": "Monorepo: lockfiles are committed per-package (backend/uv.lock, frontend/package-lock.json), not at the repo root where the root-only lockfile check looks."
+    },
+    {
+      "check": "release_please",
+      "reason": "Releases are cut by a signed, gated, tag-triggered pipeline (.github/workflows/release.yml: build, test, scan, smoke, sign, attest, promote), with the version checked in pyproject.toml and package.json and the changelog kept by hand (CHANGELOG.md). release-please was tried in July 2026 and not adopted. Decided in #62."
     }
   ]
 }
