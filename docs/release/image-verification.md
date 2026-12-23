@@ -49,7 +49,7 @@ for issue #202, where an older build finishing last left `latest`, `0` and `0.3`
 ## Verify an image
 
 Each release's `release-record.md` prints these commands with the values filled in. Replace
-`<tag>` (for example `v0.4.0`) and `<digest>` (the index digest, `sha256:…`).
+`<tag>` (for example `v0.5.0`) and `<digest>` (the index digest, `sha256:…`).
 
 ```bash
 IMAGE=ghcr.io/get2knowio/hangar
@@ -129,8 +129,9 @@ once the release that used them is published; nothing points at them.
 
 Before this pipeline, `latest`, `0` and `0.3` were left on `0.3.6`
 (`sha256:44449ec0…`) while the newest release was `0.3.11` (`sha256:fd57a43e…`). The first
-release through the pipeline, 0.4.0 (2026-12-22), repaired them: `latest`, `0` and `0.4` now
-point at 0.4.0 and `0.3` at 0.3.11 (ledger claim `REL-TAGS`). If an alias ever drifts again,
+release through the pipeline, 0.4.0 (2026-12-22), repaired them, and 0.5.0 (2026-12-23) moved
+them on in one publish: `latest`, `0` and `0.5` now point at 0.5.0, `0.4` at 0.4.0 and `0.3` at
+0.3.11 (ledger claim `REL-TAGS`). If an alias ever drifts again,
 either of these fixes it:
 
 - **Cut the next release** through the new pipeline. Its `publish` recomputes every alias from
