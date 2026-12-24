@@ -505,6 +505,13 @@ def _traits(
         org = previous.traits[RepoTrait.org_owned]
     else:
         org = facts.org_owned(None, owner)
+    if isinstance(repo_data, dict):
+        public = facts.public(_visibility(repo_data))
+    elif previous is not None and previous.traits and RepoTrait.public in previous.traits:
+        # A 304: the repository body is unchanged, so is its visibility.
+        public = previous.traits[RepoTrait.public]
+    else:
+        public = facts.public(None)
     if can_files:
         docker = facts.dockerfile(signals.dockerfile, revision)
         workflows = facts.workflows(files.workflows_state, revision, _WORKFLOW_DIR)
@@ -521,7 +528,20 @@ def _traits(
         releases_fact=facts.releases(signals.release),
         manifest_fact=manifest,
         org_fact=org,
+        public_fact=public,
     )
+
+
+def _visibility(repo_data: dict) -> str | None:
+    """``public`` / ``private`` / ``internal`` from the repository body: its ``visibility``
+    field, else its ``private`` flag; None when it says neither."""
+    visibility = repo_data.get("visibility")
+    if visibility in ("public", "private", "internal"):
+        return str(visibility)
+    private = repo_data.get("private")
+    if isinstance(private, bool):
+        return "private" if private else "public"
+    return None
 
 
 def _license_spdx(repo_data: Any) -> str | None:
@@ -980,6 +1000,30 @@ async def _dynamic_checks(
             _unknown(UnknownReason.undeterminable, "dependabot_alerts")
         # _NO_CONTENT (204) → alerts enabled → passing (no entry)
 
+    async def _private_vulnerability_reporting_group() -> None:
+        # 200 {"enabled": bool}: true → pass, false → fail. A refusal (403) is the grant, not
+        # the setting → unknown (missing_permission); a 404 (repository not resolvable on this
+        # endpoint) or any other answer → unknown (undeterminable), never a guess. Read on every
+        # repository, private ones included: there the check is not applicable unless an
+        # operator opts the repository in, and then this read is what it is decided on.
+        evaluated.add("private_vulnerability_reporting")
+        if not can_settings:
+            _unknown(UnknownReason.missing_permission, "private_vulnerability_reporting")
+            return
+        pvr = await cached(
+            gh,
+            connection.id,
+            f"/repos/{owner}/{repo_ref}/private-vulnerability-reporting",
+            project=_project_keys("enabled"),
+        )
+        if isinstance(pvr, dict) and isinstance(pvr.get("enabled"), bool):
+            if not pvr["enabled"]:
+                fails.append("private_vulnerability_reporting")
+        elif pvr is _FORBIDDEN:
+            _unknown(UnknownReason.missing_permission, "private_vulnerability_reporting")
+        else:
+            _unknown(UnknownReason.undeterminable, "private_vulnerability_reporting")
+
     async def _security_updates_group() -> None:
         # automated-security-fixes returns 200 {"enabled": bool, "paused": bool}. A *paused*
         # config is not raising fix PRs either, so it fails alongside an outright-disabled
@@ -1058,6 +1102,7 @@ async def _dynamic_checks(
         _dependabot_alerts_group(),
         _security_updates_group(),
         _dependency_graph_group(),
+        _private_vulnerability_reporting_group(),
     )
 
     # Combine the multi-read checks once, after the gather (race-free): sbom passes on a
@@ -1814,6 +1859,11 @@ OBSERVATIONS: dict[str, CheckObservation] = {
         _ALERTS,
         _NO_ALERTS,
     ),
+    "private_vulnerability_reporting": CheckObservation(
+        "`GET /repos/{o}/{r}/private-vulnerability-reporting`: `enabled` true → pass, false → fail. Not applicable when the repo body says the repository is private or internal",
+        _SETTINGS,
+        "unknown (missing_permission) without settings reads or on a 403; undeterminable on a 404 or any other response",
+    ),
     "dependency_graph": CheckObservation(
         "`GET /repos/{o}/{r}/dependency-graph/compare/{head}...{head}` (the call the dependency-review action makes): 200 → pass; 403 naming the dependency graph on a public, non-fork repo → fail",
         _FILES,
@@ -1835,7 +1885,7 @@ OBSERVATIONS: dict[str, CheckObservation] = {
         _NO_FILES,
     ),
     "dep_review": CheckObservation(
-        "`.github/workflows/*` reference `actions/dependency-review-action`. Workflow presence only: whether the dependency graph it needs is enabled is the `dependency_graph` check",
+        "`.github/workflows/*` reference `actions/dependency-review-action`. Workflow presence only: whether the dependency graph it needs is enabled is the `dependency_graph` check. Not applicable when the repo body says the repository is private or internal",
         _FILES,
         _NO_WORKFLOWS,
     ),
@@ -1920,7 +1970,7 @@ OBSERVATIONS: dict[str, CheckObservation] = {
         _NO_FILES,
     ),
     "secret_scanning": CheckObservation(
-        "Repo metadata `security_and_analysis`: secret scanning AND push protection `enabled`",
+        "Repo metadata `security_and_analysis`: secret scanning AND push protection `enabled`. Not applicable when the repo body says the repository is private or internal",
         None,
         "unknown (missing_permission) when `security_and_analysis` is omitted (non-admin token, some plans)",
     ),

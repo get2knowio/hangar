@@ -12,6 +12,32 @@ is the human-readable summary going forward.
 
 _Changes landing on `main` that have not yet been released._
 
+### Checks — private vulnerability reporting; paid features count only on public repositories (catalog v3)
+
+- New check `private_vulnerability_reporting` ("Private vulnerability reporting enabled",
+  Security, settings tier). GitHub: `GET /repos/{o}/{r}/private-vulnerability-reporting` with the
+  settings grant — `enabled: true` passes, `false` fails; a 403 is `unknown` (missing
+  permission), a 404 or any other answer `unknown` (undeterminable). With `write_settings` the fix
+  previews the current value, turns it on (`PUT`) and reads it back; otherwise it is a deep link
+  to the repository's security settings. Gitea: `unknown` (unavailable). It arrives in
+  **catalog version 3** and so starts in **preview**: shown, scored nowhere until accepted.
+- New repository fact `public` (from the repository body Hangar already reads; `internal`
+  counts as not public). `secret_scanning` and `dep_review` now apply to **public repositories
+  only** — on a private one their feature is a paid add-on — and `private_vulnerability_reporting`
+  exists only on public repositories. A private repository is `not_applicable` on all three; opt
+  one in with an *applies* override, under which the check is evaluated normally (a fact that
+  only scopes a check, unlike one naming what it inspects, no longer turns an override's pass
+  into `override_without_subject`). See [Public vs private
+  repositories](docs/scoring.md#public-vs-private-repositories).
+- **Scores move for private repositories** that were scored on secret scanning or the
+  dependency-review workflow. Migration `c6d2a8e4f1b7` (the new head) writes one install-wide
+  score-history entry naming the change on an install that has a policy, as spec 018's did; an
+  upgrade from v0.3.11 or v0.4.0 now adds two such entries, one from v0.5.0 adds one. Snapshots
+  stored before the upgrade have no `public` fact, so those three checks read `unknown`
+  (`applicability_undetermined`) until the next sync.
+- One more conditional read per repository per poll (the typical shape: 18 requests on a first
+  read, 14 on an unchanged repository, still 1 quota-consuming).
+
 ### Dependencies — the open Dependabot updates, batched
 
 - Backend: SQLAlchemy 2.1.10 (from 2.0.54; the floor is now `>=2.1.10`) and authlib 1.9.12.

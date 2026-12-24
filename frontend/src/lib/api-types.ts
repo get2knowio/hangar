@@ -4019,7 +4019,7 @@ export interface components {
          *     domain says what each fact means, an adapter says how it was observed (Constitution I).
          * @enum {string}
          */
-        RepoTrait: "has_dockerfile" | "has_workflows" | "publishes_releases" | "package_manifest" | "org_owned";
+        RepoTrait: "has_dockerfile" | "has_workflows" | "publishes_releases" | "package_manifest" | "org_owned" | "public";
         ResolveBody: {
             remote_url: string;
             /** @default null */

@@ -12,7 +12,11 @@ dependency-graph-enabled (#110). Those 33 are catalog **version 1**.
 The catalog is versioned (issue #263). Each check records the version it was introduced in;
 a stored policy records the version it was last reviewed against, and a check the policy has
 no entry for is in **preview**: evaluated and shown, scored nowhere until an operator accepts
-it. Version 2 adds ``readme_badges`` (34 checks, 1 in preview on every install).
+it. Version 2 adds ``readme_badges`` (34 checks, 1 in preview on every install). Version 3
+adds ``private_vulnerability_reporting`` (35 checks, 2 in preview on an install whose policy
+predates both) and makes ``secret_scanning`` and ``dep_review`` public-only: their feature is a
+paid add-on on private repositories, so there they are ``not_applicable`` unless an operator
+opts the repository in with an *applies* override.
 
 Detection (which repos pass/fail/unknown) is performed by the provider adapters, which
 populate ``Repo.fails`` / ``Repo.unknowns`` from read-only interrogation; a check that

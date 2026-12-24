@@ -28,6 +28,7 @@ from typing import NamedTuple
 from hangar.domain.applicability import AWAITING_REEVALUATION, decide_for, derive_for
 from hangar.domain.checks import BASELINE_CATALOG_VERSION, CATALOG, CATALOG_VERSION, all_checks
 from hangar.domain.models import (
+    TRAITS,
     Applicability,
     ApplicabilityDecision,
     ApplicabilitySource,
@@ -239,8 +240,15 @@ def _override_pass_withheld(
     did not happen — either way the pass is vacuous, so the finding is ``unknown``
     (``override_without_subject`` / ``applicability_undetermined``), never a ``verified_pass``
     (Constitution VIII). A recorded fail or detector unknown is evidence and stands.
+
+    A rule whose facts only *scope* the check (``TraitInfo.names_subject`` false — e.g. whether
+    the repository is public) withholds nothing: the subject the check inspects is still there,
+    so under an *applies* override the detector's own result stands, as on any repository.
     """
     if applicability.source is not ApplicabilitySource.operator:
+        return None
+    rule = applicability.rule
+    if rule is not None and not any(TRAITS[t].names_subject for t in rule.any_of):
         return None
     derived = derive_for(repo, check_id).decision
     if derived is ApplicabilityDecision.not_applicable:

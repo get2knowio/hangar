@@ -34,7 +34,7 @@ from hangar.persistence.db import (
 )
 from tests.recovery_helpers import columns, load_fixture, revision, table_counts, use_database
 
-HEAD = "f3b8d2a6c4e1"
+HEAD = "c6d2a8e4f1b7"
 PRE_RENAME = "b7c8d9e0f1a2"  # down_revision of the dependabot_prs -> bot_prs rename
 
 

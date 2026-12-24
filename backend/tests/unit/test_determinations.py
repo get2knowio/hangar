@@ -9,6 +9,8 @@ from __future__ import annotations
 
 from datetime import UTC, datetime
 
+import pytest
+
 from hangar.domain.checks import CATALOG, all_checks
 from hangar.domain.models import (
     ApplicabilityOverride,
@@ -477,6 +479,62 @@ def test_override_applies_passes_when_the_subject_is_there() -> None:
         traits=ALL_FACTS, applicability_overrides={"license": _override("not_applicable")}
     )
     assert determination(universal, "readme") == (Determination.verified_pass, None)
+
+
+@pytest.mark.parametrize("check_id", ["secret_scanning", "dep_review"])
+def test_a_private_repo_is_not_scored_on_a_paid_feature_by_default(check_id: str) -> None:
+    """Catalog v3: on a private repository the feature is a paid add-on, so leaving it off is
+    not a failure — the check is not applicable, a failed read or not."""
+    failing = _repo(fails=[check_id], traits=_no("public"))
+    assert determination(failing, check_id) == (Determination.not_applicable, None)
+    public = _repo(fails=[check_id], traits=ALL_FACTS)
+    assert determination(public, check_id) == (Determination.fail, None)
+    undetermined = _repo(fails=[check_id], traits=_undetermined("public"))
+    assert determination(undetermined, check_id) == (
+        Determination.unknown,
+        UnknownReason.applicability_undetermined,
+    )
+
+
+@pytest.mark.parametrize(
+    "check_id", ["secret_scanning", "dep_review", "private_vulnerability_reporting"]
+)
+def test_an_applies_override_on_a_private_repo_evaluates_the_check_normally(check_id: str) -> None:
+    """``public`` scopes the check, it names no subject: the repository is still there to read,
+    so an operator who pays for the feature opts a private repository in and gets the detector's
+    own result — a pass is a pass, a fail a fail — never ``override_without_subject``."""
+    opted_in = {check_id: _override("applies", "We pay for Advanced Security")}
+    passing = _repo(traits=_no("public"), applicability_overrides=opted_in)
+    assert determination(passing, check_id) == (Determination.verified_pass, None)
+    failing = passing.model_copy(update={"fails": [check_id]})
+    assert determination(failing, check_id) == (Determination.fail, None)
+    # Visibility unread: the override still decides, and the detector's result still stands.
+    unread = _repo(traits=_undetermined("public"), applicability_overrides=opted_in)
+    assert determination(unread, check_id) == (Determination.verified_pass, None)
+    # A detector unknown stays an unknown with its own reason.
+    refused = passing.model_copy(
+        update={
+            "unknowns": [check_id],
+            "unknown_reasons": {check_id: UnknownReason.missing_permission},
+        }
+    )
+    assert determination(refused, check_id) == (
+        Determination.unknown,
+        UnknownReason.missing_permission,
+    )
+
+
+def test_a_subject_naming_fact_still_withholds_a_pass_beside_the_scoping_one() -> None:
+    """The distinction is per fact: ``pinned_deps`` on a private repository with no Dockerfile
+    keeps ``override_without_subject`` — only the scoping fact relaxed."""
+    repo = _repo(
+        traits=all_facts(True, has_dockerfile=False, public=False),
+        applicability_overrides={"pinned_deps": _override("applies")},
+    )
+    assert determination(repo, "pinned_deps") == (
+        Determination.unknown,
+        UnknownReason.override_without_subject,
+    )
 
 
 def test_override_not_applicable_excludes_and_suppression_still_wins() -> None:

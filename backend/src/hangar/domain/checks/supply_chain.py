@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from hangar.domain.models import ApplicabilityRule, Check, RemediationTier, RepoTrait
 
-from ._caps import caps_for_tier
+from ._caps import PUBLIC_ONLY_PAID, caps_for_tier
 
 _G = "Supply chain"
 
@@ -82,6 +82,9 @@ CHECKS: list[Check] = [
             'needs is enabled is the separate "Dependency graph enabled" check'
         ),
         doc_url="https://github.com/actions/dependency-review-action",
+        # The action is free on public repositories; on a private one it needs a paid
+        # code-security add-on (catalog v3).
+        applies_when=PUBLIC_ONLY_PAID,
     ),
     Check(
         # The feature `dep_review`'s action needs (#110): a repo can pass `dep_review` and

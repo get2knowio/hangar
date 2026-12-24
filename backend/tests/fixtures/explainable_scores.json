@@ -1,5 +1,5 @@
 {
- "_about": "Spec 004 shared fixture. Inputs are provider snapshots as adapters would store them; `expected` is calculated BY HAND (see specs/004-explainable-scores/research.md), never by the code under test. Default policy: all 33 catalog checks enabled. Score = round(numerator / denominator * 100); coverage = round((denominator - unknown) / denominator * 100); fleet = round(mean of measured repos' scores). Spec 009: the gh-acme/api cooldown remediation is a LIVE merged PR not yet re-verified, so it counts as its snapshot (fail), never remediated; gh-acme/api = 26/31 = 83.87 -> 84. #110: dependency_graph passes on gh-acme/api, FAILS on gh-labs/api while its dep_review passes (the state the workflow-presence check misses), is unavailable on Gitea and missing_permission on gh-labs/locked; gh-labs/api = 26/33 = 78.79 -> 79, gitea-home/infra = 19/33 = 57.58 -> 58 (coverage 23/33 = 69.7 -> 70); fleet (84+79+58)/3 = 73.67 -> 74, clear (>= 85) = 0. Spec 018 (applicability, hand-calculated): gh-acme/api has no Dockerfile and publishes no releases, so pinned_deps and release_health do not apply (their passes leave numerator AND denominator) while signed_releases stays suppressed (suppression wins): 24/29 = 82.76 -> 83, coverage 28/29 = 96.55 -> 97. gh-labs/api's workflow listing was refused, so whether actions_pinned_sha and dangerous_workflow apply is undetermined: both stay in the denominator as unknown (applicability_undetermined), never a pass: 24/33 = 72.73 -> 73, coverage 28/33 = 84.85 -> 85. gitea-home/infra has no Dockerfile and no releases, so pinned_deps, release_health and signed_releases do not apply; its owner type is unavailable, so two_fa keeps the detector's own unknown reason (unavailable): 16/30 = 53.33 -> 53, coverage 20/30 = 66.67 -> 67. gitea-home/sandbox stays all_suppressed (suppression wins over not-applicable); gh-labs/locked keeps missing_permission everywhere. Fleet (83+73+53)/3 = 69.67 -> 70.",
+ "_about": "Spec 004 shared fixture. Inputs are provider snapshots as adapters would store them; `expected` is calculated BY HAND (see specs/004-explainable-scores/research.md), never by the code under test. Default policy: all 33 catalog checks enabled. Score = round(numerator / denominator * 100); coverage = round((denominator - unknown) / denominator * 100); fleet = round(mean of measured repos' scores). Spec 009: the gh-acme/api cooldown remediation is a LIVE merged PR not yet re-verified, so it counts as its snapshot (fail), never remediated; gh-acme/api = 26/31 = 83.87 -> 84. #110: dependency_graph passes on gh-acme/api, FAILS on gh-labs/api while its dep_review passes (the state the workflow-presence check misses), is unavailable on Gitea and missing_permission on gh-labs/locked; gh-labs/api = 26/33 = 78.79 -> 79, gitea-home/infra = 19/33 = 57.58 -> 58 (coverage 23/33 = 69.7 -> 70); fleet (84+79+58)/3 = 73.67 -> 74, clear (>= 85) = 0. Spec 018 (applicability, hand-calculated): gh-acme/api has no Dockerfile and publishes no releases, so pinned_deps and release_health do not apply (their passes leave numerator AND denominator) while signed_releases stays suppressed (suppression wins): 24/29 = 82.76 -> 83, coverage 28/29 = 96.55 -> 97. gh-labs/api's workflow listing was refused, so whether actions_pinned_sha and dangerous_workflow apply is undetermined: both stay in the denominator as unknown (applicability_undetermined), never a pass: 24/33 = 72.73 -> 73, coverage 28/33 = 84.85 -> 85. gitea-home/infra has no Dockerfile and no releases, so pinned_deps, release_health and signed_releases do not apply; its owner type is unavailable, so two_fa keeps the detector's own unknown reason (unavailable): 16/30 = 53.33 -> 53, coverage 20/30 = 66.67 -> 67. gitea-home/sandbox stays all_suppressed (suppression wins over not-applicable); gh-labs/locked keeps missing_permission everywhere. Fleet (83+73+53)/3 = 69.67 -> 70. Catalog v3 (public-only rules, hand-calculated): every repository reports itself public except gitea-home/infra, which is private, so secret_scanning (its detector's unknown, unavailable) and dep_review (a pass) do not apply there: 15/28 = 53.57 -> 54, coverage 19/28 = 67.86 -> 68. gh-labs/locked's visibility could not be read (missing_permission), so its public-only checks stay unknown; it is unmeasured either way. private_vulnerability_reporting (v3) is in preview on every repository and scored nowhere. Fleet (83+73+54)/3 = 70 -> 70.",
  "connections": [
   {
    "id": "gh-acme",
@@ -117,6 +117,11 @@
      "value": true,
      "evidence": "Owned by an organization",
      "reason": null
+    },
+    "public": {
+     "value": true,
+     "evidence": "The provider reports the repository public",
+     "reason": null
     }
    }
   },
@@ -196,6 +201,11 @@
     "org_owned": {
      "value": true,
      "evidence": "Owned by an organization",
+     "reason": null
+    },
+    "public": {
+     "value": true,
+     "evidence": "The provider reports the repository public",
      "reason": null
     }
    }
@@ -285,6 +295,11 @@
      "value": null,
      "evidence": "This Gitea version does not report the owner's type",
      "reason": "unavailable"
+    },
+    "public": {
+     "value": false,
+     "evidence": "The provider reports the repository private",
+     "reason": null
     }
    }
   },
@@ -402,6 +417,11 @@
      "value": null,
      "evidence": "This Gitea version does not report the owner's type",
      "reason": "unavailable"
+    },
+    "public": {
+     "value": true,
+     "evidence": "The provider reports the repository public",
+     "reason": null
     }
    }
   },
@@ -540,6 +560,11 @@
      "value": null,
      "reason": "missing_permission",
      "evidence": "The repository could not be read (missing permission)"
+    },
+    "public": {
+     "value": null,
+     "reason": "missing_permission",
+     "evidence": "The repository could not be read (missing permission)"
     }
    }
   }
@@ -613,24 +638,24 @@
    "gitea-home/infra": {
     "enabled": 33,
     "suppressed": 0,
-    "denominator": 30,
-    "verified_pass": 16,
+    "denominator": 28,
+    "verified_pass": 15,
     "remediated": 0,
     "pending": 0,
     "working": 0,
     "fail": 4,
-    "unknown": 10,
-    "numerator": 16,
-    "score_pct": 53,
-    "coverage_pct": 67,
+    "unknown": 9,
+    "numerator": 15,
+    "score_pct": 54,
+    "coverage_pct": 68,
     "measured": true,
     "unmeasured_reason": null,
     "unknown_by_reason": {
      "not_evaluated": 2,
-     "unavailable": 7,
+     "unavailable": 6,
      "undeterminable": 1
     },
-    "not_applicable": 3
+    "not_applicable": 5
    },
    "gitea-home/sandbox": {
     "enabled": 33,
@@ -793,6 +818,18 @@
     "two_fa": [
      "unknown",
      "unavailable"
+    ],
+    "secret_scanning": [
+     "not_applicable",
+     null
+    ],
+    "dep_review": [
+     "not_applicable",
+     null
+    ],
+    "private_vulnerability_reporting": [
+     "not_applicable",
+     null
     ]
    },
    "gitea-home/sandbox": {
@@ -813,7 +850,9 @@
    "release_health": 2,
    "signed_releases": 1,
    "two_fa": 0,
-   "actions_pinned_sha": 0
+   "actions_pinned_sha": 0,
+   "secret_scanning": 1,
+   "dep_review": 1
   }
  }
 }

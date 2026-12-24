@@ -376,7 +376,7 @@ check count; it never makes a pass of nothing: on a repository with no Dockerfil
 score: the UI shows `—` *not measured* with the reason `all_suppressed`, never 100%.
 
 Fleet compliance is the mean of the measured repositories' scores. Every number can be traced
-from the Overview to the finding and its catalog entry: [scoring.md](scoring.md). The 34 checks
+from the Overview to the finding and its catalog entry: [scoring.md](scoring.md). The 35 checks
 and what each provider observes: [checks.md](checks.md). A check added in a later catalog
 version starts in preview until you accept it into the score, for the whole install or for
 chosen repos: [scoring.md → Catalog versions and preview

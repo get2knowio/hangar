@@ -345,7 +345,14 @@ GH_TOKEN = "ghp_writes_SECRET_0123456789abcdef"
 
 @pytest.fixture
 def github(client: TestClient) -> Iterator[tuple[TestClient, FakeGitHub]]:
-    _run(_seed_github("acme", GH_TOKEN, ["api"], ["security_md", "dependabot_security_updates"]))
+    _run(
+        _seed_github(
+            "acme",
+            GH_TOKEN,
+            ["api"],
+            ["security_md", "dependabot_security_updates", "private_vulnerability_reporting"],
+        )
+    )
     fake = FakeGitHub(owner="acme", name="api")
     with respx.mock(base_url=GITHUB_API, assert_all_called=False) as mock:
         fake.install(mock)
@@ -358,7 +365,11 @@ def _gh_url(check: str, action: str) -> str:
 
 @pytest.mark.parametrize(
     ("check", "kind"),
-    [("security_md", "config_pr"), ("dependabot_security_updates", "settings_patch")],
+    [
+        ("security_md", "config_pr"),
+        ("dependabot_security_updates", "settings_patch"),
+        ("private_vulnerability_reporting", "settings_patch"),
+    ],
 )
 def test_github_a_401_on_a_write_is_a_rejected_credential(github, check: str, kind: str) -> None:
     client, fake = github
@@ -371,10 +382,12 @@ def test_github_a_401_on_a_write_is_a_rejected_credential(github, check: str, ki
     _assert_no_secret(r.text, tokens=(GH_TOKEN,))
     assert conn_service.credential_status(_run(_row("acme"))) == "rejected"
     assert [a for a, _ in _labels()] == ["system"]
-    assert not fake.alerts_on and not fake.security_updates_on
+    assert not fake.alerts_on and not fake.security_updates_on and not fake.pvr_on
 
 
-@pytest.mark.parametrize("check", ["security_md", "dependabot_security_updates"])
+@pytest.mark.parametrize(
+    "check", ["security_md", "dependabot_security_updates", "private_vulnerability_reporting"]
+)
 def test_github_a_401_on_a_preview_read_is_a_rejected_credential(github, check: str) -> None:
     """Including the settings read-back a settings preview makes: a refusal is not an
     unreadable setting (no plan is built on a guess)."""

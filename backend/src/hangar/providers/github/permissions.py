@@ -101,7 +101,8 @@ SIGNALS: tuple[SignalGrant, ...] = (
         signal="Repository administration",
         reads=(
             "GET …/branches/{default}/protection[/required_signatures], "
-            "…/actions/permissions/workflow, …/vulnerability-alerts, …/automated-security-fixes"
+            "…/actions/permissions/workflow, …/vulnerability-alerts, …/automated-security-fixes, "
+            "…/private-vulnerability-reporting"
         ),
         app="administration: read",
         fine_grained="Administration: read",
@@ -113,6 +114,7 @@ SIGNALS: tuple[SignalGrant, ...] = (
             "workflow_permissions",
             "dependabot_alerts",
             "dependabot_security_updates",
+            "private_vulnerability_reporting",
         ),
     ),
     SignalGrant(
@@ -185,7 +187,10 @@ WRITE_GRANTS: tuple[WriteGrant, ...] = (
     ),
     WriteGrant(
         capability=Capability.write_settings,
-        remediation="Settings fixes (turn on Dependabot alerts / security updates)",
+        remediation=(
+            "Settings fixes (turn on Dependabot alerts / security updates, private "
+            "vulnerability reporting)"
+        ),
         app=("administration: write",),
         fine_grained="Administration: read and write",
         classic="repo (as a repository admin)",

@@ -3070,6 +3070,7 @@ components:
       - publishes_releases
       - package_manifest
       - org_owned
+      - public
       type: string
     ResolveBody:
       properties:

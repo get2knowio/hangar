@@ -80,17 +80,22 @@ def test_upgrade_preserves_every_seeded_item(
         assert len(backups) == 1
         assert revision(backups[0]) is None and table_counts(backups[0]) == expected
         # Every legacy table keeps its rows; tables added since the release start empty —
-        # except the one announcement of the applicability rules (spec 018, research R9),
-        # written because this install has a policy.
+        # except the announcements of the rule changes the upgrade crosses (spec 018, research
+        # R9; catalog v3), written because this install has a policy.
         upgraded = app_counts(db)
         assert {t: upgraded[t] for t in expected} == expected
         assert {t: n for t, n in upgraded.items() if t not in expected and n} == {
-            "score_set_events": 1
+            "score_set_events": 2
         }
-        (announced,) = client.get("/api/v1/policy/history").json()["events"]
-        assert announced["actor"] == "hangar upgrade" and announced["scope"] == "install"
-        assert announced["added"] == [] and announced["removed"] == []
-        assert announced["annotation"].startswith("Applicability rules introduced: pinned_deps")
+        events = client.get("/api/v1/policy/history").json()["events"]
+        assert len(events) == 2
+        for announced in events:
+            assert announced["actor"] == "hangar upgrade" and announced["scope"] == "install"
+            assert announced["added"] == [] and announced["removed"] == []
+        assert sorted(e["annotation"].split(":", 1)[0] for e in events) == [
+            "Applicability rules introduced",
+            "Catalog v3",
+        ]
 
         # Snapshots taken before repository facts existed are not scored on a guess: they wait
         # for the next sync (spec 018), with no override. A live repo's facts await that sync; a

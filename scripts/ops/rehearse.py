@@ -9,8 +9,8 @@
 that release's pinned image. Each start is rehearsed separately: v0.3.11 is the pre-Alembic
 (legacy) path, v0.4.0 the first Alembic-managed one, v0.5.0 the first past spec 018's
 applicability migration. What the upgrade must log, which pre-migration backup it must write,
-and whether it adds the applicability announcement row, follow from the start's revision and
-the image's head (:func:`expected_upgrade`).
+and which announcement rows it adds (spec 018's, catalog v3's), follow from the start's revision
+and the image's head (:func:`expected_upgrade`).
 
 Requires Docker. Standard library only. Every container publishes on 127.0.0.1 only and every
 container and volume it creates is removed at the end. Writes ``rehearsal-report.json``,
@@ -112,11 +112,28 @@ PRE_ANNOUNCEMENT_REVISIONS = frozenset(
 )
 
 
+# Catalog v3's migration records one more entry the same way: secret_scanning and dep_review
+# became public-only and private_vulnerability_reporting was added. Every revision before it is
+# spec 018's set plus spec 018's own revision (pinned to the graph by the same test file).
+PUBLIC_ONLY_ANNOUNCING_REVISION = "c6d2a8e4f1b7"
+PRE_PUBLIC_ONLY_REVISIONS = PRE_ANNOUNCEMENT_REVISIONS | {ANNOUNCING_REVISION}
+
+# Every announcing migration with the revisions before it, oldest first.
+ANNOUNCEMENTS: tuple[tuple[str, frozenset[str]], ...] = (
+    (ANNOUNCING_REVISION, PRE_ANNOUNCEMENT_REVISIONS),
+    (PUBLIC_ONLY_ANNOUNCING_REVISION, PRE_PUBLIC_ONLY_REVISIONS),
+)
+
+
 def _announces(start_revision: str | None, head: str) -> tuple[tuple[str, int], ...]:
-    crosses = start_revision is None or start_revision in PRE_ANNOUNCEMENT_REVISIONS
-    if crosses and head not in PRE_ANNOUNCEMENT_REVISIONS:
-        return (("score_set_events", 1),)
-    return ()
+    """One score-history row per announcing migration the upgrade crosses: the start is before
+    it (or pre-Alembic) and the image's head is not."""
+    rows = sum(
+        1
+        for _revision, before in ANNOUNCEMENTS
+        if (start_revision is None or start_revision in before) and head not in before
+    )
+    return (("score_set_events", rows),) if rows else ()
 
 
 def expected_upgrade(start_revision: str | None, head: str) -> UpgradePlan:

@@ -109,25 +109,48 @@ def test_the_pre_announcement_revisions_are_exactly_the_ancestors_of_the_announc
     assert ancestors == set(rehearse.PRE_ANNOUNCEMENT_REVISIONS)
 
 
-def test_an_upgrade_across_spec_018_expects_exactly_one_announcement_row() -> None:
+def test_the_pre_public_only_revisions_are_exactly_the_ancestors_of_catalog_v3() -> None:
+    """Catalog v3's migration announces itself the same way; its list is pinned to the graph."""
+    script = _script_directory()
+    ancestors = {
+        r.revision
+        for r in script.iterate_revisions(rehearse.PUBLIC_ONLY_ANNOUNCING_REVISION, "base")
+        if r.revision != rehearse.PUBLIC_ONLY_ANNOUNCING_REVISION
+    }
+    assert ancestors == set(rehearse.PRE_PUBLIC_ONLY_REVISIONS)
+    assert [rev for rev, _ in rehearse.ANNOUNCEMENTS] == [
+        rehearse.ANNOUNCING_REVISION,
+        rehearse.PUBLIC_ONLY_ANNOUNCING_REVISION,
+    ]
+
+
+def test_an_upgrade_expects_one_announcement_row_per_announcing_migration_crossed() -> None:
+    # Before spec 018: both spec 018's and catalog v3's rows.
     for start in (None, "e7f1a3c5b9d2", "d4c1e8a7f3b6"):
         plan = rehearse.expected_upgrade(start, HEAD)
-        assert plan.announces == (("score_set_events", 1),), start
+        assert plan.announces == (("score_set_events", 2),), start
+    # At spec 018 (v0.5.0): catalog v3's row only.
+    assert rehearse.expected_upgrade(rehearse.ANNOUNCING_REVISION, HEAD).announces == (
+        ("score_set_events", 1),
+    )
     assert rehearse.expected_upgrade(HEAD, HEAD).announces == ()
-    # An image older than spec 018 adds nothing.
+    # An image older than spec 018 adds nothing; one at spec 018 adds only spec 018's row.
     assert rehearse.expected_upgrade("d4c1e8a7f3b6", "e7f1a3c5b9d2").announces == ()
+    assert rehearse.expected_upgrade("d4c1e8a7f3b6", rehearse.ANNOUNCING_REVISION).announces == (
+        ("score_set_events", 1),
+    )
 
 
-def test_only_a_start_before_spec_018_expects_the_announcement() -> None:
-    """v0.4.0 is before the applicability migration, so its upgrade must add the one row;
-    v0.5.0 stamps it, so its upgrade (a no-op today, a real one once the head moves) adds none."""
+def test_each_start_expects_the_announcements_it_crosses() -> None:
+    """v0.4.0 is before both announcing migrations, so its upgrade adds two rows; v0.5.0 stamps
+    spec 018's, so it adds only catalog v3's — at this head and at any later one."""
     starts = seeding.load_starts()
-    future = "ffffffffffff"  # a later head: v0.5.0 then migrates, but still announces nothing
+    future = "ffffffffffff"
     for head in (HEAD, future):
         v040 = rehearse.expected_upgrade(starts["v0.4.0"].revision, head)
-        assert v040.announces == (("score_set_events", 1),), head
+        assert v040.announces == (("score_set_events", 2),), head
         v050 = rehearse.expected_upgrade(starts["v0.5.0"].revision, head)
-        assert v050.announces == (), head
+        assert v050.announces == (("score_set_events", 1),), head
     assert rehearse.expected_upgrade(starts["v0.5.0"].revision, future).migrates
 
 
@@ -143,18 +166,23 @@ def test_same_rows_allows_only_the_documented_announcement(tmp_path: Path) -> No
     baseline = {"policy": 1, "repos": 3, "score_set_events": 0}
     driver = _counting_driver(tmp_path, baseline, "e7f1a3c5b9d2")
     counts = {"alembic_version": 1, "policy": 1, "repos": 3}
-    assert driver.same_rows({"counts": {**counts, "score_set_events": 1}})
-    # The announcement missing, doubled, or any other invented row is refused.
-    assert not driver.same_rows({"counts": {**counts, "score_set_events": 0}})
-    assert not driver.same_rows({"counts": {**counts, "score_set_events": 2}})
-    assert not driver.same_rows({"counts": {**counts, "score_set_events": 1, "bulk_runs": 1}})
+    # A pre-spec-018 start crosses both announcing migrations: exactly two rows.
+    assert driver.same_rows({"counts": {**counts, "score_set_events": 2}})
+    # An announcement missing, an extra one, or any other invented row is refused.
+    assert not driver.same_rows({"counts": {**counts, "score_set_events": 1}})
+    assert not driver.same_rows({"counts": {**counts, "score_set_events": 3}})
+    assert not driver.same_rows({"counts": {**counts, "score_set_events": 2, "bulk_runs": 1}})
+    # A v0.5.0 start crosses only catalog v3's.
+    v050 = _counting_driver(tmp_path, baseline, rehearse.ANNOUNCING_REVISION)
+    assert v050.same_rows({"counts": {**counts, "score_set_events": 1}})
+    assert not v050.same_rows({"counts": {**counts, "score_set_events": 2}})
     # An install without a policy gets no announcement, so none is allowed.
     bare = _counting_driver(tmp_path, {"policy": 0, "repos": 0}, "e7f1a3c5b9d2")
     assert bare.same_rows({"counts": {"policy": 0, "repos": 0, "score_set_events": 0}})
     assert not bare.same_rows({"counts": {"policy": 0, "repos": 0, "score_set_events": 1}})
     # The legacy start has no score_set_events table in its baseline: it may hold only that row.
     legacy = _counting_driver(tmp_path, {"policy": 1, "repos": 3}, None)
-    assert legacy.same_rows({"counts": {"policy": 1, "repos": 3, "score_set_events": 1}})
+    assert legacy.same_rows({"counts": {"policy": 1, "repos": 3, "score_set_events": 2}})
     # At the same head nothing may be added.
     same = _counting_driver(tmp_path, baseline, HEAD)
     assert same.same_rows({"counts": {**counts, "score_set_events": 0}})
@@ -177,7 +205,7 @@ def test_a_database_left_at_its_starting_revision_holds_the_baseline_exactly(
     )
     assert not driver.same_rows({"schema_revision": HEAD, "counts": dict(baseline)})
     assert driver.same_rows(
-        {"schema_revision": HEAD, "counts": {**baseline, "score_set_events": 1}}
+        {"schema_revision": HEAD, "counts": {**baseline, "score_set_events": 2}}
     )
 
 

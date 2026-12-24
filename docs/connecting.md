@@ -73,7 +73,7 @@ real account; it is what the one-click App requests today.
 | Security & analysis settings | GET /repos/{o}/{r} → security_and_analysis (admin-only field) | `secret_scanning` | `administration: read` (unconfirmed) | Administration: read | repo (as a repository admin) | not available on Gitea |
 | Files, workflows, tree and releases | GET …/commits/{branch}, …/git/trees, …/git/blobs, …/contents, …/releases/latest | `readme`, `readme_badges`, `security_md`, `contributing`, `codeowners`, `changelog`, `lockfile`, `release_please`, `templates`, `dependabot_updates`, `cooldown`, `pinned_deps`, `binary_artifacts`, `sbom`, `signed_releases`, `release_health`, `dep_review`, `conventional`, `actions_pinned_sha`, `dangerous_workflow`, `ci_tests_on_pr` | `contents: read` | Contents: read | repo (public_repo for public repos only) | read:repository |
 | Dependency graph | GET …/dependency-graph/compare/{head}...{head} | `dependency_graph` | `contents: read` (unconfirmed) | Contents: read | repo (public_repo for public repos only) | not available on Gitea |
-| Repository administration | GET …/branches/{default}/protection[/required_signatures], …/actions/permissions/workflow, …/vulnerability-alerts, …/automated-security-fixes | `branch_protection`, `signed_commits`, `workflow_permissions`, `dependabot_alerts`, `dependabot_security_updates` | `administration: read` | Administration: read | repo (as a repository admin) | read:repository (repository admin) |
+| Repository administration | GET …/branches/{default}/protection[/required_signatures], …/actions/permissions/workflow, …/vulnerability-alerts, …/automated-security-fixes, …/private-vulnerability-reporting | `branch_protection`, `signed_commits`, `workflow_permissions`, `dependabot_alerts`, `dependabot_security_updates`, `private_vulnerability_reporting` | `administration: read` | Administration: read | repo (as a repository admin) | read:repository (repository admin) |
 | Code scanning | GET …/code-scanning/analyses | `code_scanning` | `security_events: read` | Code scanning alerts: read | security_events (or repo) | not available on Gitea |
 | Workflow runs | GET …/actions/runs | `ci_workflow_green` | `actions: read` | Actions: read | repo (public_repo for public repos only) | read:repository |
 | Organization 2FA policy | GET /orgs/{o} → two_factor_requirement_enabled (owners only) | `two_fa` | `members: read` (unconfirmed) | Members: read (organization) | read:org (as an organization owner) | not available on Gitea |
@@ -93,7 +93,7 @@ triggered and audited, whatever the credential could do.
 | Capability | Remediation | GitHub App permission | Fine-grained PAT | Classic PAT | Gitea token |
 |---|---|---|---|---|---|
 | `open_pull_request` | Fix PRs (a file committed on a review branch, then a pull request) | `contents: write`, `pull_requests: write` | Contents: read and write; Pull requests: read and write | repo (public_repo for public repos only) | write:repository |
-| `write_settings` | Settings fixes (turn on Dependabot alerts / security updates) | `administration: write` | Administration: read and write | repo (as a repository admin) | not offered on Gitea (deep-link only) |
+| `write_settings` | Settings fixes (turn on Dependabot alerts / security updates, private vulnerability reporting) | `administration: write` | Administration: read and write | repo (as a repository admin) | not offered on Gitea (deep-link only) |
 
 No current fix writes under `.github/workflows/`, so no `workflows` permission is requested.
 

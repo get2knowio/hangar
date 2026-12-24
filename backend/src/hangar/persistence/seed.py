@@ -85,6 +85,7 @@ _GITEA_UNAVAILABLE = frozenset(
         "dependabot_security_updates",
         "dependency_graph",
         "secret_scanning",
+        "private_vulnerability_reporting",
         "code_scanning",
         "workflow_permissions",
         "two_fa",

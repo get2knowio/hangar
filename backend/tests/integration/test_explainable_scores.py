@@ -276,9 +276,17 @@ def _assert_matches_hand_calculation(obs: dict, expected: dict) -> None:
             c["id"]
             for g in detail["check_groups"]
             for c in g["checks"]
-            if c["determination"] == "not_applicable"
+            if c["determination"] == "not_applicable" and c["scored"]
         ]
         assert detail["score"]["not_applicable_ids"] == na, key
+        # A preview check that does not apply is counted apart, never in the scored set.
+        preview_na = [
+            c["id"]
+            for g in detail["check_groups"]
+            for c in g["checks"]
+            if c["determination"] == "not_applicable" and not c["scored"]
+        ]
+        assert detail["score"]["preview_not_applicable"] == len(preview_na), key
         assert all(
             c["status"] == "not_applicable"
             for g in detail["check_groups"]

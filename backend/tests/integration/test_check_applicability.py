@@ -87,8 +87,11 @@ def _github(
     release: httpx.Response | None = None,
     repo_response: httpx.Response | None = None,
     forbidden: tuple[str, ...] = (),
+    private: bool | None = False,
 ) -> None:
-    """One GitHub repository ``{owner}/hangar`` as the API serves it (specific routes first)."""
+    """One GitHub repository ``{owner}/hangar`` as the API serves it (specific routes first).
+
+    ``private`` None leaves both ``private`` and ``visibility`` out of the repository body."""
     base = f"{API}/repos/{owner}/hangar"
     body = {
         "name": "hangar",
@@ -99,6 +102,8 @@ def _github(
         "license": {"spdx_id": "MIT"},
         "owner": {"login": owner, "type": owner_type},
     }
+    if private is not None:
+        body["private"] = private
     mock.get(base).mock(
         return_value=repo_response or httpx.Response(200, headers={"ETag": '"r1"'}, json=body)
     )
@@ -176,7 +181,10 @@ async def test_a_docs_only_user_repo_is_not_scored_on_the_seven_checks(respx_moc
     repo = await GitHubAdapter().interrogate(_conn(), "hangar")
 
     assert repo is not None and repo.traits is not None
-    assert {t: o.value for t, o in repo.traits.items()} == dict.fromkeys(RepoTrait, False)
+    assert {t: o.value for t, o in repo.traits.items()} == {
+        **dict.fromkeys(RepoTrait, False),
+        RepoTrait.public: True,
+    }
     for check_id in SEVEN:
         assert _det(repo, check_id) == (Determination.not_applicable, None), check_id
         text = evidence_for(repo, check_id, Determination.not_applicable)
@@ -233,6 +241,7 @@ async def test_an_org_repo_with_a_release_is_evaluated_as_before(respx_mock) -> 
         RepoTrait.publishes_releases: True,
         RepoTrait.package_manifest: True,
         RepoTrait.org_owned: True,
+        RepoTrait.public: True,
     }
     for check_id in ("two_fa", "signed_releases", "release_health", "lockfile"):
         assert _det(repo, check_id)[0] is not Determination.not_applicable, check_id
@@ -538,7 +547,14 @@ def _gitea_conn() -> ProviderConnection:
     )
 
 
-def _gitea(mock: respx.MockRouter, *, tree: list[str], release: httpx.Response | None = None):  # noqa: ANN202
+def _gitea(  # noqa: ANN202
+    mock: respx.MockRouter,
+    *,
+    tree: list[str],
+    release: httpx.Response | None = None,
+    body: dict | None = None,
+):
+    """``body`` adds fields to the repository body (e.g. ``private``)."""
     base = f"{GITEA_API}/repos/acme/hangar"
     mock.get(base).mock(
         return_value=httpx.Response(
@@ -549,6 +565,7 @@ def _gitea(mock: respx.MockRouter, *, tree: list[str], release: httpx.Response |
                 "description": "d",
                 "id": 9,
                 "owner": {"login": "acme"},
+                **(body or {}),
             },
         )
     )

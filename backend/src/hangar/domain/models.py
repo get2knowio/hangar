@@ -338,12 +338,20 @@ class RepoTrait(StrEnum):
     publishes_releases = "publishes_releases"
     package_manifest = "package_manifest"
     org_owned = "org_owned"
+    public = "public"
 
 
 @dataclass(frozen=True, slots=True)
 class TraitInfo:
     label: str
     description: str
+    # Whether the fact names the SUBJECT a check inspects (a Dockerfile, a workflow, a release).
+    # When it does and says *no*, an operator's *applies* override cannot make a pass mean
+    # anything — there was nothing to inspect (``override_without_subject``). A fact that only
+    # SCOPES a check (whether the repository is public) leaves the subject in place, so under
+    # an *applies* override the check is evaluated normally. ``org_owned`` names a subject: a
+    # user-owned repository has no organization whose 2FA policy ``two_fa`` could read.
+    names_subject: bool = True
 
 
 # The one place a fact's words live: the API sends them, the frontend renders them.
@@ -368,6 +376,11 @@ TRAITS: dict[RepoTrait, TraitInfo] = {
     RepoTrait.org_owned: TraitInfo(
         "Owned by an organization",
         "The repository's owner is an organization, not a user account",
+    ),
+    RepoTrait.public: TraitInfo(
+        "Public repository",
+        "The provider reports the repository as public (not private or internal)",
+        names_subject=False,
     ),
 }
 

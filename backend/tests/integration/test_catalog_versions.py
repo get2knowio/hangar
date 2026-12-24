@@ -24,6 +24,8 @@ from hangar.services.sync import SyncService
 from tests.applicability_helpers import ALL_FACTS
 
 NEW = "readme_badges"
+# Catalog v3's addition: in preview beside NEW on every install whose policy predates both.
+PVR = "private_vulnerability_reporting"
 
 
 def _run(coro):
@@ -77,16 +79,18 @@ def test_a_fresh_install_scores_the_baseline_and_previews_later_checks(client) -
     assert NEW not in {e["check_id"] for e in policy["entries"]}
 
     body = _catalog(client)
-    assert body["catalog_version"] == 2
+    assert body["catalog_version"] == 3
     assert body["baseline_catalog_version"] == 1
     assert body["policy_catalog_version"] == 1
-    assert body["preview_count"] == 1
-    assert [c["id"] for c in body["new_checks"]] == [NEW]
-    new = body["new_checks"][0]
+    assert body["preview_count"] == 2
+    assert [c["id"] for c in body["new_checks"]] == [PVR, NEW]  # catalog (group) order
+    pvr, new = body["new_checks"]
     assert (new["group"], new["tier"], new["introduced_in"]) == ("Project meta", "report", 2)
+    assert (pvr["group"], pvr["tier"], pvr["introduced_in"]) == ("Security", "patch", 3)
     check = _check(body, NEW)
     assert (check["state"], check["enabled"], check["introduced_in"]) == ("preview", False, 2)
-    assert body["enabled_count"] == len(CATALOG) - 1
+    assert _check(body, PVR)["state"] == "preview"
+    assert body["enabled_count"] == len(CATALOG) - 2
 
 
 def test_a_preview_check_is_shown_with_its_failures_but_never_scored(client) -> None:
@@ -101,10 +105,11 @@ def test_a_preview_check_is_shown_with_its_failures_but_never_scored(client) -> 
         None,
     )
     score = detail["score"]
-    assert score["preview"] == 1 and score["preview_fail"] == 1
+    # Two preview checks (NEW fails, PVR passes on the demo fixture).
+    assert score["preview"] == 2 and score["preview_fail"] == 1
     assert score["repo_accepted"] == []
     # In neither the numerator nor the denominator.
-    assert score["enabled"] == len(CATALOG) - 1
+    assert score["enabled"] == len(CATALOG) - 2
     scored_ids = {c["id"] for g in detail["check_groups"] for c in g["checks"] if c["scored"]}
     assert NEW not in scored_ids and len(scored_ids) == score["enabled"]
     # The scorecard keeps it out of the matrix but lists it with its failures.
@@ -124,7 +129,7 @@ def test_fresh_and_upgraded_installs_report_the_same_scored_set(client) -> None:
     )
     upgraded = _catalog(client)
     assert upgraded["policy_catalog_version"] == 1  # NULL reads as version 1
-    assert [c["id"] for c in upgraded["new_checks"]] == [NEW]
+    assert [c["id"] for c in upgraded["new_checks"]] == [PVR, NEW]
     assert {
         c["id"] for g in upgraded["groups"] for c in g["checks"] if c["state"] == "enabled"
     } == fresh
@@ -162,13 +167,13 @@ def test_no_upgrade_changes_a_score_until_accepted(client, monkeypatch) -> None:
         group="Security",
         tier=RemediationTier.report,
         evidence_fail="x",
-        introduced_in=3,
+        introduced_in=4,
     )
     catalog = {**checks_mod.CATALOG, later.id: later}
     ordered = [*checks_mod.all_checks(), later]
     monkeypatch.setattr(checks_mod, "CATALOG", catalog)
     monkeypatch.setattr(policy_mod, "CATALOG", catalog)
-    monkeypatch.setattr(policy_mod, "CATALOG_VERSION", 3)
+    monkeypatch.setattr(policy_mod, "CATALOG_VERSION", 4)
     monkeypatch.setattr(policy_mod, "all_checks", lambda: ordered)
     after = client.get("/api/v1/fleet/overview").json()
     assert [r["hygiene_pct"] for r in after["repos"]] == [r["hygiene_pct"] for r in before["repos"]]
@@ -208,10 +213,11 @@ def test_install_scope_previews_then_accepts_and_records_history(client) -> None
     assert (event["catalog_version_before"], event["catalog_version_after"]) == (1, 2)
 
     body = _catalog(client)
-    assert body["preview_count"] == 0 and body["policy_catalog_version"] == 2
+    # Version 2 is now fully reviewed; v3's check stays in preview until accepted on its own.
+    assert body["preview_count"] == 1 and body["policy_catalog_version"] == 2
     detail = _detail(client, "gh-main", "dotfiles")
     assert _finding(detail, NEW)["scored"] is True
-    assert detail["score"]["preview"] == 0
+    assert detail["score"]["preview"] == 1
     assert detail["score"]["score_pct"] == dotfiles["after"]["score_pct"]
     assert detail["score_history"][0]["annotation"] == "+1 check (readme_badges)"
     assert client.get("/api/v1/policy/history").json()["events"][0]["id"] == event["id"]
@@ -303,7 +309,7 @@ def test_repo_scope_scores_the_check_for_that_repo_only(client) -> None:
     # The breakdown names the check this repo scores beyond the install baseline.
     assert detail["score"]["repo_accepted"] == [NEW]
     assert detail["score"]["score_pct"] == row["after"]["score_pct"]
-    assert detail["score"]["preview"] == 0
+    assert detail["score"]["preview"] == 1  # PVR is still in preview
     assert detail["score_history"][0]["id"] == event["id"]
     # Every surface agrees on the per-repo score.
     sc_row = next(
@@ -324,7 +330,9 @@ def test_repo_scope_scores_the_check_for_that_repo_only(client) -> None:
     assert other["score_history"] == []  # a repo-scope event is not another repo's history
     body = _catalog(client)
     assert body["policy_catalog_version"] == 1
-    assert body["new_checks"][0]["repo_accepted_count"] == 1
+    new_checks = {c["id"]: c for c in body["new_checks"]}
+    assert new_checks[NEW]["repo_accepted_count"] == 1
+    assert new_checks[PVR]["repo_accepted_count"] == 0
 
     # Accepting the same repo again is a no-op; withdrawing restores the preview.
     assert client.post("/api/v1/policy/acceptance", json=req).json()["events"] == []
@@ -409,7 +417,12 @@ def test_domain_breakdown_counts_preview_apart(accepted) -> None:
     )
     b = score_breakdown(repo, policy)
     if accepted:
-        assert (b.enabled, b.fail, b.preview, b.repo_accepted) == (len(CATALOG), 1, 0, [NEW])
+        assert (b.enabled, b.fail, b.preview, b.repo_accepted) == (
+            len(CATALOG) - 1,
+            1,
+            1,
+            [NEW],
+        )
     else:
-        assert (b.enabled, b.fail, b.preview, b.preview_fail) == (len(CATALOG) - 1, 0, 1, 1)
+        assert (b.enabled, b.fail, b.preview, b.preview_fail) == (len(CATALOG) - 2, 0, 2, 1)
         assert b.score_pct == 100  # a failing preview check never lowers the score

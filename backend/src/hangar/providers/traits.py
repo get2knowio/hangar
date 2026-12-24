@@ -148,6 +148,22 @@ def org_owned(owner_kind: str | None, owner: str) -> TraitObservation:
     )
 
 
+def public(visibility: str | None) -> TraitObservation:
+    """``visibility``: ``public`` / ``private`` / ``internal`` as the adapter read it from the
+    repository body, or None when the body did not say. Only ``public`` is public: an internal
+    repository is visible inside an enterprise, never to the world."""
+    if visibility == "public":
+        return TraitObservation(value=True, evidence="The provider reports the repository public")
+    if visibility in ("private", "internal"):
+        return TraitObservation(
+            value=False, evidence=f"The provider reports the repository {visibility}"
+        )
+    return _undetermined(
+        "The repository read did not say whether the repository is public",
+        UnknownReason.undeterminable,
+    )
+
+
 def assemble(
     *,
     dockerfile_fact: TraitObservation,
@@ -155,6 +171,7 @@ def assemble(
     releases_fact: TraitObservation,
     manifest_fact: TraitObservation,
     org_fact: TraitObservation,
+    public_fact: TraitObservation,
 ) -> dict[RepoTrait, TraitObservation]:
     return {
         RepoTrait.has_dockerfile: dockerfile_fact,
@@ -162,4 +179,5 @@ def assemble(
         RepoTrait.publishes_releases: releases_fact,
         RepoTrait.package_manifest: manifest_fact,
         RepoTrait.org_owned: org_fact,
+        RepoTrait.public: public_fact,
     }
