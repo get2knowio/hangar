@@ -18,7 +18,7 @@ name: hangar-demo
 
 services:
   hangar:
-    image: ${HANGAR_IMAGE:-ghcr.io/get2knowio/hangar:0.5.0}
+    image: ${HANGAR_IMAGE:-ghcr.io/get2knowio/hangar:0.5.1}
     container_name: hangar-demo
     restart: unless-stopped
     ports:
