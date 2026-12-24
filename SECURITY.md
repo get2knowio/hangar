@@ -31,22 +31,20 @@ Hangar is a **pre-1.0 beta**.
 
 **Do not open a public issue, discussion or pull request for a security problem.**
 
-**Intended channel: GitHub private vulnerability reporting.** Use *Report a vulnerability* on
-the repository's [Security tab](https://github.com/get2knowio/hangar/security). **As of
-2026-12-16 it is not enabled**: an anonymous
-`GET https://api.github.com/repos/get2knowio/hangar/private-vulnerability-reporting` returns
-`{"enabled": false}`. Enabling it is an owner action, tracked in
-[#237](https://github.com/get2knowio/hangar/issues/237). Run the same request to see the
-current state.
+**Use GitHub private vulnerability reporting.** Choose *Report a vulnerability* on the
+repository's [Security tab](https://github.com/get2knowio/hangar/security). The report stays
+private between you and the maintainer until an advisory is published. It is enabled: an
+anonymous `GET https://api.github.com/repos/get2knowio/hangar/private-vulnerability-reporting`
+returns `{"enabled": true}` (observed 2026-12-24).
 
-**While it is not enabled**, open a
-[**Security contact request**](https://github.com/get2knowio/hangar/issues/new?template=security_contact.yml).
-That form asks for **no details**: no description, no affected component, no proof of concept.
-It only tells the maintainer that you need a private channel. The maintainer then opens one
-(for example a draft security advisory with you as a collaborator), and you send the details
-there.
+If you cannot use it, open a
+[**Security contact request**](https://github.com/get2knowio/hangar/issues/new?template=security_contact.yml)
+instead. That form asks for **no details**: no description, no affected component, no proof
+of concept. It only tells the maintainer that you need a private channel. The maintainer then
+opens one (for example a draft security advisory with you as a collaborator), and you send
+the details there.
 
-Once you have a private channel, include:
+Whichever route you use, include:
 
 - the affected version or image digest, or the commit on `main`;
 - the access mode (`forward-auth`, `oidc`, `disabled`) and the provider involved;
@@ -60,11 +58,8 @@ secrets, session cookies and `HANGAR_SECRET_KEY` are never needed. The access po
 
 ## What to expect
 
-- **Acknowledgment: a target of 7 days** from the report reaching a private channel. Who meets
-  that target has **not been named yet**; it is an open owner decision, tracked in
-  [#237](https://github.com/get2knowio/hangar/issues/237) and recorded as unverified in the
-  release ledger (claim `SECURITY-ACK`). Until it is decided, treat the seven days as an
-  intention, not a commitment.
+The maintainer, [@pofallon](https://github.com/pofallon), acknowledges every report within 7 days. Once a report is confirmed, we share a plan for the fix; we do not promise a fix date. We follow a 90-day coordinated-disclosure window.
+
 - A fix ships as a new release with a CHANGELOG entry. Reporters who wish to be named are
   credited in the advisory.
 
