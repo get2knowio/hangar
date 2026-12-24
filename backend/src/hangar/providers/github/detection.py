@@ -364,6 +364,9 @@ async def interrogate_repo(
             adapter._repo_public_source[visibility_key] = public_source
     else:
         public_source = adapter._repo_public_source.get(visibility_key)
+    # The ``public`` fact (catalog v3), decided before the volatile reads: a read that
+    # exists only on public repositories is skipped where the body says the repo is not.
+    public_fact = _public_fact(repo_data, previous)
 
     # The default-branch head commit, read first: every file read below is pinned to it, so
     # the snapshot's file and content checks are exactly those of ``observed_revision``
@@ -400,6 +403,7 @@ async def interrogate_repo(
         public_source,
         signals,
         details,
+        public_fact,
     )
 
     # The repo's committed .hangar.json opt-outs. Gated on file reads; unreadable → {}.
@@ -465,6 +469,7 @@ async def interrogate_repo(
             owner=owner,
             repo_data=repo_data,
             previous=previous,
+            public_fact=public_fact,
         ),
     )
 
@@ -496,6 +501,7 @@ def _traits(
     owner: str,
     repo_data: Any,
     previous: Repo | None,
+    public_fact: TraitObservation | None = None,
 ) -> dict[RepoTrait, TraitObservation]:
     """The repository facts, from reads this interrogation already made (spec 018)."""
     if isinstance(repo_data, dict):
@@ -505,13 +511,7 @@ def _traits(
         org = previous.traits[RepoTrait.org_owned]
     else:
         org = facts.org_owned(None, owner)
-    if isinstance(repo_data, dict):
-        public = facts.public(_visibility(repo_data))
-    elif previous is not None and previous.traits and RepoTrait.public in previous.traits:
-        # A 304: the repository body is unchanged, so is its visibility.
-        public = previous.traits[RepoTrait.public]
-    else:
-        public = facts.public(None)
+    public = public_fact if public_fact is not None else _public_fact(repo_data, previous)
     if can_files:
         docker = facts.dockerfile(signals.dockerfile, revision)
         workflows = facts.workflows(files.workflows_state, revision, _WORKFLOW_DIR)
@@ -530,6 +530,16 @@ def _traits(
         org_fact=org,
         public_fact=public,
     )
+
+
+def _public_fact(repo_data: Any, previous: Repo | None) -> TraitObservation:
+    """The ``public`` fact from the repository body just read or — on a 304, which says the
+    body is unchanged — the one recorded with the previous snapshot."""
+    if isinstance(repo_data, dict):
+        return facts.public(_visibility(repo_data))
+    if previous is not None and previous.traits and RepoTrait.public in previous.traits:
+        return previous.traits[RepoTrait.public]
+    return facts.public(None)
 
 
 def _visibility(repo_data: dict) -> str | None:
@@ -619,6 +629,7 @@ async def _dynamic_checks(
     public_source: bool | None = None,
     signals: _FactSignals | None = None,
     details: dict[str, str] | None = None,
+    public_fact: TraitObservation | None = None,
 ) -> tuple[
     list[str],
     dict[str, UnknownReason],
@@ -641,6 +652,7 @@ async def _dynamic_checks(
         _FORBIDDEN,
         _NO_CONTENT,
         _NOT_FOUND,
+        _UNPROCESSABLE,
         _ForbiddenDetail,
     )
 
@@ -1001,26 +1013,32 @@ async def _dynamic_checks(
         # _NO_CONTENT (204) → alerts enabled → passing (no entry)
 
     async def _private_vulnerability_reporting_group() -> None:
-        # 200 {"enabled": bool}: true → pass, false → fail. A refusal (403) is the grant, not
-        # the setting → unknown (missing_permission); a 404 (repository not resolvable on this
-        # endpoint) or any other answer → unknown (undeterminable), never a guess. Read on every
-        # repository, private ones included: there the check is not applicable unless an
-        # operator opts the repository in, and then this read is what it is decided on.
+        # 200 {"enabled": bool}: true → pass, false → fail. The read needs only repository
+        # metadata, so it is not gated on the settings grant. A refusal (403) → unknown
+        # (missing_permission). GitHub documents 422 as this endpoint's error (as on a
+        # repository where the feature does not exist); a 400/410/422 is the feature's
+        # absence → unknown (unavailable), never a failed sync. A 404 or any other answer →
+        # unknown (undeterminable), never a guess. The feature exists only on public
+        # repositories, so where the body says the repository is not public nothing is read:
+        # the check is not applicable there (an applies override cannot make it apply).
         evaluated.add("private_vulnerability_reporting")
-        if not can_settings:
-            _unknown(UnknownReason.missing_permission, "private_vulnerability_reporting")
+        if public_fact is not None and public_fact.value is False:
+            _unknown(UnknownReason.unavailable, "private_vulnerability_reporting")
             return
         pvr = await cached(
             gh,
             connection.id,
             f"/repos/{owner}/{repo_ref}/private-vulnerability-reporting",
             project=_project_keys("enabled"),
+            unprocessable_ok=True,
         )
         if isinstance(pvr, dict) and isinstance(pvr.get("enabled"), bool):
             if not pvr["enabled"]:
                 fails.append("private_vulnerability_reporting")
         elif pvr is _FORBIDDEN:
             _unknown(UnknownReason.missing_permission, "private_vulnerability_reporting")
+        elif pvr is _UNPROCESSABLE:
+            _unknown(UnknownReason.unavailable, "private_vulnerability_reporting")
         else:
             _unknown(UnknownReason.undeterminable, "private_vulnerability_reporting")
 
@@ -1860,9 +1878,9 @@ OBSERVATIONS: dict[str, CheckObservation] = {
         _NO_ALERTS,
     ),
     "private_vulnerability_reporting": CheckObservation(
-        "`GET /repos/{o}/{r}/private-vulnerability-reporting`: `enabled` true → pass, false → fail. Not applicable when the repo body says the repository is private or internal",
-        _SETTINGS,
-        "unknown (missing_permission) without settings reads or on a 403; undeterminable on a 404 or any other response",
+        "`GET /repos/{o}/{r}/private-vulnerability-reporting` (repository metadata read): `enabled` true → pass, false → fail. Not applicable, and not read, when the repo body says the repository is private or internal",
+        None,
+        "unknown (missing_permission) on a 403; unavailable on a 400/410/422 (GitHub's documented error where the feature does not exist); undeterminable on a 404 or any other response",
     ),
     "dependency_graph": CheckObservation(
         "`GET /repos/{o}/{r}/dependency-graph/compare/{head}...{head}` (the call the dependency-review action makes): 200 → pass; 403 naming the dependency graph on a public, non-fork repo → fail",

@@ -159,7 +159,9 @@ override is cleared the same way (`…/clear/preview`, `…/clear`). Overrides a
 never on the provider, survive every sync, and are not reachable with an agent token.
 
 An *applies* override decides that the check **counts**; it does not supply what the check
-inspects. For a rule whose fact names the thing the check inspects (a Dockerfile, a workflow, a
+inspects. What it does on a repository the rule leaves out is each check's rule's to say
+(`override_effect` in the catalog API: `withhold_vacuous_pass`, `evaluate` or `no_subject`).
+For a rule whose fact names the thing the check inspects (a Dockerfile, a workflow, a
 release, a manifest, an owning organization), a pass under one is shown only when the
 repository's facts say the subject is there:
 
@@ -171,12 +173,19 @@ repository's facts say the subject is there:
   unlistable workflow directory `undeterminable`), which stands;
 - a recorded **fail** stands either way: it is evidence, not vacuity.
 
-A fact that only **scopes** a check is different: `public` says nothing about what the check
-inspects — a private repository still has a secret-scanning setting, a workflow directory and a
-vulnerability-reporting toggle to read. Under an *applies* override on a private (or
-visibility-unread) repository those checks are evaluated exactly as on a public one: the
-detector's pass is a pass, its fail a fail, its unknown an unknown. That is how an operator opts
-a private repository into a paid feature ([below](#public-vs-private-repositories)).
+A rule that only **scopes** a check is different (`evaluate`): the paid-feature rules on
+`secret_scanning` and `dep_review` say nothing about what the check inspects — a private
+repository still has a secret-scanning setting and a workflow directory to read. Under an
+*applies* override on a private (or visibility-unread) repository those checks are evaluated
+exactly as on a public one: the detector's pass is a pass, its fail a fail, its unknown an
+unknown. That is how an operator opts a private repository into a paid feature
+([below](#public-vs-private-repositories)).
+
+A rule can also say the feature **does not exist** outside it (`no_subject`):
+`private_vulnerability_reporting` on a private repository. GitHub has no such setting there, so
+an *applies* override on a private repository is `unknown / override_without_subject` whatever
+the detector recorded — never a fail whose fix cannot run. (Visibility unread: a fail stands and
+a pass waits, as for a subject-naming rule.)
 
 So an override can lower a score or leave it alone, but it never raises one by passing what was
 never read (Constitution VIII). It is accepted at preview and apply time whatever the facts say
@@ -216,16 +225,31 @@ denominator, and never a pass.
 `dependency_graph` and `dependabot_alerts` stay universal: both are free on private
 repositories.
 
-**Opting a private repository in.** If you pay for the add-on, mark the check *applies here* on
-that repository (Repo Detail → *Applicability…*, or catalog → *Overrides…* for several repos)
-with a reason such as "We pay for Advanced Security". The check is then evaluated normally on
-it — see [Operator overrides](#operator-overrides). There is no fleet-wide switch: the override
-is per repository, recorded with who set it and why.
+**Opting a private repository in.** If you pay for the add-on, mark `secret_scanning` or
+`dep_review` *applies here* on that repository (Repo Detail → *Applicability…*, or catalog →
+*Overrides…* for several repos) with a reason such as "We pay for Advanced Security". The check
+is then evaluated normally on it — see [Operator overrides](#operator-overrides). There is no
+fleet-wide switch: the override is per repository, recorded with who set it and why.
+`private_vulnerability_reporting` cannot be opted in: the feature does not exist on a private
+repository, so an override there reads `override_without_subject`.
 
 Whether a repository is public comes from the repository read the sync already makes
-(`visibility`, else `private`; on Gitea `private` and `internal`). When that read does not say,
-the fact is undetermined and these checks stay in the denominator as `unknown`
-(`applicability_undetermined`), as for any other fact.
+(`visibility`, else `private`; on Gitea `private` and `internal`, and a repository whose
+organization is private or limited — `owner.visibility`, when the read carries it — is not
+public). When that read does not say, the fact is undetermined and these checks stay in the
+denominator as `unknown` (`applicability_undetermined`), as for any other fact. On a repository
+the read says is not public, Hangar does not request the private-vulnerability-reporting setting
+at all.
+
+Gitea has no paid tier, but `dep_review` is public-only there too, for one rule across
+providers: a private Gitea repository is not scored on the dependency-review workflow unless
+opted in. (Gitea reports `secret_scanning` and `private_vulnerability_reporting` `unknown`,
+`unavailable`, either way.)
+
+**Upgrading.** A snapshot stored before catalog version 3 has no `public` fact; until the next
+sync records it, the repository's figure shows *awaiting evaluation* rather than dropping on
+checks nobody has yet decided apply. Demo repositories, which are never synced, get the
+fixture's fact at startup.
 
 ## Catalog versions and preview checks
 

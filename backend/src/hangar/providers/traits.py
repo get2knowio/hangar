@@ -150,13 +150,23 @@ def org_owned(owner_kind: str | None, owner: str) -> TraitObservation:
 
 def public(visibility: str | None) -> TraitObservation:
     """``visibility``: ``public`` / ``private`` / ``internal`` as the adapter read it from the
-    repository body, or None when the body did not say. Only ``public`` is public: an internal
+    repository body (``owner-private`` / ``owner-limited`` for a Gitea repository whose
+    organization is not public), or None when the body did not say. Only ``public`` is public: an internal
     repository is visible inside an enterprise, never to the world."""
     if visibility == "public":
         return TraitObservation(value=True, evidence="The provider reports the repository public")
     if visibility in ("private", "internal"):
         return TraitObservation(
             value=False, evidence=f"The provider reports the repository {visibility}"
+        )
+    if visibility in ("owner-private", "owner-limited"):
+        # Gitea: a repository not itself private, in an organization that is private or
+        # limited (visible to signed-in users only), is not visible to the world.
+        return TraitObservation(
+            value=False,
+            evidence=(
+                f"The provider reports the repository's owner {visibility.removeprefix('owner-')}"
+            ),
         )
     return _undetermined(
         "The repository read did not say whether the repository is public",

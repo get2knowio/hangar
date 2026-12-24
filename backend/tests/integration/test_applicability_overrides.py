@@ -466,3 +466,68 @@ def test_an_upgraded_demo_repo_gets_its_fixture_facts_and_a_figure(client) -> No
             return await backfill_demo_facts(s)
 
     assert _run(again()) == 0
+
+
+# ----------------------- review of #296: demo installs upgraded past catalog v3 (``public``)
+def test_a_v0_5_0_demo_repo_gets_the_missing_fact_and_the_new_check(client) -> None:
+    """A v0.5.0 demo repo has facts, but not ``public``, and its stored determinations predate
+    ``private_vulnerability_reporting``. Demo connections never sync, so startup merges the
+    fixture's missing fact and the new check's simulated determination in — recorded facts
+    untouched — and the figure is the fresh-seed one, not stuck awaiting or undetermined."""
+    targets = [("hola", "gh-main"), ("lan-dns", "gitea")]
+    fresh = {
+        (r, c): client.get(f"/api/v1/repos/{c}/{r}").json()["score"]["score_pct"]
+        for r, c in targets
+    }
+
+    async def as_v0_5_0() -> None:
+        async with get_sessionmaker()() as s:
+            for key in targets:
+                row = await s.get(RepoRow, key)
+                assert row is not None and row.traits is not None and "public" in row.traits
+                pvr = "private_vulnerability_reporting"
+                row.traits = {
+                    **{k: v for k, v in row.traits.items() if k != "public"},
+                    # Same value, own evidence: proves a recorded fact is left alone.
+                    "has_workflows": {
+                        **row.traits["has_workflows"],
+                        "evidence": "recorded before the upgrade",
+                    },
+                }
+                row.evaluated = [c for c in row.evaluated if c != pvr]
+                row.unknowns = [c for c in row.unknowns if c != pvr]
+                row.unknown_reasons = {k: v for k, v in row.unknown_reasons.items() if k != pvr}
+            await s.commit()
+
+    _run(as_v0_5_0())
+    for r, c in targets:
+        stuck = client.get(f"/api/v1/repos/{c}/{r}").json()
+        # A fact the snapshot never recorded: the figure waits, it is not lowered (finding 3).
+        assert stuck["score"]["unmeasured_reason"] == "awaiting_evaluation", r
+        assert _finding(client, c, r, "secret_scanning")["determination"] == "unknown"
+
+    _run(SyncService(get_sessionmaker()).ensure_seed())  # what startup runs
+
+    for r, c in targets:
+        detail = client.get(f"/api/v1/repos/{c}/{r}").json()
+        assert detail["score"]["measured"], r
+        assert detail["score"]["score_pct"] == fresh[(r, c)], r
+        traits = {t["id"]: t for t in detail["traits"]}
+        assert traits["public"]["value"] is True
+        assert traits["has_workflows"]["evidence"] == "recorded before the upgrade"  # untouched
+        pvr = _finding(client, c, r, "private_vulnerability_reporting")
+        assert pvr["determination"] != "unknown" or pvr["unknown_reason"] == "unavailable", r
+    assert (
+        _finding(client, "gh-main", "hola", "private_vulnerability_reporting")["determination"]
+        == "verified_pass"
+    )
+    gitea_pvr = _finding(client, "gitea", "lan-dns", "private_vulnerability_reporting")
+    assert (gitea_pvr["determination"], gitea_pvr["unknown_reason"]) == ("unknown", "unavailable")
+
+    from hangar.persistence.seed import backfill_demo_facts
+
+    async def again() -> int:
+        async with get_sessionmaker()() as s:
+            return await backfill_demo_facts(s)
+
+    assert _run(again()) == 0  # idempotent

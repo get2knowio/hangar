@@ -2404,10 +2404,20 @@ components:
           type: array
         description:
           type: string
+        override_effect:
+          $ref: '#/components/schemas/OverrideEffect'
+          default: withhold_vacuous_pass
       required:
       - any_of
       - description
       type: object
+    OverrideEffect:
+      description: 'What an operator''s applies override does on a repository the rule leaves out (data).'
+      enum:
+      - withhold_vacuous_pass
+      - evaluate
+      - no_subject
+      type: string
     ApplicabilitySource:
       enum:
       - universal

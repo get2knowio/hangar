@@ -40,7 +40,7 @@ fails by name):
 | `GET …/vulnerability-alerts` | 1 × 204 | 1 × 204 (**quota**) |
 | `GET …/automated-security-fixes` | 1 × 200 | 1 × 304 |
 | `GET …/dependency-graph/compare/{head}...{head}` (#110) | 1 × 200 | 1 × 304 |
-| `GET …/private-vulnerability-reporting` (catalog v3) | 1 × 200 | 1 × 304 |
+| `GET …/private-vulnerability-reporting` (catalog v3; public repositories only — not sent where the repository read says private or internal) | 1 × 200 | 1 × 304 |
 | `GET /orgs/{org}` | 1 × 200 | 1 × 304 |
 | **Total** | **18** | **14 (1 quota-consuming)** |
 

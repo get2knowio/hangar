@@ -521,13 +521,21 @@ def _traits(
 
 def _visibility(repo_data: dict) -> str | None:
     """``public`` / ``private`` / ``internal`` from Gitea's repository body (its ``private``
-    and ``internal`` flags); None when it does not carry ``private``."""
+    and ``internal`` flags); None when it does not carry ``private``. A repository that is not
+    itself private but whose owner is a private or limited organization (``owner.visibility``,
+    when the body carries it) is not public either: ``owner-private`` / ``owner-limited``."""
     private = repo_data.get("private")
     if not isinstance(private, bool):
         return None
     if private:
         return "private"
-    return "internal" if repo_data.get("internal") is True else "public"
+    if repo_data.get("internal") is True:
+        return "internal"
+    owner = repo_data.get("owner")
+    owner_visibility = owner.get("visibility") if isinstance(owner, dict) else None
+    if owner_visibility in ("private", "limited"):
+        return f"owner-{owner_visibility}"
+    return "public"
 
 
 def _body_topics(repo_data: dict) -> list | None:

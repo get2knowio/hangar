@@ -3748,7 +3748,7 @@ class = "mocked"
 [[claim]]
 id = "CHECK-PUBLIC-ONLY"
 title = "A private repository is not scored on a feature that is paid for there unless an operator opts it in"
-claim = "Catalog v3 records whether each repository is public (the repository body's visibility, else its private flag; internal is not public; unsaid is undetermined, carried forward on a 304) and makes secret_scanning and dep_review apply to public repositories only: on a private one their feature is a paid add-on, so the check is not_applicable there, in neither the numerator nor the denominator. dependency_graph and dependabot_alerts, free on private repositories, still apply everywhere. An operator opts a private repository in with an applies override; because the public fact scopes the check rather than naming what it inspects, the check is then evaluated normally (the detector's pass, fail or unknown stands, never override_without_subject). Upgrading writes one install-wide annotation naming the change (migration c6d2a8e4f1b7)."
+claim = "Catalog v3 records whether each repository is public (the repository body's visibility, else its private flag; internal is not public; unsaid is undetermined, carried forward on a 304) and makes secret_scanning and dep_review apply to public repositories only: on a private one their feature is a paid add-on, so the check is not_applicable there, in neither the numerator nor the denominator. dependency_graph and dependabot_alerts, free on private repositories, still apply everywhere. An operator opts a private repository into secret_scanning or dep_review with an applies override; those rules declare override_effect evaluate, so the check is then evaluated normally (the detector's pass, fail or unknown stands, never override_without_subject). private_vulnerability_reporting's rule declares no_subject: the feature does not exist on a private repository, so an override there is override_without_subject whatever the detector recorded. A Gitea repository in a private or limited organization is not public. Upgrading writes one install-wide annotation naming the change (migration c6d2a8e4f1b7); a snapshot stored without the public fact reads awaiting evaluation until its next sync, and demo repositories get the fixture's missing fact at startup."
 source = "catalog v3 (secret scanning, dependency review and private vulnerability reporting on public repositories)"
 journey = "An operator whose private repositories failed secret scanning for want of a paid add-on sees them Not applicable with the 'repository private' evidence, then opts one repository they pay for back in with an applies override and sees its real result."
 owner = "@pofallon"
@@ -3769,7 +3769,7 @@ follow_up = ["spec 05"]
 
 [[claim.tests]]
 path = "backend/tests/unit/test_determinations.py"
-names = ["test_a_private_repo_is_not_scored_on_a_paid_feature_by_default", "test_an_applies_override_on_a_private_repo_evaluates_the_check_normally", "test_a_subject_naming_fact_still_withholds_a_pass_beside_the_scoping_one"]
+names = ["test_a_private_repo_is_not_scored_on_a_paid_feature_by_default", "test_an_applies_override_on_a_private_repo_evaluates_the_check_normally", "test_a_subject_naming_rule_still_withholds_a_pass_on_a_private_repo", "test_an_applies_override_cannot_conjure_a_feature_a_private_repo_does_not_have"]
 class = "mocked"
 
 [[claim.tests]]
@@ -3782,10 +3782,15 @@ path = "backend/tests/integration/test_public_only_migration.py"
 names = []
 class = "mocked"
 
+[[claim.tests]]
+path = "backend/tests/integration/test_applicability_overrides.py"
+names = ["test_a_v0_5_0_demo_repo_gets_the_missing_fact_and_the_new_check"]
+class = "mocked"
+
 [[claim]]
 id = "CHECK-PRIVATE-VULNERABILITY-REPORTING"
 title = "Hangar checks, and can turn on, private vulnerability reporting"
-claim = "The private_vulnerability_reporting check (Security, settings tier, catalog v3, preview) reads GET /repos/{o}/{r}/private-vulnerability-reporting with the settings grant: enabled true passes, false fails; a 403 is unknown (missing_permission) and a 404 or any other answer unknown (undeterminable), never a guessed pass or fail. It applies to public repositories only. With the write_settings grant the fix previews the current value, enables it with PUT and reads it back (a write that does not read back on is partial, never a success), and a refused credential is recorded as the connection's state; otherwise it degrades to a deep link to the repository's security settings, then report. Gitea reports it unknown (unavailable)."
+claim = "The private_vulnerability_reporting check (Security, settings tier, catalog v3, preview) reads GET /repos/{o}/{r}/private-vulnerability-reporting (repository metadata read; not requested where the repository body says not public): enabled true passes, false fails; a 403 is unknown (missing_permission), a 400/410/422 (GitHub's documented error) unknown (unavailable) without failing the repository's sync, and a 404 or any other answer unknown (undeterminable), never a guessed pass or fail. It applies to public repositories only. With the write_settings grant the fix previews the current value, enables it with PUT and reads it back (a write that does not read back on is partial, never a success), and a refused credential is recorded as the connection's state; otherwise it degrades to a deep link to the repository's security settings, then report. Gitea reports it unknown (unavailable)."
 source = "catalog v3 (secret scanning, dependency review and private vulnerability reporting on public repositories)"
 journey = "An operator sees 'Private vulnerability reporting enabled' failing on a public repository, previews the setting change and applies it; the next fresh read verifies it."
 owner = "@pofallon"

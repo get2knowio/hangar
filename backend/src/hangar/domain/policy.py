@@ -28,7 +28,6 @@ from typing import NamedTuple
 from hangar.domain.applicability import AWAITING_REEVALUATION, decide_for, derive_for
 from hangar.domain.checks import BASELINE_CATALOG_VERSION, CATALOG, CATALOG_VERSION, all_checks
 from hangar.domain.models import (
-    TRAITS,
     Applicability,
     ApplicabilityDecision,
     ApplicabilitySource,
@@ -36,10 +35,12 @@ from hangar.domain.models import (
     CheckState,
     Determination,
     FindingStatus,
+    OverrideEffect,
     Policy,
     PolicyEntry,
     RemediationState,
     Repo,
+    RepoTrait,
     ScoreBreakdown,
     Tone,
     UnknownReason,
@@ -196,6 +197,8 @@ def determination(
     applicability = decide_for(repo, check_id)
     if applicability.decision is ApplicabilityDecision.not_applicable:
         return Determination.not_applicable, None
+    if _override_without_subject(repo, check_id, applicability):
+        return Determination.unknown, UnknownReason.override_without_subject
     if applicability.decision is ApplicabilityDecision.undetermined:
         if check_id in repo.unknowns and check_id not in repo.fails:
             return Determination.unknown, repo.unknown_reasons.get(
@@ -229,6 +232,21 @@ def determination(
     return Determination.unknown, UnknownReason.not_evaluated
 
 
+def _override_without_subject(repo: Repo, check_id: str, applicability: Applicability) -> bool:
+    """An *applies* override on a repository where the check's feature does not exist
+    (``OverrideEffect.no_subject``, e.g. private vulnerability reporting on a private
+    repository): whatever the detector recorded, there is nothing the check could inspect or a
+    fix could change, so the finding is ``override_without_subject`` (spec 018)."""
+    rule = applicability.rule
+    if (
+        applicability.source is not ApplicabilitySource.operator
+        or rule is None
+        or rule.override_effect is not OverrideEffect.no_subject
+    ):
+        return False
+    return derive_for(repo, check_id).decision is ApplicabilityDecision.not_applicable
+
+
 def _override_pass_withheld(
     repo: Repo, check_id: str, applicability: Applicability
 ) -> UnknownReason | None:
@@ -241,14 +259,14 @@ def _override_pass_withheld(
     (``override_without_subject`` / ``applicability_undetermined``), never a ``verified_pass``
     (Constitution VIII). A recorded fail or detector unknown is evidence and stands.
 
-    A rule whose facts only *scope* the check (``TraitInfo.names_subject`` false — e.g. whether
-    the repository is public) withholds nothing: the subject the check inspects is still there,
+    A rule whose facts only *scope* the check (``OverrideEffect.evaluate`` — e.g. a paid add-on
+    on a private repository) withholds nothing: the subject the check inspects is still there,
     so under an *applies* override the detector's own result stands, as on any repository.
     """
     if applicability.source is not ApplicabilitySource.operator:
         return None
     rule = applicability.rule
-    if rule is not None and not any(TRAITS[t].names_subject for t in rule.any_of):
+    if rule is not None and rule.override_effect is OverrideEffect.evaluate:
         return None
     derived = derive_for(repo, check_id).decision
     if derived is ApplicabilityDecision.not_applicable:
@@ -383,8 +401,16 @@ def score_breakdown(
 
 def awaiting_evaluation(repo: Repo) -> bool:
     """A snapshot whose figure waits for the next sync: it was stored before the detector
-    recorded what it evaluated (#204) or before repository facts were recorded (spec 018)."""
-    return repo.evaluated is None or repo.traits is None
+    recorded what it evaluated (#204), before repository facts were recorded (spec 018), or
+    before a fact a later catalog added was recorded (``public``, catalog v3).
+
+    A fact ABSENT from the stored dict was never observed — the snapshot predates it — which
+    is not the same as a fact recorded as undetermined (the read happened and could not say):
+    the latter is a measured unknown, the former waits for the sync that records it, rather
+    than lowering the figure on checks nobody has yet decided apply."""
+    if repo.evaluated is None or repo.traits is None:
+        return True
+    return any(trait not in repo.traits for trait in RepoTrait)
 
 
 def fleet_score(

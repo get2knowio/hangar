@@ -984,7 +984,8 @@
          "any_of": [
           "package_manifest"
          ],
-         "description": "Repositories with a package.json, pyproject.toml, Cargo.toml, go.mod, Gemfile, composer.json or Pipfile"
+         "description": "Repositories with a package.json, pyproject.toml, Cargo.toml, go.mod, Gemfile, composer.json or Pipfile",
+         "override_effect": "withhold_vacuous_pass"
         },
         "override": null
        }
@@ -1009,7 +1010,8 @@
          "any_of": [
           "public"
          ],
-         "description": "Public repositories (on a private one the feature is a paid add-on; opt a repository in with an applies override)"
+         "description": "Public repositories (on a private one the feature is a paid add-on; opt a repository in with an applies override)",
+         "override_effect": "evaluate"
         },
         "override": null
        }
@@ -1054,7 +1056,8 @@
          "any_of": [
           "has_workflows"
          ],
-         "description": "Repositories with CI workflows"
+         "description": "Repositories with CI workflows",
+         "override_effect": "withhold_vacuous_pass"
         },
         "override": null
        }
@@ -1119,7 +1122,8 @@
          "any_of": [
           "has_dockerfile"
          ],
-         "description": "Repositories with a Dockerfile at the root"
+         "description": "Repositories with a Dockerfile at the root",
+         "override_effect": "withhold_vacuous_pass"
         },
         "override": null
        }
@@ -1209,7 +1213,8 @@
          "any_of": [
           "publishes_releases"
          ],
-         "description": "Repositories that publish releases"
+         "description": "Repositories that publish releases",
+         "override_effect": "withhold_vacuous_pass"
         },
         "override": null
        }
@@ -1274,7 +1279,8 @@
          "any_of": [
           "publishes_releases"
          ],
-         "description": "Repositories that publish releases"
+         "description": "Repositories that publish releases",
+         "override_effect": "withhold_vacuous_pass"
         },
         "override": null
        }
@@ -1409,7 +1415,8 @@
          "any_of": [
           "public"
          ],
-         "description": "Public repositories (on a private one the feature is a paid add-on; opt a repository in with an applies override)"
+         "description": "Public repositories (on a private one the feature is a paid add-on; opt a repository in with an applies override)",
+         "override_effect": "evaluate"
         },
         "override": null
        }
@@ -1434,7 +1441,8 @@
          "any_of": [
           "public"
          ],
-         "description": "Public repositories (the provider offers it on public repositories only)"
+         "description": "Public repositories (the provider offers it on public repositories only)",
+         "override_effect": "no_subject"
         },
         "override": null
        }
@@ -1479,7 +1487,8 @@
          "any_of": [
           "org_owned"
          ],
-         "description": "Repositories owned by an organization"
+         "description": "Repositories owned by an organization",
+         "override_effect": "withhold_vacuous_pass"
         },
         "override": null
        }
@@ -1524,7 +1533,8 @@
          "any_of": [
           "has_workflows"
          ],
-         "description": "Repositories with CI workflows"
+         "description": "Repositories with CI workflows",
+         "override_effect": "withhold_vacuous_pass"
         },
         "override": null
        }
@@ -1847,7 +1857,8 @@
          "any_of": [
           "package_manifest"
          ],
-         "description": "Repositories with a package.json, pyproject.toml, Cargo.toml, go.mod, Gemfile, composer.json or Pipfile"
+         "description": "Repositories with a package.json, pyproject.toml, Cargo.toml, go.mod, Gemfile, composer.json or Pipfile",
+         "override_effect": "withhold_vacuous_pass"
         },
         "override": null
        }
@@ -1872,7 +1883,8 @@
          "any_of": [
           "public"
          ],
-         "description": "Public repositories (on a private one the feature is a paid add-on; opt a repository in with an applies override)"
+         "description": "Public repositories (on a private one the feature is a paid add-on; opt a repository in with an applies override)",
+         "override_effect": "evaluate"
         },
         "override": null
        }
@@ -1917,7 +1929,8 @@
          "any_of": [
           "has_workflows"
          ],
-         "description": "Repositories with CI workflows"
+         "description": "Repositories with CI workflows",
+         "override_effect": "withhold_vacuous_pass"
         },
         "override": null
        }
@@ -1982,7 +1995,8 @@
          "any_of": [
           "has_dockerfile"
          ],
-         "description": "Repositories with a Dockerfile at the root"
+         "description": "Repositories with a Dockerfile at the root",
+         "override_effect": "withhold_vacuous_pass"
         },
         "override": null
        }
@@ -2072,7 +2086,8 @@
          "any_of": [
           "publishes_releases"
          ],
-         "description": "Repositories that publish releases"
+         "description": "Repositories that publish releases",
+         "override_effect": "withhold_vacuous_pass"
         },
         "override": null
        }
@@ -2137,7 +2152,8 @@
          "any_of": [
           "publishes_releases"
          ],
-         "description": "Repositories that publish releases"
+         "description": "Repositories that publish releases",
+         "override_effect": "withhold_vacuous_pass"
         },
         "override": null
        }
@@ -2272,7 +2288,8 @@
          "any_of": [
           "public"
          ],
-         "description": "Public repositories (on a private one the feature is a paid add-on; opt a repository in with an applies override)"
+         "description": "Public repositories (on a private one the feature is a paid add-on; opt a repository in with an applies override)",
+         "override_effect": "evaluate"
         },
         "override": null
        }
@@ -2297,7 +2314,8 @@
          "any_of": [
           "public"
          ],
-         "description": "Public repositories (the provider offers it on public repositories only)"
+         "description": "Public repositories (the provider offers it on public repositories only)",
+         "override_effect": "no_subject"
         },
         "override": null
        }
@@ -2342,7 +2360,8 @@
          "any_of": [
           "org_owned"
          ],
-         "description": "Repositories owned by an organization"
+         "description": "Repositories owned by an organization",
+         "override_effect": "withhold_vacuous_pass"
         },
         "override": null
        }
@@ -2387,7 +2406,8 @@
          "any_of": [
           "has_workflows"
          ],
-         "description": "Repositories with CI workflows"
+         "description": "Repositories with CI workflows",
+         "override_effect": "withhold_vacuous_pass"
         },
         "override": null
        }
@@ -2715,7 +2735,8 @@
          "any_of": [
           "package_manifest"
          ],
-         "description": "Repositories with a package.json, pyproject.toml, Cargo.toml, go.mod, Gemfile, composer.json or Pipfile"
+         "description": "Repositories with a package.json, pyproject.toml, Cargo.toml, go.mod, Gemfile, composer.json or Pipfile",
+         "override_effect": "withhold_vacuous_pass"
         },
         "override": null
        }
@@ -2740,7 +2761,8 @@
          "any_of": [
           "public"
          ],
-         "description": "Public repositories (on a private one the feature is a paid add-on; opt a repository in with an applies override)"
+         "description": "Public repositories (on a private one the feature is a paid add-on; opt a repository in with an applies override)",
+         "override_effect": "evaluate"
         },
         "override": null
        }
@@ -2785,7 +2807,8 @@
          "any_of": [
           "has_workflows"
          ],
-         "description": "Repositories with CI workflows"
+         "description": "Repositories with CI workflows",
+         "override_effect": "withhold_vacuous_pass"
         },
         "override": null
        }
@@ -2850,7 +2873,8 @@
          "any_of": [
           "has_dockerfile"
          ],
-         "description": "Repositories with a Dockerfile at the root"
+         "description": "Repositories with a Dockerfile at the root",
+         "override_effect": "withhold_vacuous_pass"
         },
         "override": null
        }
@@ -2940,7 +2964,8 @@
          "any_of": [
           "publishes_releases"
          ],
-         "description": "Repositories that publish releases"
+         "description": "Repositories that publish releases",
+         "override_effect": "withhold_vacuous_pass"
         },
         "override": null
        }
@@ -3005,7 +3030,8 @@
          "any_of": [
           "publishes_releases"
          ],
-         "description": "Repositories that publish releases"
+         "description": "Repositories that publish releases",
+         "override_effect": "withhold_vacuous_pass"
         },
         "override": null
        }
@@ -3140,7 +3166,8 @@
          "any_of": [
           "public"
          ],
-         "description": "Public repositories (on a private one the feature is a paid add-on; opt a repository in with an applies override)"
+         "description": "Public repositories (on a private one the feature is a paid add-on; opt a repository in with an applies override)",
+         "override_effect": "evaluate"
         },
         "override": null
        }
@@ -3165,7 +3192,8 @@
          "any_of": [
           "public"
          ],
-         "description": "Public repositories (the provider offers it on public repositories only)"
+         "description": "Public repositories (the provider offers it on public repositories only)",
+         "override_effect": "no_subject"
         },
         "override": null
        }
@@ -3210,7 +3238,8 @@
          "any_of": [
           "org_owned"
          ],
-         "description": "Repositories owned by an organization"
+         "description": "Repositories owned by an organization",
+         "override_effect": "withhold_vacuous_pass"
         },
         "override": null
        }
@@ -3255,7 +3284,8 @@
          "any_of": [
           "has_workflows"
          ],
-         "description": "Repositories with CI workflows"
+         "description": "Repositories with CI workflows",
+         "override_effect": "withhold_vacuous_pass"
         },
         "override": null
        }
@@ -3573,7 +3603,8 @@
          "any_of": [
           "package_manifest"
          ],
-         "description": "Repositories with a package.json, pyproject.toml, Cargo.toml, go.mod, Gemfile, composer.json or Pipfile"
+         "description": "Repositories with a package.json, pyproject.toml, Cargo.toml, go.mod, Gemfile, composer.json or Pipfile",
+         "override_effect": "withhold_vacuous_pass"
         },
         "override": null
        }
@@ -3598,7 +3629,8 @@
          "any_of": [
           "public"
          ],
-         "description": "Public repositories (on a private one the feature is a paid add-on; opt a repository in with an applies override)"
+         "description": "Public repositories (on a private one the feature is a paid add-on; opt a repository in with an applies override)",
+         "override_effect": "evaluate"
         },
         "override": null
        }
@@ -3643,7 +3675,8 @@
          "any_of": [
           "has_workflows"
          ],
-         "description": "Repositories with CI workflows"
+         "description": "Repositories with CI workflows",
+         "override_effect": "withhold_vacuous_pass"
         },
         "override": null
        }
@@ -3708,7 +3741,8 @@
          "any_of": [
           "has_dockerfile"
          ],
-         "description": "Repositories with a Dockerfile at the root"
+         "description": "Repositories with a Dockerfile at the root",
+         "override_effect": "withhold_vacuous_pass"
         },
         "override": null
        }
@@ -3798,7 +3832,8 @@
          "any_of": [
           "publishes_releases"
          ],
-         "description": "Repositories that publish releases"
+         "description": "Repositories that publish releases",
+         "override_effect": "withhold_vacuous_pass"
         },
         "override": null
        }
@@ -3863,7 +3898,8 @@
          "any_of": [
           "publishes_releases"
          ],
-         "description": "Repositories that publish releases"
+         "description": "Repositories that publish releases",
+         "override_effect": "withhold_vacuous_pass"
         },
         "override": null
        }
@@ -3998,7 +4034,8 @@
          "any_of": [
           "public"
          ],
-         "description": "Public repositories (on a private one the feature is a paid add-on; opt a repository in with an applies override)"
+         "description": "Public repositories (on a private one the feature is a paid add-on; opt a repository in with an applies override)",
+         "override_effect": "evaluate"
         },
         "override": null
        }
@@ -4023,7 +4060,8 @@
          "any_of": [
           "public"
          ],
-         "description": "Public repositories (the provider offers it on public repositories only)"
+         "description": "Public repositories (the provider offers it on public repositories only)",
+         "override_effect": "no_subject"
         },
         "override": null
        }
@@ -4068,7 +4106,8 @@
          "any_of": [
           "org_owned"
          ],
-         "description": "Repositories owned by an organization"
+         "description": "Repositories owned by an organization",
+         "override_effect": "withhold_vacuous_pass"
         },
         "override": null
        }
@@ -4113,7 +4152,8 @@
          "any_of": [
           "has_workflows"
          ],
-         "description": "Repositories with CI workflows"
+         "description": "Repositories with CI workflows",
+         "override_effect": "withhold_vacuous_pass"
         },
         "override": null
        }
@@ -4433,7 +4473,8 @@
          "any_of": [
           "package_manifest"
          ],
-         "description": "Repositories with a package.json, pyproject.toml, Cargo.toml, go.mod, Gemfile, composer.json or Pipfile"
+         "description": "Repositories with a package.json, pyproject.toml, Cargo.toml, go.mod, Gemfile, composer.json or Pipfile",
+         "override_effect": "withhold_vacuous_pass"
         },
         "override": null
        }
@@ -4458,7 +4499,8 @@
          "any_of": [
           "public"
          ],
-         "description": "Public repositories (on a private one the feature is a paid add-on; opt a repository in with an applies override)"
+         "description": "Public repositories (on a private one the feature is a paid add-on; opt a repository in with an applies override)",
+         "override_effect": "evaluate"
         },
         "override": null
        }
@@ -4503,7 +4545,8 @@
          "any_of": [
           "has_workflows"
          ],
-         "description": "Repositories with CI workflows"
+         "description": "Repositories with CI workflows",
+         "override_effect": "withhold_vacuous_pass"
         },
         "override": null
        }
@@ -4568,7 +4611,8 @@
          "any_of": [
           "has_dockerfile"
          ],
-         "description": "Repositories with a Dockerfile at the root"
+         "description": "Repositories with a Dockerfile at the root",
+         "override_effect": "withhold_vacuous_pass"
         },
         "override": null
        }
@@ -4658,7 +4702,8 @@
          "any_of": [
           "publishes_releases"
          ],
-         "description": "Repositories that publish releases"
+         "description": "Repositories that publish releases",
+         "override_effect": "withhold_vacuous_pass"
         },
         "override": null
        }
@@ -4723,7 +4768,8 @@
          "any_of": [
           "publishes_releases"
          ],
-         "description": "Repositories that publish releases"
+         "description": "Repositories that publish releases",
+         "override_effect": "withhold_vacuous_pass"
         },
         "override": null
        }
@@ -4858,7 +4904,8 @@
          "any_of": [
           "public"
          ],
-         "description": "Public repositories (on a private one the feature is a paid add-on; opt a repository in with an applies override)"
+         "description": "Public repositories (on a private one the feature is a paid add-on; opt a repository in with an applies override)",
+         "override_effect": "evaluate"
         },
         "override": null
        }
@@ -4883,7 +4930,8 @@
          "any_of": [
           "public"
          ],
-         "description": "Public repositories (the provider offers it on public repositories only)"
+         "description": "Public repositories (the provider offers it on public repositories only)",
+         "override_effect": "no_subject"
         },
         "override": null
        }
@@ -4928,7 +4976,8 @@
          "any_of": [
           "org_owned"
          ],
-         "description": "Repositories owned by an organization"
+         "description": "Repositories owned by an organization",
+         "override_effect": "withhold_vacuous_pass"
         },
         "override": null
        }
@@ -4973,7 +5022,8 @@
          "any_of": [
           "has_workflows"
          ],
-         "description": "Repositories with CI workflows"
+         "description": "Repositories with CI workflows",
+         "override_effect": "withhold_vacuous_pass"
         },
         "override": null
        }

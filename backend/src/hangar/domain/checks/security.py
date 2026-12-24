@@ -2,7 +2,13 @@
 
 from __future__ import annotations
 
-from hangar.domain.models import ApplicabilityRule, Check, RemediationTier, RepoTrait
+from hangar.domain.models import (
+    ApplicabilityRule,
+    Check,
+    OverrideEffect,
+    RemediationTier,
+    RepoTrait,
+)
 
 from ._caps import PUBLIC_ONLY_PAID, caps_for_tier
 
@@ -46,6 +52,9 @@ CHECKS: list[Check] = [
         applies_when=ApplicabilityRule(
             any_of=[RepoTrait.public],
             description="Public repositories (the provider offers it on public repositories only)",
+            # It does not exist on a private repository: an applies override there is
+            # override_without_subject, never a fail whose fix cannot run.
+            override_effect=OverrideEffect.no_subject,
         ),
     ),
     Check(

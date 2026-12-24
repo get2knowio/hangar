@@ -380,6 +380,7 @@ class GitHubAdapter:
         project: Callable[[Any], Any] | None = None,
         empty_ok: bool = False,
         forbidden_detail: bool = False,
+        unprocessable_ok: bool = False,
     ) -> object:
         """GET ``path`` conditionally, answering a ``304`` from the remembered projection.
 
@@ -391,7 +392,9 @@ class GitHubAdapter:
         forgets the entry. A 304 with nothing remembered is re-read unconditionally.
         ``forbidden_detail`` answers a 403 with a :class:`_ForbiddenDetail` carrying GitHub's
         own message instead of the bare ``_FORBIDDEN`` (for a caller that must tell a
-        feature-off refusal from a permission refusal, #110).
+        feature-off refusal from a permission refusal, #110). ``unprocessable_ok`` answers a
+        400/410/422 with ``_UNPROCESSABLE`` (an endpoint that documents those as "the feature
+        is not available here") instead of raising, which would fail the whole repo's read.
         """
         value, _link = await self.cached_page(
             gh,
@@ -401,6 +404,7 @@ class GitHubAdapter:
             project=project,
             empty_ok=empty_ok,
             forbidden_detail=forbidden_detail,
+            unprocessable_ok=unprocessable_ok,
         )
         return value
 
@@ -414,6 +418,7 @@ class GitHubAdapter:
         project: Callable[[Any], Any] | None = None,
         empty_ok: bool = False,
         forbidden_detail: bool = False,
+        unprocessable_ok: bool = False,
     ) -> tuple[object, str | None]:
         """:meth:`_cached_get` that also returns the response's ``Link`` header (remembered
         with the body), for cursor-paginated endpoints."""
@@ -428,6 +433,7 @@ class GitHubAdapter:
             headers,
             empty_ok=empty_ok,
             forbidden_detail=forbidden_detail,
+            unprocessable_ok=unprocessable_ok,
         )
         if isinstance(resp, _Sentinel):
             self._bodies.pop(key, None)
@@ -444,6 +450,7 @@ class GitHubAdapter:
                 {},
                 empty_ok=empty_ok,
                 forbidden_detail=forbidden_detail,
+                unprocessable_ok=unprocessable_ok,
             )
             if isinstance(resp, _Sentinel):
                 return resp, None
@@ -476,9 +483,10 @@ class GitHubAdapter:
         *,
         empty_ok: bool = False,
         forbidden_detail: bool = False,
+        unprocessable_ok: bool = False,
     ) -> Any:
         """Send one counted GET. Returns the response, or a sentinel for 404/403 (and 409
-        when ``empty_ok``). Records the reported quota and counts a 304 as a revalidation.
+        when ``empty_ok``; 400/410/422 when ``unprocessable_ok``). Records the reported quota and counts a 304 as a revalidation.
         With ``forbidden_detail`` a 403 is a :class:`_ForbiddenDetail` carrying GitHub's
         message rather than the bare ``_FORBIDDEN``."""
         from githubkit.exception import RequestError, RequestFailed
@@ -510,6 +518,10 @@ class GitHubAdapter:
             # asked for it; anywhere else a 409 is unexpected and propagates).
             if empty_ok and exc.response.status_code == 409:
                 return _EMPTY
+            # 400/410/422 on an endpoint that documents them as "not available here" (only
+            # when the caller asked; anywhere else they propagate as before).
+            if unprocessable_ok and exc.response.status_code in (400, 410, 422):
+                return _UNPROCESSABLE
             raise
         except RequestError as exc:
             # A failure inside githubkit's auth flow (the App installation-token mint) arrives
@@ -1353,6 +1365,7 @@ _NOT_FOUND = _Sentinel("NOT_FOUND")
 _FORBIDDEN = _Sentinel("FORBIDDEN")
 _NO_CONTENT = _Sentinel("NO_CONTENT")
 _EMPTY = _Sentinel("EMPTY")  # 409 "Git Repository is empty" on a commit/tree read
+_UNPROCESSABLE = _Sentinel("UNPROCESSABLE")  # 400/410/422 where the caller asked for it
 
 
 class _ForbiddenDetail(_Sentinel):

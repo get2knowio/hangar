@@ -47,6 +47,15 @@ SIGNALS: tuple[SignalGrant, ...] = (
         checks=("license", "description", "default_branch"),
     ),
     SignalGrant(
+        signal="Private vulnerability reporting",
+        reads="GET …/private-vulnerability-reporting (public repositories only)",
+        app="metadata: read",
+        fine_grained="Metadata: read",
+        classic="repo (public_repo for public repos only)",
+        gitea="not available on Gitea",
+        checks=("private_vulnerability_reporting",),
+    ),
+    SignalGrant(
         signal="Security & analysis settings",
         reads="GET /repos/{o}/{r} → security_and_analysis (admin-only field)",
         app="administration: read",
@@ -101,8 +110,7 @@ SIGNALS: tuple[SignalGrant, ...] = (
         signal="Repository administration",
         reads=(
             "GET …/branches/{default}/protection[/required_signatures], "
-            "…/actions/permissions/workflow, …/vulnerability-alerts, …/automated-security-fixes, "
-            "…/private-vulnerability-reporting"
+            "…/actions/permissions/workflow, …/vulnerability-alerts, …/automated-security-fixes"
         ),
         app="administration: read",
         fine_grained="Administration: read",
@@ -114,7 +122,6 @@ SIGNALS: tuple[SignalGrant, ...] = (
             "workflow_permissions",
             "dependabot_alerts",
             "dependabot_security_updates",
-            "private_vulnerability_reporting",
         ),
     ),
     SignalGrant(

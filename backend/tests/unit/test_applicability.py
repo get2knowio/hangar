@@ -220,6 +220,7 @@ def test_the_contract_shape() -> None:
     assert shape["rule"] == {
         "any_of": ["org_owned"],
         "description": "Repositories owned by an organization",
+        "override_effect": "withhold_vacuous_pass",
     }
     assert shape["override"]["reason"] == "Personal repo"
     assert shape["override"]["at"].startswith("2026-12-01")

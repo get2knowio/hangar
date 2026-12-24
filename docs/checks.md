@@ -292,7 +292,7 @@ Introduced in catalog **v3**: in **preview** on any policy that has not accepted
 
 | Provider | Observation | Grant | Fallback | Evaluated |
 |---|---|---|---|---|
-| GitHub | `GET /repos/{o}/{r}/private-vulnerability-reporting`: `enabled` true → pass, false → fail. Not applicable when the repo body says the repository is private or internal | `read_settings` | unknown (missing_permission) without settings reads or on a 403; undeterminable on a 404 or any other response | yes |
+| GitHub | `GET /repos/{o}/{r}/private-vulnerability-reporting` (repository metadata read): `enabled` true → pass, false → fail. Not applicable, and not read, when the repo body says the repository is private or internal | — | unknown (missing_permission) on a 403; unavailable on a 400/410/422 (GitHub's documented error where the feature does not exist); undeterminable on a 404 or any other response | yes |
 | Gitea | No private vulnerability-reporting intake on Gitea | — | always unknown (unavailable): OSS Gitea has no equivalent | no |
 
 ### `code_scanning` — Code scanning (CodeQL)

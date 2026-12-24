@@ -345,13 +345,6 @@ class RepoTrait(StrEnum):
 class TraitInfo:
     label: str
     description: str
-    # Whether the fact names the SUBJECT a check inspects (a Dockerfile, a workflow, a release).
-    # When it does and says *no*, an operator's *applies* override cannot make a pass mean
-    # anything — there was nothing to inspect (``override_without_subject``). A fact that only
-    # SCOPES a check (whether the repository is public) leaves the subject in place, so under
-    # an *applies* override the check is evaluated normally. ``org_owned`` names a subject: a
-    # user-owned repository has no organization whose 2FA policy ``two_fa`` could read.
-    names_subject: bool = True
 
 
 # The one place a fact's words live: the API sends them, the frontend renders them.
@@ -380,7 +373,6 @@ TRAITS: dict[RepoTrait, TraitInfo] = {
     RepoTrait.public: TraitInfo(
         "Public repository",
         "The provider reports the repository as public (not private or internal)",
-        names_subject=False,
     ),
 }
 
@@ -396,11 +388,32 @@ class TraitObservation(BaseModel):
     reason: UnknownReason | None = None
 
 
+class OverrideEffect(StrEnum):
+    """What an operator's applies override does on a repository the rule leaves out (data)."""
+
+    # The override decides that the check counts; whether the check then has anything to
+    # inspect there is the rule's to say, per check.
+
+    # The rule's facts name what the check inspects (a Dockerfile, a workflow, a release, an
+    # organization). Where they say it is absent, a pass is vacuous → ``override_without_subject``
+    # (undetermined → ``applicability_undetermined``); a recorded fail or unknown stands.
+    withhold_vacuous_pass = "withhold_vacuous_pass"
+    # The facts only scope the check (a paid add-on left off a private repository): the subject
+    # is still there, so the detector's own result stands, as on any repository.
+    evaluate = "evaluate"
+    # The feature does not exist where the rule leaves the repository out (private vulnerability
+    # reporting on a private repository): the override cannot supply it, so the finding is
+    # ``override_without_subject`` whatever the detector said — never a fail with a fix that
+    # cannot run.
+    no_subject = "no_subject"
+
+
 class ApplicabilityRule(BaseModel):
     """Which repositories a catalog check applies to: any one named fact being true (data)."""
 
     any_of: list[RepoTrait] = Field(min_length=1)
     description: str
+    override_effect: OverrideEffect = OverrideEffect.withhold_vacuous_pass
 
 
 class ApplicabilityDecision(StrEnum):
