@@ -12,6 +12,24 @@ is the human-readable summary going forward.
 
 _Changes landing on `main` that have not yet been released._
 
+### Docs — 0.5.1 is the newest release
+
+- The README, SECURITY.md, the operator guide, the configuration reference, known limitations,
+  upgrade and rollback, and image verification name 0.5.1
+  (`ghcr.io/get2knowio/hangar:0.5.1@sha256:1ff0ebd2b95aae85a1fbfffcdb9f52bde52a4bfce2e594d77a13a5022fd490b1`)
+  as the newest release, with `latest`, `0` and `0.5` on it, `0.5.0` on its own digest, `0.4`
+  on 0.4.0 and `0.3` on 0.3.11. The README and the operator guide say what upgrading from 0.5.0
+  changes (migration `c6d2a8e4f1b7`, one score-history entry announcing the rule change,
+  secret scanning and dependency review counting on public repositories only, snapshots reading
+  *awaiting evaluation* until the next sync) and that 0.3.11 and 0.4.0 can go straight to 0.5.1.
+- The release ledger records candidate `cand-2026-12-24` (v0.5.1, `3ffddce`) and re-observes
+  the evidence the v0.5.1 release run produced. `REL-SIGNATURE` and `REL-PROVENANCE` are
+  verified: outside CI, with no registry login, the owner ran `cosign verify` and
+  `gh attestation verify` against the 0.5.1 and 0.5.0 digests and both passed, and 0.5.1's
+  digest was rejected against 0.5.0's signing identity.
+- The repository controls review records the default `GITHUB_TOKEN` permission (observed
+  `write`, still an owner action) and the organization 2FA requirement (observed enabled).
+
 ## [0.5.1] - 2026-12-24
 
 > **Versioning note.** This release adds a check and changes which checks apply to private
@@ -629,6 +647,7 @@ every problem at startup and exits; fix the listed variables and restart.
 - **0.2.0** – 2026-07-07
 - **0.1.0** – 2026-06-28 – initial release
 
-[Unreleased]: https://github.com/get2knowio/hangar/compare/v0.5.0...HEAD
+[Unreleased]: https://github.com/get2knowio/hangar/compare/v0.5.1...HEAD
+[0.5.1]: https://github.com/get2knowio/hangar/compare/v0.5.0...v0.5.1
 [0.5.0]: https://github.com/get2knowio/hangar/compare/v0.4.0...v0.5.0
 [0.4.0]: https://github.com/get2knowio/hangar/compare/v0.3.11...v0.4.0

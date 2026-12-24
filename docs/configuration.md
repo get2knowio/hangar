@@ -8,7 +8,7 @@ documents a setting the application does not read.
 
 For how the settings fit together — access modes, providers, backup — start with the
 [operator guide](operator-guide.md). This page describes `main`; the newest
-published release is 0.5.0, and 0.3.11 and earlier predate the access-mode settings
+published release is 0.5.1, and 0.3.11 and earlier predate the access-mode settings
 ([README → Status and versions](../README.md#status-and-versions)).
 
 ## Variables

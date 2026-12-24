@@ -7,7 +7,9 @@ settings that spec 015 had to check. Each row records what was observed, how, an
 the reviewer could not see it, and a disposition. Settings that need admin rights to read are
 recorded as **not visible**. They are never inferred.
 
-- **Reviewed**: 2026-12-16, against `main` at `1e1858d`, by the spec 015 run.
+- **Reviewed**: 2026-12-16, against `main` at `1e1858d`, by the spec 015 run. The workflow
+  permission and organization 2FA rows were updated on 2026-12-24 from the owner's own
+  observation (the owner's `gh`, with admin rights).
 - **How**: the GitHub REST API. *Anonymous* means a `curl` with no credentials. *Token* means
   the reviewer's repository-scoped token, which can read the repository but not the organization
   or Actions settings.
@@ -23,8 +25,8 @@ recorded as **not visible**. They are never inferred.
 |---|---|---|---|
 | Secret scanning (`secret_scanning`) | `security_and_analysis.secret_scanning.status: "disabled"`. `GET /repos/get2knowio/hangar`, anonymous | owner action | enable it, or record a decision not to ([#237](https://github.com/get2knowio/hangar/issues/237)) |
 | Secret-scanning push protection (`secret_scanning`) | `secret_scanning_push_protection.status: "disabled"`. Same request | owner action | as above |
-| Default `GITHUB_TOKEN` permission (`workflow_permissions`) | **not visible**. `GET /repos/{repo}/actions/permissions/workflow` was refused to the reviewer. Every workflow in `.github/workflows/` declares a top-level `permissions:` block (read from the tree), but the check reads the repository default | unverified | owner reads *Settings → Actions → General → Workflow permissions* and sets read-only ([#237](https://github.com/get2knowio/hangar/issues/237)) |
-| Organization 2FA requirement (`two_fa`) | **not visible**. Organization endpoints are outside the reviewer's repository scope | unverified | owner checks and enables it ([#237](https://github.com/get2knowio/hangar/issues/237)) |
+| Default `GITHUB_TOKEN` permission (`workflow_permissions`) | `default_workflow_permissions: "write"`, `can_approve_pull_request_reviews: true`. `GET /repos/{repo}/actions/permissions/workflow`, the owner's `gh`, 2026-12-24 (the spec 015 reviewer was refused this endpoint). Every workflow in `.github/workflows/` declares a top-level `permissions:` block (read from the tree), but the check reads the repository default | owner action | set *Settings → Actions → General → Workflow permissions* to read-only and stop Actions approving pull requests ([#237](https://github.com/get2knowio/hangar/issues/237)) |
+| Organization 2FA requirement (`two_fa`) | `two_factor_requirement_enabled: true`. `GET /orgs/get2knowio`, the owner's `gh`, 2026-12-24 (organization endpoints are outside the spec 015 reviewer's scope) | done | — |
 | Description and topics (`description`) | description `"Maintain your collection of git repos across providers"`; `topics: []`. Anonymous | owner action | add topics ([#237](https://github.com/get2knowio/hangar/issues/237)) |
 | Dependency graph (prerequisite of the dependency-review workflow) | `GET /repos/get2knowio/hangar/dependency-graph/sbom` → **200**, anonymous. The SBOM export is a dependency-graph feature. The *Dependency review* check run **succeeded** on PR #236's head (`check-runs`, token). #62 reported it failing with "not supported" in July | done | — |
 | release-please (`release_please`) | `release-please-config.json` and `.release-please-manifest.json` → 404 (contents API, token). Releases are cut by the spec 005 tag-push pipeline ([image-verification.md](image-verification.md)) | suppressed (2026-12-23) | `.hangar.json` records the spec 005 process as the reason; reversible by deleting that entry or by adopting release-please |
