@@ -89,7 +89,3 @@ Last reviewed: 2026-12-16, against `main` at `1e1858d`.
 
 ## Project
 
-- **Private vulnerability reporting is not enabled** on the repository as of 2026-12-16;
-  [SECURITY.md](../SECURITY.md) gives the interim route.
-- **Nobody has been named to meet the seven-day acknowledgment target** in SECURITY.md (an open
-  owner decision; ledger `SECURITY-ACK`).

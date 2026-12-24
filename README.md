@@ -348,8 +348,9 @@ vulnerability: [SECURITY.md](SECURITY.md).
 | An idea or a new check | a [feature request](https://github.com/get2knowio/hangar/issues/new?template=feature_request.yml) |
 | A vulnerability, an exposed credential, anything sensitive | **not a public issue** — [SECURITY.md](SECURITY.md) |
 
-Private vulnerability reporting is not enabled on this repository yet (observed 2026-12-16);
-[SECURITY.md](SECURITY.md) gives the interim route, which never asks you to post details in
+Report vulnerabilities privately through GitHub private vulnerability reporting on the
+[Security tab](https://github.com/get2knowio/hangar/security); [SECURITY.md](SECURITY.md) has
+the details, what to expect and an alternative route that never asks you to post details in
 public.
 
 ---
