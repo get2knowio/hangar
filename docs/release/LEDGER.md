@@ -8,10 +8,10 @@ Ledger updated 2026-12-24 · schema 1
 
 | Status | Claims |
 |---|---|
-| verified | 14 |
+| verified | 15 |
 | unverified | 77 |
 | failed | 0 |
-| contradicted | 3 |
+| contradicted | 2 |
 | total | 94 |
 
 ### Current candidate
@@ -32,13 +32,12 @@ Ledger updated 2026-12-24 · schema 1
 
 ## Needs attention
 
-### Contradicted (3)
+### Contradicted (2)
 
 | Claim | Title | Owner | Missing proof | Follow-up |
 |---|---|---|---|---|
 | `SC-006` | Stand up from the README alone | @pofallon | A second person, with no private instructions, follows the README to a working instance connected to their own provider. | spec 10, #237 |
 | `README-QUICKSTART` | Quickstart: one command, no source checkout | @pofallon | A packaged run of the documented command on a clean host that has no checkout, reaching a working instance on 127.0.0.1:8000. | spec 10, spec 11 |
-| `SECURITY-REPORTING` | Security reports have a private route that exists | @pofallon | Private vulnerability reporting enabled on the repository and observed anonymously as enabled (#237); then a test report through it, acknowledged. | #237 |
 
 ### Failed (0)
 
@@ -107,7 +106,7 @@ _None._
 | `CONNECT-PATH-QUALIFICATION` | Each connection path is qualified on its own and labeled until a live run is recorded | @pofallon | One real read-only run per path on disposable, authorized accounts (#239), each recorded as real-provider evidence with the provider version; until then every path's live_verified is false. | #239 |
 | `README-FIT` | The README says who Hangar is for and what it does not do | @pofallon | Each statement is backed by its own claim (README-PR-FIRST, README-ACCESS-MODES, README-GITEA, BULK-REMEDIATION) or the scope decision; those claims are not verified. The fit statement itself was re-observed at the v0.4.0 commit on 2026-12-22 and matches DEC-2026-12-17 (#216). That repository files are read but not stored is from the persistence model (the repos table holds results, not file bodies) and is not separately tested. | #216 |
 | `README-VERSION-STATUS` | The README names the newest release, what it lacks and how to pin | @pofallon | Re-observe at a candidate revision that includes the post-0.5.1 README update: the README names 0.5.1 and its digest, and its alias statement matches compare and the anonymous tag lookups (2026-12-24 observation: it does). The candidate revision (the v0.5.1 commit) still carries the post-0.5.0 text, so the claim stays unverified until the next candidate. | #216 |
-| `SECURITY-ACK` | Security reports are acknowledged within seven days | @pofallon | An open owner decision (#237): who receives and acknowledges reports and how they are notified. No responder is named in the repository; the docs call the seven days a target and invent no owner. | #237 |
+| `SECURITY-REPORTING` | Security reports have a private route that exists | @pofallon | Private vulnerability reporting is enabled and observed anonymously (2026-12-24). Still to do: a test report through it, acknowledged. | #237 |
 | `DOCS-OPERATOR-GUIDE` | A second person reaches real results from the operator docs alone | @pofallon | The fresh-host walkthrough (docs/operator-guide.md) performed by someone other than the authors, with no private instructions, recorded sanitized in #237. Steps that need Docker were not run by the spec 015 author (no daemon in its environment). | #237, spec 10 |
 | `REPO-CONTROLS-62` | Hangar's own repository controls are reviewed with evidence | @pofallon | Owner actions in #237: enable secret scanning and push protection, add topics, set the default GITHUB_TOKEN permission to read (observed write on 2026-12-24, with Actions allowed to approve pull requests). Organization 2FA is required (observed 2026-12-24, done). (release-please: decided 2026-12-23 as a recorded .hangar.json suppression naming the spec 005 tag-push pipeline; reversible.) Rows marked 'not visible' stay unverified until the owner records them. | #237, #62 |
 | `CONNECT-CREDENTIAL-STATE` | A credential the provider rejected is a connection state until it is replaced | @pofallon | A real run per path (#239) in which a real token is revoked (and an App uninstalled), the card and GET /api/v1/access show rejected, and replacing or reconnecting clears it. Only respx and a scripted provider stand in for the providers here. | #239 |
@@ -126,7 +125,7 @@ _None._
 | `CHECK-PUBLIC-ONLY` | A private repository is not scored on a feature that is paid for there unless an operator opts it in | @pofallon | A packaged sync of a real private and a real public GitHub repository (and one private Gitea repository): the public fact and the not_applicable findings observed in Repo Detail, then an applies override on the private repository showing the detector's own result. Only respx and in-process tests stand in for the providers. | spec 05 |
 | `CHECK-PRIVATE-VULNERABILITY-REPORTING` | Hangar checks, and can turn on, private vulnerability reporting | @pofallon | A real sync of a public repository with the setting off (get2knowio/hangar answered enabled false to an anonymous read) and on, and a settings fix applied and verified on a real repository with an administration-write grant. Only the anonymous GET has been observed; the PUT and the authenticated paths run only under respx. | spec 05 |
 
-## Verified (14)
+## Verified (15)
 
 | Claim | Title | Revision | Evidence |
 |---|---|---|---|
@@ -143,6 +142,7 @@ _None._
 | `REL-VULN-TRIAGE` | Vulnerabilities are triaged before promotion | `3ffddcefab79` | inspection |
 | `REL-VERSION-SOURCE` | The image reports the version it was released as | `3ffddcefab79` | packaged |
 | `REL-CONTRACT-TYPES` | The API, the OpenAPI contract and the generated types agree | `3ffddcefab79` | inspection |
+| `SECURITY-ACK` | Security reports are acknowledged within seven days | `d948e0bc1986` | inspection |
 | `DOCS-LINKS` | Published links and anchors resolve for an unauthenticated reader | `3ffddcefab79` | inspection, mocked |
 
 ## Support matrix
@@ -2314,14 +2314,14 @@ Rule: Announcement is blocked while any gating claim is not verified. Scope may 
 
 ### SECURITY-REPORTING — Security reports have a private route that exists
 
-- Status: **contradicted** · Owner: @pofallon · Role: security
+- Status: **unverified** · Owner: @pofallon · Role: security
 - Source: README § Getting help; SECURITY.md § Reporting a vulnerability
-- Claim: A reporter is never sent to a public issue with details: GitHub private vulnerability reporting is the intended channel, and while it is disabled a content-free Security contact request form gets the reporter a private channel.
+- Claim: A reporter is never sent to a public issue with details: GitHub private vulnerability reporting is the route, and a content-free Security contact request form gets anyone who cannot use it a private channel.
 - Journey: Someone who found a vulnerability looks for where to report it.
 - Implementation: `SECURITY.md`, `.github/ISSUE_TEMPLATE/security_contact.yml`, `.github/ISSUE_TEMPLATE/config.yml`, `.github/ISSUE_TEMPLATE/bug_report.yml`
 - Existing tests:
   - `backend/tests/unit/test_doc_links.py` [mocked]: test_the_security_contact_form_collects_no_details, test_the_issue_chooser_links_only_channels_that_exist_in_the_repository, test_every_issue_form_linked_from_the_docs_exists
-- Missing proof: Private vulnerability reporting enabled on the repository and observed anonymously as enabled (#237); then a test report through it, acknowledged.
+- Missing proof: Private vulnerability reporting is enabled and observed anonymously (2026-12-24). Still to do: a test report through it, acknowledged.
 - Follow-up: #237
 - Evidence 1: 2026-12-16 [inspection] revision `1e1858d1ecd54144620504e2ed90fa17ca4a73be`
   - Environment: Anonymous GitHub REST request; no token
@@ -2332,17 +2332,36 @@ Rule: Announcement is blocked while any gating claim is not verified. Scope may 
     ~~~text
     curl https://api.github.com/repos/get2knowio/hangar/private-vulnerability-reporting; read SECURITY.md and .github/ISSUE_TEMPLATE/ on main.
     ~~~
+- Evidence 2: 2026-12-24 [inspection] revision `d948e0bc1986dc3bdc5e17b1b697955233519cea`
+  - Environment: Anonymous GitHub REST request; no token
+  - Expected: The channel SECURITY.md names is enabled.
+  - Observed: The response is {"enabled": true}. SECURITY.md names private vulnerability reporting as the route and keeps the content-free form as the alternative.
+  - Steps:
+
+    ~~~text
+    curl https://api.github.com/repos/get2knowio/hangar/private-vulnerability-reporting; read SECURITY.md on this branch.
+    ~~~
 
 ### SECURITY-ACK — Security reports are acknowledged within seven days
 
-- Status: **unverified** · Owner: @pofallon · Role: security
+- Status: **verified** · Owner: @pofallon · Role: security
 - Source: SECURITY.md § What to expect
-- Claim: SECURITY.md states a seven-day acknowledgment target.
+- Claim: SECURITY.md names the maintainer, @pofallon, who acknowledges every report within 7 days; a confirmed report gets a fix plan, not a promised fix date; disclosure follows a 90-day coordinated window.
 - Journey: A reporter waits for a response.
+- Revision: `d948e0bc1986dc3bdc5e17b1b697955233519cea`
 - Implementation: `SECURITY.md`
 - Existing tests: none
-- Missing proof: An open owner decision (#237): who receives and acknowledges reports and how they are notified. No responder is named in the repository; the docs call the seven days a target and invent no owner.
+- Missing proof: The statement itself needs no test. Whether reports really are acknowledged within 7 days is shown only by a real or test report through private vulnerability reporting (claim SECURITY-REPORTING).
 - Follow-up: #237
+- Evidence 1: 2026-12-24 [inspection] revision `d948e0bc1986dc3bdc5e17b1b697955233519cea`
+  - Environment: Owner decision recorded in this repository; GitHub private vulnerability reporting observed enabled anonymously
+  - Expected: A named responder and a stated commitment, with a private channel that notifies that responder.
+  - Observed: The owner (@pofallon) chose on 2026-12-24 to name himself as the maintainer who acknowledges reports and to make the 7 days a commitment; SECURITY.md states it in the wording shared across the owner's repositories. Private vulnerability reporting returns {"enabled": true}.
+  - Steps:
+
+    ~~~text
+    Read SECURITY.md § What to expect; curl https://api.github.com/repos/get2knowio/hangar/private-vulnerability-reporting.
+    ~~~
 
 ### DOCS-OPERATOR-GUIDE — A second person reaches real results from the operator docs alone
 

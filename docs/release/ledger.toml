@@ -3395,14 +3395,14 @@ revision = "cfc570f697388769e0ba37988e345881cfa7cdb5"
 [[claim]]
 id = "SECURITY-REPORTING"
 title = "Security reports have a private route that exists"
-claim = "A reporter is never sent to a public issue with details: GitHub private vulnerability reporting is the intended channel, and while it is disabled a content-free Security contact request form gets the reporter a private channel."
+claim = "A reporter is never sent to a public issue with details: GitHub private vulnerability reporting is the route, and a content-free Security contact request form gets anyone who cannot use it a private channel."
 source = "README § Getting help; SECURITY.md § Reporting a vulnerability"
 journey = "Someone who found a vulnerability looks for where to report it."
 owner = "@pofallon"
 role = "security"
 implementation = ["SECURITY.md", ".github/ISSUE_TEMPLATE/security_contact.yml", ".github/ISSUE_TEMPLATE/config.yml", ".github/ISSUE_TEMPLATE/bug_report.yml"]
-missing_proof = "Private vulnerability reporting enabled on the repository and observed anonymously as enabled (#237); then a test report through it, acknowledged."
-status = "contradicted"
+missing_proof = "Private vulnerability reporting is enabled and observed anonymously (2026-12-24). Still to do: a test report through it, acknowledged."
+status = "unverified"
 follow_up = ["#237"]
 
 [[claim.tests]]
@@ -3419,19 +3419,38 @@ expected = "The channel SECURITY.md names is enabled."
 observed = "The response is {\"enabled\": false}. On main, SECURITY.md, the bug form and the issue chooser all sent reporters to security/advisories/new; the chooser also linked Discussions, which are disabled (has_discussions false). Spec 015 states the observed state in SECURITY.md and adds the content-free form; the intended channel stays disabled until the owner enables it."
 revision = "1e1858d1ecd54144620504e2ed90fa17ca4a73be"
 
+[[claim.evidence]]
+date = 2026-12-24
+class = "inspection"
+environment = "Anonymous GitHub REST request; no token"
+steps = "curl https://api.github.com/repos/get2knowio/hangar/private-vulnerability-reporting; read SECURITY.md on this branch."
+expected = "The channel SECURITY.md names is enabled."
+observed = "The response is {\"enabled\": true}. SECURITY.md names private vulnerability reporting as the route and keeps the content-free form as the alternative."
+revision = "d948e0bc1986dc3bdc5e17b1b697955233519cea"
+
 [[claim]]
 id = "SECURITY-ACK"
 title = "Security reports are acknowledged within seven days"
-claim = "SECURITY.md states a seven-day acknowledgment target."
+claim = "SECURITY.md names the maintainer, @pofallon, who acknowledges every report within 7 days; a confirmed report gets a fix plan, not a promised fix date; disclosure follows a 90-day coordinated window."
 source = "SECURITY.md § What to expect"
 journey = "A reporter waits for a response."
 owner = "@pofallon"
 role = "security"
 implementation = ["SECURITY.md"]
-missing_proof = "An open owner decision (#237): who receives and acknowledges reports and how they are notified. No responder is named in the repository; the docs call the seven days a target and invent no owner."
-status = "unverified"
+missing_proof = "The statement itself needs no test. Whether reports really are acknowledged within 7 days is shown only by a real or test report through private vulnerability reporting (claim SECURITY-REPORTING)."
+status = "verified"
+revision = "d948e0bc1986dc3bdc5e17b1b697955233519cea"
 follow_up = ["#237"]
 tests = []
+
+[[claim.evidence]]
+date = 2026-12-24
+class = "inspection"
+environment = "Owner decision recorded in this repository; GitHub private vulnerability reporting observed enabled anonymously"
+steps = "Read SECURITY.md § What to expect; curl https://api.github.com/repos/get2knowio/hangar/private-vulnerability-reporting."
+expected = "A named responder and a stated commitment, with a private channel that notifies that responder."
+observed = "The owner (@pofallon) chose on 2026-12-24 to name himself as the maintainer who acknowledges reports and to make the 7 days a commitment; SECURITY.md states it in the wording shared across the owner's repositories. Private vulnerability reporting returns {\"enabled\": true}."
+revision = "d948e0bc1986dc3bdc5e17b1b697955233519cea"
 
 [[claim]]
 id = "DOCS-OPERATOR-GUIDE"
