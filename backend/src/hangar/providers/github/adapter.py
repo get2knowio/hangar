@@ -380,6 +380,7 @@ class GitHubAdapter:
         project: Callable[[Any], Any] | None = None,
         empty_ok: bool = False,
         forbidden_detail: bool = False,
+        unprocessable_ok: bool = False,
     ) -> object:
         """GET ``path`` conditionally, answering a ``304`` from the remembered projection.
 
@@ -391,7 +392,9 @@ class GitHubAdapter:
         forgets the entry. A 304 with nothing remembered is re-read unconditionally.
         ``forbidden_detail`` answers a 403 with a :class:`_ForbiddenDetail` carrying GitHub's
         own message instead of the bare ``_FORBIDDEN`` (for a caller that must tell a
-        feature-off refusal from a permission refusal, #110).
+        feature-off refusal from a permission refusal, #110). ``unprocessable_ok`` answers a
+        400/410/422 with ``_UNPROCESSABLE`` (an endpoint that documents those as "the feature
+        is not available here") instead of raising, which would fail the whole repo's read.
         """
         value, _link = await self.cached_page(
             gh,
@@ -401,6 +404,7 @@ class GitHubAdapter:
             project=project,
             empty_ok=empty_ok,
             forbidden_detail=forbidden_detail,
+            unprocessable_ok=unprocessable_ok,
         )
         return value
 
@@ -414,6 +418,7 @@ class GitHubAdapter:
         project: Callable[[Any], Any] | None = None,
         empty_ok: bool = False,
         forbidden_detail: bool = False,
+        unprocessable_ok: bool = False,
     ) -> tuple[object, str | None]:
         """:meth:`_cached_get` that also returns the response's ``Link`` header (remembered
         with the body), for cursor-paginated endpoints."""
@@ -428,6 +433,7 @@ class GitHubAdapter:
             headers,
             empty_ok=empty_ok,
             forbidden_detail=forbidden_detail,
+            unprocessable_ok=unprocessable_ok,
         )
         if isinstance(resp, _Sentinel):
             self._bodies.pop(key, None)
@@ -444,6 +450,7 @@ class GitHubAdapter:
                 {},
                 empty_ok=empty_ok,
                 forbidden_detail=forbidden_detail,
+                unprocessable_ok=unprocessable_ok,
             )
             if isinstance(resp, _Sentinel):
                 return resp, None
@@ -476,9 +483,10 @@ class GitHubAdapter:
         *,
         empty_ok: bool = False,
         forbidden_detail: bool = False,
+        unprocessable_ok: bool = False,
     ) -> Any:
         """Send one counted GET. Returns the response, or a sentinel for 404/403 (and 409
-        when ``empty_ok``). Records the reported quota and counts a 304 as a revalidation.
+        when ``empty_ok``; 400/410/422 when ``unprocessable_ok``). Records the reported quota and counts a 304 as a revalidation.
         With ``forbidden_detail`` a 403 is a :class:`_ForbiddenDetail` carrying GitHub's
         message rather than the bare ``_FORBIDDEN``."""
         from githubkit.exception import RequestError, RequestFailed
@@ -510,6 +518,10 @@ class GitHubAdapter:
             # asked for it; anywhere else a 409 is unexpected and propagates).
             if empty_ok and exc.response.status_code == 409:
                 return _EMPTY
+            # 400/410/422 on an endpoint that documents them as "not available here" (only
+            # when the caller asked; anywhere else they propagate as before).
+            if unprocessable_ok and exc.response.status_code in (400, 410, 422):
+                return _UNPROCESSABLE
             raise
         except RequestError as exc:
             # A failure inside githubkit's auth flow (the App installation-token mint) arrives
@@ -740,6 +752,7 @@ class GitHubAdapter:
             "code_scanning": "/security/code-scanning",
             "dep_review": "/settings/security_analysis",
             "dependency_graph": "/settings/security_analysis",
+            "private_vulnerability_reporting": "/settings/security_analysis",
             "conventional": "/settings/rules",
             "workflow_permissions": "/settings/actions",
             "actions_pinned_sha": "/settings/actions",
@@ -1010,6 +1023,24 @@ class GitHubAdapter:
             return bool(body.get("enabled")) and not body.get("paused")
         return None
 
+    async def _pvr_on(
+        self, gh: GitHub, owner: str, repo: str, *, refusal_raises: bool = True
+    ) -> bool | None:
+        """Whether private vulnerability reporting is on; ``refusal_raises`` as for
+        :meth:`_alerts_on`."""
+        import httpx
+        from githubkit.exception import RequestFailed
+
+        try:
+            body = await self._read(gh, f"/repos/{owner}/{repo}/private-vulnerability-reporting")
+        except (RequestFailed, ProviderRateLimited, httpx.HTTPError) as exc:
+            if refusal_raises and (rejected := credential_rejected_from(exc)) is not None:
+                raise rejected from exc
+            return None
+        if isinstance(body, dict) and isinstance(body.get("enabled"), bool):
+            return bool(body["enabled"])
+        return None  # a 404 or an unexpected body: unreadable, never a guessed "off"
+
     async def _plan_settings(
         self, gh: GitHub, owner: str, repo: str, request: CorrectionRequest
     ) -> CorrectionPlan:
@@ -1022,6 +1053,7 @@ class GitHubAdapter:
         readers = {
             "dependabot_alerts": self._alerts_on,
             "dependabot_security_updates": self._security_updates_on,
+            "private_vulnerability_reporting": self._pvr_on,
         }
         return CorrectionPlan(
             check_id=request.check_id,
@@ -1080,6 +1112,8 @@ class GitHubAdapter:
 
         gh = self._client(connection)
         owner, repo = connection.owner, request.repo.id
+        if request.check_id == "private_vulnerability_reporting":
+            return await self._apply_pvr(gh, owner, repo)
         if request.check_id not in ("dependabot_alerts", "dependabot_security_updates"):
             # A settings write that would not converge the finding is refused, never faked.
             raise ValueError(
@@ -1120,6 +1154,25 @@ class GitHubAdapter:
                 if not partial
                 else "Settings did not all read back on"
             )
+        )
+        return CorrectionResult(applied=True, summary=summary, readback=readback, partial=partial)
+
+    async def _apply_pvr(self, gh: GitHub, owner: str, repo: str) -> CorrectionResult:
+        """Turn on private vulnerability reporting, then read it back (spec 009 FR-010).
+
+        A refused write raises (a refused credential as ProviderCredentialRejected's source,
+        #256/#272): nothing took effect. An accepted write whose read-back is not ``on`` is
+        ``partial``, never a success."""
+        count_request()
+        await gh.rest.repos.async_enable_private_vulnerability_reporting(owner=owner, repo=repo)
+        readback: dict[str, bool | None] = {
+            "private_vulnerability_reporting": await self._pvr_on(
+                gh, owner, repo, refusal_raises=False
+            )
+        }
+        partial = readback["private_vulnerability_reporting"] is not True
+        summary = (
+            "Settings did not all read back on" if partial else "Settings applied and read back"
         )
         return CorrectionResult(applied=True, summary=summary, readback=readback, partial=partial)
 
@@ -1312,6 +1365,7 @@ _NOT_FOUND = _Sentinel("NOT_FOUND")
 _FORBIDDEN = _Sentinel("FORBIDDEN")
 _NO_CONTENT = _Sentinel("NO_CONTENT")
 _EMPTY = _Sentinel("EMPTY")  # 409 "Git Repository is empty" on a commit/tree read
+_UNPROCESSABLE = _Sentinel("UNPROCESSABLE")  # 400/410/422 where the caller asked for it
 
 
 class _ForbiddenDetail(_Sentinel):

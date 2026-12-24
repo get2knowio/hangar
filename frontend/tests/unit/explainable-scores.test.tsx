@@ -63,7 +63,8 @@ describe("explainable scores — shared hand-calculated fixture", () => {
     // Five rows: three scored, two (all-suppressed, nothing determined) shown as a dash.
     expect(screen.getByText("83%")).toBeInTheDocument();
     expect(screen.getByText("73%")).toBeInTheDocument();
-    expect(screen.getByText("53%")).toBeInTheDocument();
+    // gitea-home/infra is private: secret_scanning and dep_review do not apply there (catalog v3).
+    expect(screen.getByText("54%")).toBeInTheDocument();
     const dashes = screen.getAllByText("—");
     expect(dashes).toHaveLength(2);
     expect(dashes.map((d) => d.getAttribute("title"))).toEqual(
@@ -85,9 +86,10 @@ describe("explainable scores — shared hand-calculated fixture", () => {
     expect(screen.queryByText("100%")).toBeNull();
     expect(screen.getByText("83%").closest("[title]")).toHaveAttribute(
       "title",
-      // readme_badges is a preview check (catalog v2, #263) and pinned_deps / release_health do
-      // not apply (spec 018): all named, none in the fraction.
-      "24 ÷ 29 scored · coverage 97% · 2 suppressed · 2 not applicable · 1 preview, not scored",
+      // readme_badges (catalog v2, #263) and private_vulnerability_reporting (v3) are preview
+      // checks and pinned_deps / release_health do not apply (spec 018): all named, none in the
+      // fraction.
+      "24 ÷ 29 scored · coverage 97% · 2 suppressed · 2 not applicable · 2 preview, not scored",
     );
   });
 
@@ -102,7 +104,7 @@ describe("explainable scores — shared hand-calculated fixture", () => {
     expect(within(breakdown).queryByText(/simulated fix/)).toBeNull();
     expect(within(breakdown).getByText("1 unknown: 1 missing permission")).toBeInTheDocument();
     // The preview check is shown and labelled, and counted apart from the score (#263).
-    expect(within(breakdown).getByTestId("score-preview")).toHaveTextContent("1 preview check not scored");
+    expect(within(breakdown).getByTestId("score-preview")).toHaveTextContent("2 preview checks not scored");
     expect(within(screen.getByTestId("check-row-readme_badges")).getByTestId("preview-chip")).toHaveTextContent(
       "Preview · not scored",
     );

@@ -1037,7 +1037,7 @@ revision = "dc2a5177bb47304269729a6c65ce551c730d832b"
 [[claim]]
 id = "README-CATALOG-COUNT"
 title = "The README states the real catalog size"
-claim = "Hangar evaluates a fleet-wide policy of 34 checks in five areas, 1 of them in preview (the README count is tied to len(CATALOG))."
+claim = "Hangar evaluates a fleet-wide policy of 35 checks in five areas, 2 of them in preview (the README count is tied to len(CATALOG))."
 source = "README § What Hangar validates"
 journey = "A reader sizes the product from the README."
 owner = "@pofallon"
@@ -1047,7 +1047,7 @@ implementation = [
   "scripts/check_inventory.py",
   "docs/checks.md",
 ]
-missing_proof = "Re-observe at a candidate revision that includes the corrected README: README lines, the app_flow.py docstring and the test name now say 34 (32 before #110 added dependency_graph, 33 before #263 added readme_badges in preview) and are tied to len(CATALOG) by a test, and docs/checks.md is generated from the registry and checked."
+missing_proof = "Re-observe at a candidate revision that includes the corrected README: README lines, the app_flow.py docstring and the test name now say 35 (32 before #110 added dependency_graph, 33 before #263 added readme_badges in preview, 34 before catalog v3 added private_vulnerability_reporting in preview) and are tied to len(CATALOG) by a test, and docs/checks.md is generated from the registry and checked."
 status = "unverified"
 follow_up = ["spec 05", "spec 11", "#110", "#215", "#263"]
 
@@ -2474,7 +2474,7 @@ class = "mocked"
 [[claim]]
 id = "OPS-UPGRADE"
 title = "Upgrading from a published release preserves every piece of operator state"
-claim = "Starting this image on a v0.3.11 (pre-Alembic) volume writes a pre-migration backup first. It then migrates in one transaction to the packaged head, keeping every seeded row, and the same backup upgraded twice yields identical content. Starting it on a v0.4.0 (Alembic-managed, revision e7f1a3c5b9d2) or v0.5.0 (revision f3b8d2a6c4e1) volume keeps every seeded row the same way: below the packaged head it writes a pre-migration backup named for that revision and runs the Alembic upgrade; at the same head it migrates nothing and takes no backup. Only an upgrade that crosses spec 018's applicability migration (from v0.3.11 or v0.4.0, not from v0.5.0) adds its one announcement row. A restart at head migrates nothing and takes no backup."
+claim = "Starting this image on a v0.3.11 (pre-Alembic) volume writes a pre-migration backup first. It then migrates in one transaction to the packaged head, keeping every seeded row, and the same backup upgraded twice yields identical content. Starting it on a v0.4.0 (Alembic-managed, revision e7f1a3c5b9d2) or v0.5.0 (revision f3b8d2a6c4e1) volume keeps every seeded row the same way: below the packaged head it writes a pre-migration backup named for that revision and runs the Alembic upgrade; at the same head it migrates nothing and takes no backup. Each announcing migration an upgrade crosses adds its one announcement row: spec 018's applicability migration (from v0.3.11 or v0.4.0, not from v0.5.0) and catalog v3's public-only rules, c6d2a8e4f1b7 (from all three). A restart at head migrates nothing and takes no backup."
 source = "spec 007 FR-006..FR-008, US2"
 journey = "An operator pulls the new image and restarts Hangar on the existing volume."
 owner = "@pofallon"
@@ -2523,7 +2523,7 @@ journey = "An operator's start fails and the logs say what happened and whether 
 owner = "@pofallon"
 role = "operator"
 implementation = ["backend/src/hangar/persistence/db.py", "backend/src/hangar/main.py", "docs/operations/failure-signals.md"]
-missing_proof = "The packaged rehearsal (image.yml, interrupted-migration-*, database-unavailable-*, wrong-key, newer-revision-refused) observed passing on a merged revision from every starting release (v0.3.11, v0.4.0 and v0.5.0; the recorded evidence covers v0.3.11 only). From v0.5.0 the read-only interrupted migration is not-applicable while the packaged head equals v0.5.0's (f3b8d2a6c4e1), so that fault rests on the v0.3.11 and v0.4.0 starts."
+missing_proof = "The packaged rehearsal (image.yml, interrupted-migration-*, database-unavailable-*, wrong-key, newer-revision-refused) observed passing on a merged revision from every starting release (v0.3.11, v0.4.0 and v0.5.0; the recorded evidence covers v0.3.11 only). From v0.5.0 the read-only interrupted migration was not-applicable while the packaged head equalled v0.5.0's (f3b8d2a6c4e1); since catalog v3's migration (c6d2a8e4f1b7) every start has a migration to interrupt."
 status = "unverified"
 follow_up = ["#223"]
 
@@ -3687,7 +3687,7 @@ class = "mocked"
 [[claim]]
 id = "CHECK-APPLICABILITY"
 title = "A check that does not apply to a repository is excluded from its score, never counted as a pass"
-claim = "Seven checks carry an applicability rule over repository facts observed at sync (has_dockerfile, has_workflows, publishes_releases, package_manifest, org_owned): pinned_deps, actions_pinned_sha, dangerous_workflow, release_health, signed_releases, lockfile and two_fa. Where every fact a rule names is false the check is not_applicable: in neither the numerator nor the denominator, never a pass, not remediable. A fact that could not be read keeps the check applicable and unknown (applicability_undetermined unless the detector reported its own reason). An operator can override applicability either way per (connection, repo, check) with a required reason, after a dry-run impact preview; each change is recorded in the score history, and upgrading writes one install-wide annotation naming the new rules. The facts come from reads the sync already makes: no new provider request."
+claim = "Seven checks carry an applicability rule over repository facts observed at sync (has_dockerfile, has_workflows, publishes_releases, package_manifest, org_owned): pinned_deps, actions_pinned_sha, dangerous_workflow, release_health, signed_releases, lockfile and two_fa (catalog v3 adds three public-only rules: CHECK-PUBLIC-ONLY). Where every fact a rule names is false the check is not_applicable: in neither the numerator nor the denominator, never a pass, not remediable. A fact that could not be read keeps the check applicable and unknown (applicability_undetermined unless the detector reported its own reason). An operator can override applicability either way per (connection, repo, check) with a required reason, after a dry-run impact preview; each change is recorded in the score history, and upgrading writes one install-wide annotation naming the new rules. The facts come from reads the sync already makes: no new provider request."
 source = "spec 018"
 journey = "An operator sees a docs-only repo no longer failing pinned_deps: Repo Detail shows it as Not applicable with the 'No Dockerfile' evidence, the score breakdown reads 'N ÷ D scored · 1 not applicable', and an override with a reason moves the score exactly as its preview said."
 owner = "@pofallon"
@@ -3742,6 +3742,77 @@ class = "mocked"
 
 [[claim.tests]]
 path = "frontend/tests/unit/applicability.test.tsx"
+names = []
+class = "mocked"
+
+[[claim]]
+id = "CHECK-PUBLIC-ONLY"
+title = "A private repository is not scored on a feature that is paid for there unless an operator opts it in"
+claim = "Catalog v3 records whether each repository is public (the repository body's visibility, else its private flag; internal is not public; unsaid is undetermined, carried forward on a 304) and makes secret_scanning and dep_review apply to public repositories only: on a private one their feature is a paid add-on, so the check is not_applicable there, in neither the numerator nor the denominator. dependency_graph and dependabot_alerts, free on private repositories, still apply everywhere. An operator opts a private repository into secret_scanning or dep_review with an applies override; those rules declare override_effect evaluate, so the check is then evaluated normally (the detector's pass, fail or unknown stands, never override_without_subject). private_vulnerability_reporting's rule declares no_subject: the feature does not exist on a private repository, so an override there is override_without_subject whatever the detector recorded. A Gitea repository in a private or limited organization is not public. Upgrading writes one install-wide annotation naming the change (migration c6d2a8e4f1b7); a snapshot stored without the public fact reads awaiting evaluation until its next sync, and demo repositories get the fixture's missing fact at startup."
+source = "catalog v3 (secret scanning, dependency review and private vulnerability reporting on public repositories)"
+journey = "An operator whose private repositories failed secret scanning for want of a paid add-on sees them Not applicable with the 'repository private' evidence, then opts one repository they pay for back in with an applies override and sees its real result."
+owner = "@pofallon"
+role = "product"
+implementation = [
+  "backend/src/hangar/domain/checks/_caps.py",
+  "backend/src/hangar/domain/models.py",
+  "backend/src/hangar/domain/policy.py",
+  "backend/src/hangar/providers/traits.py",
+  "backend/src/hangar/providers/github/detection.py",
+  "backend/src/hangar/providers/gitea/detection.py",
+  "backend/src/hangar/migrations/versions/c6d2a8e4f1b7_public_only_rules.py",
+  "docs/scoring.md",
+]
+missing_proof = "A packaged sync of a real private and a real public GitHub repository (and one private Gitea repository): the public fact and the not_applicable findings observed in Repo Detail, then an applies override on the private repository showing the detector's own result. Only respx and in-process tests stand in for the providers."
+status = "unverified"
+follow_up = ["spec 05"]
+
+[[claim.tests]]
+path = "backend/tests/unit/test_determinations.py"
+names = ["test_a_private_repo_is_not_scored_on_a_paid_feature_by_default", "test_an_applies_override_on_a_private_repo_evaluates_the_check_normally", "test_a_subject_naming_rule_still_withholds_a_pass_on_a_private_repo", "test_an_applies_override_cannot_conjure_a_feature_a_private_repo_does_not_have"]
+class = "mocked"
+
+[[claim.tests]]
+path = "backend/tests/integration/test_private_vulnerability_reporting.py"
+names = []
+class = "mocked"
+
+[[claim.tests]]
+path = "backend/tests/integration/test_public_only_migration.py"
+names = []
+class = "mocked"
+
+[[claim.tests]]
+path = "backend/tests/integration/test_applicability_overrides.py"
+names = ["test_a_v0_5_0_demo_repo_gets_the_missing_fact_and_the_new_check"]
+class = "mocked"
+
+[[claim]]
+id = "CHECK-PRIVATE-VULNERABILITY-REPORTING"
+title = "Hangar checks, and can turn on, private vulnerability reporting"
+claim = "The private_vulnerability_reporting check (Security, settings tier, catalog v3, preview) reads GET /repos/{o}/{r}/private-vulnerability-reporting (repository metadata read; not requested where the repository body says not public): enabled true passes, false fails; a 403 is unknown (missing_permission), a 400/410/422 (GitHub's documented error) unknown (unavailable) without failing the repository's sync, and a 404 or any other answer unknown (undeterminable), never a guessed pass or fail. It applies to public repositories only. With the write_settings grant the fix previews the current value, enables it with PUT and reads it back (a write that does not read back on is partial, never a success), and a refused credential is recorded as the connection's state; otherwise it degrades to a deep link to the repository's security settings, then report. Gitea reports it unknown (unavailable)."
+source = "catalog v3 (secret scanning, dependency review and private vulnerability reporting on public repositories)"
+journey = "An operator sees 'Private vulnerability reporting enabled' failing on a public repository, previews the setting change and applies it; the next fresh read verifies it."
+owner = "@pofallon"
+role = "product"
+implementation = [
+  "backend/src/hangar/domain/checks/security.py",
+  "backend/src/hangar/providers/github/detection.py",
+  "backend/src/hangar/providers/github/adapter.py",
+  "backend/src/hangar/providers/remediation_content.py",
+  "backend/src/hangar/providers/gitea/detection.py",
+]
+missing_proof = "A real sync of a public repository with the setting off (get2knowio/hangar answered enabled false to an anonymous read) and on, and a settings fix applied and verified on a real repository with an administration-write grant. Only the anonymous GET has been observed; the PUT and the authenticated paths run only under respx."
+status = "unverified"
+follow_up = ["spec 05"]
+
+[[claim.tests]]
+path = "backend/tests/integration/test_private_vulnerability_reporting.py"
+names = []
+class = "mocked"
+
+[[claim.tests]]
+path = "backend/tests/integration/test_credential_rejected_writes.py"
 names = []
 class = "mocked"
 

@@ -12,6 +12,41 @@ is the human-readable summary going forward.
 
 _Changes landing on `main` that have not yet been released._
 
+### Checks — private vulnerability reporting; paid features count only on public repositories (catalog v3)
+
+- New check `private_vulnerability_reporting` ("Private vulnerability reporting enabled",
+  Security, settings tier). GitHub: `GET /repos/{o}/{r}/private-vulnerability-reporting`, which
+  needs only repository metadata read — `enabled: true` passes, `false` fails; a 403 is `unknown`
+  (missing permission), a 400/410/422 (GitHub's documented error where the feature does not
+  exist) `unknown` (unavailable) rather than a failed sync, a 404 or any other answer `unknown`
+  (undeterminable). With `write_settings` (administration write) the fix previews the current
+  value, turns it on (`PUT`) and reads it back; otherwise it is a deep link to the repository's
+  security settings. Gitea: `unknown` (unavailable). It arrives in **catalog version 3** and so
+  starts in **preview**: shown, scored nowhere until accepted.
+- New repository fact `public`, from the repository body Hangar already reads. `internal`
+  counts as not public, and so does a Gitea repository in a private or limited organization
+  (when the body carries `owner.visibility`). `secret_scanning` and `dep_review` now apply to
+  **public repositories only** — on a private one their feature is a paid add-on (on Gitea,
+  which has no paid tier, `dep_review` follows the same rule for consistency) — and
+  `private_vulnerability_reporting` exists only on public repositories, so it is not even
+  requested on a private one. A private repository is `not_applicable` on all three. Opt one
+  into `secret_scanning` or `dep_review` with an *applies* override, under which the check is
+  evaluated normally. An override cannot make `private_vulnerability_reporting` apply to a
+  private repository: it reads `override_without_subject`. Each rule now declares what an
+  override does where it does not apply (`override_effect`: `withhold_vacuous_pass`, spec 018's
+  behaviour and the default; `evaluate`; `no_subject`). See [Public vs private
+  repositories](docs/scoring.md#public-vs-private-repositories).
+- **Scores move for private repositories** that were scored on secret scanning or the
+  dependency-review workflow. Migration `c6d2a8e4f1b7` (the new head) writes one install-wide
+  score-history entry naming the change on an install that has a policy, as spec 018's did; an
+  upgrade from v0.3.11 or v0.4.0 now adds two such entries, one from v0.5.0 adds one. A snapshot
+  stored before the upgrade has no `public` fact, so its figure reads *awaiting evaluation* until
+  the next sync records it (a fact recorded as undetermined is still a measured `unknown`). Demo
+  repositories, which never sync, get the fixture's missing fact — and the new check's simulated
+  result — at startup.
+- One more conditional read per public repository per poll (the typical shape: 18 requests on a
+  first read, 14 on an unchanged repository, still 1 quota-consuming).
+
 ### Dependencies — the open Dependabot updates, batched
 
 - Backend: SQLAlchemy 2.1.10 (from 2.0.54; the floor is now `>=2.1.10`) and authlib 1.9.12.

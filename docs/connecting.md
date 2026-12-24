@@ -70,6 +70,7 @@ real account; it is what the one-click App requests today.
 | Signal | Reads | Checks it decides | GitHub App permission | Fine-grained PAT | Classic PAT | Gitea token |
 |---|---|---|---|---|---|---|
 | Repository metadata | GET /repos/{o}/{r} | `license`, `description`, `default_branch` | `metadata: read` | Metadata: read | repo (public_repo for public repos only) | read:repository |
+| Private vulnerability reporting | GET …/private-vulnerability-reporting (public repositories only) | `private_vulnerability_reporting` | `metadata: read` | Metadata: read | repo (public_repo for public repos only) | not available on Gitea |
 | Security & analysis settings | GET /repos/{o}/{r} → security_and_analysis (admin-only field) | `secret_scanning` | `administration: read` (unconfirmed) | Administration: read | repo (as a repository admin) | not available on Gitea |
 | Files, workflows, tree and releases | GET …/commits/{branch}, …/git/trees, …/git/blobs, …/contents, …/releases/latest | `readme`, `readme_badges`, `security_md`, `contributing`, `codeowners`, `changelog`, `lockfile`, `release_please`, `templates`, `dependabot_updates`, `cooldown`, `pinned_deps`, `binary_artifacts`, `sbom`, `signed_releases`, `release_health`, `dep_review`, `conventional`, `actions_pinned_sha`, `dangerous_workflow`, `ci_tests_on_pr` | `contents: read` | Contents: read | repo (public_repo for public repos only) | read:repository |
 | Dependency graph | GET …/dependency-graph/compare/{head}...{head} | `dependency_graph` | `contents: read` (unconfirmed) | Contents: read | repo (public_repo for public repos only) | not available on Gitea |
@@ -93,7 +94,7 @@ triggered and audited, whatever the credential could do.
 | Capability | Remediation | GitHub App permission | Fine-grained PAT | Classic PAT | Gitea token |
 |---|---|---|---|---|---|
 | `open_pull_request` | Fix PRs (a file committed on a review branch, then a pull request) | `contents: write`, `pull_requests: write` | Contents: read and write; Pull requests: read and write | repo (public_repo for public repos only) | write:repository |
-| `write_settings` | Settings fixes (turn on Dependabot alerts / security updates) | `administration: write` | Administration: read and write | repo (as a repository admin) | not offered on Gitea (deep-link only) |
+| `write_settings` | Settings fixes (turn on Dependabot alerts / security updates, private vulnerability reporting) | `administration: write` | Administration: read and write | repo (as a repository admin) | not offered on Gitea (deep-link only) |
 
 No current fix writes under `.github/workflows/`, so no `workflows` permission is requested.
 

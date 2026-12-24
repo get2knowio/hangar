@@ -64,6 +64,7 @@ _GITHUB_ONLY_UNKNOWN = (
     "dependabot_security_updates",  # no Dependabot security-update service
     "dependency_graph",  # no dependency-graph / dependency-review service
     "secret_scanning",  # GitHub Advanced Security only
+    "private_vulnerability_reporting",  # no private vulnerability-report intake
     "code_scanning",  # CodeQL / code-scanning analyses only
     "workflow_permissions",  # no GITHUB_TOKEN least-privilege model
     "two_fa",  # no org-wide 2FA-required enforcement flag
@@ -469,7 +470,9 @@ async def interrogate_repo(
         provider_repo_id=str(repo_data["id"]) if repo_data.get("id") is not None else None,
         observed_revision=files.sha,
         check_details=details,
-        traits=_traits(signals, files, can_files=Capability.read_files in granted),
+        traits=_traits(
+            signals, files, can_files=Capability.read_files in granted, repo_data=repo_data
+        ),
     )
 
 
@@ -492,7 +495,7 @@ _ORG_OWNED_UNAVAILABLE = TraitObservation(
 
 
 def _traits(
-    signals: _FactSignals, files: _Files, *, can_files: bool
+    signals: _FactSignals, files: _Files, *, can_files: bool, repo_data: dict
 ) -> dict[RepoTrait, TraitObservation]:
     """The repository facts, from reads this interrogation already made (spec 018)."""
     dirs = " or ".join(_WORKFLOW_DIRS)
@@ -512,7 +515,27 @@ def _traits(
         releases_fact=facts.releases(signals.release),
         manifest_fact=manifest,
         org_fact=_ORG_OWNED_UNAVAILABLE,
+        public_fact=facts.public(_visibility(repo_data)),
     )
+
+
+def _visibility(repo_data: dict) -> str | None:
+    """``public`` / ``private`` / ``internal`` from Gitea's repository body (its ``private``
+    and ``internal`` flags); None when it does not carry ``private``. A repository that is not
+    itself private but whose owner is a private or limited organization (``owner.visibility``,
+    when the body carries it) is not public either: ``owner-private`` / ``owner-limited``."""
+    private = repo_data.get("private")
+    if not isinstance(private, bool):
+        return None
+    if private:
+        return "private"
+    if repo_data.get("internal") is True:
+        return "internal"
+    owner = repo_data.get("owner")
+    owner_visibility = owner.get("visibility") if isinstance(owner, dict) else None
+    if owner_visibility in ("private", "limited"):
+        return f"owner-{owner_visibility}"
+    return "public"
 
 
 def _body_topics(repo_data: dict) -> list | None:
@@ -992,6 +1015,13 @@ OBSERVATIONS: dict[str, CheckObservation] = {
         evaluated=False,
         unknown_reason=UnknownReason.unavailable,
     ),
+    "private_vulnerability_reporting": CheckObservation(
+        "No private vulnerability-reporting intake on Gitea",
+        None,
+        _UNAVAILABLE,
+        evaluated=False,
+        unknown_reason=UnknownReason.unavailable,
+    ),
     "dependabot_updates": CheckObservation(
         "Default-branch tree (one read at the head commit): a Dependabot or Renovate config file exists",
         _FILES,
@@ -1008,7 +1038,7 @@ OBSERVATIONS: dict[str, CheckObservation] = {
         _NO_FILES,
     ),
     "dep_review": CheckObservation(
-        f"{_WORKFLOWS} reference `actions/dependency-review-action`. Workflow presence only (Gitea has no dependency graph)",
+        f"{_WORKFLOWS} reference `actions/dependency-review-action`. Workflow presence only (Gitea has no dependency graph). Not applicable when the repo body says the repository is private or internal",
         _FILES,
         _NO_WORKFLOWS,
     ),

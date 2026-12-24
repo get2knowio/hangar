@@ -78,7 +78,8 @@ async def _populate_at_parent(*, with_policy: bool) -> None:
 async def _announcements() -> list[tuple]:
     return await _rows(
         "SELECT actor, scope, policy_id, connection_id, repo_id, added, removed, annotation "
-        f"FROM score_set_events WHERE actor = '{ACTOR}'"
+        f"FROM score_set_events WHERE actor = '{ACTOR}' "
+        "AND annotation LIKE 'Applicability rules introduced%'"
     )
 
 
@@ -113,9 +114,11 @@ async def test_upgrade_on_a_populated_install_adds_columns_and_one_announcement(
         "two_fa",
     ):
         assert check_id in annotation
-    # The operator's own history is kept, and the announcement comes after it.
+    # The operator's own history is kept, and the announcement comes after it (then catalog
+    # v3's, from the next migration: test_public_only_migration.py).
     assert [r[0] for r in await _rows("SELECT actor FROM score_set_events ORDER BY id")] == [
         "ops",
+        ACTOR,
         ACTOR,
     ]
 

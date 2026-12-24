@@ -183,6 +183,7 @@ def _reconcile_columns(conn: Connection) -> None:
                 _convert_legacy_fixed(conn)
             if (table.name, column.name) == ("repos", "traits"):
                 _announce_applicability(conn)
+                _announce_public_only_rules(conn)
 
 
 def _backfill_is_demo(conn: Connection) -> None:
@@ -254,6 +255,44 @@ def _announce_applicability(conn: Connection) -> None:
         )
     )
     log.info("schema.reconcile.announced", table="score_set_events", change="applicability")
+
+
+# Mirrors migration c6d2a8e4f1b7 (catalog v3): its announcement, actor and date.
+_PUBLIC_ONLY_ANNOUNCEMENT = (
+    "Catalog v3: secret_scanning and dep_review now count only on public repositories "
+    "(paid add-ons on private ones); private_vulnerability_reporting added in preview"
+)
+_PUBLIC_ONLY_ANNOUNCED_AT = datetime(2026, 12, 24, tzinfo=UTC)
+
+
+def _announce_public_only_rules(conn: Connection) -> None:
+    """Mirror migration c6d2a8e4f1b7's data step on the pre-Alembic reconcile path (catalog v3),
+    exactly as :func:`_announce_applicability` mirrors spec 018's: one install-scope entry on an
+    install that holds a policy, written at most once, dated when the rules entered the catalog.
+    A pre-Alembic database predates both migrations, so it crosses both and gets both entries."""
+    if not conn.execute(text("SELECT count(*) FROM policy")).scalar_one():
+        return
+    if conn.execute(
+        text("SELECT count(*) FROM score_set_events WHERE annotation = :a").bindparams(
+            a=_PUBLIC_ONLY_ANNOUNCEMENT
+        )
+    ).scalar_one():
+        return
+    from sqlalchemy import insert
+
+    from hangar.persistence.models import ScoreSetEventRow
+
+    conn.execute(
+        insert(ScoreSetEventRow).values(
+            timestamp=_PUBLIC_ONLY_ANNOUNCED_AT,
+            actor="hangar upgrade",
+            scope="install",
+            added=[],
+            removed=[],
+            annotation=_PUBLIC_ONLY_ANNOUNCEMENT,
+        )
+    )
+    log.info("schema.reconcile.announced", table="score_set_events", change="public_only_rules")
 
 
 def _migrations_dir() -> Path:

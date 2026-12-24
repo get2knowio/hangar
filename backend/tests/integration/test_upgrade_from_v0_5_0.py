@@ -109,12 +109,17 @@ def test_upgrade_plan_follows_the_head() -> None:
 
 def test_a_v0_5_0_start_is_already_past_the_applicability_announcement() -> None:
     """Spec 018's migration announces itself once, on the upgrade that crosses it. v0.5.0
-    stamps that migration, so no upgrade from it — at this head or any later one — may add the
-    row; a v0.4.0 start (before it) still must, which ``test_upgrade_from_v0_4_0.py`` pins."""
+    stamps that migration, so no upgrade from it — at this head or any later one — adds that
+    row; it does cross catalog v3's migration, which adds its own one. A v0.4.0 start (before
+    both) adds both, which ``test_upgrade_from_v0_4_0.py`` pins."""
     assert V0_5_0_REVISION == rehearse.ANNOUNCING_REVISION
     assert V0_5_0_REVISION not in rehearse.PRE_ANNOUNCEMENT_REVISIONS
-    assert PLAN.announces == ()
-    assert rehearse.expected_upgrade(V0_5_0_REVISION, "ffffffffffff").announces == ()
+    assert V0_5_0_REVISION in rehearse.PRE_PUBLIC_ONLY_REVISIONS
+    expected = () if HEAD == V0_5_0_REVISION else (("score_set_events", 1),)
+    assert PLAN.announces == expected
+    assert rehearse.expected_upgrade(V0_5_0_REVISION, "ffffffffffff").announces == (
+        ("score_set_events", 1),
+    )
 
 
 def test_upgrade_preserves_every_seeded_item(

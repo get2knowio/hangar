@@ -13,8 +13,8 @@ to print them.
 
 | Repository shape | Before #226 | After #229 (first / unchanged) | Now: first read | Now: unchanged repo, next cycle |
 |---|---|---|---|---|
-| Typical (README, LICENSE, CONTRIBUTING, a lockfile, Dependabot config, one workflow, source; protected branch) | 50 requests, every cycle | 16 / 13 (2 quota-consuming) | 17 requests (15, plus the dependency-graph read from #110 and the README blob `readme_badges` reads, #263) | 13 requests, of which 12 are `304 Not Modified`; **1 quota-consuming** (was 49) |
-| No readable head commit, unprotected branch (every endpoint but a few 404s) | 65 | 65 / 65 | 13 | 13 |
+| Typical (README, LICENSE, CONTRIBUTING, a lockfile, Dependabot config, one workflow, source; protected branch) | 50 requests, every cycle | 16 / 13 (2 quota-consuming) | 18 requests (15, plus the dependency-graph read from #110, the README blob `readme_badges` reads, #263, and the private-vulnerability-reporting read, catalog v3) | 14 requests, of which 13 are `304 Not Modified`; **1 quota-consuming** (was 49) |
+| No readable head commit, unprotected branch (every endpoint but a few 404s) | 65 | 65 / 65 | 14 | 14 |
 
 Figures include the organization read (`/orgs/{org}`, for the 2FA check) each repository's
 interrogation makes. Plus one listing request per 100 repositories per connection
@@ -40,8 +40,9 @@ fails by name):
 | `GET …/vulnerability-alerts` | 1 × 204 | 1 × 204 (**quota**) |
 | `GET …/automated-security-fixes` | 1 × 200 | 1 × 304 |
 | `GET …/dependency-graph/compare/{head}...{head}` (#110) | 1 × 200 | 1 × 304 |
+| `GET …/private-vulnerability-reporting` (catalog v3; public repositories only — not sent where the repository read says private or internal) | 1 × 200 | 1 × 304 |
 | `GET /orgs/{org}` | 1 × 200 | 1 × 304 |
-| **Total** | **17** | **13 (1 quota-consuming)** |
+| **Total** | **18** | **14 (1 quota-consuming)** |
 
 A read that answers 404 has no body to revalidate, so it is sent unconditionally and costs
 quota on every cycle. On a real repository each absent resource adds one: an unprotected
@@ -62,8 +63,8 @@ Where the saving comes from:
    against the head SHA; when the head has not moved, no tree or blob is re-read.
 3. **Conditional reads for every other sub-resource.** Branch protection, workflow
    permissions, code scanning, the latest release, Actions runs, pull requests, Dependabot
-   alerts, the organization's 2FA setting, Dependabot security updates and the dependency-graph
-   comparison are sent with
+   alerts, the organization's 2FA setting, Dependabot security updates, the dependency-graph
+   comparison and the private-vulnerability-reporting setting are sent with
    `If-None-Match`; the projected answer is remembered per connection, and a 304 is answered
    from it. One read in the typical shape still costs quota on an unchanged poll because it
    cannot be answered with a 304: the vulnerability-alerts probe (`204`/`404`, no body to
@@ -206,6 +207,7 @@ per-endpoint test still passes with the same numbers:
 | `package_manifest` | the tree listing (`package.json`, `pyproject.toml`, `Cargo.toml`, `go.mod`, `Gemfile`, `composer.json`, `Pipfile` at the root) |
 | `publishes_releases` | the `releases/latest` read (404 → false) |
 | `org_owned` | `owner.type` in the repository body; on a `304` the previous snapshot's value is kept |
+| `public` | the repository body's `visibility` (else its `private` flag; Gitea: `private` and `internal`); `internal` counts as not public; on a `304` the previous snapshot's value is kept |
 
 A fact whose source read is refused, truncated or failed is recorded as undetermined with the
 reason; it never triggers a probe of its own.

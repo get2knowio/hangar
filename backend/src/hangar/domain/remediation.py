@@ -157,6 +157,7 @@ def _short(exc: BaseException) -> str:
 _READBACK_LABELS = {
     "dependabot_alerts": "Dependabot alerts",
     "dependabot_security_updates": "Dependabot security updates",
+    "private_vulnerability_reporting": "Private vulnerability reporting",
 }
 
 

@@ -3789,7 +3789,14 @@ export interface components {
         ApplicabilityRule: {
             any_of: components["schemas"]["RepoTrait"][];
             description: string;
+            /** @default withhold_vacuous_pass */
+            override_effect: components["schemas"]["OverrideEffect"];
         };
+        /**
+         * @description What an operator's applies override does on a repository the rule leaves out (data).
+         * @enum {string}
+         */
+        OverrideEffect: "withhold_vacuous_pass" | "evaluate" | "no_subject";
         /** @enum {string} */
         ApplicabilitySource: "universal" | "derived" | "operator";
         /** @description Whether a check applies to one repository (spec 018), computed at read time. */
@@ -4019,7 +4026,7 @@ export interface components {
          *     domain says what each fact means, an adapter says how it was observed (Constitution I).
          * @enum {string}
          */
-        RepoTrait: "has_dockerfile" | "has_workflows" | "publishes_releases" | "package_manifest" | "org_owned";
+        RepoTrait: "has_dockerfile" | "has_workflows" | "publishes_releases" | "package_manifest" | "org_owned" | "public";
         ResolveBody: {
             remote_url: string;
             /** @default null */

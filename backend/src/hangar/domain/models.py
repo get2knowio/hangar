@@ -338,6 +338,7 @@ class RepoTrait(StrEnum):
     publishes_releases = "publishes_releases"
     package_manifest = "package_manifest"
     org_owned = "org_owned"
+    public = "public"
 
 
 @dataclass(frozen=True, slots=True)
@@ -369,6 +370,10 @@ TRAITS: dict[RepoTrait, TraitInfo] = {
         "Owned by an organization",
         "The repository's owner is an organization, not a user account",
     ),
+    RepoTrait.public: TraitInfo(
+        "Public repository",
+        "The provider reports the repository as public (not private or internal)",
+    ),
 }
 
 
@@ -383,11 +388,32 @@ class TraitObservation(BaseModel):
     reason: UnknownReason | None = None
 
 
+class OverrideEffect(StrEnum):
+    """What an operator's applies override does on a repository the rule leaves out (data)."""
+
+    # The override decides that the check counts; whether the check then has anything to
+    # inspect there is the rule's to say, per check.
+
+    # The rule's facts name what the check inspects (a Dockerfile, a workflow, a release, an
+    # organization). Where they say it is absent, a pass is vacuous → ``override_without_subject``
+    # (undetermined → ``applicability_undetermined``); a recorded fail or unknown stands.
+    withhold_vacuous_pass = "withhold_vacuous_pass"
+    # The facts only scope the check (a paid add-on left off a private repository): the subject
+    # is still there, so the detector's own result stands, as on any repository.
+    evaluate = "evaluate"
+    # The feature does not exist where the rule leaves the repository out (private vulnerability
+    # reporting on a private repository): the override cannot supply it, so the finding is
+    # ``override_without_subject`` whatever the detector said — never a fail with a fix that
+    # cannot run.
+    no_subject = "no_subject"
+
+
 class ApplicabilityRule(BaseModel):
     """Which repositories a catalog check applies to: any one named fact being true (data)."""
 
     any_of: list[RepoTrait] = Field(min_length=1)
     description: str
+    override_effect: OverrideEffect = OverrideEffect.withhold_vacuous_pass
 
 
 class ApplicabilityDecision(StrEnum):

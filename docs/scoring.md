@@ -115,9 +115,10 @@ counts only where the rule holds. Every other check applies to every repository.
 | `release_health`, `signed_releases` | `publishes_releases` — the provider reports a published release (`releases/latest`; a repo with only prereleases or drafts reads *no*, since that read answers 404 for them) |
 | `lockfile` | `package_manifest` — a root `package.json`, `pyproject.toml`, `Cargo.toml`, `go.mod`, `Gemfile`, `composer.json` or `Pipfile`: the manifests of the ecosystems whose lockfile Hangar recognises (npm, yarn, pnpm, bun, poetry, uv, Cargo, `go.sum`, `Gemfile.lock`, `composer.lock`, `Pipfile.lock`; one of the last four counts alongside its own manifest) |
 | `two_fa` | `org_owned` — the owner is an organization, not a user account |
+| `secret_scanning`, `dep_review`, `private_vulnerability_reporting` | `public` — the provider reports the repository public (not private or internal); see [Public vs private repositories](#public-vs-private-repositories) |
 
-`changelog`, `release_please`, `sbom`, `dependabot_updates`, `cooldown` and `dep_review` stay
-universal: they are hygiene every repository is expected to have.
+`changelog`, `release_please`, `sbom`, `dependabot_updates` and `cooldown` stay universal:
+they are hygiene every repository is expected to have.
 
 ### Repository facts
 
@@ -158,7 +159,11 @@ override is cleared the same way (`…/clear/preview`, `…/clear`). Overrides a
 never on the provider, survive every sync, and are not reachable with an agent token.
 
 An *applies* override decides that the check **counts**; it does not supply what the check
-inspects. A pass under one is shown only when the repository's facts say the subject is there:
+inspects. What it does on a repository the rule leaves out is each check's rule's to say
+(`override_effect` in the catalog API: `withhold_vacuous_pass`, `evaluate` or `no_subject`).
+For a rule whose fact names the thing the check inspects (a Dockerfile, a workflow, a
+release, a manifest, an owning organization), a pass under one is shown only when the
+repository's facts say the subject is there:
 
 - facts say **no** (e.g. no Dockerfile, no workflow file, no release) → `unknown /
   override_without_subject` — a detector that found nothing to fail found nothing at all;
@@ -167,6 +172,20 @@ inspects. A pass under one is shown only when the repository's facts say the sub
   unread evidence (a refused Dockerfile or latest-release read is `missing_permission`, an
   unlistable workflow directory `undeterminable`), which stands;
 - a recorded **fail** stands either way: it is evidence, not vacuity.
+
+A rule that only **scopes** a check is different (`evaluate`): the paid-feature rules on
+`secret_scanning` and `dep_review` say nothing about what the check inspects — a private
+repository still has a secret-scanning setting and a workflow directory to read. Under an
+*applies* override on a private (or visibility-unread) repository those checks are evaluated
+exactly as on a public one: the detector's pass is a pass, its fail a fail, its unknown an
+unknown. That is how an operator opts a private repository into a paid feature
+([below](#public-vs-private-repositories)).
+
+A rule can also say the feature **does not exist** outside it (`no_subject`):
+`private_vulnerability_reporting` on a private repository. GitHub has no such setting there, so
+an *applies* override on a private repository is `unknown / override_without_subject` whatever
+the detector recorded — never a fail whose fix cannot run. (Visibility unread: a fail stands and
+a pass waits, as for a subject-naming rule.)
 
 So an override can lower a score or leave it alone, but it never raises one by passing what was
 never read (Constitution VIII). It is accepted at preview and apply time whatever the facts say
@@ -185,6 +204,52 @@ or `+1 check; override cleared (pinned_deps)`. Upgrading to the release that int
 rules writes one install-wide entry, so the score change it causes reads as a rule change:
 *Applicability rules introduced: pinned_deps, actions_pinned_sha, dangerous_workflow,
 release_health, signed_releases, lockfile, two_fa now count only where they apply*.
+Upgrading to catalog version 3 writes one more: *Catalog v3: secret_scanning and dep_review now
+count only on public repositories (paid add-ons on private ones);
+private_vulnerability_reporting added in preview*.
+
+### Public vs private repositories
+
+Some security features are free on public repositories and **paid** on private ones. A private
+repository that leaves a paid add-on off has made a purchasing decision, not a hygiene mistake,
+so from catalog version 3 these checks apply to **public repositories only** — on a private (or
+`internal`) repository they are **not applicable**: in neither the numerator nor the
+denominator, and never a pass.
+
+| Check | Why public-only |
+|---|---|
+| `secret_scanning` | Secret scanning and push protection (GitHub Secret Protection) are free on public repositories and a paid add-on on private ones. |
+| `dep_review` | The dependency-review action runs free on public repositories; on a private one it needs GitHub's paid code-security add-on. |
+| `private_vulnerability_reporting` | GitHub offers private vulnerability reporting on public repositories only. |
+
+`dependency_graph` and `dependabot_alerts` stay universal: both are free on private
+repositories.
+
+**Opting a private repository in.** If you pay for the add-on, mark `secret_scanning` or
+`dep_review` *applies here* on that repository (Repo Detail → *Applicability…*, or catalog →
+*Overrides…* for several repos) with a reason such as "We pay for Advanced Security". The check
+is then evaluated normally on it — see [Operator overrides](#operator-overrides). There is no
+fleet-wide switch: the override is per repository, recorded with who set it and why.
+`private_vulnerability_reporting` cannot be opted in: the feature does not exist on a private
+repository, so an override there reads `override_without_subject`.
+
+Whether a repository is public comes from the repository read the sync already makes
+(`visibility`, else `private`; on Gitea `private` and `internal`, and a repository whose
+organization is private or limited — `owner.visibility`, when the read carries it — is not
+public). When that read does not say, the fact is undetermined and these checks stay in the
+denominator as `unknown` (`applicability_undetermined`), as for any other fact. On a repository
+the read says is not public, Hangar does not request the private-vulnerability-reporting setting
+at all.
+
+Gitea has no paid tier, but `dep_review` is public-only there too, for one rule across
+providers: a private Gitea repository is not scored on the dependency-review workflow unless
+opted in. (Gitea reports `secret_scanning` and `private_vulnerability_reporting` `unknown`,
+`unavailable`, either way.)
+
+**Upgrading.** A snapshot stored before catalog version 3 has no `public` fact; until the next
+sync records it, the repository's figure shows *awaiting evaluation* rather than dropping on
+checks nobody has yet decided apply. Demo repositories, which are never synced, get the
+fixture's fact at startup.
 
 ## Catalog versions and preview checks
 
@@ -212,7 +277,8 @@ later, so a fresh install and an upgraded install report the same scored set. Be
 versioning, a fresh install enabled every catalog check on first read while an older install
 silently treated a check it had no entry for as disabled — `dependency_graph` (#110) was hidden
 on every install created before it shipped. Under the new rule `dependency_graph` is in preview
-on those installs, and `readme_badges` is in preview everywhere.
+on those installs, and `readme_badges` (v2) and `private_vulnerability_reporting` (v3) are in
+preview everywhere until accepted.
 
 The catalog page shows **"N new checks since your policy"** with each preview check's group and
 tier (`GET /api/v1/catalog` → `new_checks`, `preview_count`, `catalog_version`,

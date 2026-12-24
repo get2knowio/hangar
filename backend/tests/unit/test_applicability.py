@@ -46,6 +46,21 @@ V1_RULES = {
     "signed_releases": (["publishes_releases"], "Repositories that publish releases"),
     "two_fa": (["org_owned"], "Repositories owned by an organization"),
 }
+# Catalog v3: public-only rules. Two are features paid for on private repositories, one exists
+# only on public repositories.
+_PAID = (
+    "Public repositories (on a private one the feature is a paid add-on; opt a repository in "
+    "with an applies override)"
+)
+V3_RULES = {
+    "secret_scanning": (["public"], _PAID),
+    "dep_review": (["public"], _PAID),
+    "private_vulnerability_reporting": (
+        ["public"],
+        "Public repositories (the provider offers it on public repositories only)",
+    ),
+}
+RULES = {**V1_RULES, **V3_RULES}
 
 
 def _repo(traits=None, overrides=None) -> Repo:  # noqa: ANN001
@@ -61,13 +76,13 @@ def _override(decision: str, reason: str = "Test fixture image") -> Applicabilit
     return ApplicabilityOverride(decision=decision, reason=reason, by="ops@example", at=AT)
 
 
-def test_the_v1_rule_set_is_exactly_the_documented_one() -> None:
+def test_the_rule_set_is_exactly_the_documented_one() -> None:
     declared = {
         c.id: ([t.value for t in c.applies_when.any_of], c.applies_when.description)
         for c in all_checks()
         if c.applies_when is not None
     }
-    assert declared == V1_RULES
+    assert declared == RULES
 
 
 def test_every_fact_has_a_label_and_a_description() -> None:
@@ -76,9 +91,9 @@ def test_every_fact_has_a_label_and_a_description() -> None:
         assert info.label and info.description, trait
 
 
-@pytest.mark.parametrize("check_id", sorted(V1_RULES))
+@pytest.mark.parametrize("check_id", sorted(RULES))
 def test_a_rule_applies_when_its_fact_is_yes_and_not_when_no(check_id: str) -> None:
-    (fact,) = V1_RULES[check_id][0]
+    (fact,) = RULES[check_id][0]
     check = CATALOG[check_id]
     yes = decide(_repo(all_facts(False, **{fact: True})), check)
     assert (yes.decision, yes.source) == (
@@ -92,7 +107,7 @@ def test_a_rule_applies_when_its_fact_is_yes_and_not_when_no(check_id: str) -> N
     )
     assert no.reason is None
     # The evidence names the rule and the observed fact.
-    assert V1_RULES[check_id][1] in no.evidence
+    assert RULES[check_id][1] in no.evidence
     assert TRAITS[RepoTrait(fact)].label in no.evidence
     assert f"test fixture: {fact}=False" in no.evidence
 
@@ -205,6 +220,7 @@ def test_the_contract_shape() -> None:
     assert shape["rule"] == {
         "any_of": ["org_owned"],
         "description": "Repositories owned by an organization",
+        "override_effect": "withhold_vacuous_pass",
     }
     assert shape["override"]["reason"] == "Personal repo"
     assert shape["override"]["at"].startswith("2026-12-01")

@@ -120,7 +120,8 @@ class _Repo:
 
 
 class FakeGitHub(_Repo):
-    """``owner/name`` on api.github.com, plus Dependabot alerts / security-updates state."""
+    """``owner/name`` on api.github.com, plus Dependabot alerts / security-updates and private
+    vulnerability reporting state."""
 
     def __init__(self, owner: str = "acme", name: str = "r", **kw) -> None:
         super().__init__(**kw)
@@ -128,6 +129,9 @@ class FakeGitHub(_Repo):
         self.alerts_on = False
         self.security_updates_on = False
         self.fail_enable_security_updates = False
+        self.pvr_on = False
+        # The PUT is accepted (204) but the setting does not take (a read-back shows it off).
+        self.pvr_enable_ignored = False
         self.pr_read_status: int | None = None  # force an error status on PR reads
         # Spec 011 switches. ``revoked``: the grant was withdrawn — every request answers 403
         # (the token still authenticates; it may no longer act on this repository).
@@ -226,6 +230,13 @@ class FakeGitHub(_Repo):
                 self.security_updates_on = True
                 return httpx.Response(204)
             return httpx.Response(200, json={"enabled": self.security_updates_on, "paused": False})
+        if path == "/private-vulnerability-reporting":
+            if method == "PUT":
+                self.writes.append(("enable_pvr", path, body))
+                if not self.pvr_enable_ignored:
+                    self.pvr_on = True
+                return httpx.Response(204)
+            return httpx.Response(200, json={"enabled": self.pvr_on})
         self.violations.append(f"unexpected {method} {path}")
         return httpx.Response(404, json={"message": "Not Found"})
 

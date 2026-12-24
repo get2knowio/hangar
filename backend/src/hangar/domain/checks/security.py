@@ -2,9 +2,15 @@
 
 from __future__ import annotations
 
-from hangar.domain.models import ApplicabilityRule, Check, RemediationTier, RepoTrait
+from hangar.domain.models import (
+    ApplicabilityRule,
+    Check,
+    OverrideEffect,
+    RemediationTier,
+    RepoTrait,
+)
 
-from ._caps import caps_for_tier
+from ._caps import PUBLIC_ONLY_PAID, caps_for_tier
 
 _G = "Security"
 
@@ -26,6 +32,30 @@ CHECKS: list[Check] = [
         required_capabilities=caps_for_tier(RemediationTier.link),
         evidence_fail="Secret scanning off",
         doc_url="https://docs.github.com/en/code-security/secret-scanning",
+        # Free on public repositories, a paid add-on on private ones (catalog v3).
+        applies_when=PUBLIC_ONLY_PAID,
+    ),
+    Check(
+        # Lets anyone report a vulnerability privately instead of in a public issue. GitHub
+        # offers it on public repositories only, so a private repository is not applicable.
+        # Settings tier: one REST write turns it on and a read gives back exactly that toggle,
+        # so the write can be verified (spec 009).
+        id="private_vulnerability_reporting",
+        label="Private vulnerability reporting enabled",
+        group=_G,
+        tier=RemediationTier.patch,
+        required_capabilities=caps_for_tier(RemediationTier.patch),
+        evidence_fail="Private vulnerability reporting off — reporters have no private channel",
+        evidence_pass="The provider reports private vulnerability reporting enabled",
+        doc_url="https://docs.github.com/en/code-security/security-advisories/working-with-repository-security-advisories/configuring-private-vulnerability-reporting-for-a-repository",
+        introduced_in=3,
+        applies_when=ApplicabilityRule(
+            any_of=[RepoTrait.public],
+            description="Public repositories (the provider offers it on public repositories only)",
+            # It does not exist on a private repository: an applies override there is
+            # override_without_subject, never a fail whose fix cannot run.
+            override_effect=OverrideEffect.no_subject,
+        ),
     ),
     Check(
         id="code_scanning",

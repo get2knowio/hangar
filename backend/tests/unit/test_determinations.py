@@ -9,17 +9,21 @@ from __future__ import annotations
 
 from datetime import UTC, datetime
 
+import pytest
+
 from hangar.domain.checks import CATALOG, all_checks
 from hangar.domain.models import (
     ApplicabilityOverride,
     Check,
     Determination,
     FindingStatus,
+    OverrideEffect,
     Policy,
     PolicyEntry,
     RemediationState,
     RemediationTier,
     Repo,
+    RepoTrait,
     UnknownReason,
     UnmeasuredReason,
 )
@@ -392,6 +396,20 @@ def test_a_snapshot_without_facts_awaits_evaluation() -> None:
     assert b.unmeasured_reason is UnmeasuredReason.awaiting_evaluation
 
 
+def test_a_snapshot_stored_before_a_fact_existed_awaits_evaluation() -> None:
+    """A live snapshot stored before catalog v3 has facts but no ``public`` key: the fact was
+    never observed, so the figure waits for the sync that records it rather than dropping on
+    checks nobody has yet decided apply (review of #296: 100 → 94)."""
+    pre_v3 = {k: v for k, v in ALL_FACTS.items() if k is not RepoTrait.public}
+    b = score_breakdown(_repo(traits=pre_v3), default_policy())
+    assert b.score_pct is None and not b.measured
+    assert b.unmeasured_reason is UnmeasuredReason.awaiting_evaluation
+    # Recorded as undetermined (the read happened and could not say) is a measured unknown.
+    recorded = score_breakdown(_repo(traits=_undetermined("public")), default_policy())
+    assert recorded.measured and recorded.score_pct is not None
+    assert score_breakdown(_repo(traits=ALL_FACTS), default_policy()).score_pct == 100
+
+
 # --- operator overrides (US4)
 def test_override_applies_where_the_fact_is_no_keeps_a_detector_fail() -> None:
     repo = _repo(
@@ -477,6 +495,94 @@ def test_override_applies_passes_when_the_subject_is_there() -> None:
         traits=ALL_FACTS, applicability_overrides={"license": _override("not_applicable")}
     )
     assert determination(universal, "readme") == (Determination.verified_pass, None)
+
+
+@pytest.mark.parametrize("check_id", ["secret_scanning", "dep_review"])
+def test_a_private_repo_is_not_scored_on_a_paid_feature_by_default(check_id: str) -> None:
+    """Catalog v3: on a private repository the feature is a paid add-on, so leaving it off is
+    not a failure — the check is not applicable, a failed read or not."""
+    failing = _repo(fails=[check_id], traits=_no("public"))
+    assert determination(failing, check_id) == (Determination.not_applicable, None)
+    public = _repo(fails=[check_id], traits=ALL_FACTS)
+    assert determination(public, check_id) == (Determination.fail, None)
+    undetermined = _repo(fails=[check_id], traits=_undetermined("public"))
+    assert determination(undetermined, check_id) == (
+        Determination.unknown,
+        UnknownReason.applicability_undetermined,
+    )
+
+
+@pytest.mark.parametrize("check_id", ["secret_scanning", "dep_review"])
+def test_an_applies_override_on_a_private_repo_evaluates_the_check_normally(check_id: str) -> None:
+    """These rules only scope the check (``OverrideEffect.evaluate``): the feature is there to
+    read on a private repository, so an operator who pays for it opts the repository in and gets
+    the detector's own result — a pass is a pass, a fail a fail — never
+    ``override_without_subject``."""
+    assert CATALOG[check_id].applies_when.override_effect is OverrideEffect.evaluate
+    opted_in = {check_id: _override("applies", "We pay for Advanced Security")}
+    passing = _repo(traits=_no("public"), applicability_overrides=opted_in)
+    assert determination(passing, check_id) == (Determination.verified_pass, None)
+    failing = passing.model_copy(update={"fails": [check_id]})
+    assert determination(failing, check_id) == (Determination.fail, None)
+    # Visibility unread: the override still decides, and the detector's result still stands.
+    unread = _repo(traits=_undetermined("public"), applicability_overrides=opted_in)
+    assert determination(unread, check_id) == (Determination.verified_pass, None)
+    # A detector unknown stays an unknown with its own reason.
+    refused = passing.model_copy(
+        update={
+            "unknowns": [check_id],
+            "unknown_reasons": {check_id: UnknownReason.missing_permission},
+        }
+    )
+    assert determination(refused, check_id) == (
+        Determination.unknown,
+        UnknownReason.missing_permission,
+    )
+
+
+def test_an_applies_override_cannot_conjure_a_feature_a_private_repo_does_not_have() -> None:
+    """Private vulnerability reporting does not exist on a private repository
+    (``OverrideEffect.no_subject``): an applies override there is ``override_without_subject``
+    whatever the detector recorded — never a permanent fail whose fix cannot run, nor a pass."""
+    check_id = "private_vulnerability_reporting"
+    assert CATALOG[check_id].applies_when.override_effect is OverrideEffect.no_subject
+    opted_in = {check_id: _override("applies", "Opted in by mistake")}
+    expected = (Determination.unknown, UnknownReason.override_without_subject)
+    for recorded in (
+        {},
+        {"fails": [check_id]},
+        {"unknowns": [check_id], "unknown_reasons": {check_id: UnknownReason.unavailable}},
+    ):
+        repo = _repo(traits=_no("public"), applicability_overrides=opted_in, **recorded)
+        assert determination(repo, check_id) == expected, recorded
+    # Public: the override changes nothing, the detector decides.
+    public = _repo(fails=[check_id], traits=ALL_FACTS, applicability_overrides=opted_in)
+    assert determination(public, check_id) == (Determination.fail, None)
+    # Visibility unread: a fail stands, a pass is withheld until visibility is known.
+    unread = _repo(traits=_undetermined("public"), applicability_overrides=opted_in)
+    assert determination(unread, check_id) == (
+        Determination.unknown,
+        UnknownReason.applicability_undetermined,
+    )
+    unread_fail = unread.model_copy(update={"fails": [check_id]})
+    assert determination(unread_fail, check_id) == (Determination.fail, None)
+
+
+def test_a_subject_naming_rule_still_withholds_a_pass_on_a_private_repo() -> None:
+    """The effect belongs to each check's rule: ``pinned_deps`` (spec 018's
+    ``withhold_vacuous_pass``) on a private repository with no Dockerfile keeps
+    ``override_without_subject`` — only the paid-feature rules relaxed."""
+    assert CATALOG["pinned_deps"].applies_when.override_effect is (
+        OverrideEffect.withhold_vacuous_pass
+    )
+    repo = _repo(
+        traits=all_facts(True, has_dockerfile=False, public=False),
+        applicability_overrides={"pinned_deps": _override("applies")},
+    )
+    assert determination(repo, "pinned_deps") == (
+        Determination.unknown,
+        UnknownReason.override_without_subject,
+    )
 
 
 def test_override_not_applicable_excludes_and_suppression_still_wins() -> None:

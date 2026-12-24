@@ -10,7 +10,7 @@
 
 **Hangar** is a self-hosted, single-operator *fleet control plane* for your repositories. It
 gathers every repository from one or more provider connections into one dashboard, scores each
-against a declarative best-practice **policy** of 34 checks, and lets you fix hygiene drift in
+against a declarative best-practice **policy** of 35 checks, and lets you fix hygiene drift in
 place — every content change delivered as a **pull request, never a push**.
 
 The beta targets GitHub.com through a GitHub App. GitHub Enterprise Server, personal access
@@ -124,7 +124,7 @@ one-shot into a standing control plane** — continuous visibility, a declarativ
 
 ```
  connect a provider ──▶ poll & interrogate ──▶ score against policy ──▶ remediate (PR-first)
- (GitHub App / token)   (background, cached,    (34-check catalog,       (operator-triggered,
+ (GitHub App / token)   (background, cached,    (35-check catalog,       (operator-triggered,
                          rate-limit budgeted)    pass/fail/unknown)        audit-logged)
 ```
 
@@ -160,7 +160,7 @@ action that resolves it. How a score is computed, with worked examples:
 
 ## What Hangar validates — the check catalog
 
-Hangar evaluates a fleet-wide **policy** of **34 checks** (1 in preview), grouped into five areas. Each check
+Hangar evaluates a fleet-wide **policy** of **35 checks** (2 in preview), grouped into five areas. Each check
 declares a **remediation tier** — how far Hangar can go toward fixing it — evaluated *per
 connection*, since a provider may support auto-correction on one platform and only a deep-link
 on another:
@@ -184,7 +184,7 @@ platform without that setting).
 | **Version updates configured** | `API · PR` | A [**Dependabot**](https://docs.github.com/en/code-security/dependabot/dependabot-version-updates) (`.github/dependabot.yml`) *or* [**Renovate**](https://docs.renovatebot.com/) (`renovate.json`, `.renovaterc`, …) update config is present. |
 | **Update cooldown ≥ target** | `API · PR` | An update cooldown is configured to the target (default **7 days**) — Dependabot `cooldown` or Renovate `minimumReleaseAge`. |
 | **Lockfile present** | `Report` | A dependency lockfile is committed. |
-| **Dependency review workflow present** | `Deep-link` | The [dependency-review action](https://github.com/actions/dependency-review-action) is wired into CI. (Whether the dependency graph it needs is enabled is the next check.) |
+| **Dependency review workflow present** | `Deep-link` | The [dependency-review action](https://github.com/actions/dependency-review-action) is wired into CI. (Whether the dependency graph it needs is enabled is the next check.) *Public repositories only* — on a private one the action needs a paid add-on (see [Public vs private repositories](docs/scoring.md#public-vs-private-repositories)). |
 | **Dependency graph enabled** | `Deep-link` | The [dependency graph](https://docs.github.com/en/code-security/supply-chain-security/understanding-your-software-supply-chain/about-the-dependency-graph) answers a dependency-review comparison, so the dependency-review workflow can actually run. `unknown` on a private or forked repo, where GitHub's refusal does not say whether the graph is off. |
 | **Actions pinned to SHA** | `Deep-link` | Workflows [pin actions to immutable commit SHAs](https://docs.github.com/en/actions/security-for-github-actions/security-guides/security-hardening-for-github-actions), not mutable tags. |
 | **SBOM generated** | `Report` | A [software bill of materials](https://www.cisa.gov/sbom) is committed or emitted by a workflow (CycloneDX/SPDX/syft). |
@@ -214,7 +214,8 @@ platform without that setting).
 | Check | Tier | Passes when |
 |-------|------|-------------|
 | **SECURITY.md present** | `API · PR` | A [SECURITY.md](https://docs.github.com/en/code-security/getting-started/adding-a-security-policy-to-your-repository) policy exists. |
-| **Secret scanning + push protection** | `Deep-link` | [Secret scanning](https://docs.github.com/en/code-security/secret-scanning) and push protection are enabled. |
+| **Secret scanning + push protection** | `Deep-link` | [Secret scanning](https://docs.github.com/en/code-security/secret-scanning) and push protection are enabled. *Public repositories only* — on a private one it is a paid add-on (see [Public vs private repositories](docs/scoring.md#public-vs-private-repositories)). |
+| **Private vulnerability reporting enabled** | `API` | *Preview (catalog v3).* [Private vulnerability reporting](https://docs.github.com/en/code-security/security-advisories/working-with-repository-security-advisories/configuring-private-vulnerability-reporting-for-a-repository) is on, so a reporter has a private channel instead of a public issue. Public repositories only (GitHub offers it nowhere else); `unknown` on Gitea. |
 | **Code scanning (CodeQL)** | `Deep-link` | A [CodeQL](https://codeql.github.com/) / code-scanning workflow is configured. |
 | **Org 2FA required** | `Deep-link` | The owning org [enforces two-factor auth](https://docs.github.com/en/organizations/keeping-your-organization-secure/managing-two-factor-authentication-for-your-organization). |
 | **Workflow permissions least-privilege** | `Deep-link` | [`GITHUB_TOKEN`](https://docs.github.com/en/actions/security-for-github-actions/security-guides/automatic-token-authentication) isn't left at write-all; a least-privilege permissions block is set. |
@@ -295,7 +296,7 @@ opt-out and always wins; see [docs/scoring.md](docs/scoring.md#applicability).
 | GitHub personal access token | experimental | Only mocked coverage. |
 | GitHub Enterprise Server | experimental | Host derivation and one mocked flow; no GHES version run. |
 | GitHub Enterprise Cloud with data residency (`*.ghe.com`) | experimental | Tenant and API host detection with mocked tests; no App flow tested against a `*.ghe.com` host and no tenant run. |
-| **[Gitea](https://about.gitea.com/)** | experimental | The same 34-check catalog, scorecard and PR-first remediation apply. Signals OSS Gitea has no equivalent for (alerts, dependency graph, secret/code scanning, workflow permissions, org 2FA) report `unknown`. No conditional requests; no real Gitea version run. |
+| **[Gitea](https://about.gitea.com/)** | experimental | The same 35-check catalog, scorecard and PR-first remediation apply. Signals OSS Gitea has no equivalent for (alerts, dependency graph, secret/code scanning, private vulnerability reporting, workflow permissions, org 2FA) report `unknown`. No conditional requests; no real Gitea version run. |
 
 "Experimental" means implemented and tested against simulated providers only. Connecting each
 provider, the permissions each check needs, webhooks and Enterprise hosts:

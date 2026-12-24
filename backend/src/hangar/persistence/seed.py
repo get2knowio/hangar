@@ -85,6 +85,7 @@ _GITEA_UNAVAILABLE = frozenset(
         "dependabot_security_updates",
         "dependency_graph",
         "secret_scanning",
+        "private_vulnerability_reporting",
         "code_scanning",
         "workflow_permissions",
         "two_fa",
@@ -439,15 +440,24 @@ def _ago(text: str) -> timedelta:
 
 
 async def backfill_demo_facts(session: AsyncSession) -> int:
-    """Record the fixture's repository facts on demo-fixture repos stored without any (spec 018).
+    """Bring demo-fixture repos stored by an older release up to the fixture (spec 018, v3).
 
     A demo connection is never synced (``SyncService`` skips it) and the demo provider returns
-    the stored snapshot, so a demo install upgraded past the check-applicability migration —
-    whose ``traits`` column is NULL on every existing row — would read *awaiting evaluation*
-    forever. The facts are the fixture's own, the same :func:`seed_if_empty` writes on a fresh
-    install, and only for a repo that IS a fixture on a demo connection: a live connection's
-    facts come from its next sync, never from here. Idempotent. Commits when it wrote; returns
-    how many repos it filled.
+    the stored snapshot, so what an upgrade adds would never arrive on its own:
+
+    - a repo stored without any facts (NULL ``traits``, from before spec 018) would read
+      *awaiting evaluation* forever: it gets the fixture's facts;
+    - a repo stored with facts but without one a later catalog added (``public``, catalog v3)
+      would read its public-only checks *applicability undetermined* forever: the missing
+      facts are merged in, recorded ones untouched;
+    - a check the catalog added since (``private_vulnerability_reporting``) is neither
+      evaluated nor unknown in the stored row: it gets the fixture's simulated determination
+      (evaluated, or its fixture unknown and reason), never a pass by omission.
+
+    The facts are the fixture's own, the same :func:`seed_if_empty` writes on a fresh install,
+    and only for a repo that IS a fixture on a demo connection: a live connection's facts come
+    from its next sync, never from here. Idempotent. Commits when it wrote; returns how many
+    repos it changed.
     """
     fixtures = {(r["conn"], r["id"]): r for r in REPOS}
     rows = (
@@ -457,16 +467,38 @@ async def backfill_demo_facts(session: AsyncSession) -> int:
             .where(ConnectionRow.is_demo.is_(True))
         )
     ).all()
-    filled = 0
+    changed = 0
     for row, provider_type in rows:
         fixture = fixtures.get((row.connection_id, row.id))
-        if row.traits is not None or fixture is None:
+        if fixture is None:
             continue
-        row.traits = _seed_traits(fixture, provider_type)
-        filled += 1
-    if filled:
+        touched = False
+        seeded = _seed_traits(fixture, provider_type)
+        if row.traits is None:
+            row.traits = seeded
+            touched = True
+        elif missing := {k: v for k, v in seeded.items() if k not in row.traits}:
+            row.traits = {**row.traits, **missing}
+            touched = True
+        if isinstance(row.evaluated, list):
+            evaluated, unknowns, reasons = _seed_determinations(fixture, provider_type)
+            known = set(row.evaluated) | set(row.unknowns or []) | set(row.fails or [])
+            new_evaluated = [c for c in evaluated if c not in known]
+            new_unknowns = [c for c in unknowns if c not in known]
+            new_fails = [c for c in fixture["fails"] if c not in known]
+            if new_evaluated or new_unknowns:
+                row.evaluated = sorted(set(row.evaluated) | set(new_evaluated))
+                row.fails = [*(row.fails or []), *new_fails]
+                row.unknowns = sorted(set(row.unknowns or []) | set(new_unknowns))
+                row.unknown_reasons = {
+                    **(row.unknown_reasons or {}),
+                    **{c: reasons[c] for c in new_unknowns},
+                }
+                touched = True
+        changed += touched
+    if changed:
         await session.commit()
-    return filled
+    return changed
 
 
 async def seed_if_empty(session: AsyncSession) -> bool:

@@ -10,11 +10,11 @@ image. "The start" below is that release; "the start's revision" is the Alembic 
 head (`expected_upgrade`): from v0.3.11 `schema.migrate.backup` → `legacy_reconcile` → `complete`
 with a `hangar-pre-migration-pre-alembic-*` backup; from an older managed revision `backup` →
 `upgrade` → `complete` with a `hangar-pre-migration-<revision>-*` backup; from a start already at
-the packaged head (v0.5.0 while the head is still `f3b8d2a6c4e1`) only `schema.migrate.current`,
-no migration signal and no backup. An upgrade that crosses spec 018's applicability migration
-(`f3b8d2a6c4e1`) — from v0.3.11 or v0.4.0 — must add exactly its one announcement row
-(`score_set_events`) to an install with a policy; an upgrade from v0.5.0, already past it, must
-add none.
+the packaged head only `schema.migrate.current`, no migration signal and no backup. Each
+announcing migration an upgrade crosses adds exactly one row (`score_set_events`) to an install
+with a policy: spec 018's applicability migration (`f3b8d2a6c4e1`) and catalog v3's public-only
+rules (`c6d2a8e4f1b7`). So an upgrade from v0.3.11 or v0.4.0 (before both) must add two rows,
+and one from v0.5.0 (which already carries spec 018's) must add one.
 
 Stdlib Python, Docker required. Runs every scenario below in order against fresh named volumes it creates and always removes, publishing only on `127.0.0.1`. Exit 0 only when every scenario passes. Writes `rehearsal-report.json` (data-model.md) and `rehearsal-report.md`, plus each container's log.
 
@@ -22,7 +22,7 @@ Stdlib Python, Docker required. Runs every scenario below in order against fresh
 |---|---|---|
 | 1 | `seed-previous` | the start healthy; seeding via its API succeeds; the database is at the start's revision; baseline counts recorded |
 | 2 | `backup-pre-upgrade` | `backup.sh` on the running start container produces a verified backup at the start's revision whose counts equal the baseline |
-| 3 | `upgrade-1` | new image healthy on the start's volume; revision = packaged head; the expected signals logged and no other migration signal; the expected pre-migration backup (or none at the same head); counts equal baseline (plus the announcement row above, when the upgrade crosses it); demo/live labels; API state (connections, selection, suppressions, pending remediation, captured PRs, policy, audit) |
+| 3 | `upgrade-1` | new image healthy on the start's volume; revision = packaged head; the expected signals logged and no other migration signal; the expected pre-migration backup (or none at the same head); counts equal baseline (plus the announcement rows above that the upgrade crosses); demo/live labels; API state (connections, selection, suppressions, pending remediation, captured PRs, policy, audit) |
 | 4 | `restart-noop` | restart: healthy, revision unchanged, no new pre-migration backup |
 | 5 | `upgrade-2` | restore the pre-upgrade backup into a new volume, upgrade again: counts and revision identical to `upgrade-1` |
 | 6 | `interrupted-migration-readonly` | database file read-only: new image exits non-zero with `startup.migration_failed`; database still at the start's revision with baseline counts; after restoring permissions, converges. Recorded `not-applicable` (never `pass`) when the start is already at the packaged head: there is no migration to fail |

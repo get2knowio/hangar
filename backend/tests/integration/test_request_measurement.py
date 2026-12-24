@@ -48,11 +48,12 @@ API = "https://api.github.com"
 _PER_PAGE = 100
 
 # The bounds this change establishes (asserted below; documented in docs/sync-cost.md).
-# was 50 before #226; 15 after #226, +1 dependency-graph read (#110), +1 README blob (#263)
-TYPICAL_FIRST_READ = 17
-TYPICAL_UNCHANGED_HTTP = 13  # was 50; 12 of the 13 are revalidations (304), incl. the #110 read
+# was 50 before #226; 15 after #226, +1 dependency-graph read (#110), +1 README blob (#263),
+# +1 private-vulnerability-reporting read (catalog v3)
+TYPICAL_FIRST_READ = 18
+TYPICAL_UNCHANGED_HTTP = 14  # was 50; 13 of the 14 are revalidations (304), incl. #110's and v3's
 TYPICAL_UNCHANGED_QUOTA = 1  # was 49 (2 after #229): the 204 vulnerability-alerts read
-EMPTY_FALLBACK = 13  # was 65: one root-directory read settles the ~50 per-path probes
+EMPTY_FALLBACK = 14  # was 65: one root-directory read settles the ~50 per-path probes
 
 
 @pytest.fixture(autouse=True)
@@ -235,6 +236,9 @@ def _register_typical(mock: respx.MockRouter) -> None:
     )
     # The dependency graph is on: the head-vs-head comparison answers an empty diff (#110).
     mock.get(url__regex=base + r"/dependency-graph/compare/.*").mock(side_effect=fixed(200, []))
+    mock.get(url__regex=base + r"/private-vulnerability-reporting$").mock(
+        side_effect=fixed(200, {"enabled": True})
+    )
 
 
 def _listing_calls(mock: respx.MockRouter) -> int:
@@ -392,6 +396,7 @@ _FIRST_TYPICAL = {
     ("/repos/{r}/vulnerability-alerts", 204): 1,
     ("/repos/{r}/automated-security-fixes", 200): 1,
     ("/repos/{r}/dependency-graph/compare/{head}...{head}", 200): 1,  # #110, revalidated
+    ("/repos/{r}/private-vulnerability-reporting", 200): 1,  # catalog v3, revalidated
     ("/orgs/acme", 200): 1,
 }
 # The same repository, unchanged, next cycle: no tree, no blob; every read that can be
@@ -419,6 +424,7 @@ _FIRST_EMPTY = {
     ("/repos/{r}/dependabot/alerts", 200): 1,
     ("/repos/{r}/vulnerability-alerts", 404): 1,
     ("/repos/{r}/automated-security-fixes", 404): 1,
+    ("/repos/{r}/private-vulnerability-reporting", 404): 1,
     ("/orgs/acme", 200): 1,
 }
 

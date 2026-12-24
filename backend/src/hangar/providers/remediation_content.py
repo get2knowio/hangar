@@ -334,6 +334,9 @@ SETTINGS: dict[str, list[tuple[str, str]]] = {
         ("dependabot_alerts", "Dependabot alerts"),
         ("dependabot_security_updates", "Dependabot security updates"),
     ],
+    "private_vulnerability_reporting": [
+        ("private_vulnerability_reporting", "Private vulnerability reporting")
+    ],
 }
 
 
@@ -348,5 +351,11 @@ def settings_side_effects(check_id: str) -> list[str]:
             "Security updates require Dependabot alerts (and the dependency graph), so Hangar "
             "enables alerts first if they are off. Alerts stay on afterwards.",
             "Dependabot will open pull requests that update vulnerable dependencies.",
+        ]
+    if check_id == "private_vulnerability_reporting":
+        return [
+            "Turns on private vulnerability reporting. Anyone can then report a vulnerability "
+            "privately; each report opens a draft security advisory that the repository's "
+            "maintainers are notified of and must triage.",
         ]
     return []

@@ -32,8 +32,8 @@ def test_catalog_size_matches_registry_count() -> None:
     # Renamed from test_catalog_has_exactly_31_checks, which asserted 32 under a stale name
     # (spec 004). The README/docstring counts are tied to len(CATALOG) in
     # test_check_inventory.py.
-    assert len(CATALOG) == 34
-    assert len(all_checks()) == 34
+    assert len(CATALOG) == 35
+    assert len(all_checks()) == 35
 
 
 def test_groups_are_five_and_cover_all_checks() -> None:

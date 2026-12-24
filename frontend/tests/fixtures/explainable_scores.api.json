@@ -38,7 +38,7 @@
      "unmeasured_reason": null,
      "score_pct": 83,
      "stale": false,
-     "preview": 1,
+     "preview": 2,
      "preview_fail": 0,
      "repo_accepted": [],
      "not_applicable": 2,
@@ -77,7 +77,7 @@
      "unmeasured_reason": null,
      "score_pct": 73,
      "stale": false,
-     "preview": 1,
+     "preview": 2,
      "preview_fail": 0,
      "repo_accepted": [],
      "not_applicable": 0,
@@ -90,39 +90,41 @@
     "id": "infra",
     "connection_id": "gitea-home",
     "connection_badge": "home",
-    "hygiene_pct": 53,
+    "hygiene_pct": 54,
     "score": {
      "enabled": 33,
      "suppressed": 0,
-     "denominator": 30,
-     "numerator": 16,
-     "verified_pass": 16,
+     "denominator": 28,
+     "numerator": 15,
+     "verified_pass": 15,
      "remediated": 0,
      "pending": 0,
      "working": 0,
      "fail": 4,
-     "unknown": 10,
+     "unknown": 9,
      "unknown_by_reason": {
       "not_evaluated": 2,
-      "unavailable": 7,
+      "unavailable": 6,
       "undeterminable": 1
      },
-     "coverage_pct": 67,
+     "coverage_pct": 68,
      "measured": true,
      "unmeasured_reason": null,
-     "score_pct": 53,
+     "score_pct": 54,
      "stale": false,
      "preview": 1,
      "preview_fail": 0,
      "repo_accepted": [],
-     "not_applicable": 3,
+     "not_applicable": 5,
      "not_applicable_ids": [
+      "dep_review",
       "pinned_deps",
       "release_health",
-      "signed_releases"
+      "signed_releases",
+      "secret_scanning"
      ],
      "applicability_overrides": [],
-     "preview_not_applicable": 0
+     "preview_not_applicable": 1
     }
    },
    {
@@ -147,7 +149,7 @@
      "unmeasured_reason": "all_suppressed",
      "score_pct": null,
      "stale": false,
-     "preview": 1,
+     "preview": 2,
      "preview_fail": 0,
      "repo_accepted": [],
      "not_applicable": 0,
@@ -180,7 +182,7 @@
      "unmeasured_reason": "nothing_determined",
      "score_pct": null,
      "stale": false,
-     "preview": 1,
+     "preview": 2,
      "preview_fail": 0,
      "repo_accepted": [],
      "not_applicable": 0,
@@ -254,7 +256,7 @@
     "id": "dep_review",
     "label": "Dependency review workflow present",
     "fail_count": 0,
-    "not_applicable_count": 0
+    "not_applicable_count": 1
    },
    {
     "id": "dependency_graph",
@@ -362,7 +364,7 @@
     "id": "secret_scanning",
     "label": "Secret scanning + push protection",
     "fail_count": 0,
-    "not_applicable_count": 0
+    "not_applicable_count": 1
    },
    {
     "id": "code_scanning",
@@ -461,7 +463,7 @@
      "unmeasured_reason": null,
      "score_pct": 83,
      "stale": false,
-     "preview": 1,
+     "preview": 2,
      "preview_fail": 0,
      "repo_accepted": [],
      "not_applicable": 2,
@@ -535,7 +537,7 @@
      "unmeasured_reason": null,
      "score_pct": 73,
      "stale": false,
-     "preview": 1,
+     "preview": 2,
      "preview_fail": 0,
      "repo_accepted": [],
      "not_applicable": 0,
@@ -583,39 +585,41 @@
    {
     "repo_id": "infra",
     "connection_id": "gitea-home",
-    "hygiene_pct": 53,
+    "hygiene_pct": 54,
     "score": {
      "enabled": 33,
      "suppressed": 0,
-     "denominator": 30,
-     "numerator": 16,
-     "verified_pass": 16,
+     "denominator": 28,
+     "numerator": 15,
+     "verified_pass": 15,
      "remediated": 0,
      "pending": 0,
      "working": 0,
      "fail": 4,
-     "unknown": 10,
+     "unknown": 9,
      "unknown_by_reason": {
       "not_evaluated": 2,
-      "unavailable": 7,
+      "unavailable": 6,
       "undeterminable": 1
      },
-     "coverage_pct": 67,
+     "coverage_pct": 68,
      "measured": true,
      "unmeasured_reason": null,
-     "score_pct": 53,
+     "score_pct": 54,
      "stale": false,
      "preview": 1,
      "preview_fail": 0,
      "repo_accepted": [],
-     "not_applicable": 3,
+     "not_applicable": 5,
      "not_applicable_ids": [
+      "dep_review",
       "pinned_deps",
       "release_health",
-      "signed_releases"
+      "signed_releases",
+      "secret_scanning"
      ],
      "applicability_overrides": [],
-     "preview_not_applicable": 0
+     "preview_not_applicable": 1
     },
     "connection_badge": "gitea",
     "cells": [
@@ -624,7 +628,7 @@
      "pass",
      "pass",
      "pass",
-     "pass",
+     "not_applicable",
      "unknown",
      "pass",
      "fail",
@@ -642,7 +646,7 @@
      "pass",
      "unknown",
      "pass",
-     "unknown",
+     "not_applicable",
      "unknown",
      "unknown",
      "unknown",
@@ -675,7 +679,7 @@
      "unmeasured_reason": "all_suppressed",
      "score_pct": null,
      "stale": false,
-     "preview": 1,
+     "preview": 2,
      "preview_fail": 0,
      "repo_accepted": [],
      "not_applicable": 0,
@@ -743,7 +747,7 @@
      "unmeasured_reason": "nothing_determined",
      "score_pct": null,
      "stale": false,
-     "preview": 1,
+     "preview": 2,
      "preview_fail": 0,
      "repo_accepted": [],
      "not_applicable": 0,
@@ -815,7 +819,7 @@
     "unmeasured_reason": null,
     "score_pct": 83,
     "stale": false,
-    "preview": 1,
+    "preview": 2,
     "preview_fail": 0,
     "repo_accepted": [],
     "not_applicable": 2,
@@ -865,6 +869,14 @@
      "description": "The repository's owner is an organization, not a user account",
      "value": true,
      "evidence": "Owned by an organization",
+     "reason": null
+    },
+    {
+     "id": "public",
+     "label": "Public repository",
+     "description": "The provider reports the repository as public (not private or internal)",
+     "value": true,
+     "evidence": "The provider reports the repository public",
      "reason": null
     }
    ],
@@ -972,7 +984,8 @@
          "any_of": [
           "package_manifest"
          ],
-         "description": "Repositories with a package.json, pyproject.toml, Cargo.toml, go.mod, Gemfile, composer.json or Pipfile"
+         "description": "Repositories with a package.json, pyproject.toml, Cargo.toml, go.mod, Gemfile, composer.json or Pipfile",
+         "override_effect": "withhold_vacuous_pass"
         },
         "override": null
        }
@@ -990,10 +1003,16 @@
        "accepted_scope": null,
        "applicability": {
         "decision": "applies",
-        "source": "universal",
-        "evidence": "Applies to every repository",
+        "source": "derived",
+        "evidence": "Public repository: yes — The provider reports the repository public",
         "reason": null,
-        "rule": null,
+        "rule": {
+         "any_of": [
+          "public"
+         ],
+         "description": "Public repositories (on a private one the feature is a paid add-on; opt a repository in with an applies override)",
+         "override_effect": "evaluate"
+        },
         "override": null
        }
       },
@@ -1037,7 +1056,8 @@
          "any_of": [
           "has_workflows"
          ],
-         "description": "Repositories with CI workflows"
+         "description": "Repositories with CI workflows",
+         "override_effect": "withhold_vacuous_pass"
         },
         "override": null
        }
@@ -1102,7 +1122,8 @@
          "any_of": [
           "has_dockerfile"
          ],
-         "description": "Repositories with a Dockerfile at the root"
+         "description": "Repositories with a Dockerfile at the root",
+         "override_effect": "withhold_vacuous_pass"
         },
         "override": null
        }
@@ -1192,7 +1213,8 @@
          "any_of": [
           "publishes_releases"
          ],
-         "description": "Repositories that publish releases"
+         "description": "Repositories that publish releases",
+         "override_effect": "withhold_vacuous_pass"
         },
         "override": null
        }
@@ -1257,7 +1279,8 @@
          "any_of": [
           "publishes_releases"
          ],
-         "description": "Repositories that publish releases"
+         "description": "Repositories that publish releases",
+         "override_effect": "withhold_vacuous_pass"
         },
         "override": null
        }
@@ -1385,10 +1408,42 @@
        "accepted_scope": null,
        "applicability": {
         "decision": "applies",
-        "source": "universal",
-        "evidence": "Applies to every repository",
+        "source": "derived",
+        "evidence": "Public repository: yes — The provider reports the repository public",
         "reason": null,
-        "rule": null,
+        "rule": {
+         "any_of": [
+          "public"
+         ],
+         "description": "Public repositories (on a private one the feature is a paid add-on; opt a repository in with an applies override)",
+         "override_effect": "evaluate"
+        },
+        "override": null
+       }
+      },
+      {
+       "id": "private_vulnerability_reporting",
+       "label": "Private vulnerability reporting enabled",
+       "status": "unknown",
+       "determination": "unknown",
+       "unknown_reason": "not_evaluated",
+       "evidence": "Not evaluated: no detector on this provider reports this check",
+       "tier_label": "API",
+       "policy_state": "preview",
+       "scored": false,
+       "accepted_scope": null,
+       "applicability": {
+        "decision": "applies",
+        "source": "derived",
+        "evidence": "Public repository: yes — The provider reports the repository public",
+        "reason": null,
+        "rule": {
+         "any_of": [
+          "public"
+         ],
+         "description": "Public repositories (the provider offers it on public repositories only)",
+         "override_effect": "no_subject"
+        },
         "override": null
        }
       },
@@ -1432,7 +1487,8 @@
          "any_of": [
           "org_owned"
          ],
-         "description": "Repositories owned by an organization"
+         "description": "Repositories owned by an organization",
+         "override_effect": "withhold_vacuous_pass"
         },
         "override": null
        }
@@ -1477,7 +1533,8 @@
          "any_of": [
           "has_workflows"
          ],
-         "description": "Repositories with CI workflows"
+         "description": "Repositories with CI workflows",
+         "override_effect": "withhold_vacuous_pass"
         },
         "override": null
        }
@@ -1638,7 +1695,7 @@
     "unmeasured_reason": null,
     "score_pct": 73,
     "stale": false,
-    "preview": 1,
+    "preview": 2,
     "preview_fail": 0,
     "repo_accepted": [],
     "not_applicable": 0,
@@ -1685,6 +1742,14 @@
      "description": "The repository's owner is an organization, not a user account",
      "value": true,
      "evidence": "Owned by an organization",
+     "reason": null
+    },
+    {
+     "id": "public",
+     "label": "Public repository",
+     "description": "The provider reports the repository as public (not private or internal)",
+     "value": true,
+     "evidence": "The provider reports the repository public",
      "reason": null
     }
    ],
@@ -1792,7 +1857,8 @@
          "any_of": [
           "package_manifest"
          ],
-         "description": "Repositories with a package.json, pyproject.toml, Cargo.toml, go.mod, Gemfile, composer.json or Pipfile"
+         "description": "Repositories with a package.json, pyproject.toml, Cargo.toml, go.mod, Gemfile, composer.json or Pipfile",
+         "override_effect": "withhold_vacuous_pass"
         },
         "override": null
        }
@@ -1810,10 +1876,16 @@
        "accepted_scope": null,
        "applicability": {
         "decision": "applies",
-        "source": "universal",
-        "evidence": "Applies to every repository",
+        "source": "derived",
+        "evidence": "Public repository: yes — The provider reports the repository public",
         "reason": null,
-        "rule": null,
+        "rule": {
+         "any_of": [
+          "public"
+         ],
+         "description": "Public repositories (on a private one the feature is a paid add-on; opt a repository in with an applies override)",
+         "override_effect": "evaluate"
+        },
         "override": null
        }
       },
@@ -1857,7 +1929,8 @@
          "any_of": [
           "has_workflows"
          ],
-         "description": "Repositories with CI workflows"
+         "description": "Repositories with CI workflows",
+         "override_effect": "withhold_vacuous_pass"
         },
         "override": null
        }
@@ -1922,7 +1995,8 @@
          "any_of": [
           "has_dockerfile"
          ],
-         "description": "Repositories with a Dockerfile at the root"
+         "description": "Repositories with a Dockerfile at the root",
+         "override_effect": "withhold_vacuous_pass"
         },
         "override": null
        }
@@ -2012,7 +2086,8 @@
          "any_of": [
           "publishes_releases"
          ],
-         "description": "Repositories that publish releases"
+         "description": "Repositories that publish releases",
+         "override_effect": "withhold_vacuous_pass"
         },
         "override": null
        }
@@ -2077,7 +2152,8 @@
          "any_of": [
           "publishes_releases"
          ],
-         "description": "Repositories that publish releases"
+         "description": "Repositories that publish releases",
+         "override_effect": "withhold_vacuous_pass"
         },
         "override": null
        }
@@ -2205,10 +2281,42 @@
        "accepted_scope": null,
        "applicability": {
         "decision": "applies",
-        "source": "universal",
-        "evidence": "Applies to every repository",
+        "source": "derived",
+        "evidence": "Public repository: yes — The provider reports the repository public",
         "reason": null,
-        "rule": null,
+        "rule": {
+         "any_of": [
+          "public"
+         ],
+         "description": "Public repositories (on a private one the feature is a paid add-on; opt a repository in with an applies override)",
+         "override_effect": "evaluate"
+        },
+        "override": null
+       }
+      },
+      {
+       "id": "private_vulnerability_reporting",
+       "label": "Private vulnerability reporting enabled",
+       "status": "unknown",
+       "determination": "unknown",
+       "unknown_reason": "not_evaluated",
+       "evidence": "Not evaluated: no detector on this provider reports this check",
+       "tier_label": "Deep-link",
+       "policy_state": "preview",
+       "scored": false,
+       "accepted_scope": null,
+       "applicability": {
+        "decision": "applies",
+        "source": "derived",
+        "evidence": "Public repository: yes — The provider reports the repository public",
+        "reason": null,
+        "rule": {
+         "any_of": [
+          "public"
+         ],
+         "description": "Public repositories (the provider offers it on public repositories only)",
+         "override_effect": "no_subject"
+        },
         "override": null
        }
       },
@@ -2252,7 +2360,8 @@
          "any_of": [
           "org_owned"
          ],
-         "description": "Repositories owned by an organization"
+         "description": "Repositories owned by an organization",
+         "override_effect": "withhold_vacuous_pass"
         },
         "override": null
        }
@@ -2297,7 +2406,8 @@
          "any_of": [
           "has_workflows"
          ],
-         "description": "Repositories with CI workflows"
+         "description": "Repositories with CI workflows",
+         "override_effect": "withhold_vacuous_pass"
         },
         "override": null
        }
@@ -2433,41 +2543,43 @@
   },
   "gitea-home/infra": {
    "connection_label": "gitea:home",
-   "hygiene_pct": 53,
-   "pass_count": "16/30 scored · 3 not applicable",
+   "hygiene_pct": 54,
+   "pass_count": "15/28 scored · 5 not applicable",
    "suppressed_count": 0,
    "score": {
     "enabled": 33,
     "suppressed": 0,
-    "denominator": 30,
-    "numerator": 16,
-    "verified_pass": 16,
+    "denominator": 28,
+    "numerator": 15,
+    "verified_pass": 15,
     "remediated": 0,
     "pending": 0,
     "working": 0,
     "fail": 4,
-    "unknown": 10,
+    "unknown": 9,
     "unknown_by_reason": {
      "not_evaluated": 2,
-     "unavailable": 7,
+     "unavailable": 6,
      "undeterminable": 1
     },
-    "coverage_pct": 67,
+    "coverage_pct": 68,
     "measured": true,
     "unmeasured_reason": null,
-    "score_pct": 53,
+    "score_pct": 54,
     "stale": false,
     "preview": 1,
     "preview_fail": 0,
     "repo_accepted": [],
-    "not_applicable": 3,
+    "not_applicable": 5,
     "not_applicable_ids": [
+     "dep_review",
      "pinned_deps",
      "release_health",
-     "signed_releases"
+     "signed_releases",
+     "secret_scanning"
     ],
     "applicability_overrides": [],
-    "preview_not_applicable": 0
+    "preview_not_applicable": 1
    },
    "traits": [
     {
@@ -2509,6 +2621,14 @@
      "value": null,
      "evidence": "This Gitea version does not report the owner's type",
      "reason": "unavailable"
+    },
+    {
+     "id": "public",
+     "label": "Public repository",
+     "description": "The provider reports the repository as public (not private or internal)",
+     "value": false,
+     "evidence": "The provider reports the repository private",
+     "reason": null
     }
    ],
    "check_groups": [
@@ -2615,7 +2735,8 @@
          "any_of": [
           "package_manifest"
          ],
-         "description": "Repositories with a package.json, pyproject.toml, Cargo.toml, go.mod, Gemfile, composer.json or Pipfile"
+         "description": "Repositories with a package.json, pyproject.toml, Cargo.toml, go.mod, Gemfile, composer.json or Pipfile",
+         "override_effect": "withhold_vacuous_pass"
         },
         "override": null
        }
@@ -2623,20 +2744,26 @@
       {
        "id": "dep_review",
        "label": "Dependency review workflow present",
-       "status": "pass",
-       "determination": "verified_pass",
+       "status": "not_applicable",
+       "determination": "not_applicable",
        "unknown_reason": null,
-       "evidence": "Dependency-review action found in a workflow; whether the dependency graph it needs is enabled is the separate \"Dependency graph enabled\" check",
+       "evidence": "Does not apply — the rule is “Public repositories (on a private one the feature is a paid add-on; opt a repository in with an applies override)”. Public repository: no — The provider reports the repository private",
        "tier_label": "Deep-link",
        "policy_state": "enabled",
        "scored": true,
        "accepted_scope": null,
        "applicability": {
-        "decision": "applies",
-        "source": "universal",
-        "evidence": "Applies to every repository",
+        "decision": "not_applicable",
+        "source": "derived",
+        "evidence": "Does not apply — the rule is “Public repositories (on a private one the feature is a paid add-on; opt a repository in with an applies override)”. Public repository: no — The provider reports the repository private",
         "reason": null,
-        "rule": null,
+        "rule": {
+         "any_of": [
+          "public"
+         ],
+         "description": "Public repositories (on a private one the feature is a paid add-on; opt a repository in with an applies override)",
+         "override_effect": "evaluate"
+        },
         "override": null
        }
       },
@@ -2680,7 +2807,8 @@
          "any_of": [
           "has_workflows"
          ],
-         "description": "Repositories with CI workflows"
+         "description": "Repositories with CI workflows",
+         "override_effect": "withhold_vacuous_pass"
         },
         "override": null
        }
@@ -2745,7 +2873,8 @@
          "any_of": [
           "has_dockerfile"
          ],
-         "description": "Repositories with a Dockerfile at the root"
+         "description": "Repositories with a Dockerfile at the root",
+         "override_effect": "withhold_vacuous_pass"
         },
         "override": null
        }
@@ -2835,7 +2964,8 @@
          "any_of": [
           "publishes_releases"
          ],
-         "description": "Repositories that publish releases"
+         "description": "Repositories that publish releases",
+         "override_effect": "withhold_vacuous_pass"
         },
         "override": null
        }
@@ -2900,7 +3030,8 @@
          "any_of": [
           "publishes_releases"
          ],
-         "description": "Repositories that publish releases"
+         "description": "Repositories that publish releases",
+         "override_effect": "withhold_vacuous_pass"
         },
         "override": null
        }
@@ -3018,20 +3149,52 @@
       {
        "id": "secret_scanning",
        "label": "Secret scanning + push protection",
-       "status": "unknown",
-       "determination": "unknown",
-       "unknown_reason": "unavailable",
-       "evidence": "Not available on this provider",
+       "status": "not_applicable",
+       "determination": "not_applicable",
+       "unknown_reason": null,
+       "evidence": "Does not apply — the rule is “Public repositories (on a private one the feature is a paid add-on; opt a repository in with an applies override)”. Public repository: no — The provider reports the repository private",
        "tier_label": "Deep-link",
        "policy_state": "enabled",
        "scored": true,
        "accepted_scope": null,
        "applicability": {
-        "decision": "applies",
-        "source": "universal",
-        "evidence": "Applies to every repository",
+        "decision": "not_applicable",
+        "source": "derived",
+        "evidence": "Does not apply — the rule is “Public repositories (on a private one the feature is a paid add-on; opt a repository in with an applies override)”. Public repository: no — The provider reports the repository private",
         "reason": null,
-        "rule": null,
+        "rule": {
+         "any_of": [
+          "public"
+         ],
+         "description": "Public repositories (on a private one the feature is a paid add-on; opt a repository in with an applies override)",
+         "override_effect": "evaluate"
+        },
+        "override": null
+       }
+      },
+      {
+       "id": "private_vulnerability_reporting",
+       "label": "Private vulnerability reporting enabled",
+       "status": "not_applicable",
+       "determination": "not_applicable",
+       "unknown_reason": null,
+       "evidence": "Does not apply — the rule is “Public repositories (the provider offers it on public repositories only)”. Public repository: no — The provider reports the repository private",
+       "tier_label": "Deep-link",
+       "policy_state": "preview",
+       "scored": false,
+       "accepted_scope": null,
+       "applicability": {
+        "decision": "not_applicable",
+        "source": "derived",
+        "evidence": "Does not apply — the rule is “Public repositories (the provider offers it on public repositories only)”. Public repository: no — The provider reports the repository private",
+        "reason": null,
+        "rule": {
+         "any_of": [
+          "public"
+         ],
+         "description": "Public repositories (the provider offers it on public repositories only)",
+         "override_effect": "no_subject"
+        },
         "override": null
        }
       },
@@ -3075,7 +3238,8 @@
          "any_of": [
           "org_owned"
          ],
-         "description": "Repositories owned by an organization"
+         "description": "Repositories owned by an organization",
+         "override_effect": "withhold_vacuous_pass"
         },
         "override": null
        }
@@ -3120,7 +3284,8 @@
          "any_of": [
           "has_workflows"
          ],
-         "description": "Repositories with CI workflows"
+         "description": "Repositories with CI workflows",
+         "override_effect": "withhold_vacuous_pass"
         },
         "override": null
        }
@@ -3276,7 +3441,7 @@
     "unmeasured_reason": "all_suppressed",
     "score_pct": null,
     "stale": false,
-    "preview": 1,
+    "preview": 2,
     "preview_fail": 0,
     "repo_accepted": [],
     "not_applicable": 0,
@@ -3324,6 +3489,14 @@
      "value": null,
      "evidence": "This Gitea version does not report the owner's type",
      "reason": "unavailable"
+    },
+    {
+     "id": "public",
+     "label": "Public repository",
+     "description": "The provider reports the repository as public (not private or internal)",
+     "value": true,
+     "evidence": "The provider reports the repository public",
+     "reason": null
     }
    ],
    "check_groups": [
@@ -3430,7 +3603,8 @@
          "any_of": [
           "package_manifest"
          ],
-         "description": "Repositories with a package.json, pyproject.toml, Cargo.toml, go.mod, Gemfile, composer.json or Pipfile"
+         "description": "Repositories with a package.json, pyproject.toml, Cargo.toml, go.mod, Gemfile, composer.json or Pipfile",
+         "override_effect": "withhold_vacuous_pass"
         },
         "override": null
        }
@@ -3448,10 +3622,16 @@
        "accepted_scope": null,
        "applicability": {
         "decision": "applies",
-        "source": "universal",
-        "evidence": "Applies to every repository",
+        "source": "derived",
+        "evidence": "Public repository: yes — The provider reports the repository public",
         "reason": null,
-        "rule": null,
+        "rule": {
+         "any_of": [
+          "public"
+         ],
+         "description": "Public repositories (on a private one the feature is a paid add-on; opt a repository in with an applies override)",
+         "override_effect": "evaluate"
+        },
         "override": null
        }
       },
@@ -3495,7 +3675,8 @@
          "any_of": [
           "has_workflows"
          ],
-         "description": "Repositories with CI workflows"
+         "description": "Repositories with CI workflows",
+         "override_effect": "withhold_vacuous_pass"
         },
         "override": null
        }
@@ -3560,7 +3741,8 @@
          "any_of": [
           "has_dockerfile"
          ],
-         "description": "Repositories with a Dockerfile at the root"
+         "description": "Repositories with a Dockerfile at the root",
+         "override_effect": "withhold_vacuous_pass"
         },
         "override": null
        }
@@ -3650,7 +3832,8 @@
          "any_of": [
           "publishes_releases"
          ],
-         "description": "Repositories that publish releases"
+         "description": "Repositories that publish releases",
+         "override_effect": "withhold_vacuous_pass"
         },
         "override": null
        }
@@ -3715,7 +3898,8 @@
          "any_of": [
           "publishes_releases"
          ],
-         "description": "Repositories that publish releases"
+         "description": "Repositories that publish releases",
+         "override_effect": "withhold_vacuous_pass"
         },
         "override": null
        }
@@ -3843,10 +4027,42 @@
        "accepted_scope": null,
        "applicability": {
         "decision": "applies",
-        "source": "universal",
-        "evidence": "Applies to every repository",
+        "source": "derived",
+        "evidence": "Public repository: yes — The provider reports the repository public",
         "reason": null,
-        "rule": null,
+        "rule": {
+         "any_of": [
+          "public"
+         ],
+         "description": "Public repositories (on a private one the feature is a paid add-on; opt a repository in with an applies override)",
+         "override_effect": "evaluate"
+        },
+        "override": null
+       }
+      },
+      {
+       "id": "private_vulnerability_reporting",
+       "label": "Private vulnerability reporting enabled",
+       "status": "unknown",
+       "determination": "unknown",
+       "unknown_reason": "not_evaluated",
+       "evidence": "Not evaluated: no detector on this provider reports this check",
+       "tier_label": "Deep-link",
+       "policy_state": "preview",
+       "scored": false,
+       "accepted_scope": null,
+       "applicability": {
+        "decision": "applies",
+        "source": "derived",
+        "evidence": "Public repository: yes — The provider reports the repository public",
+        "reason": null,
+        "rule": {
+         "any_of": [
+          "public"
+         ],
+         "description": "Public repositories (the provider offers it on public repositories only)",
+         "override_effect": "no_subject"
+        },
         "override": null
        }
       },
@@ -3890,7 +4106,8 @@
          "any_of": [
           "org_owned"
          ],
-         "description": "Repositories owned by an organization"
+         "description": "Repositories owned by an organization",
+         "override_effect": "withhold_vacuous_pass"
         },
         "override": null
        }
@@ -3935,7 +4152,8 @@
          "any_of": [
           "has_workflows"
          ],
-         "description": "Repositories with CI workflows"
+         "description": "Repositories with CI workflows",
+         "override_effect": "withhold_vacuous_pass"
         },
         "override": null
        }
@@ -4093,7 +4311,7 @@
     "unmeasured_reason": "nothing_determined",
     "score_pct": null,
     "stale": false,
-    "preview": 1,
+    "preview": 2,
     "preview_fail": 0,
     "repo_accepted": [],
     "not_applicable": 0,
@@ -4138,6 +4356,14 @@
      "id": "org_owned",
      "label": "Owned by an organization",
      "description": "The repository's owner is an organization, not a user account",
+     "value": null,
+     "evidence": "The repository could not be read (missing permission)",
+     "reason": "missing_permission"
+    },
+    {
+     "id": "public",
+     "label": "Public repository",
+     "description": "The provider reports the repository as public (not private or internal)",
      "value": null,
      "evidence": "The repository could not be read (missing permission)",
      "reason": "missing_permission"
@@ -4247,7 +4473,8 @@
          "any_of": [
           "package_manifest"
          ],
-         "description": "Repositories with a package.json, pyproject.toml, Cargo.toml, go.mod, Gemfile, composer.json or Pipfile"
+         "description": "Repositories with a package.json, pyproject.toml, Cargo.toml, go.mod, Gemfile, composer.json or Pipfile",
+         "override_effect": "withhold_vacuous_pass"
         },
         "override": null
        }
@@ -4264,11 +4491,17 @@
        "scored": true,
        "accepted_scope": null,
        "applicability": {
-        "decision": "applies",
-        "source": "universal",
-        "evidence": "Applies to every repository",
-        "reason": null,
-        "rule": null,
+        "decision": "undetermined",
+        "source": "derived",
+        "evidence": "Whether this check applies could not be determined: Public repository: could not be determined — The repository could not be read (missing permission)",
+        "reason": "applicability_undetermined",
+        "rule": {
+         "any_of": [
+          "public"
+         ],
+         "description": "Public repositories (on a private one the feature is a paid add-on; opt a repository in with an applies override)",
+         "override_effect": "evaluate"
+        },
         "override": null
        }
       },
@@ -4312,7 +4545,8 @@
          "any_of": [
           "has_workflows"
          ],
-         "description": "Repositories with CI workflows"
+         "description": "Repositories with CI workflows",
+         "override_effect": "withhold_vacuous_pass"
         },
         "override": null
        }
@@ -4377,7 +4611,8 @@
          "any_of": [
           "has_dockerfile"
          ],
-         "description": "Repositories with a Dockerfile at the root"
+         "description": "Repositories with a Dockerfile at the root",
+         "override_effect": "withhold_vacuous_pass"
         },
         "override": null
        }
@@ -4467,7 +4702,8 @@
          "any_of": [
           "publishes_releases"
          ],
-         "description": "Repositories that publish releases"
+         "description": "Repositories that publish releases",
+         "override_effect": "withhold_vacuous_pass"
         },
         "override": null
        }
@@ -4532,7 +4768,8 @@
          "any_of": [
           "publishes_releases"
          ],
-         "description": "Repositories that publish releases"
+         "description": "Repositories that publish releases",
+         "override_effect": "withhold_vacuous_pass"
         },
         "override": null
        }
@@ -4659,11 +4896,43 @@
        "scored": true,
        "accepted_scope": null,
        "applicability": {
-        "decision": "applies",
-        "source": "universal",
-        "evidence": "Applies to every repository",
-        "reason": null,
-        "rule": null,
+        "decision": "undetermined",
+        "source": "derived",
+        "evidence": "Whether this check applies could not be determined: Public repository: could not be determined — The repository could not be read (missing permission)",
+        "reason": "applicability_undetermined",
+        "rule": {
+         "any_of": [
+          "public"
+         ],
+         "description": "Public repositories (on a private one the feature is a paid add-on; opt a repository in with an applies override)",
+         "override_effect": "evaluate"
+        },
+        "override": null
+       }
+      },
+      {
+       "id": "private_vulnerability_reporting",
+       "label": "Private vulnerability reporting enabled",
+       "status": "unknown",
+       "determination": "unknown",
+       "unknown_reason": "not_evaluated",
+       "evidence": "Not evaluated: no detector on this provider reports this check",
+       "tier_label": "Deep-link",
+       "policy_state": "preview",
+       "scored": false,
+       "accepted_scope": null,
+       "applicability": {
+        "decision": "undetermined",
+        "source": "derived",
+        "evidence": "Whether this check applies could not be determined: Public repository: could not be determined — The repository could not be read (missing permission)",
+        "reason": "applicability_undetermined",
+        "rule": {
+         "any_of": [
+          "public"
+         ],
+         "description": "Public repositories (the provider offers it on public repositories only)",
+         "override_effect": "no_subject"
+        },
         "override": null
        }
       },
@@ -4707,7 +4976,8 @@
          "any_of": [
           "org_owned"
          ],
-         "description": "Repositories owned by an organization"
+         "description": "Repositories owned by an organization",
+         "override_effect": "withhold_vacuous_pass"
         },
         "override": null
        }
@@ -4752,7 +5022,8 @@
          "any_of": [
           "has_workflows"
          ],
-         "description": "Repositories with CI workflows"
+         "description": "Repositories with CI workflows",
+         "override_effect": "withhold_vacuous_pass"
         },
         "override": null
        }
@@ -4893,7 +5164,7 @@
   "dependabot_updates": 3,
   "cooldown": 2,
   "lockfile": 3,
-  "dep_review": 3,
+  "dep_review": 2,
   "dependency_graph": 1,
   "actions_pinned_sha": 2,
   "sbom": 1,
@@ -4912,6 +5183,7 @@
   "signed_commits": 2,
   "security_md": 3,
   "secret_scanning": 2,
+  "private_vulnerability_reporting": 0,
   "code_scanning": 1,
   "two_fa": 0,
   "workflow_permissions": 2,
@@ -4929,7 +5201,7 @@
   "dependabot_updates": 0,
   "cooldown": 0,
   "lockfile": 0,
-  "dep_review": 0,
+  "dep_review": 1,
   "dependency_graph": 0,
   "actions_pinned_sha": 0,
   "sbom": 0,
@@ -4947,7 +5219,8 @@
   "default_branch": 0,
   "signed_commits": 0,
   "security_md": 0,
-  "secret_scanning": 0,
+  "secret_scanning": 1,
+  "private_vulnerability_reporting": 1,
   "code_scanning": 0,
   "two_fa": 0,
   "workflow_permissions": 0,

@@ -47,6 +47,15 @@ SIGNALS: tuple[SignalGrant, ...] = (
         checks=("license", "description", "default_branch"),
     ),
     SignalGrant(
+        signal="Private vulnerability reporting",
+        reads="GET …/private-vulnerability-reporting (public repositories only)",
+        app="metadata: read",
+        fine_grained="Metadata: read",
+        classic="repo (public_repo for public repos only)",
+        gitea="not available on Gitea",
+        checks=("private_vulnerability_reporting",),
+    ),
+    SignalGrant(
         signal="Security & analysis settings",
         reads="GET /repos/{o}/{r} → security_and_analysis (admin-only field)",
         app="administration: read",
@@ -185,7 +194,10 @@ WRITE_GRANTS: tuple[WriteGrant, ...] = (
     ),
     WriteGrant(
         capability=Capability.write_settings,
-        remediation="Settings fixes (turn on Dependabot alerts / security updates)",
+        remediation=(
+            "Settings fixes (turn on Dependabot alerts / security updates, private "
+            "vulnerability reporting)"
+        ),
         app=("administration: write",),
         fine_grained="Administration: read and write",
         classic="repo (as a repository admin)",
