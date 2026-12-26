@@ -8,8 +8,8 @@ Ledger updated 2026-12-26 · schema 1
 
 | Status | Claims |
 |---|---|
-| verified | 13 |
-| unverified | 79 |
+| verified | 15 |
+| unverified | 77 |
 | failed | 0 |
 | contradicted | 2 |
 | total | 94 |
@@ -43,7 +43,7 @@ Ledger updated 2026-12-26 · schema 1
 
 _None._
 
-### Unverified (79)
+### Unverified (77)
 
 | Claim | Title | Owner | Missing proof | Follow-up |
 |---|---|---|---|---|
@@ -83,8 +83,6 @@ _None._
 | `REL-IMMUTABLE-VERSION` | A rebuild cannot replace a tested release | @pofallon | A rehearsal (or a rebuilt candidate) promoting a different digest to a published version, observed as `conflict` and refused before anything is signed or written, in Actions (#216). The other two paths are observed: the Publish jobs of v0.5.0, v0.5.1 and v0.5.2 each wrote their version tag once (`create`, see REL-PROMOTION-RULE), and v0.4.0's fourth Publish attempt found 0.4.0 already at the same digest and reported `noop`. | spec 08, #216 |
 | `REL-GATE-BLOCKS` | A failed gate prevents promotion | @pofallon | A workflow_dispatch rehearsal at the candidate revision with inject_gate_failure=true in which smoke fails and decide, sign and publish are skipped, recorded with its run URL (#216). A real gate failure blocking promotion has been observed only at an earlier revision (0725f1c, a failed scan). | spec 08, #216 |
 | `REL-REHEARSAL` | A release can be rehearsed without publishing | @pofallon | A rehearsal run on main at the candidate revision with every gate green and sign/publish skipped (#216). The only all-green rehearsal so far ran on a branch (673353e). | spec 08, #216 |
-| `REL-PROVENANCE` | Each release carries verifiable build provenance | @pofallon | gh attestation verify oci://ghcr.io/get2knowio/hangar@sha256:8a7efda4a5da01b95280500bdce2dafc1591f12168c91e0dab2b147db7f0a4a7 --repo get2knowio/hangar (the current candidate, v0.5.2), run outside CI on a machine with no registry login, and passing. The owner did this for v0.5.1 and v0.5.0 on 2026-12-24 (both passed); it has not been reported for v0.5.2 yet. For v0.5.2 the release run's own evidence is recorded: BuildKit provenance for both platforms and a GitHub artifact attestation pushed to the registry (2026-12-26 inspection). No SLSA level is claimed. | spec 08, #216 |
-| `REL-SIGNATURE` | Each release is signed by the release workflow | @pofallon | cosign verify ghcr.io/get2knowio/hangar@sha256:8a7efda4a5da01b95280500bdce2dafc1591f12168c91e0dab2b147db7f0a4a7 --certificate-identity https://github.com/get2knowio/hangar/.github/workflows/release.yml@refs/tags/v0.5.2 --certificate-oidc-issuer https://token.actions.githubusercontent.com (the current candidate, v0.5.2), run by a person outside the release workflow on a machine with no registry login (#216). The owner did this for v0.5.1 and v0.5.0 on 2026-12-24, with a negative control (both passed, the control was rejected); it has not been reported for v0.5.2 yet. For v0.5.2 only the release workflow checking its own signature is recorded: both Verify signature jobs and both Verify published jobs passed (2026-12-26 inspection). | spec 08, #216 |
 | `OPS-BACKUP-RESTORE` | A consistent backup restores into a clean instance with state and audit intact | @pofallon | The packaged rehearsal (image.yml, restore-clean-instance) on a merged revision from every starting release (v0.3.11, v0.4.0 and v0.5.0; the recorded evidence covers v0.3.11 only), and the owner drill on a real replacement host with real provider credentials (#223). | #223 |
 | `OPS-UPGRADE` | Upgrading from a published release preserves every piece of operator state | @pofallon | The packaged rehearsal (image.yml, upgrade-1/upgrade-2/restart-noop) observed passing on a merged revision with the image digest recorded, from every starting release in deploy/upgrade-starts.json: v0.3.11 (the recorded evidence covers only this start), v0.4.0 and v0.5.0 (neither yet observed packaged). | #223 |
 | `OPS-STARTUP-FAILSAFE` | Startup fails safe on an unavailable database, a failed migration or the wrong key | @pofallon | The packaged rehearsal (image.yml, interrupted-migration-*, database-unavailable-*, wrong-key, newer-revision-refused) observed passing on a merged revision from every starting release (v0.3.11, v0.4.0 and v0.5.0; the recorded evidence covers v0.3.11 only). From v0.5.0 the read-only interrupted migration was not-applicable while the packaged head equalled v0.5.0's (f3b8d2a6c4e1); since catalog v3's migration (c6d2a8e4f1b7) every start has a migration to interrupt. | #223 |
@@ -127,7 +125,7 @@ _None._
 | `CHECK-PUBLIC-ONLY` | A private repository is not scored on a feature that is paid for there unless an operator opts it in | @pofallon | A packaged sync of a real private and a real public GitHub repository (and one private Gitea repository): the public fact and the not_applicable findings observed in Repo Detail, then an applies override on the private repository showing the detector's own result. Only respx and in-process tests stand in for the providers. | spec 05 |
 | `CHECK-PRIVATE-VULNERABILITY-REPORTING` | Hangar checks, and can turn on, private vulnerability reporting | @pofallon | A real sync of a public repository with the setting off (get2knowio/hangar answered enabled false to an anonymous read) and on, and a settings fix applied and verified on a real repository with an administration-write grant. Only the anonymous GET has been observed; the PUT and the authenticated paths run only under respx. | spec 05 |
 
-## Verified (13)
+## Verified (15)
 
 | Claim | Title | Revision | Evidence |
 |---|---|---|---|
@@ -138,6 +136,8 @@ _None._
 | `REL-LOCKED-INPUTS` | CI and the image build from the same locked inputs | `9e18d1a8d3fa` | inspection |
 | `REL-PACKAGED-SMOKE` | Every claimed platform is smoke-tested as packaged | `9e18d1a8d3fa` | packaged |
 | `REL-SBOM` | Each release carries an SBOM | `9e18d1a8d3fa` | inspection |
+| `REL-PROVENANCE` | Each release carries verifiable build provenance | `9e18d1a8d3fa` | inspection |
+| `REL-SIGNATURE` | Each release is signed by the release workflow | `9e18d1a8d3fa` | inspection |
 | `REL-KNOWN-GOOD` | An operator can identify the previous known-good digest | `9e18d1a8d3fa` | inspection |
 | `REL-VULN-TRIAGE` | Vulnerabilities are triaged before promotion | `9e18d1a8d3fa` | inspection |
 | `REL-VERSION-SOURCE` | The image reports the version it was released as | `9e18d1a8d3fa` | packaged |
@@ -1704,14 +1704,15 @@ Rule: Announcement is blocked while any gating claim is not verified. Scope may 
 
 ### REL-PROVENANCE — Each release carries verifiable build provenance
 
-- Status: **unverified** · Owner: @pofallon · Role: security
+- Status: **verified** · Owner: @pofallon · Role: security
 - Source: spec 005 FR-016, FR-017
 - Claim: BuildKit provenance (mode=max) is attached to the index, and a GitHub artifact attestation for the digest is pushed to the registry and verifiable with gh attestation verify.
 - Journey: A security reviewer checks which workflow and commit built an image.
+- Revision: `9e18d1a8d3facd24a77cda320939857ffc0aada4`
 - Implementation: `.github/workflows/release.yml`, `scripts/release/release_record.py`
 - Existing tests:
   - `backend/tests/unit/test_release_record.py` [mocked]
-- Missing proof: gh attestation verify oci://ghcr.io/get2knowio/hangar@sha256:8a7efda4a5da01b95280500bdce2dafc1591f12168c91e0dab2b147db7f0a4a7 --repo get2knowio/hangar (the current candidate, v0.5.2), run outside CI on a machine with no registry login, and passing. The owner did this for v0.5.1 and v0.5.0 on 2026-12-24 (both passed); it has not been reported for v0.5.2 yet. For v0.5.2 the release run's own evidence is recorded: BuildKit provenance for both platforms and a GitHub artifact attestation pushed to the registry (2026-12-26 inspection). No SLSA level is claimed.
+- Missing proof: Verified at v0.5.2 by the owner's off-CI gh attestation verify (2026-12-26). Not covered: the off-CI report for v0.5.2 gives the outcome only, not the signer workflow and source commit gh printed. No SLSA level is claimed.
 - Follow-up: spec 08, #216
 - Evidence 1: 2026-12-22 [inspection] revision `2efbd6162331c5535efa191828e1a95065478ce8`
   - Environment: Anonymous GHCR registry API and GitHub REST from a development container, no login; release run job logs read with gh api
@@ -1752,17 +1753,27 @@ Rule: Announcement is blocked while any gating claim is not verified. Scope may 
     ~~~text
     Read job logs 160756401806 (build) and 160759138574 (Sign & attest). GET the index sha256:8a7efda4a5da01b95280500bdce2dafc1591f12168c91e0dab2b147db7f0a4a7, its attestation manifests and blobs, and the referrers-tag index sha256-8a7efda4a5da01b95280500bdce2dafc1591f12168c91e0dab2b147db7f0a4a7.
     ~~~
+- Evidence 5: 2026-12-26 [inspection] revision `9e18d1a8d3facd24a77cda320939857ffc0aada4`
+  - Environment: The owner's Mac, outside CI, with no registry login (the test bench session on the owner's machine; reported in its session log, not re-run here)
+  - Expected: gh attestation verify accepts the attestation for the v0.5.2 index digest.
+  - Observed: PASSED (reported as 'cosign and attestation checks on the 0.5.2 digest both passed'). The report does not quote the signer workflow or source commit.
+  - Steps:
+
+    ~~~text
+    gh attestation verify oci://ghcr.io/get2knowio/hangar@sha256:8a7efda4a5da01b95280500bdce2dafc1591f12168c91e0dab2b147db7f0a4a7 --repo get2knowio/hangar
+    ~~~
 
 ### REL-SIGNATURE — Each release is signed by the release workflow
 
-- Status: **unverified** · Owner: @pofallon · Role: security
+- Status: **verified** · Owner: @pofallon · Role: security
 - Source: spec 005 FR-016, FR-017
 - Claim: The index and every platform manifest are signed with cosign keyless signing; the signature verifies anonymously against the identity of release.yml at the release tag, before and after promotion.
 - Journey: An operator verifies the image they pull came from this repository's release workflow.
+- Revision: `9e18d1a8d3facd24a77cda320939857ffc0aada4`
 - Implementation: `.github/workflows/release.yml`, `docs/release/image-verification.md`
 - Existing tests:
   - `backend/tests/unit/test_release_workflow.py` [mocked]: test_signature_identity_matches_the_release_record, test_least_privilege_tokens
-- Missing proof: cosign verify ghcr.io/get2knowio/hangar@sha256:8a7efda4a5da01b95280500bdce2dafc1591f12168c91e0dab2b147db7f0a4a7 --certificate-identity https://github.com/get2knowio/hangar/.github/workflows/release.yml@refs/tags/v0.5.2 --certificate-oidc-issuer https://token.actions.githubusercontent.com (the current candidate, v0.5.2), run by a person outside the release workflow on a machine with no registry login (#216). The owner did this for v0.5.1 and v0.5.0 on 2026-12-24, with a negative control (both passed, the control was rejected); it has not been reported for v0.5.2 yet. For v0.5.2 only the release workflow checking its own signature is recorded: both Verify signature jobs and both Verify published jobs passed (2026-12-26 inspection).
+- Missing proof: Verified at v0.5.2 by the owner's off-CI cosign verify of the index digest against release.yml@refs/tags/v0.5.2 (2026-12-26). Not covered off CI for v0.5.2: a negative control, and the platform manifests by name (the release workflow verified both).
 - Follow-up: spec 08, #216
 - Evidence 1: 2026-12-22 [inspection] revision `2efbd6162331c5535efa191828e1a95065478ce8`
   - Environment: Release run job logs read with gh api; anonymous GHCR registry API (pull token, no login) from a development container
@@ -1802,6 +1813,15 @@ Rule: Announcement is blocked while any gating claim is not verified. Scope may 
 
     ~~~text
     Read job logs 160759138574, 160759378852, 160759378824, 160759591641 and 160759591667. GET the referrers-tag index sha256-8a7efda4a5da01b95280500bdce2dafc1591f12168c91e0dab2b147db7f0a4a7.
+    ~~~
+- Evidence 5: 2026-12-26 [inspection] revision `9e18d1a8d3facd24a77cda320939857ffc0aada4`
+  - Environment: The owner's Mac, outside CI, with no registry login (the test bench session on the owner's machine; reported in its session log, not re-run here)
+  - Expected: The v0.5.2 index digest verifies against release.yml at refs/tags/v0.5.2.
+  - Observed: PASSED (reported as 'cosign and attestation checks on the 0.5.2 digest both passed'). No negative control was reported for v0.5.2; only the index digest was named.
+  - Steps:
+
+    ~~~text
+    cosign verify ghcr.io/get2knowio/hangar@sha256:8a7efda4a5da01b95280500bdce2dafc1591f12168c91e0dab2b147db7f0a4a7 --certificate-identity https://github.com/get2knowio/hangar/.github/workflows/release.yml@refs/tags/v0.5.2 --certificate-oidc-issuer https://token.actions.githubusercontent.com (the identity this session asked for)
     ~~~
 
 ### REL-KNOWN-GOOD — An operator can identify the previous known-good digest
