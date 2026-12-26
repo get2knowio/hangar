@@ -172,6 +172,11 @@ describe("Providers card freshness facts", () => {
     expect(facts).toHaveTextContent("Last success");
     expect(facts).toHaveTextContent("never");
     expect(facts).toHaveTextContent("480/500 fresh · 15 stale · 5 failing");
+    // The card's dot is the connection's health with its label — not a hardcoded green.
+    const health = screen.getByTestId("connection-health");
+    expect(health).toHaveAttribute("data-tone", "warn");
+    expect(health).toHaveTextContent("last sync partial");
+    expect(health).toHaveAttribute("title", expect.stringContaining("rate limited"));
   });
 });
 

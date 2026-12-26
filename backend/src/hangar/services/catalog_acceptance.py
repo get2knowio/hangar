@@ -252,6 +252,9 @@ def _impact_from(plan: _Plan) -> dict[str, Any]:
         else len(plan.targets),
         "affected_count": len(changes),
         "changed_count": sum(1 for r in changes if r["score_changes"]),
+        # Repos whose figure, with these checks in it, waits for their next sync: accepting
+        # changes what they are scored on now, and the number on the next sync (issue #263).
+        "awaiting_sync_count": sum(1 for r in changes if r["no_change_reason"] == "awaiting_sync"),
         "repos": changes,
         "fleet_before": fleet_figure(plan.repos, before_policy, plan.remediations),
         "fleet_after": fleet_figure(plan.repos_after, after_policy, plan.remediations),

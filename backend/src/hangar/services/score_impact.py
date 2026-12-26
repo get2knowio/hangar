@@ -10,7 +10,7 @@ from __future__ import annotations
 
 from typing import Any
 
-from hangar.domain.models import Policy, Repo, ScoreBreakdown
+from hangar.domain.models import Policy, Repo, ScoreBreakdown, UnmeasuredReason
 from hangar.domain.policy import RemediationMap, fleet_score, score_breakdown
 
 
@@ -20,7 +20,35 @@ def brief(b: ScoreBreakdown) -> dict[str, Any]:
         "measured": b.measured,
         "numerator": b.numerator,
         "denominator": b.denominator,
+        "unmeasured_reason": b.unmeasured_reason.value if b.unmeasured_reason else None,
     }
+
+
+def no_change_reason(b: ScoreBreakdown, a: ScoreBreakdown) -> str | None:
+    """Why a repo whose scored set changes keeps the same figure (contract
+    ``RepoImpact.no_change_reason``), or None when the figure moves.
+
+    Saying "no score changes" without the why reads as a change that silently did nothing
+    (Constitution VIII), so every unchanged row names one of:
+
+    - ``awaiting_sync`` — the repo has no figure on either side because its snapshot predates
+      what this version records (``awaiting_evaluation``): the checks have not been evaluated
+      there yet, and the figure, with them in it, appears after the repo's next sync;
+    - ``not_measured`` — no figure on either side for another reason (nothing determined, …);
+    - ``not_counted`` — the checks added or removed do not apply to this repo (or are
+      suppressed), so neither the numerator nor the denominator moves;
+    - ``same_figure`` — the counts move but the rounded percentage is the same.
+    """
+    if b.score_pct != a.score_pct or b.measured != a.measured:
+        return None
+    if not b.measured:
+        awaiting = UnmeasuredReason.awaiting_evaluation
+        if awaiting in (a.unmeasured_reason, b.unmeasured_reason):
+            return "awaiting_sync"
+        return "not_measured"
+    if (b.numerator, b.denominator) == (a.numerator, a.denominator):
+        return "not_counted"
+    return "same_figure"
 
 
 def repo_impact(
@@ -53,6 +81,7 @@ def repo_impact(
         "after": brief(a),
         "delta": delta,
         "score_changes": b.score_pct != a.score_pct or b.measured != a.measured,
+        "no_change_reason": no_change_reason(b, a),
     }
 
 

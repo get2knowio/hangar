@@ -332,11 +332,15 @@ async def interrogate_repo(
     if repo_data is _NOT_FOUND or repo_data is _FORBIDDEN:
         return None  # repo unreadable on this connection — keep any cached snapshot
     if repo_data is _NOT_MODIFIED:
-        if previous is None:
+        carried = previous if _carries_body_checks(previous) else None
+        if carried is None:
             # A 304 with no cached snapshot to carry forward — e.g. a stale in-memory ETag
             # that outlived the row after the repo was pruned from an allowlist and
             # re-added. The 304 can't be acted on, so refetch the repo in full to rebuild
             # rather than reporting it permanently absent until its body next changes.
+            # Likewise a snapshot that never recorded evaluating the body-derived checks (one
+            # stored before #204, e.g. by v0.3.11): carrying its fails forward and calling the
+            # rest evaluated would be a pass by omission (Constitution VIII).
             repo_data = await cget(
                 gh, connection.id, f"/repos/{owner}/{repo_ref}", conditional=False
             )
@@ -347,7 +351,7 @@ async def interrogate_repo(
             )
         else:
             meta_fails, meta_unknowns, description, default_branch, license_spdx = (
-                _metadata_from_previous(previous)
+                _metadata_from_previous(carried)
             )
     else:
         meta_fails, meta_unknowns, description, default_branch, license_spdx = _metadata_checks(
@@ -600,6 +604,16 @@ def _metadata_checks(
         repo_data.get("description") or "",
         default_branch,
         _license_spdx(repo_data),
+    )
+
+
+def _carries_body_checks(previous: Repo | None) -> bool:
+    """Whether a 304 can reuse ``previous``'s body-derived checks: only when that snapshot
+    recorded evaluating every one of them."""
+    return (
+        previous is not None
+        and previous.evaluated is not None
+        and all(c in previous.evaluated for c in _METADATA_CHECKS)
     )
 
 
