@@ -29,9 +29,14 @@ the App Hangar creates, so nothing else needs to be reachable.
 
 1. **Providers → + Add connection.** Leave the provider on GitHub and the host on
    `https://github.com`. Leave **Writable** unticked.
-2. **Connect with GitHub.** Hangar posts an App manifest to GitHub. GitHub shows the App it is
-   about to create, with read permissions only (see [Permissions by signal](#permissions-by-signal)).
-   Create it. Hangar stores the App's key, encrypted, and sends you to the install page.
+2. **Connect with GitHub.** Hangar first shows the name of the App it will ask GitHub to create
+   (`Hangar (<your Hangar host>) <suffix>`, see [App name](#app-name)) and checks with GitHub
+   whether that name is already taken; you can change the name there, or on GitHub's page.
+   **Continue to GitHub** posts the App manifest. GitHub shows the App it is about to create,
+   with read permissions only (see [Permissions by signal](#permissions-by-signal)). Create it.
+   Hangar stores the App's key, encrypted, and sends you to the install page.
+   - Hangar refuses to start this step without a usable `HANGAR_SECRET_KEY`: the App would be
+     created on GitHub with nowhere to keep its key.
    - To install on an organization rather than your personal account, set
      `HANGAR_GITHUB_APP_PUBLIC=true` **before** this step; a private App installs only on the
      account that owns it.
@@ -47,6 +52,25 @@ the App Hangar creates, so nothing else needs to be reachable.
 The card shows: *Read-only*, the capabilities it lacks ("Unavailable: open fix PRs — needs
 GitHub App permission `contents: write`, `pull_requests: write`"), and the path it was made
 through with its qualification (below).
+
+### App name
+
+GitHub App names are unique across a whole GitHub host (all of github.com, or one GHES
+instance) and at most 34 characters. Hangar proposes `Hangar (<host>) <suffix>`: `<host>` is
+your Hangar's hostname (shortened to fit) and `<suffix>` is six characters derived from this
+instance's URL, the GitHub host and `HANGAR_SECRET_KEY`. The same instance always proposes the
+same name; a reinstall with a new key, or a second Hangar behind the same hostname, proposes a
+different one. Up to 0.5.1 every install proposed plain `Hangar (<host>)`, so a reinstall
+collided with the App the earlier install left behind.
+
+Before you leave Hangar it asks GitHub (`GET /apps/<slug>`, anonymously) whether an App with
+that name, or with the old `Hangar (<host>)` name, exists:
+
+- **Found** — a *public* App has the name; GitHub would refuse it. Hangar does not send you
+  there: pick another name, or [use the existing App](#when-a-github-app-already-exists).
+- **Not found** — inconclusive. GitHub hides *private* Apps (the default for Hangar's Apps) from
+  anonymous reads, so one an earlier install left may still exist. If you had one, use it.
+- **Couldn't check** — GitHub could not be asked; nothing is assumed.
 
 ### Writable connections
 
@@ -108,7 +132,64 @@ No current fix writes under `.github/workflows/`, so no `workflows` permission i
 | The credential expired, was revoked, or the App was uninstalled or suspended | Card: **Credential rejected** (hover for when it was first seen); the access posture (`GET /api/v1/access`) counts it under `credentials.rejected` with a `rejected-credentials` warning; the last good data stays, marked stale | **Reconnect** (App connections) or **Replace credential** (tokens), which clears the state at once. Hangar never shows sample data in its place. |
 | You connect the same organization again (reconnect) | "Reconnected" — the same card | The connection keeps its id, repo selection and history; its installation and key are updated. |
 | You changed the selected repositories on GitHub | "Repository access changed on GitHub — refreshing" | Nothing; Hangar re-reads the installation. A return like this never creates or changes a connection by itself. |
-| You remove the connection | The card disappears | Its repos and findings go; **audit entries stay**. For a one-click App, Hangar uninstalls it from that org and, for the App's last org, links you to delete the App on GitHub. |
+| You remove the connection | The card disappears | Its repos and findings go; **audit entries stay**. For a one-click App, Hangar uninstalls it from that org. For the App's last org Hangar also discards the App's key — but **the App stays on GitHub** (and keeps its name) until you delete it with the link Hangar gives you, or reuse it later with [Use an existing Hangar App](#when-a-github-app-already-exists). |
+| GitHub says the App name is already taken | GitHub's create page refuses the name | An App with that name exists — often one an earlier install of Hangar left behind. See [When a GitHub App already exists](#when-a-github-app-already-exists). |
+
+## When a GitHub App already exists
+
+The App lives on GitHub; Hangar holds only its registration and private key. An App outlives
+Hangar's copy of it when:
+
+- the Hangar database was wiped or the install deleted without a backup (or the
+  `HANGAR_SECRET_KEY` was lost — see [operations](operations/README.md#a-github-app-outlives-its-database));
+- the App's last connection was removed, which discards the key but cannot delete the App
+  (GitHub has no API for that);
+- an earlier attempt created the App on GitHub but never got back to Hangar.
+
+The new install does not know the App, and GitHub refuses to create another with the same name.
+Two ways out:
+
+**Use an existing Hangar App** (Add connection → *Use an existing Hangar App*):
+
+1. Open the App's settings on GitHub: Settings → Developer settings → GitHub Apps → *the App*
+   (an organization's Apps are under the organization's Settings → Developer settings).
+2. Under **Private keys**, choose **Generate a private key**. GitHub downloads a `.pem` file. The
+   old key was lost with the old database; you can delete it there.
+3. In Hangar, enter the **App ID** shown at the top of that page (a public App's slug also works)
+   and choose or paste the `.pem`.
+4. Hangar signs an App JWT with the key — for this request, never reusing a token another key
+   minted — and reads `GET /app`, which must be the App you named. It
+   lists any permission the App lacks — for the checks (those show `unknown` until granted) and,
+   with **Writable** ticked, for fixes (the connection stays read-only until granted) — with a
+   link to the App's permissions. It stores the key encrypted, exactly as the one-click flow does.
+5. **Continue to install on GitHub**, choose the account and repositories, and GitHub returns you
+   to Hangar as in the one-click flow. Accounts the App is still installed on show their
+   existing installation; save it to come back.
+
+GitHub returns you through the App's **Setup URL**. If the App was made by a Hangar at a
+different address, set it (App settings → General) to
+`<your Hangar URL>/api/v1/providers/github/app/installed` first; Hangar shows the exact value.
+Hangar keeps one App per GitHub host. Adopting a different App replaces the one it holds only
+while no connection uses that one; otherwise it refuses and names those connections. Hosts are
+compared in one spelling (`https://GHE.example.com:443/` is `https://ghe.example.com`), and only
+`http(s)` hosts are accepted.
+
+**A new key for an App Hangar already holds** (the key was lost or leaked): generate one on
+GitHub and use the same form. Every connection of that App moves to the new key in the same
+step, so no Hangar connection still uses an older key — delete those on GitHub afterwards. The
+App's stored webhook and client secrets are kept. Adoptions and key replacements are recorded
+in the audit log (never the key).
+
+**An App Hangar holds was deleted on GitHub**: when no connection uses it, **Connect with
+GitHub** notices that GitHub refuses its key, forgets it (recorded in the audit log) and offers
+to create a new App instead of sending you to install a dead one.
+
+**Or delete it and start fresh**: on the App's settings page, Advanced → *Delete GitHub App*,
+then **Connect with GitHub** as usual.
+
+This differs from [bringing your own App](#other-ways-to-connect): there you create and install
+the App yourself and paste the installation ID, and Hangar keeps no registration, so it cannot
+send you to the install page, add another organization to the App, or uninstall it for you.
 
 ## Selection: all, a subset, or none
 
@@ -129,7 +210,8 @@ connections may each hold a repository called `api`, and changing one never touc
 
 - **Bring your own GitHub App** — create an App yourself with the permissions above, install
   it, then choose *Authentication → GitHub App* in the dialog and paste the App ID,
-  installation ID and private key.
+  installation ID and private key. To reconnect an App Hangar made earlier, use
+  [Use an existing Hangar App](#when-a-github-app-already-exists) instead.
 - **Personal access token** — fine-grained (preferred; select the repositories and the
   permissions above) or classic. Hangar cannot read a token's scopes, so anything the token
   cannot read shows as `unknown`.

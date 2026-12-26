@@ -16,6 +16,7 @@ from contextlib import asynccontextmanager
 
 import structlog
 from fastapi import FastAPI, Request
+from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 from starlette.middleware.sessions import SessionMiddleware
@@ -207,6 +208,17 @@ def create_app() -> FastAPI:
     @app.exception_handler(CredentialEncryptionError)
     async def _credential_encryption(_: Request, exc: CredentialEncryptionError) -> JSONResponse:
         return JSONResponse({"detail": str(exc)}, status_code=409)
+
+    # A validation error names WHERE and WHAT, never the value: pydantic's ``input`` (for a
+    # missing field it is the whole request body) and ``ctx`` would echo a private key, token
+    # or password straight back into the response and into whatever logs it (PR #300 review).
+    @app.exception_handler(RequestValidationError)
+    async def _validation_error(_: Request, exc: RequestValidationError) -> JSONResponse:
+        detail = [
+            {"type": e.get("type"), "loc": list(e.get("loc", ())), "msg": e.get("msg")}
+            for e in exc.errors()
+        ]
+        return JSONResponse({"detail": detail}, status_code=422)
 
     @app.exception_handler(CredentialMissingError)
     async def _credential_missing(_: Request, exc: CredentialMissingError) -> JSONResponse:

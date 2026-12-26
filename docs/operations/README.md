@@ -69,6 +69,17 @@ provider actions for them. It never overwrites the ciphertext, so finding the ri
 still works. Without the key, recovery means re-entering each connection's credential (or
 re-creating the GitHub App) under a new key.
 
+## A GitHub App outlives its database
+
+The GitHub App the one-click flow creates lives **on GitHub**, not in Hangar. Hangar holds only
+its registration and private key. If the database is wiped without a backup, its key is lost, or
+an install is deleted outright, the App stays on GitHub, still installed on your accounts, with
+its name still taken (GitHub App names are unique across a GitHub host). A new install does not
+know about it. Either reuse it with **Use an existing Hangar App** (generate a new private key on
+the App's settings page and give it to Hangar), or delete it on GitHub (the App's settings →
+Advanced → *Delete GitHub App*) and connect from scratch. See
+[When a GitHub App already exists](../connecting.md#when-a-github-app-already-exists).
+
 ## When writes and sync must stop
 
 | Operation | Stop Hangar? | Why |

@@ -19,6 +19,7 @@ from githubkit.cache import DEFAULT_CACHE_STRATEGY
 
 from hangar.config import Settings, set_settings
 from hangar.persistence.db import get_sessionmaker, reset_engine
+from hangar.providers.github.adapter import clear_app_token_stores
 
 # A single Fernet key reused across the session keeps credential round-trips stable.
 _FERNET_KEY = Fernet.generate_key().decode()
@@ -44,11 +45,14 @@ def _fresh_github_token_cache() -> Iterator[None]:
     githubkit caches App JWTs and installation tokens in a module-level memory cache keyed
     by app and installation, so a test that interrogates with the same fixture connection
     as an earlier one would get the earlier test's token and never call the mocked token
-    endpoint: an assertion about App auth would then pass or fail by test order.
+    endpoint: an assertion about App auth would then pass or fail by test order. Hangar's own
+    App clients keep their tokens in per-key stores (``app_token_store``), emptied alike.
     """
     DEFAULT_CACHE_STRATEGY.cleanup()
+    clear_app_token_stores()
     yield
     DEFAULT_CACHE_STRATEGY.cleanup()
+    clear_app_token_stores()
 
 
 @pytest.fixture(autouse=True)
