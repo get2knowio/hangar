@@ -228,7 +228,13 @@ async def test_a_repo_304_with_no_remembered_visibility_is_unknown(respx_mock) -
         httpx.Response(403, json=GRAPH_OFF),
         repo=httpx.Response(304, headers={"ETag": '"r1"'}),
     )
-    previous = Repo(id="svc", connection_id=conn.id, fails=[], unknowns=[])
+    previous = Repo(
+        id="svc",
+        connection_id=conn.id,
+        fails=[],
+        unknowns=[],
+        evaluated=["default_branch", "description", "license", "secret_scanning"],
+    )
     repo = await adapter.interrogate(conn, "svc", previous=previous)
     assert repo is not None
     assert _state(repo) == "unknown:undeterminable"

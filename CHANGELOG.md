@@ -37,6 +37,35 @@ _Changes landing on `main` that have not yet been released._
   explain both ways out (reuse or delete). A new upgrade test confirms that App registrations
   written by 0.3.11, 0.4.0 and 0.5.0 survive the upgrade and are reused.
 
+### Fixed — connection dots say something true; accepting checks never looks like a no-op
+
+- **Connection status dots are health, not write access.** The topbar switcher's dots used
+  to be green for *All connections* (even with none) and on the button always, and yellow on
+  a connection that merely had no write grants — explained nowhere. Every connection dot (the
+  switcher and the Providers card, which was hardcoded green too) now shows the connection's
+  health from its own state: green synced and fresh, yellow stale or partly synced, red sync
+  failing or credential refused/missing, grey not synced yet or demo data — with the label
+  shown beside it, the reason on hover, and a legend in the switcher. *All connections* has
+  no dot when there are no connections and otherwise the colour of the connection worst off,
+  naming the ones that need attention. Read-only is said in words ("read-only — Hangar can
+  read and score these repos but cannot open fix PRs or change settings"), with a link to
+  *Writable connections* in the connecting guide; the Providers access pill is neutral.
+  Repo counts are pluralized ("1 repo").
+- **Accepting new checks says why a score did not move.** On an install upgraded from 0.3.11
+  whose repos had not been synced by the new version, a repo has no score yet (its snapshot
+  predates what Hangar now records), so accepting every new check left the dashboard as it was
+  and the preview said only "No repo's score changes". The impact preview now names the reason
+  for each affected repo whose figure stays put (`RepoImpact.no_change_reason`:
+  `awaiting_sync`, `not_counted` — the checks do not apply, `same_figure` — rounds to the same
+  percentage, `not_measured`), counts the repos waiting on a sync (`awaiting_sync_count`), and
+  after the accept stays open to say so with a **Refresh now** that syncs those connections.
+  `ScoreBrief` carries its `unmeasured_reason`. On a repo synced by this version the accept
+  moves the dashboard figure exactly as previewed, and a refresh keeps it (pinned by
+  regression tests against the real v0.3.11 database, migrations and GitHub detector).
+- **A repo-body `304` no longer carries forward from a snapshot that recorded no
+  evaluations.** A pre-#204 snapshot (e.g. v0.3.11's) is re-read in full instead of having its
+  recorded fails carried and the other body checks called evaluated.
+
 ### Docs — 0.5.1 is the newest release
 
 - The README, SECURITY.md, the operator guide, the configuration reference, known limitations,

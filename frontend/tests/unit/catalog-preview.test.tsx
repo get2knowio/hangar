@@ -17,6 +17,9 @@ const state = vi.hoisted(() => ({
   previewCalls: [] as Plan[],
   acceptCalls: [] as Plan[],
   patchCalls: [] as unknown[],
+  syncCalls: [] as string[],
+  impact: null as unknown,
+  toasts: [] as string[],
 }));
 
 const IMPACT = {
@@ -28,36 +31,40 @@ const IMPACT = {
   repo_count: 3,
   affected_count: 3,
   changed_count: 2,
+  awaiting_sync_count: 0,
   repos: [
     {
       connection_id: "gh",
       repo_id: "api",
       added: ["readme_badges"],
       removed: [],
-      before: { score_pct: 90, measured: true, numerator: 9, denominator: 10 },
-      after: { score_pct: 82, measured: true, numerator: 9, denominator: 11 },
+      before: { score_pct: 90, measured: true, numerator: 9, denominator: 10, unmeasured_reason: null },
+      after: { score_pct: 82, measured: true, numerator: 9, denominator: 11, unmeasured_reason: null },
       delta: -8,
       score_changes: true,
+      no_change_reason: null,
     },
     {
       connection_id: "gh",
       repo_id: "web",
       added: ["readme_badges"],
       removed: [],
-      before: { score_pct: 80, measured: true, numerator: 8, denominator: 10 },
-      after: { score_pct: 82, measured: true, numerator: 9, denominator: 11 },
+      before: { score_pct: 80, measured: true, numerator: 8, denominator: 10, unmeasured_reason: null },
+      after: { score_pct: 82, measured: true, numerator: 9, denominator: 11, unmeasured_reason: null },
       delta: 2,
       score_changes: true,
+      no_change_reason: null,
     },
     {
       connection_id: "gh",
       repo_id: "docs",
       added: ["readme_badges"],
       removed: [],
-      before: { score_pct: 100, measured: true, numerator: 10, denominator: 10 },
-      after: { score_pct: 100, measured: true, numerator: 11, denominator: 11 },
+      before: { score_pct: 100, measured: true, numerator: 10, denominator: 10, unmeasured_reason: null },
+      after: { score_pct: 100, measured: true, numerator: 11, denominator: 11, unmeasured_reason: null },
       delta: 0,
       score_changes: false,
+      no_change_reason: "same_figure",
     },
   ],
   fleet_before: { compliance_pct: 90, measured_repo_count: 3 },
@@ -81,7 +88,7 @@ vi.mock("../../src/lib/api", async () => {
         state.previewCalls.push(p);
         setPlan(p);
       },
-      data: plan ? { ...IMPACT, scope: (plan.body.scope as string) ?? "repo" } : undefined,
+      data: plan ? { ...((state.impact as typeof IMPACT) ?? IMPACT), scope: (plan.body.scope as string) ?? "repo" } : undefined,
       isPending: false,
       isError: false,
     };
@@ -94,6 +101,20 @@ vi.mock("../../src/lib/api", async () => {
     isPending: false,
     isError: false,
   }),
+  useSyncConnection: () => ({
+    mutate: (id: string, opts?: { onSuccess?: (r: unknown) => void }) => {
+      state.syncCalls.push(id);
+      opts?.onSuccess?.({ live: 1, ok: 1, notOk: [], pending: [] });
+    },
+    isPending: false,
+  }),
+  useSyncFleet: () => ({
+    mutate: (_: unknown, opts?: { onSuccess?: (r: unknown) => void }) => {
+      state.syncCalls.push("*");
+      opts?.onSuccess?.({ live: 2, ok: 2, notOk: [], pending: [] });
+    },
+    isPending: false,
+  }),
   useRepoDetail: () => ({ data: state.repo, isLoading: false, isError: false }),
   useRemediate: () => ({ mutate: vi.fn(), isPending: false }),
   useReconcile: () => ({ mutate: vi.fn(), isPending: false }),
@@ -102,7 +123,7 @@ vi.mock("../../src/lib/api", async () => {
   };
 });
 vi.mock("../../src/app/state", () => ({
-  useToast: () => ({ show: vi.fn() }),
+  useToast: () => ({ show: (t: string) => state.toasts.push(t) }),
   useConnection: () => ({ active: "all" }),
 }));
 
@@ -175,6 +196,9 @@ beforeEach(() => {
   state.acceptCalls = [];
   state.patchCalls = [];
   state.history = [];
+  state.syncCalls = [];
+  state.impact = null;
+  state.toasts = [];
 });
 
 describe("Catalog — new checks since your policy", () => {
@@ -221,6 +245,10 @@ describe("Catalog — new checks since your policy", () => {
     expect(impact).toHaveTextContent("api: 90% → 82% (-8 pts)");
     expect(impact).toHaveTextContent("web: 80% → 82% (+2 pts)");
     expect(impact).not.toHaveTextContent("docs:");
+    // The repo whose figure stays put says why.
+    expect(within(impact).getByTestId("unchanged-same_figure")).toHaveTextContent(
+      "1 repo (docs) now score these checks, but the percentage rounds to the same value.",
+    );
     expect(impact).toHaveTextContent("catalog version 1 to 2");
 
     fireEvent.click(within(dialog).getByRole("button", { name: "Accept into score" }));
@@ -383,5 +411,95 @@ describe("Repo Detail — preview findings and per-repo acceptance", () => {
     expect(state.previewCalls).toEqual([{ withdraw: true, body: { check_ids: ["readme_badges"], repos } }]);
     fireEvent.click(within(screen.getByRole("dialog")).getByRole("button", { name: "Withdraw" }));
     expect(state.acceptCalls).toEqual([{ withdraw: true, body: { check_ids: ["readme_badges"], repos } }]);
+  });
+});
+
+const brief = (pct: number | null, num: number, den: number, reason: string | null = null) => ({
+  score_pct: pct,
+  measured: pct !== null,
+  numerator: num,
+  denominator: den,
+  unmeasured_reason: reason,
+});
+
+// The owner's report: a repo last synced by v0.3.11 has no score yet, accepting every new check
+// leaves it without one, and the dialog used to say only "No repo's score changes."
+const AWAITING_IMPACT = {
+  ...IMPACT,
+  repo_count: 1,
+  affected_count: 1,
+  changed_count: 0,
+  awaiting_sync_count: 1,
+  repos: [
+    {
+      connection_id: "gh-pofallon",
+      repo_id: "hola-apps",
+      added: ["readme_badges"],
+      removed: [],
+      before: brief(null, 0, 21, "awaiting_evaluation"),
+      after: brief(null, 0, 33, "awaiting_evaluation"),
+      delta: null,
+      score_changes: false,
+      no_change_reason: "awaiting_sync",
+    },
+  ],
+  fleet_before: { compliance_pct: null, measured_repo_count: 0 },
+  fleet_after: { compliance_pct: null, measured_repo_count: 0 },
+};
+
+describe("Accepting when the score cannot move yet", () => {
+  it("says the repo has no score until its next sync, instead of an unexplained no change", () => {
+    state.catalog = catalog(true);
+    state.impact = AWAITING_IMPACT;
+    renderCatalog();
+    fireEvent.click(
+      within(screen.getByTestId("new-checks-notice")).getByRole("button", {
+        name: "Accept README badge block into the score",
+      }),
+    );
+    const impact = within(screen.getByRole("dialog")).getByTestId("acceptance-impact");
+    expect(within(impact).getByTestId("acceptance-impact-counts")).toHaveTextContent(
+      "No repo's score changes (1 gain or lose a scored check). Fleet compliance is not measured, before or after.",
+    );
+    expect(within(impact).getByTestId("unchanged-awaiting_sync")).toHaveTextContent(
+      "1 repo (hola-apps) has no score yet: its last snapshot was taken before this version of Hangar",
+    );
+    expect(within(impact).getByTestId("unchanged-awaiting_sync")).toHaveTextContent("appears after the next sync");
+  });
+
+  it("after the accept, stays open to say so and offers a refresh of that connection", () => {
+    state.catalog = catalog(true);
+    state.impact = AWAITING_IMPACT;
+    renderCatalog();
+    fireEvent.click(
+      within(screen.getByTestId("new-checks-notice")).getByRole("button", {
+        name: "Accept README badge block into the score",
+      }),
+    );
+    fireEvent.click(within(screen.getByRole("dialog")).getByRole("button", { name: "Accept into score" }));
+    expect(state.acceptCalls).toHaveLength(1);
+    // Not closed on a figure that did not move: the dialog names why and what to do.
+    const dialog = screen.getByRole("dialog");
+    expect(within(dialog).getByTestId("acceptance-awaiting-sync")).toHaveTextContent(
+      "Accepted. 1 repo has no score until its next sync",
+    );
+    expect(state.syncCalls).toEqual([]);
+    fireEvent.click(within(dialog).getByRole("button", { name: "Refresh now" }));
+    expect(state.syncCalls).toEqual(["gh-pofallon"]);
+    expect(state.toasts).toEqual(["Fleet refreshed"]);
+    expect(screen.queryByRole("dialog")).toBeNull();
+  });
+
+  it("closes straight away when every affected score moves", () => {
+    state.catalog = catalog(true);
+    renderCatalog();
+    fireEvent.click(
+      within(screen.getByTestId("new-checks-notice")).getByRole("button", {
+        name: "Accept README badge block into the score",
+      }),
+    );
+    fireEvent.click(within(screen.getByRole("dialog")).getByRole("button", { name: "Accept into score" }));
+    expect(screen.queryByRole("dialog")).toBeNull();
+    expect(state.syncCalls).toEqual([]);
   });
 });

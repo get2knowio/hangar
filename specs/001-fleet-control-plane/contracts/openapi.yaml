@@ -1534,15 +1534,16 @@ components:
         repos: { type: array, minItems: 1, items: { $ref: "#/components/schemas/RepoRef" } }
     ScoreBrief:
       type: object
-      required: [score_pct, measured, numerator, denominator]
+      required: [score_pct, measured, numerator, denominator, unmeasured_reason]
       properties:
         score_pct: { type: integer, nullable: true }
         measured: { type: boolean }
         numerator: { type: integer }
         denominator: { type: integer }
+        unmeasured_reason: { allOf: [{ $ref: "#/components/schemas/UnmeasuredReason" }], nullable: true, description: why score_pct is null; null when measured }
     RepoImpact:
       type: object
-      required: [connection_id, repo_id, added, removed, before, after, delta, score_changes]
+      required: [connection_id, repo_id, added, removed, before, after, delta, score_changes, no_change_reason]
       properties:
         connection_id: { type: string }
         repo_id: { type: string }
@@ -1552,6 +1553,11 @@ components:
         after: { $ref: "#/components/schemas/ScoreBrief" }
         delta: { type: integer, nullable: true, description: "after − before in points; null when either side is not measured" }
         score_changes: { type: boolean }
+        no_change_reason:
+          type: string
+          nullable: true
+          enum: [awaiting_sync, not_measured, not_counted, same_figure, null]
+          description: "why the figure stays the same although the scored set changes; null when it moves. awaiting_sync — the repo's snapshot predates what this version records, so the checks are not evaluated there yet and its figure appears after its next sync; not_measured — no figure on either side for another reason; not_counted — the checks do not apply to the repo (or are suppressed); same_figure — the counts move but the rounded percentage does not"
     FleetFigure:
       type: object
       properties:
@@ -1560,7 +1566,7 @@ components:
     AcceptanceImpact:
       type: object
       description: "which repos' scored sets change, and how their scores move (issue #263)"
-      required: [scope, policy_id, checks, repo_count, affected_count, changed_count, repos, fleet_before, fleet_after, catalog_version_before, catalog_version_after]
+      required: [scope, policy_id, checks, repo_count, affected_count, changed_count, awaiting_sync_count, repos, fleet_before, fleet_after, catalog_version_before, catalog_version_after]
       properties:
         scope: { $ref: "#/components/schemas/AcceptanceScope" }
         policy_id: { type: string, nullable: true }
@@ -1568,6 +1574,7 @@ components:
         repo_count: { type: integer, description: repos in scope }
         affected_count: { type: integer, description: repos whose scored set changes }
         changed_count: { type: integer, description: repos whose score changes }
+        awaiting_sync_count: { type: integer, description: "affected repos whose figure waits for their next sync (no_change_reason awaiting_sync): the checks are scored there from that sync on" }
         repos: { type: array, items: { $ref: "#/components/schemas/RepoImpact" }, description: "affected repos, largest drop first" }
         fleet_before: { $ref: "#/components/schemas/FleetFigure" }
         fleet_after: { $ref: "#/components/schemas/FleetFigure" }

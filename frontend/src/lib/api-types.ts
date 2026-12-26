@@ -3208,6 +3208,8 @@ export interface components {
             measured: boolean;
             numerator: number;
             denominator: number;
+            /** @description why score_pct is null; null when measured */
+            unmeasured_reason: components["schemas"]["UnmeasuredReason"] | null;
         };
         RepoImpact: {
             connection_id: string;
@@ -3220,6 +3222,11 @@ export interface components {
             /** @description after − before in points; null when either side is not measured */
             delta: number | null;
             score_changes: boolean;
+            /**
+             * @description why the figure stays the same although the scored set changes; null when it moves. awaiting_sync — the repo's snapshot predates what this version records, so the checks are not evaluated there yet and its figure appears after its next sync; not_measured — no figure on either side for another reason; not_counted — the checks do not apply to the repo (or are suppressed); same_figure — the counts move but the rounded percentage does not
+             * @enum {string|null}
+             */
+            no_change_reason: "awaiting_sync" | "not_measured" | "not_counted" | "same_figure" | null;
         };
         FleetFigure: {
             compliance_pct?: number | null;
@@ -3236,6 +3243,8 @@ export interface components {
             affected_count: number;
             /** @description repos whose score changes */
             changed_count: number;
+            /** @description affected repos whose figure waits for their next sync (no_change_reason awaiting_sync): the checks are scored there from that sync on */
+            awaiting_sync_count: number;
             /** @description affected repos, largest drop first */
             repos: components["schemas"]["RepoImpact"][];
             fleet_before: components["schemas"]["FleetFigure"];

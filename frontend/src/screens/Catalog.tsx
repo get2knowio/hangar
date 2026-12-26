@@ -106,8 +106,9 @@ export function Catalog() {
           </div>
           <p style={{ margin: "4px 0 10px", fontSize: 12, color: "var(--fg-2)" }}>
             Your policy covers catalog version {data.policy_catalog_version}; the catalog is at version{" "}
-            {data.catalog_version}. These checks are evaluated and shown on every repo, but no score
-            counts them until you accept them — fleet-wide here, or for one repo from its page.
+            {data.catalog_version}. These checks are evaluated at each repo's sync and shown on its page, but no
+            score counts them until you accept them — fleet-wide here, or for one repo from its page. A repo
+            last synced by an earlier Hangar version has not been evaluated on them yet: it is, at its next sync.
           </p>
           <ul style={{ margin: 0, padding: 0, listStyle: "none" }}>
             {data.new_checks.map((c) => (
