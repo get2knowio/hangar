@@ -157,7 +157,8 @@ Two ways out:
    old key was lost with the old database; you can delete it there.
 3. In Hangar, enter the **App ID** shown at the top of that page (a public App's slug also works)
    and choose or paste the `.pem`.
-4. Hangar signs an App JWT with the key and reads `GET /app`, which must be the App you named. It
+4. Hangar signs an App JWT with the key — for this request, never reusing a token another key
+   minted — and reads `GET /app`, which must be the App you named. It
    lists any permission the App lacks — for the checks (those show `unknown` until granted) and,
    with **Writable** ticked, for fixes (the connection stays read-only until granted) — with a
    link to the App's permissions. It stores the key encrypted, exactly as the one-click flow does.
@@ -168,8 +169,20 @@ Two ways out:
 GitHub returns you through the App's **Setup URL**. If the App was made by a Hangar at a
 different address, set it (App settings → General) to
 `<your Hangar URL>/api/v1/providers/github/app/installed` first; Hangar shows the exact value.
-Hangar keeps one App per GitHub host: it refuses to adopt a second while it still holds a
-different one there.
+Hangar keeps one App per GitHub host. Adopting a different App replaces the one it holds only
+while no connection uses that one; otherwise it refuses and names those connections. Hosts are
+compared in one spelling (`https://GHE.example.com:443/` is `https://ghe.example.com`), and only
+`http(s)` hosts are accepted.
+
+**A new key for an App Hangar already holds** (the key was lost or leaked): generate one on
+GitHub and use the same form. Every connection of that App moves to the new key in the same
+step, so no Hangar connection still uses an older key — delete those on GitHub afterwards. The
+App's stored webhook and client secrets are kept. Adoptions and key replacements are recorded
+in the audit log (never the key).
+
+**An App Hangar holds was deleted on GitHub**: when no connection uses it, **Connect with
+GitHub** notices that GitHub refuses its key, forgets it (recorded in the audit log) and offers
+to create a new App instead of sending you to install a dead one.
 
 **Or delete it and start fresh**: on the App's settings page, Advanced → *Delete GitHub App*,
 then **Connect with GitHub** as usual.

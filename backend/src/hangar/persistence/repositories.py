@@ -49,21 +49,6 @@ async def delete_connection(session: AsyncSession, connection_id: str) -> None:
     await session.commit()
 
 
-async def list_connection_rows_for_base_url(
-    session: AsyncSession, base_url: str
-) -> list[ConnectionRow]:
-    """Connections targeting one browser host — the ones a per-host App registration backs.
-
-    Used when removing a connection to find the App's remaining siblings: if none are left, that
-    removal was the App's last org, so its stored registration is forgotten too.
-    """
-    return list(
-        (await session.execute(select(ConnectionRow).where(ConnectionRow.base_url == base_url)))
-        .scalars()
-        .all()
-    )
-
-
 # ---------------------------------------------------------------------- repos
 async def list_repos(session: AsyncSession, connection_id: str | None = None) -> list[Repo]:
     stmt = select(RepoRow)
@@ -684,17 +669,82 @@ async def upsert_app_registration(
     return row
 
 
-async def delete_app_registration(session: AsyncSession, base_url: str) -> bool:
+async def write_app_registration_if(
+    session: AsyncSession,
+    *,
+    base_url: str,
+    expected_app_id: str | None,
+    app_id: str,
+    slug: str,
+    client_id: str | None,
+    private_key_ciphertext: bytes,
+    keep_secrets: bool = False,
+) -> bool:
+    """Write the App registration for ``base_url`` only if it is still what the caller read.
+
+    ``expected_app_id=None`` inserts and fails if a registration appeared meanwhile (the
+    primary key refuses the second row); otherwise the row is updated only while it still
+    names ``expected_app_id``. ``keep_secrets`` leaves the stored webhook/client secrets in
+    place (the same App re-keyed — GitHub never hands those back); otherwise they are cleared.
+    Returns False when the condition failed (the caller rolls back and reports a conflict).
+    Does NOT commit: the caller commits it with the rest of the change, in one transaction.
+    """
+    now = datetime.now(UTC)
+    if expected_app_id is None:
+        session.add(
+            GitHubAppRegistration(
+                base_url=base_url,
+                app_id=app_id,
+                slug=slug,
+                client_id=client_id,
+                private_key_ciphertext=private_key_ciphertext,
+                webhook_secret_ciphertext=None,
+                client_secret_ciphertext=None,
+                created_at=now,
+            )
+        )
+        try:
+            await session.flush()
+        except IntegrityError:
+            await session.rollback()
+            return False
+        return True
+    values: dict[str, Any] = {
+        "app_id": app_id,
+        "slug": slug,
+        "client_id": client_id,
+        "private_key_ciphertext": private_key_ciphertext,
+        "created_at": now,
+    }
+    if not keep_secrets:
+        values |= {"webhook_secret_ciphertext": None, "client_secret_ciphertext": None}
+    result = await session.execute(
+        update(GitHubAppRegistration)
+        .where(
+            GitHubAppRegistration.base_url == base_url,
+            GitHubAppRegistration.app_id == expected_app_id,
+        )
+        .values(**values)
+        .execution_options(synchronize_session="fetch")
+    )
+    return bool(getattr(result, "rowcount", 0))
+
+
+async def delete_app_registration(
+    session: AsyncSession, base_url: str, *, commit: bool = True
+) -> bool:
     """Forget the stored GitHub App registration for ``base_url`` (drops its credentials).
 
     Returns True if a row was removed, False if none existed. Local-only: this discards
     Hangar's copy of the App's private key — it does not touch the App on GitHub (that is a
-    manual delete the operator finishes via a deep link).
+    manual delete the operator finishes via a deep link). ``commit=False`` leaves the commit
+    to the caller (to land it with the audit entry that records it).
     """
     result = await session.execute(
         delete(GitHubAppRegistration).where(GitHubAppRegistration.base_url == base_url)
     )
-    await session.commit()
+    if commit:
+        await session.commit()
     return bool(getattr(result, "rowcount", 0))
 
 

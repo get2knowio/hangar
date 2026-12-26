@@ -186,9 +186,112 @@ def _remediation_error(exc: Exception) -> Exception | None:
 _DOTCOM_HOSTS = {"github.com", "www.github.com"}
 
 
+_DEFAULT_PORTS = {"https": 443, "http": 80}
+
+
 def github_web_base(base_url: str | None) -> str:
-    """The browser host with no trailing slash (defaults to github.com)."""
-    return (base_url or "https://github.com").rstrip("/")
+    """The browser host in one canonical spelling (defaults to github.com).
+
+    Lower-case scheme and host, no default port (``:443`` for https, ``:80`` for http), no
+    userinfo, query or fragment, no trailing slash — so ``https://GHE.example.com:443/`` and
+    ``https://ghe.example.com`` name the same host everywhere a host is compared or used as a
+    key (one App registration per host). Total: text that does not parse as a URL with a host
+    is only stripped of trailing slashes; ingress refuses it with
+    :func:`validated_github_web_base`. Values stored before this spelling existed are compared
+    through this function on read, never rewritten.
+    """
+    raw = (base_url or "https://github.com").strip()
+    parts = urlsplit(raw)
+    try:
+        port = parts.port
+    except ValueError:
+        return raw.rstrip("/")
+    host = parts.hostname
+    if not parts.scheme or not host:
+        return raw.rstrip("/")
+    scheme = parts.scheme.lower()
+    if ":" in host:  # an IPv6 literal keeps its brackets
+        host = f"[{host}]"
+    netloc = host if port is None or _DEFAULT_PORTS.get(scheme) == port else f"{host}:{port}"
+    return f"{scheme}://{netloc}{parts.path.rstrip('/')}"
+
+
+def validated_github_web_base(base_url: str | None) -> str:
+    """:func:`github_web_base` for a host an operator just typed; ``ValueError`` if unusable.
+
+    Only ``http``/``https`` URLs naming a host are accepted, without userinfo, query or
+    fragment — the same shape every other GitHub host in Hangar has (plain ``http`` stays
+    allowed, as for a hand-made connection, for a lab GHES without TLS)."""
+    raw = (base_url or "https://github.com").strip()
+    parts = urlsplit(raw)
+    try:
+        parts.port  # noqa: B018 — raises on a malformed port
+    except ValueError as exc:
+        raise ValueError("The GitHub host has an invalid port.") from exc
+    if parts.scheme.lower() not in _DEFAULT_PORTS or not parts.hostname:
+        raise ValueError(
+            "Enter the GitHub host as an https:// URL, e.g. https://github.com or "
+            "https://ghe.example.com."
+        )
+    if parts.username is not None or parts.password is not None or parts.query or parts.fragment:
+        raise ValueError("The GitHub host must be a plain URL (no credentials, query or #).")
+    return github_web_base(raw)
+
+
+def same_github_host(url: str | None, base_url: str | None) -> bool:
+    """Whether ``url`` is an http(s) URL on the browser host ``base_url`` names."""
+    if not url:
+        return False
+    parts = urlsplit(url)
+    if parts.scheme.lower() not in _DEFAULT_PORTS or not parts.netloc:
+        return False
+    web = urlsplit(github_web_base(base_url))
+    return github_web_base(f"{parts.scheme}://{parts.netloc}") == f"{web.scheme}://{web.netloc}"
+
+
+# githubkit caches an App's JWT (8 minutes) and its installation tokens in ONE process-wide
+# store, keyed by the issuer (App ID) alone — never by the private key that signed them. A
+# key Hangar has just been handed would then "work" by riding a token another key minted,
+# and a rotated key would keep using the old key's tokens until they expire. Every App client
+# Hangar builds therefore gets a token store of its own key: the same key keeps reusing its
+# tokens across clients; a different key never sees them.
+_APP_TOKEN_STORES_MAX = 64
+_APP_TOKEN_STORES: BoundedCache[str, Any] = BoundedCache(_APP_TOKEN_STORES_MAX)
+
+
+def app_token_store(issuer: str | int, private_key: str) -> Any:
+    """The githubkit cache strategy for App tokens signed by exactly this key."""
+    from githubkit.cache import MemCacheStrategy
+
+    fingerprint = hashlib.sha256(f"{issuer}\0{private_key.strip()}".encode()).hexdigest()
+    store = _APP_TOKEN_STORES.get(fingerprint)
+    if store is None:
+        store = MemCacheStrategy()
+        _APP_TOKEN_STORES.put(fingerprint, store)
+    return store
+
+
+def clear_app_token_stores() -> None:
+    """Drop every per-key App token store (tests; tokens are only ever re-minted)."""
+    _APP_TOKEN_STORES.clear()
+
+
+def github_app_client(
+    issuer: str | int, private_key: str, api_base: str, *, isolated: bool = False
+) -> GitHub:
+    """A githubkit client authenticating as the App (an App JWT signed with ``private_key``).
+
+    ``isolated`` gives it a token store of its own that nothing else shares — for VERIFYING a
+    key someone has just supplied, which must be proved by a JWT that key signed right now."""
+    from githubkit import AppAuthStrategy, GitHub
+    from githubkit.cache import MemCacheStrategy
+
+    return GitHub(
+        AppAuthStrategy(str(issuer), private_key),
+        base_url=api_base,
+        http_cache=False,
+        cache_strategy=MemCacheStrategy() if isolated else app_token_store(issuer, private_key),
+    )
 
 
 def github_api_base(base_url: str | None) -> str:
@@ -343,12 +446,14 @@ class GitHubAdapter:
                 "cannot authenticate (call attach_credential before using the adapter)."
             )
         auth: AppInstallationAuthStrategy | TokenAuthStrategy
+        token_store: Any = None
         has_app_id = connection.app_id is not None
         has_installation = connection.installation_id is not None
         if connection.app_id is not None and connection.installation_id is not None:
             auth = AppInstallationAuthStrategy(
                 connection.app_id, connection.token, int(connection.installation_id)
             )
+            token_store = app_token_store(connection.app_id, connection.token)
         elif has_app_id or has_installation:
             # A half-configured App would otherwise fall through to TokenAuthStrategy and
             # send the App private-key PEM as a bearer token. Fail closed with a clear error.
@@ -368,6 +473,9 @@ class GitHubAdapter:
             timeout=settings.github_http_timeout_seconds,
             throttler=LocalThrottler(max_concurrency=settings.github_max_concurrency),
             auto_retry=_retry_policy(),
+            # App tokens are cached per signing key, never per App ID alone (see
+            # ``app_token_store``); None (a token/PAT) keeps githubkit's default store.
+            cache_strategy=token_store,
         )
 
     def quota(self, connection: ProviderConnection) -> QuotaState | None:

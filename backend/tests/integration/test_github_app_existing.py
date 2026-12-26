@@ -370,9 +370,12 @@ def test_existing_refuses_text_that_is_not_a_private_key(gh_client: TestClient) 
     assert "PEM private key" in r.json()["detail"]
 
 
-def test_existing_never_displaces_a_different_registered_app(
+def test_existing_replaces_its_own_key_and_an_unused_registration(
     gh_client: TestClient, app_pem: str
 ) -> None:
+    """The same App again replaces its key in place. A different App replaces the held one
+    only while no connection uses it (with connections it is refused: see
+    ``test_github_app_existing_hardening``)."""
     with respx.mock(assert_all_called=False) as router:
         router.get(f"{API}/app").mock(return_value=httpx.Response(200, json=_app_body()))
         assert (
@@ -382,15 +385,15 @@ def test_existing_never_displaces_a_different_registered_app(
         # Same App again (a fresh key after the old one was deleted): replaced in place.
         again = gh_client.post(EXISTING, json={"app": "4471", "private_key": app_pem})
         assert again.status_code == 200 and again.json()["replaced_key"] is True
-        # A different App for the same host is refused; the held one is untouched.
+        # A different App for the same host, nothing using the held one: it is replaced.
         router.get(f"{API}/app").mock(
             return_value=httpx.Response(200, json=_app_body(app_id=5000, slug="other"))
         )
-        clash = gh_client.post(EXISTING, json={"app": "5000", "private_key": app_pem})
-    assert clash.status_code == 409
-    assert "hangar-testserver" in clash.json()["detail"]
+        other = gh_client.post(EXISTING, json={"app": "5000", "private_key": app_pem})
+    assert other.status_code == 200, other.text
+    assert other.json()["replaced_app"] == {"slug": "hangar-testserver", "app_id": "4471"}
     reg = _registration("https://github.com")
-    assert reg is not None and reg.app_id == "4471"
+    assert reg is not None and reg.app_id == "5000"
 
 
 def test_existing_on_ghes_uses_enterprise_urls(gh_client: TestClient, app_pem: str) -> None:

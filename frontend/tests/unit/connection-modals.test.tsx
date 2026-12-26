@@ -199,7 +199,10 @@ describe("AddConnectionModal — Connect with GitHub", () => {
       "href",
       "/api/v1/providers/github/app/new?base_url=https%3A%2F%2Fgithub.com&writable=false",
     );
-    expect(screen.queryByRole("button", { name: /use an existing hangar app/i })).toBeNull();
+    // The way out when that App is gone or another is wanted (PR #300 review): the backend
+    // accepts a different App only while no connection uses the registered one.
+    expect(screen.getByText(/allowed while no connection uses this one/)).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: /use an existing hangar app/i })).toBeInTheDocument();
   });
 
   it("hides the GitHub-only Connect path for a Gitea connection", () => {
@@ -316,6 +319,79 @@ describe("AddConnectionModal — Use an existing Hangar App", () => {
       "href",
       "https://github.com/apps/hangar-hangar-lan/installations/new?state=s1",
     );
+  });
+});
+
+describe("AddConnectionModal — re-keyed App", () => {
+  it("says which connections moved to the new key and which unused App was replaced", () => {
+    adoptState.current = {
+      isError: false,
+      error: null,
+      data: {
+        app_id: "4471", slug: "hangar-x", name: "Hangar X", owner: null,
+        install_url: "https://github.com/apps/hangar-x/installations/new?state=s1",
+        settings_url: "https://github.com/settings/apps/hangar-x",
+        expected_setup_url: "http://hangar.lan/api/v1/providers/github/app/installed",
+        missing_permissions: [],
+        replaced_key: true,
+        rekeyed_connections: ["gh:org-a", "gh:org-b"],
+        replaced_app: { slug: "gone-app", app_id: "1" },
+      },
+    };
+    renderModal();
+    fireEvent.click(screen.getByRole("button", { name: /use an existing hangar app/i }));
+    const done = screen.getByTestId("existing-app-verified");
+    expect(done).toHaveTextContent("Every connection that used this App (gh:org-a, gh:org-b) now uses the new key.");
+    expect(done).toHaveTextContent("It replaces gone-app, which no connection used.");
+    expect(done).toHaveTextContent("No Hangar connection uses its older private keys any more");
+  });
+});
+
+describe("AddConnectionModal — typed hosts never become links unchecked (CodeQL js/xss-through-dom)", () => {
+  function openForm() {
+    renderModal();
+    fireEvent.click(screen.getByRole("button", { name: /use an existing hangar app/i }));
+  }
+
+  it.each([
+    "javascript:alert(1)//",
+    "data:text/html,<script>alert(1)</script>",
+    "https://user:pw@ghe.example.com",
+    "ghe.example.com",
+  ])("falls back to github.com for %s", (typed) => {
+    renderModal();
+    fireEvent.change(screen.getByPlaceholderText("https://github.com"), { target: { value: typed } });
+    fireEvent.click(screen.getByRole("button", { name: /use an existing hangar app/i }));
+    fireEvent.change(screen.getByLabelText(/App ID/), { target: { value: "<img src=x onerror=alert(1)>" } });
+    const link = screen.getByRole("link", { name: /your github apps/i });
+    expect(link).toHaveAttribute("href", "https://github.com/settings/apps");
+  });
+
+  it("builds the settings link from the canonical host and a slug-shaped App only", () => {
+    openForm();
+    fireEvent.change(screen.getByPlaceholderText("https://github.com"), {
+      target: { value: "HTTPS://GHE.Example.com:443/" },
+    });
+    fireEvent.change(screen.getByLabelText(/App ID/), { target: { value: "My-App" } });
+    expect(screen.getByRole("link", { name: /your github apps/i })).toHaveAttribute(
+      "href",
+      "https://ghe.example.com/settings/apps/my-app",
+    );
+  });
+
+  it("matches a registration stored in another spelling of the host", () => {
+    providersData.current = {
+      connections: [],
+      app_registrations: [{ base_url: "https://GHE.example.com/", slug: "hangar-x", app_id: "9" }],
+    };
+    renderModal();
+    fireEvent.change(screen.getByPlaceholderText("https://github.com"), {
+      target: { value: "https://ghe.example.com" },
+    });
+    expect(screen.getByText(/already registered/i)).toBeInTheDocument();
+    // A way out when that App is gone or another is wanted.
+    fireEvent.click(screen.getByRole("button", { name: /use an existing hangar app/i }));
+    expect(screen.getByTestId("existing-app-form")).toBeInTheDocument();
   });
 });
 

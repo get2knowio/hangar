@@ -125,3 +125,6 @@ class BoundedCache[K, V]:
 
     def __len__(self) -> int:
         return len(self._data)
+
+    def clear(self) -> None:
+        self._data.clear()

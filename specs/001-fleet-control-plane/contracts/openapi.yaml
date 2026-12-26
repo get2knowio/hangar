@@ -578,6 +578,11 @@ paths:
         an auto-submitting HTML form that POSTs a generated App **manifest** to the chosen host's
         `/settings/apps/new`, or — if an App already exists for that host — 303-redirects straight
         to the install page. Behind the access-control middleware (the operator is logged in).
+        A registered App that no connection uses and whose stored key GitHub now refuses (401/404
+        to a freshly signed App JWT — the App was deleted or the key revoked) is forgotten
+        (audited) and a new App is proposed instead of an install of a dead one. A `base_url` that
+        is not an http(s) host redirects to `/providers?connect_error=invalid_host`. Hosts are
+        compared in one spelling (lower-case scheme and host, no default port, no trailing slash).
       parameters:
         - { name: base_url, in: query, schema: { type: string, default: "https://github.com" }, description: "target GitHub host (github.com, a GHEC tenant, or a GHES instance)" }
         - { name: writable, in: query, schema: { type: boolean, default: false }, description: "least privilege (spec 013): read-only by default; true adds contents/pull_requests/administration write to the manifest. The connection claims a write tier only if the installation actually grants it." }
@@ -638,7 +643,7 @@ paths:
         - { name: name, in: query, required: false, schema: { type: string, maxLength: 34 }, description: "check this name instead of the default" }
       responses:
         "200": { description: OK, content: { application/json: { schema: { $ref: "#/components/schemas/AppPreflight" } } } }
-        "400": { description: "`name` is not a usable App name" }
+        "400": { description: "`name` is not a usable App name, or `base_url` is not an http(s) GitHub host" }
   /providers/github/app/existing:
     post:
       tags: [providers]
@@ -649,8 +654,11 @@ paths:
         — public Apps only — slug); reports any permission the App lacks for Hangar's checks
         (and for writes, when `writable`); stores the registration with the key Fernet-encrypted,
         exactly as the manifest flow does; and returns `install_url`, which continues the flow on
-        GitHub's install page like reusing an already-registered App. Nothing is created on
-        GitHub; no connection exists until the install returns.
+        GitHub's install page like reusing an already-registered App. The key is proved by a JWT
+        it signed for this request (never a cached token). Re-keying the same App moves every
+        connection of it to the new key in the same write; a different App replaces the held
+        one only while no connection uses it. Audited without key material. Nothing is created
+        on GitHub; no connection exists until the install returns.
       requestBody:
         required: true
         content:
@@ -658,9 +666,10 @@ paths:
             schema: { $ref: "#/components/schemas/ExistingAppRequest" }
       responses:
         "200": { description: Verified and stored, content: { application/json: { schema: { $ref: "#/components/schemas/ExistingAppResult" } } } }
-        "400": { description: "Not a PEM private key, GitHub refused the key for that App, or the key belongs to a different App" }
+        "400": { description: "Not an http(s) GitHub host, not a PEM private key, GitHub refused the key for that App, or the key belongs to a different App" }
         "404": { description: "A slug was given and GitHub shows no public App with it (private Apps need the App ID)" }
-        "409": { description: "No usable HANGAR_SECRET_KEY, or Hangar already holds a different App for this host" }
+        "409": { description: "No usable HANGAR_SECRET_KEY; Hangar holds a different App for this host that connections use (named in the message); or the registration changed concurrently" }
+        "422": { description: "Malformed request. Validation errors carry type, loc and msg only — never the submitted value" }
         "502": { description: GitHub could not be reached or answered unexpectedly }
 
   /providers/audit:
@@ -1887,7 +1896,19 @@ components:
         settings_url: { type: string, description: "the App's settings page on GitHub" }
         expected_setup_url: { type: string, description: "the Setup URL the App must carry for GitHub to return to this Hangar" }
         missing_permissions: { type: array, items: { $ref: "#/components/schemas/MissingPermission" } }
-        replaced_key: { type: boolean, description: "Hangar already held this App; its stored key was replaced" }
+        replaced_key: { type: boolean, description: "Hangar already held this App; its stored key was replaced (its stored webhook/client secrets are kept)" }
+        rekeyed_connections:
+          type: array
+          items: { type: string }
+          description: "labels of this App's connections on the host, all moved to the new key in the same write — no Hangar connection still uses an older key"
+        replaced_app:
+          type: object
+          nullable: true
+          required: [slug, app_id]
+          properties:
+            slug: { type: string }
+            app_id: { type: string }
+          description: "an App Hangar held for this host that no connection used, replaced by this one"
     RemoveConnectionResult:
       type: object
       required: [removed]

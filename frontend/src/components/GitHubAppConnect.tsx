@@ -59,6 +59,34 @@ const linkBtn: CSSProperties = {
 /** Docs anchor for the "an App already exists on GitHub" recovery. */
 export const EXISTING_APP_DOC = "docs/connecting.md#when-a-github-app-already-exists";
 
+/** A typed GitHub host in the one spelling the backend uses (lower-case scheme and host, no
+    default port, no trailing slash), or null when it is not a plain http(s) URL. Anything put
+    into an href from what the operator typed goes through this first: a `javascript:` (or any
+    other) scheme, credentials, a query or a fragment never reach a link. */
+export function canonicalGitHubHost(host: string): string | null {
+  let url: URL;
+  try {
+    url = new URL(host.trim() || "https://github.com");
+  } catch {
+    return null;
+  }
+  if (url.protocol !== "https:" && url.protocol !== "http:") return null;
+  if (!url.hostname || url.username || url.password || url.search || url.hash) return null;
+  return `${url.protocol}//${url.host}${url.pathname.replace(/\/+$/, "")}`;
+}
+
+// A public App slug as GitHub forms it (lower-case letters, digits, hyphens).
+const SLUG_RE = /^[a-z0-9][a-z0-9-]*$/;
+
+/** Where the operator finds the App's settings, built only from validated parts. */
+export function appSettingsLink(host: string, app: string): string {
+  const web = canonicalGitHubHost(host) ?? "https://github.com";
+  const slug = app.trim().toLowerCase();
+  return SLUG_RE.test(slug) && !/^\d+$/.test(slug)
+    ? `${web}/settings/apps/${encodeURIComponent(slug)}`
+    : `${web}/settings/apps`;
+}
+
 export function newAppHref(host: string, writable: boolean, name?: string): string {
   const base = `/api/v1/providers/github/app/new?base_url=${encodeURIComponent(host)}&writable=${writable ? "true" : "false"}`;
   return name ? `${base}&name=${encodeURIComponent(name)}` : base;
@@ -136,7 +164,7 @@ export function OneClickConnect({
     );
   }
 
-  if (!result || result.base_url.replace(/\/+$/, "") !== host.replace(/\/+$/, "")) {
+  if (!result || canonicalGitHubHost(result.base_url) !== canonicalGitHubHost(host)) {
     return (
       <>
         <button type="button" style={primaryLink} onClick={() => check()} disabled={preflight.isPending}>
@@ -215,10 +243,9 @@ export function ExistingAppForm({
   const adopt = useUseExistingApp();
   const [app, setApp] = useState("");
   const [key, setKey] = useState("");
+  // Sent as typed (the backend validates and canonicalizes it); never put into a link.
   const web = (host.trim() || "https://github.com").replace(/\/+$/, "");
-  const settingsLink = /^\d+$/.test(app.trim()) || !app.trim()
-    ? `${web}/settings/apps`
-    : `${web}/settings/apps/${encodeURIComponent(app.trim().toLowerCase())}`;
+  const settingsLink = appSettingsLink(host, app);
 
   async function readFile(file: File | undefined) {
     if (file) setKey(await file.text());
@@ -235,6 +262,19 @@ export function ExistingAppForm({
           {r.app_id}
           {r.owner ? `, owned by ${r.owner}` : ""}). Its new key is stored encrypted
           {r.replaced_key ? ", replacing the one Hangar held" : ""}.
+          {r.replaced_app && (
+            <>
+              {" "}It replaces <span className="mono">{r.replaced_app.slug}</span>, which no
+              connection used.
+            </>
+          )}
+          {(r.rekeyed_connections ?? []).length > 0 && (
+            <>
+              {" "}
+              {(r.rekeyed_connections ?? []).length === 1 ? "The connection" : "Every connection"} that used
+              this App ({(r.rekeyed_connections ?? []).join(", ")}) now uses the new key.
+            </>
+          )}
         </p>
         {r.missing_permissions.length === 0 ? (
           <p style={note}>It has every permission Hangar needs{writable ? ", writes included" : ""}.</p>
@@ -264,7 +304,8 @@ export function ExistingAppForm({
           <a href={r.settings_url} target="_blank" rel="noreferrer">
             General settings ↗
           </a>{" "}
-          first. You can also delete its older private keys there.
+          first. No Hangar connection uses its older private keys any more, so you can delete
+          them there.
         </p>
         <a href={r.install_url} style={primaryLink}>
           Continue to install on GitHub

@@ -7,7 +7,12 @@ import { useEffect, useMemo, useState, type ReactNode } from "react";
 
 import { useToast } from "../app/state";
 import { AccessWarningList, modeLabel } from "./AccessNotice";
-import { ExistingAppForm, OneClickConnect, newAppHref } from "./GitHubAppConnect";
+import {
+  ExistingAppForm,
+  OneClickConnect,
+  canonicalGitHubHost,
+  newAppHref,
+} from "./GitHubAppConnect";
 import { Modal } from "./Modal";
 import {
   useAccess,
@@ -256,10 +261,11 @@ export function AddConnectionModal({
   }, [authMethod, reusable.length, providerType]);
 
   // Note when an App is already registered for the entered host — connecting reuses it.
-  const normHost = (host.trim() || "https://github.com").replace(/\/+$/, "");
-  const registration = (providers.data?.app_registrations ?? []).find(
-    (r) => r.base_url.replace(/\/+$/, "") === normHost,
-  );
+  // Hosts compare in the backend's one spelling (case, default port, trailing slash).
+  const normHost = canonicalGitHubHost(host);
+  const registration = normHost
+    ? (providers.data?.app_registrations ?? []).find((r) => canonicalGitHubHost(r.base_url) === normHost)
+    : undefined;
 
   // Owner defaults to the label suffix (gh:my-org → my-org), mirroring the backend.
   const derivedOwner = owner.trim() || (label.includes(":") ? label.split(":").pop()! : label).trim();
@@ -355,7 +361,13 @@ export function AddConnectionModal({
           </Field>
 
           <PathQualification paths={providers.data?.connection_paths} id={pathForForm("github", host, "one-click")} />
-          {registration ? (
+          {useExisting ? (
+            <ExistingAppForm
+              host={host.trim() || "https://github.com"}
+              writable={writable}
+              onCancel={() => setUseExisting(false)}
+            />
+          ) : registration ? (
             <a
               // Hangar already holds an App for this host: straight to GitHub's install page.
               // Least privilege (spec 013): read-only unless "Writable" below is ticked.
@@ -369,24 +381,20 @@ export function AddConnectionModal({
             >
               <GitHubMark /> Connect with GitHub
             </a>
-          ) : useExisting ? (
-            <ExistingAppForm
-              host={host.trim() || "https://github.com"}
-              writable={writable}
-              onCancel={() => setUseExisting(false)}
-            />
           ) : (
             <OneClickConnect
-              host={(host.trim() || "https://github.com").replace(/\/+$/, "")}
+              host={normHost ?? (host.trim() || "https://github.com")}
               writable={writable}
               onUseExisting={() => setUseExisting(true)}
             >
               <GitHubMark /> Connect with GitHub
             </OneClickConnect>
           )}
-          {!registration && !useExisting && (
+          {!useExisting && (
             <p style={{ fontSize: 11, color: "var(--muted)", margin: "7px 0 0" }}>
-              A Hangar App already on GitHub (from an earlier install)?{" "}
+              {registration
+                ? "Lost this App's key, or want a different App (allowed while no connection uses this one)?"
+                : "A Hangar App already on GitHub (from an earlier install)?"}{" "}
               <button
                 type="button"
                 onClick={() => setUseExisting(true)}

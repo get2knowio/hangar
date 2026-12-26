@@ -36,6 +36,33 @@ _Changes landing on `main` that have not yet been released._
   you delete it, and that you can reuse it later. `docs/connecting.md` and the operations runbook
   explain both ways out (reuse or delete). A new upgrade test confirms that App registrations
   written by 0.3.11, 0.4.0 and 0.5.0 survive the upgrade and are reused.
+- **Hardening from a security review of the above.**
+  - The key you hand over is proved by a JWT it signs for that request. githubkit caches App
+    JWTs and installation tokens process-wide by App ID alone, so for up to eight minutes after
+    a real key was used, *any* well-formed key for the same App would have been accepted and
+    stored. Every App client Hangar builds (the existing-App check, the install return, uninstall,
+    and connection reads) now caches tokens per signing key, so a replaced key never rides the
+    old key's tokens either.
+  - A 422 validation error no longer echoes what was submitted (pydantic's `input`/`ctx` carried
+    the whole body, private key included); it names the field and the problem only. App-wide.
+  - Re-keying an App Hangar holds moves every connection of that App to the new key in the same
+    transaction, keeps the stored webhook/client secrets, and only then advises deleting the old
+    keys on GitHub. The response lists the re-keyed connections.
+  - A held App that no connection uses no longer blocks adopting a different one (it is
+    replaced, and named); a held App in use is refused with the connections that use it. *Connect
+    with GitHub* forgets an unused App whose key GitHub now refuses (deleted App, revoked key)
+    and offers a new one instead of an install page for a dead App. The dialog offers *Use an
+    existing Hangar App* even when an App is registered.
+  - GitHub hosts are compared in one spelling (lower-case scheme and host, no default port, no
+    trailing slash); registrations stored in an older spelling are still found. Only `http(s)`
+    hosts without credentials, query or fragment are accepted; an App page link from GitHub is
+    shown only when it is on that host. Links the dialog builds from what you type are built from
+    the validated host and a slug-shaped App only (CodeQL `js/xss-through-dom`).
+  - Odd GitHub answers (a non-JSON 200 on the name check, a slug lookup or `GET /app` without an
+    App id) are reported cleanly instead of failing with a server error; `Ivy-app` is a slug, not
+    a Client ID, and a Client ID must be the App's own. Concurrent adoptions cannot silently
+    overwrite each other (the registration write is conditional). Adoptions, key replacements and
+    forgotten Apps are recorded in the audit log, without key material.
 
 ### Fixed — connection dots say something true; accepting checks never looks like a no-op
 

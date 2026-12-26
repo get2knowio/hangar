@@ -1469,7 +1469,7 @@ export interface paths {
         };
         /**
          * Start the one-click "Connect with GitHub" App manifest flow (#25).
-         * @description Browser-navigated (not fetch). Stashes a CSRF state in the session, then either returns an auto-submitting HTML form that POSTs a generated App **manifest** to the chosen host's `/settings/apps/new`, or — if an App already exists for that host — 303-redirects straight to the install page. Behind the access-control middleware (the operator is logged in).
+         * @description Browser-navigated (not fetch). Stashes a CSRF state in the session, then either returns an auto-submitting HTML form that POSTs a generated App **manifest** to the chosen host's `/settings/apps/new`, or — if an App already exists for that host — 303-redirects straight to the install page. Behind the access-control middleware (the operator is logged in). A registered App that no connection uses and whose stored key GitHub now refuses (401/404 to a freshly signed App JWT — the App was deleted or the key revoked) is forgotten (audited) and a new App is proposed instead of an install of a dead one. A `base_url` that is not an http(s) host redirects to `/providers?connect_error=invalid_host`. Hosts are compared in one spelling (lower-case scheme and host, no default port, no trailing slash).
          */
         get: {
             parameters: {
@@ -1646,7 +1646,7 @@ export interface paths {
                         "application/json": components["schemas"]["AppPreflight"];
                     };
                 };
-                /** @description `name` is not a usable App name */
+                /** @description `name` is not a usable App name, or `base_url` is not an http(s) GitHub host */
                 400: {
                     headers: {
                         [name: string]: unknown;
@@ -1674,7 +1674,7 @@ export interface paths {
         put?: never;
         /**
          * Use an existing Hangar GitHub App (e.g. one an earlier install left on GitHub).
-         * @description The operator generates a new private key for the App on GitHub and submits it. Hangar mints an App JWT and reads `GET /app`, which must be the App named (by ID, Client ID, or — public Apps only — slug); reports any permission the App lacks for Hangar's checks (and for writes, when `writable`); stores the registration with the key Fernet-encrypted, exactly as the manifest flow does; and returns `install_url`, which continues the flow on GitHub's install page like reusing an already-registered App. Nothing is created on GitHub; no connection exists until the install returns.
+         * @description The operator generates a new private key for the App on GitHub and submits it. Hangar mints an App JWT and reads `GET /app`, which must be the App named (by ID, Client ID, or — public Apps only — slug); reports any permission the App lacks for Hangar's checks (and for writes, when `writable`); stores the registration with the key Fernet-encrypted, exactly as the manifest flow does; and returns `install_url`, which continues the flow on GitHub's install page like reusing an already-registered App. The key is proved by a JWT it signed for this request (never a cached token). Re-keying the same App moves every connection of it to the new key in the same write; a different App replaces the held one only while no connection uses it. Audited without key material. Nothing is created on GitHub; no connection exists until the install returns.
          */
         post: {
             parameters: {
@@ -1698,7 +1698,7 @@ export interface paths {
                         "application/json": components["schemas"]["ExistingAppResult"];
                     };
                 };
-                /** @description Not a PEM private key, GitHub refused the key for that App, or the key belongs to a different App */
+                /** @description Not an http(s) GitHub host, not a PEM private key, GitHub refused the key for that App, or the key belongs to a different App */
                 400: {
                     headers: {
                         [name: string]: unknown;
@@ -1712,8 +1712,15 @@ export interface paths {
                     };
                     content?: never;
                 };
-                /** @description No usable HANGAR_SECRET_KEY, or Hangar already holds a different App for this host */
+                /** @description No usable HANGAR_SECRET_KEY; Hangar holds a different App for this host that connections use (named in the message); or the registration changed concurrently */
                 409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description Malformed request. Validation errors carry type, loc and msg only — never the submitted value */
+                422: {
                     headers: {
                         [name: string]: unknown;
                     };
@@ -3539,8 +3546,15 @@ export interface components {
             /** @description the Setup URL the App must carry for GitHub to return to this Hangar */
             expected_setup_url: string;
             missing_permissions: components["schemas"]["MissingPermission"][];
-            /** @description Hangar already held this App; its stored key was replaced */
+            /** @description Hangar already held this App; its stored key was replaced (its stored webhook/client secrets are kept) */
             replaced_key: boolean;
+            /** @description labels of this App's connections on the host, all moved to the new key in the same write — no Hangar connection still uses an older key */
+            rekeyed_connections?: string[];
+            /** @description an App Hangar held for this host that no connection used, replaced by this one */
+            replaced_app?: {
+                slug: string;
+                app_id: string;
+            } | null;
         };
         RemoveConnectionResult: {
             /** @description the org/owner login for the removed connection, when known */
