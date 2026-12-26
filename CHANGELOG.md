@@ -12,6 +12,20 @@ is the human-readable summary going forward.
 
 _Changes landing on `main` that have not yet been released._
 
+### Docs — 0.5.2 is the newest release
+
+- The README, SECURITY.md, the operator guide, the configuration reference, known limitations,
+  upgrade and rollback, and image verification name 0.5.2
+  (`ghcr.io/get2knowio/hangar:0.5.2@sha256:8a7efda4a5da01b95280500bdce2dafc1591f12168c91e0dab2b147db7f0a4a7`)
+  as the newest release, with `latest`, `0` and `0.5` on it, `0.5.1` and `0.5.0` on their own
+  digests, `0.4` on 0.4.0 and `0.3` on 0.3.11. The README and the operator guide say that
+  upgrading from 0.5.1 is a drop-in (no migration, no backup, no score-history entry) and that
+  0.3.11, 0.4.0 and 0.5.0 can go straight to 0.5.2 with the same notes as for 0.5.1.
+- The release ledger records candidate `cand-2026-12-26` (v0.5.2, `9e18d1a`) and re-observes
+  the evidence the v0.5.2 release run produced. `REL-SIGNATURE` and `REL-PROVENANCE` go back to
+  unverified: the release run's own signature and attestation checks passed for 0.5.2, but the
+  check outside CI, with no registry login, has so far been run against 0.5.1 and 0.5.0 only.
+
 ## [0.5.2] - 2026-12-26
 
 > **Versioning note.** This release adds a way to adopt an existing GitHub App, which Semantic
@@ -734,7 +748,8 @@ every problem at startup and exits; fix the listed variables and restart.
 - **0.2.0** – 2026-07-07
 - **0.1.0** – 2026-06-28 – initial release
 
-[Unreleased]: https://github.com/get2knowio/hangar/compare/v0.5.1...HEAD
+[Unreleased]: https://github.com/get2knowio/hangar/compare/v0.5.2...HEAD
+[0.5.2]: https://github.com/get2knowio/hangar/compare/v0.5.1...v0.5.2
 [0.5.1]: https://github.com/get2knowio/hangar/compare/v0.5.0...v0.5.1
 [0.5.0]: https://github.com/get2knowio/hangar/compare/v0.4.0...v0.5.0
 [0.4.0]: https://github.com/get2knowio/hangar/compare/v0.3.11...v0.4.0

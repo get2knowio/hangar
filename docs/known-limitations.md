@@ -1,6 +1,6 @@
 # Known limitations
 
-What Hangar does not do, or has not proven, as of `main` (newest release: 0.5.1). Each item links
+What Hangar does not do, or has not proven, as of `main` (newest release: 0.5.2). Each item links
 the issue or release-ledger claim that tracks it; when an item is resolved it is removed here
 and the change is listed in the [CHANGELOG](../CHANGELOG.md). The ledger
 ([LEDGER.md](release/LEDGER.md)) is the authority on what is proven; this page is the reader's
@@ -10,19 +10,19 @@ Last reviewed: 2026-12-16, against `main` at `1e1858d`.
 
 ## Releases and images
 
-- **The newest published release is 0.5.1** (2026-12-24),
-  `ghcr.io/get2knowio/hangar:0.5.1@sha256:1ff0ebd2b95aae85a1fbfffcdb9f52bde52a4bfce2e594d77a13a5022fd490b1`. Anything under `[Unreleased]` in the
+- **The newest published release is 0.5.2** (2026-12-26),
+  `ghcr.io/get2knowio/hangar:0.5.2@sha256:8a7efda4a5da01b95280500bdce2dafc1591f12168c91e0dab2b147db7f0a4a7`. Anything under `[Unreleased]` in the
   CHANGELOG is on `main` only.
 - **Moving tags follow the highest release of their line** — `latest`, `0` and `0.5` point at
-  0.5.1, `0.4` at 0.4.0, `0.3` at 0.3.11 (ledger `REL-TAGS`) — but they move under you, so still
-  pin a version and digest. The publishes of 0.5.0 and 0.5.1 each reached that state on their
+  0.5.2, `0.4` at 0.4.0, `0.3` at 0.3.11 (ledger `REL-TAGS`) — but they move under you, so still
+  pin a version and digest. The publishes of 0.5.0, 0.5.1 and 0.5.2 each reached that state on their
   first attempt, 0.5.1's moving an existing line alias (`0.5`) for the first time
   (`REL-PROMOTION-RULE`); tags finishing out of order and a prerelease (which must move no
   alias) have been exercised only by tests, not by a real release.
 - **0.3.11 and earlier are unsigned** and have no provenance or release record
   ([image-verification.md](release/image-verification.md#assurances-not-provided)).
 - **The version shown in the UI** is the package version, so a build from `main` reports
-  the last released version (`0.5.1`) until the next release is cut.
+  the last released version (`0.5.2`) until the next release is cut.
 
 ## Evidence
 
