@@ -2447,8 +2447,9 @@ journey = "A security reviewer checks which workflow and commit built an image."
 owner = "@pofallon"
 role = "security"
 implementation = [".github/workflows/release.yml", "scripts/release/release_record.py"]
-missing_proof = "gh attestation verify oci://ghcr.io/get2knowio/hangar@sha256:8a7efda4a5da01b95280500bdce2dafc1591f12168c91e0dab2b147db7f0a4a7 --repo get2knowio/hangar (the current candidate, v0.5.2), run outside CI on a machine with no registry login, and passing. The owner did this for v0.5.1 and v0.5.0 on 2026-12-24 (both passed); it has not been reported for v0.5.2 yet. For v0.5.2 the release run's own evidence is recorded: BuildKit provenance for both platforms and a GitHub artifact attestation pushed to the registry (2026-12-26 inspection). No SLSA level is claimed."
-status = "unverified"
+missing_proof = "Verified at v0.5.2 by the owner's off-CI gh attestation verify (2026-12-26). Not covered: the off-CI report for v0.5.2 gives the outcome only, not the signer workflow and source commit gh printed. No SLSA level is claimed."
+status = "verified"
+revision = "9e18d1a8d3facd24a77cda320939857ffc0aada4"
 follow_up = ["spec 08", "#216"]
 
 [[claim.tests]]
@@ -2495,6 +2496,15 @@ observed = "The build ran with --attest type=provenance,mode=max,builder-id=http
 revision = "9e18d1a8d3facd24a77cda320939857ffc0aada4"
 artifact = "https://github.com/get2knowio/hangar/actions/runs/51993304240/job/160759138574"
 
+[[claim.evidence]]
+date = 2026-12-26
+class = "inspection"
+environment = "The owner's Mac, outside CI, with no registry login (the test bench session on the owner's machine; reported in its session log, not re-run here)"
+steps = "gh attestation verify oci://ghcr.io/get2knowio/hangar@sha256:8a7efda4a5da01b95280500bdce2dafc1591f12168c91e0dab2b147db7f0a4a7 --repo get2knowio/hangar"
+expected = "gh attestation verify accepts the attestation for the v0.5.2 index digest."
+observed = "PASSED (reported as 'cosign and attestation checks on the 0.5.2 digest both passed'). The report does not quote the signer workflow or source commit."
+revision = "9e18d1a8d3facd24a77cda320939857ffc0aada4"
+
 [[claim]]
 id = "REL-SIGNATURE"
 title = "Each release is signed by the release workflow"
@@ -2504,8 +2514,9 @@ journey = "An operator verifies the image they pull came from this repository's 
 owner = "@pofallon"
 role = "security"
 implementation = [".github/workflows/release.yml", "docs/release/image-verification.md"]
-missing_proof = "cosign verify ghcr.io/get2knowio/hangar@sha256:8a7efda4a5da01b95280500bdce2dafc1591f12168c91e0dab2b147db7f0a4a7 --certificate-identity https://github.com/get2knowio/hangar/.github/workflows/release.yml@refs/tags/v0.5.2 --certificate-oidc-issuer https://token.actions.githubusercontent.com (the current candidate, v0.5.2), run by a person outside the release workflow on a machine with no registry login (#216). The owner did this for v0.5.1 and v0.5.0 on 2026-12-24, with a negative control (both passed, the control was rejected); it has not been reported for v0.5.2 yet. For v0.5.2 only the release workflow checking its own signature is recorded: both Verify signature jobs and both Verify published jobs passed (2026-12-26 inspection)."
-status = "unverified"
+missing_proof = "Verified at v0.5.2 by the owner's off-CI cosign verify of the index digest against release.yml@refs/tags/v0.5.2 (2026-12-26). Not covered off CI for v0.5.2: a negative control, and the platform manifests by name (the release workflow verified both)."
+status = "verified"
+revision = "9e18d1a8d3facd24a77cda320939857ffc0aada4"
 follow_up = ["spec 08", "#216"]
 
 [[claim.tests]]
@@ -2551,6 +2562,15 @@ expected = "The index and both platform manifests are signed keylessly by releas
 observed = "Sign & attest ran cosign sign --yes --recursive on the index. Before promotion, the Verify signature jobs (identity https://github.com/get2knowio/hangar/.github/workflows/release.yml@refs/tags/v0.5.2) printed 'verified ghcr.io/get2knowio/hangar@sha256:8a7efda4a5da01b95280500bdce2dafc1591f12168c91e0dab2b147db7f0a4a7' and 'verified ...@sha256:f8e58aff56ab25c8a2a846906595e04635cdfe0e60a54a9dfe45a368d8bd06eb' (amd64), and the same index plus '...@sha256:2d525217051cf0eaca510d1020ba95a07006e7d599e4522fac3f1e52e4f6eca0' (arm64). After promotion, both Verify published jobs pulled 0.5.2 anonymously as sha256:8a7efda4a5da01b95280500bdce2dafc1591f12168c91e0dab2b147db7f0a4a7 and passed. The referrers-tag index for the index digest lists a sigstore bundle (sha256:b84178787e7674f2371a2fdface1541388d6abf39c1ba3bf4b1d663925d376c5, predicate https://sigstore.dev/cosign/sign/v1). These were run by the workflow that signed; cosign verify was not run against 0.5.2 outside CI."
 revision = "9e18d1a8d3facd24a77cda320939857ffc0aada4"
 artifact = "https://github.com/get2knowio/hangar/actions/runs/51993304240/job/160759378852"
+
+[[claim.evidence]]
+date = 2026-12-26
+class = "inspection"
+environment = "The owner's Mac, outside CI, with no registry login (the test bench session on the owner's machine; reported in its session log, not re-run here)"
+steps = "cosign verify ghcr.io/get2knowio/hangar@sha256:8a7efda4a5da01b95280500bdce2dafc1591f12168c91e0dab2b147db7f0a4a7 --certificate-identity https://github.com/get2knowio/hangar/.github/workflows/release.yml@refs/tags/v0.5.2 --certificate-oidc-issuer https://token.actions.githubusercontent.com (the identity this session asked for)"
+expected = "The v0.5.2 index digest verifies against release.yml at refs/tags/v0.5.2."
+observed = "PASSED (reported as 'cosign and attestation checks on the 0.5.2 digest both passed'). No negative control was reported for v0.5.2; only the index digest was named."
+revision = "9e18d1a8d3facd24a77cda320939857ffc0aada4"
 
 [[claim]]
 id = "REL-KNOWN-GOOD"

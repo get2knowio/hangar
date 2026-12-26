@@ -22,9 +22,11 @@ _Changes landing on `main` that have not yet been released._
   upgrading from 0.5.1 is a drop-in (no migration, no backup, no score-history entry) and that
   0.3.11, 0.4.0 and 0.5.0 can go straight to 0.5.2 with the same notes as for 0.5.1.
 - The release ledger records candidate `cand-2026-12-26` (v0.5.2, `9e18d1a`) and re-observes
-  the evidence the v0.5.2 release run produced. `REL-SIGNATURE` and `REL-PROVENANCE` go back to
-  unverified: the release run's own signature and attestation checks passed for 0.5.2, but the
-  check outside CI, with no registry login, has so far been run against 0.5.1 and 0.5.0 only.
+  the evidence the v0.5.2 release run produced. `REL-SIGNATURE` and `REL-PROVENANCE` went back
+  to unverified until the check outside CI was run against 0.5.2, and are verified again: on
+  2026-12-26, on the owner's Mac with no registry login, `cosign verify` (identity `release.yml`
+  at `refs/tags/v0.5.2`) and `gh attestation verify` both passed for the 0.5.2 digest. No negative
+  control was reported for 0.5.2.
 
 ## [0.5.2] - 2026-12-26
 
