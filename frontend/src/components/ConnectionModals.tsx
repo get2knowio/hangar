@@ -7,6 +7,7 @@ import { useEffect, useMemo, useState, type ReactNode } from "react";
 
 import { useToast } from "../app/state";
 import { AccessWarningList, modeLabel } from "./AccessNotice";
+import { ExistingAppForm, OneClickConnect, newAppHref } from "./GitHubAppConnect";
 import { Modal } from "./Modal";
 import {
   useAccess,
@@ -133,8 +134,11 @@ export function RemoveConnectionModal({
         {result.app_forgotten && result.delete_app_url && (
           <>
             <p style={{ margin: "0 0 10px", fontSize: 12.5, color: "var(--fg-2)", lineHeight: 1.55 }}>
-              That was the last org on this App, so Hangar uninstalled it and discarded the stored
-              credentials. GitHub has no delete-App API, so finish here:
+              That was the last org on this App, so Hangar uninstalled it and discarded its stored
+              key. <strong>The App itself still exists on GitHub</strong> until you delete it — GitHub
+              has no delete-App API, and its name stays taken while it exists. Delete it here, or
+              keep it and reconnect later with <em>Use an existing Hangar App</em> (a new private key
+              from its settings page):
             </p>
             <a
               href={result.delete_app_url}
@@ -172,7 +176,8 @@ export function RemoveConnectionModal({
       <p style={{ margin: "0 0 16px", fontSize: 12.5, color: "var(--fg-2)", lineHeight: 1.55 }}>
         Drops this connection and its repos, findings &amp; snapshots. Audit entries are kept.
         For a GitHub App, this also uninstalls this org on GitHub; if it’s the App’s last org,
-        Hangar forgets the App and hands you a link to delete it on GitHub.
+        Hangar forgets the App’s key. The App stays on GitHub until you delete it there (Hangar
+        hands you the link) or reuse it later with “Use an existing Hangar App”.
       </p>
       <div style={{ display: "flex", justifyContent: "flex-end", gap: 8 }}>
         <button style={ghostBtn} onClick={onClose} disabled={remove.isPending}>
@@ -228,6 +233,8 @@ export function AddConnectionModal({
   const [appId, setAppId] = useState("");
   const [installationId, setInstallationId] = useState("");
   const [writable, setWritable] = useState(false);
+  // "Use an existing Hangar App" (an App on GitHub Hangar holds no key for, e.g. after a reinstall).
+  const [useExisting, setUseExisting] = useState(false);
   // The connection's browser host. For GitHub it's github.com by default (an enterprise host
   // for GHES/GHEC) and feeds the one-click "Connect with GitHub" start URL; for self-hosted
   // Gitea it's the REQUIRED instance URL. Both flow through to the connection's base_url.
@@ -348,20 +355,47 @@ export function AddConnectionModal({
           </Field>
 
           <PathQualification paths={providers.data?.connection_paths} id={pathForForm("github", host, "one-click")} />
-          <a
-            // Least privilege (spec 013): read-only unless "Writable" below is ticked.
-            href={`/api/v1/providers/github/app/new?base_url=${encodeURIComponent(
-              host.trim() || "https://github.com",
-            )}&writable=${writable ? "true" : "false"}`}
-            style={{
-              display: "flex", alignItems: "center", justifyContent: "center", gap: 9,
-              fontSize: 13, fontWeight: 600, padding: "10px 15px", borderRadius: 6,
-              border: "1px solid var(--fg)", background: "var(--fg)", color: "var(--bg)",
-              textDecoration: "none", marginTop: 2,
-            }}
-          >
-            <GitHubMark /> Connect with GitHub
-          </a>
+          {registration ? (
+            <a
+              // Hangar already holds an App for this host: straight to GitHub's install page.
+              // Least privilege (spec 013): read-only unless "Writable" below is ticked.
+              href={newAppHref(host.trim() || "https://github.com", writable)}
+              style={{
+                display: "flex", alignItems: "center", justifyContent: "center", gap: 9,
+                fontSize: 13, fontWeight: 600, padding: "10px 15px", borderRadius: 6,
+                border: "1px solid var(--fg)", background: "var(--fg)", color: "var(--bg)",
+                textDecoration: "none", marginTop: 2,
+              }}
+            >
+              <GitHubMark /> Connect with GitHub
+            </a>
+          ) : useExisting ? (
+            <ExistingAppForm
+              host={host.trim() || "https://github.com"}
+              writable={writable}
+              onCancel={() => setUseExisting(false)}
+            />
+          ) : (
+            <OneClickConnect
+              host={(host.trim() || "https://github.com").replace(/\/+$/, "")}
+              writable={writable}
+              onUseExisting={() => setUseExisting(true)}
+            >
+              <GitHubMark /> Connect with GitHub
+            </OneClickConnect>
+          )}
+          {!registration && !useExisting && (
+            <p style={{ fontSize: 11, color: "var(--muted)", margin: "7px 0 0" }}>
+              A Hangar App already on GitHub (from an earlier install)?{" "}
+              <button
+                type="button"
+                onClick={() => setUseExisting(true)}
+                style={{ background: "none", border: "none", padding: 0, color: "inherit", textDecoration: "underline", cursor: "pointer", fontSize: "inherit", fontFamily: "inherit" }}
+              >
+                Use an existing Hangar App
+              </button>
+            </p>
+          )}
           <p style={{ fontSize: 11, color: "var(--muted)", margin: "7px 0 14px" }}>
             You’ll approve which org and repos on GitHub. The App is{" "}
             <strong>{writable ? "writable — it can open fix PRs" : "read-only"}</strong>

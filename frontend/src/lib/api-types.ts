@@ -1478,6 +1478,8 @@ export interface paths {
                     base_url?: string;
                     /** @description least privilege (spec 013): read-only by default; true adds contents/pull_requests/administration write to the manifest. The connection claims a write tier only if the installation actually grants it. */
                     writable?: boolean;
+                    /** @description App name to propose; defaults to this instance's stable default (`Hangar (<host>) <suffix>`, see /preflight). GitHub still lets the operator edit it. */
+                    name?: string;
                 };
                 header?: never;
                 path?: never;
@@ -1494,6 +1496,13 @@ export interface paths {
                 };
                 /** @description Redirect to GitHub's App install page (App already provisioned for this host) */
                 303: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description `name` is empty, longer than 34 characters, or has no letter or digit */
+                400: {
                     headers: {
                         [name: string]: unknown;
                     };
@@ -1598,6 +1607,127 @@ export interface paths {
         };
         put?: never;
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/providers/github/app/preflight": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Check what one-click connect is about to do on a GitHub host, before leaving Hangar.
+         * @description Explicit operator action (the Add-connection dialog calls it when the operator chooses Connect with GitHub), never a dashboard read. Returns the App name the manifest will propose and asks GitHub anonymously (`GET /apps/{slug}`) whether an App with that name's slug — and with the pre-0.5.2 default name's slug — already exists. GitHub App names are unique across the host, so a `public_app_exists` name would be refused. A 404 is inconclusive (`no_public_app`): private Apps are hidden from anonymous reads.
+         */
+        get: {
+            parameters: {
+                query?: {
+                    base_url?: string;
+                    /** @description check this name instead of the default */
+                    name?: string;
+                };
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["AppPreflight"];
+                    };
+                };
+                /** @description `name` is not a usable App name */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/providers/github/app/existing": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Use an existing Hangar GitHub App (e.g. one an earlier install left on GitHub).
+         * @description The operator generates a new private key for the App on GitHub and submits it. Hangar mints an App JWT and reads `GET /app`, which must be the App named (by ID, Client ID, or — public Apps only — slug); reports any permission the App lacks for Hangar's checks (and for writes, when `writable`); stores the registration with the key Fernet-encrypted, exactly as the manifest flow does; and returns `install_url`, which continues the flow on GitHub's install page like reusing an already-registered App. Nothing is created on GitHub; no connection exists until the install returns.
+         */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["ExistingAppRequest"];
+                };
+            };
+            responses: {
+                /** @description Verified and stored */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ExistingAppResult"];
+                    };
+                };
+                /** @description Not a PEM private key, GitHub refused the key for that App, or the key belongs to a different App */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description A slug was given and GitHub shows no public App with it (private Apps need the App ID) */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description No usable HANGAR_SECRET_KEY, or Hangar already holds a different App for this host */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description GitHub could not be reached or answered unexpectedly */
+                502: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
         delete?: never;
         options?: never;
         head?: never;
@@ -3340,6 +3470,68 @@ export interface components {
             app_id: string;
             /** @description deep link to the App's Advanced settings — where the owner deletes it on GitHub */
             delete_app_url: string;
+        };
+        AppNameCheck: {
+            name: string;
+            /** @description the slug GitHub would derive from the name */
+            slug: string;
+            /**
+             * @description public_app_exists: GitHub will refuse this name; no_public_app: 404, inconclusive (private Apps are hidden); unchecked: GitHub could not be asked
+             * @enum {string}
+             */
+            status: "public_app_exists" | "no_public_app" | "unchecked";
+            /** @description the existing App's public page, when one was found */
+            app_url?: string | null;
+        };
+        AppPreflight: {
+            base_url: string;
+            /** @description the App name the manifest will propose (editable on GitHub's page) */
+            app_name: string;
+            name_check: components["schemas"]["AppNameCheck"];
+            /** @description the pre-0.5.2 default name `Hangar (<host>)`, checked for an App an earlier install left behind */
+            legacy_name_check?: components["schemas"]["AppNameCheck"] | null;
+            /** @description the App Hangar already holds for this host (connecting reuses it) */
+            registration?: {
+                slug: string;
+                app_id: string;
+            } | null;
+            /** @description a usable HANGAR_SECRET_KEY is set; the flow refuses to start without one */
+            can_store: boolean;
+            /** @description where the operator's own GitHub Apps are listed */
+            apps_settings_url: string;
+        };
+        ExistingAppRequest: {
+            /** @default https://github.com */
+            base_url: string;
+            /** @description the App's numeric ID, Client ID (Iv…), or slug (public Apps only) */
+            app: string;
+            /** @description write-only; a PEM private key generated for the App on GitHub. Encrypted at rest (FR-032) */
+            private_key: string;
+            /** @default false */
+            writable: boolean;
+        };
+        MissingPermission: {
+            permission: string;
+            /** @enum {string} */
+            needed: "read" | "write";
+            granted: string | null;
+            /** @description needed only for the writable tier */
+            for_writes: boolean;
+        };
+        ExistingAppResult: {
+            app_id: string;
+            slug: string;
+            name: string;
+            owner: string | null;
+            /** @description GitHub's install page carrying this flow's state — navigate here to continue */
+            install_url: string;
+            /** @description the App's settings page on GitHub */
+            settings_url: string;
+            /** @description the Setup URL the App must carry for GitHub to return to this Hangar */
+            expected_setup_url: string;
+            missing_permissions: components["schemas"]["MissingPermission"][];
+            /** @description Hangar already held this App; its stored key was replaced */
+            replaced_key: boolean;
         };
         RemoveConnectionResult: {
             /** @description the org/owner login for the removed connection, when known */

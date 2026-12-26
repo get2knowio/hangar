@@ -12,6 +12,31 @@ is the human-readable summary going forward.
 
 _Changes landing on `main` that have not yet been released._
 
+### GitHub App — recover an App that already exists on GitHub
+
+- **Use an existing Hangar App.** A GitHub App outlives Hangar's copy of it: when a database is
+  wiped or an install deleted, or the App's last connection is removed, the App stays on GitHub
+  with its name taken, and the next install could neither create another nor adopt it. The
+  Add-connection dialog now offers *Use an existing Hangar App*. You generate a new private key on
+  the App's settings page and give Hangar the App ID and the key. Hangar verifies the key against
+  `GET /app`, lists any permission the App lacks for checks or writes, stores it encrypted, and
+  continues to GitHub's install page like any reused App (`POST /api/v1/providers/github/app/existing`).
+- **Checked before you leave Hangar.** *Connect with GitHub* now shows the name of the App it will
+  ask GitHub to create, which you can change, and checks GitHub anonymously
+  (`GET /api/v1/providers/github/app/preflight`). If a public App already has that name, or the
+  name earlier versions used, Hangar says so and offers the alternatives instead of sending you
+  into a refusal. A "not found" is reported as inconclusive, because GitHub hides private Apps.
+- **A less collision-prone default name.** The proposed App name is now
+  `Hangar (<host>) <suffix>`, where the six-character suffix is stable for the instance and kept
+  within GitHub's 34-character limit. It used to be the same `Hangar (<host>)` for every install
+  on a hostname.
+- The one-click flow refuses to start without a usable `HANGAR_SECRET_KEY`. Before, GitHub would
+  create the App and Hangar would then fail to store its key, leaving the App orphaned.
+- Removing an App's last connection now says plainly that the App still exists on GitHub until
+  you delete it, and that you can reuse it later. `docs/connecting.md` and the operations runbook
+  explain both ways out (reuse or delete). A new upgrade test confirms that App registrations
+  written by 0.3.11, 0.4.0 and 0.5.0 survive the upgrade and are reused.
+
 ### Docs — 0.5.1 is the newest release
 
 - The README, SECURITY.md, the operator guide, the configuration reference, known limitations,

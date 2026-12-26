@@ -225,6 +225,18 @@ def github_app_delete_url(base_url: str | None, slug: str) -> str:
     return f"{github_web_base(base_url)}/settings/apps/{slug}/advanced"
 
 
+def github_app_settings_url(base_url: str | None, slug: str, org: str | None = None) -> str:
+    """Deep link to a GitHub App's settings (General: App ID, Setup URL, private keys).
+
+    An App owned by an organization lives under ``/organizations/<org>/settings/apps/<slug>``;
+    one owned by a user under ``/settings/apps/<slug>``. Same paths on github.com, GHEC and GHES.
+    """
+    web = github_web_base(base_url)
+    if org:
+        return f"{web}/organizations/{org}/settings/apps/{slug}"
+    return f"{web}/settings/apps/{slug}"
+
+
 # Files/config Hangar writes via PR for the writable PR-tier checks (research.md §9). Every
 # path is one this adapter's detector reads, and the content is rendered per format by
 # ``providers.remediation_content`` (spec 009, #203).

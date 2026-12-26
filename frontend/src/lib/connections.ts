@@ -25,6 +25,7 @@ export function connectNotice(params: URLSearchParams): { text: string; tone?: "
       installation_lookup_failed: "Hangar could not read the installation from GitHub",
       conversion_failed: "GitHub did not hand back the new App",
       no_registration: "no App is registered for that host — start again",
+      cannot_store: "Hangar has no usable HANGAR_SECRET_KEY, so it could not store the App's key — set one and restart; nothing was created on GitHub",
     };
     return { text: `Couldn’t connect to GitHub (${reason[error] ?? error.replace(/_/g, " ")})`, tone: "error" };
   }

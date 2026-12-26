@@ -70,6 +70,10 @@ export type Providers = JSONResponse<"/providers", "get">;
 export type ConnectionCard = NonNullable<Providers["connections"]>[number];
 export type AppRegistration = NonNullable<Providers["app_registrations"]>[number];
 export type ConnectionPath = components["schemas"]["ConnectionPath"];
+export type AppPreflight = components["schemas"]["AppPreflight"];
+export type AppNameCheck = components["schemas"]["AppNameCheck"];
+export type ExistingAppRequest = components["schemas"]["ExistingAppRequest"];
+export type ExistingAppResult = components["schemas"]["ExistingAppResult"];
 export type RemoveConnectionResult =
   paths["/providers/{connection_id}"]["delete"]["responses"][200]["content"]["application/json"];
 export type ConnectionRepos = JSONResponse<"/providers/{connection_id}/repos", "get">;
@@ -451,6 +455,28 @@ export function useRemoveConnection() {
       qc.invalidateQueries({ queryKey: ["access"] });
       qc.invalidateQueries({ queryKey: ["first-run"] });
     },
+  });
+}
+
+// What one-click connect is about to do on a GitHub host (GET /providers/github/app/preflight):
+// the App name the manifest will propose and whether GitHub already shows a public App with it.
+// An explicit operator action (asked when they choose Connect with GitHub), so a mutation.
+export function useAppPreflight() {
+  return useMutation({
+    mutationFn: ({ baseUrl, name }: { baseUrl: string; name?: string }) =>
+      get<AppPreflight>("/providers/github/app/preflight", { base_url: baseUrl, name }),
+  });
+}
+
+// Adopt a GitHub App that already exists (POST /providers/github/app/existing): Hangar verifies a
+// freshly generated private key against GET /app, stores it encrypted and returns the install URL
+// to continue on GitHub. The key is write-only; nothing secret comes back.
+export function useUseExistingApp() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: async (body: ExistingAppRequest) =>
+      (await send<ExistingAppResult>("POST", "/providers/github/app/existing", body)).data,
+    onSuccess: () => qc.invalidateQueries({ queryKey: ["providers"] }),
   });
 }
 
