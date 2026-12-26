@@ -5,8 +5,9 @@
    the operator's confirm applies it (Constitution II). Withdrawing a per-repo acceptance goes
    through the same preview → confirm. */
 
-import { useEffect } from "react";
+import { useEffect, useState } from "react";
 import { Modal } from "./Modal";
+import { useToast } from "../app/state";
 import {
   type AcceptanceImpact,
   type AcceptanceRequest,
@@ -14,7 +15,10 @@ import {
   type WithdrawRequest,
   useAcceptance,
   useAcceptancePreview,
+  useSyncConnection,
+  useSyncFleet,
 } from "../lib/api";
+import { refreshMessage } from "../lib/freshness";
 import { formatPct } from "../lib/status";
 
 export type AcceptancePlan =
@@ -57,11 +61,52 @@ function signed(n: number | null | undefined): string {
   return `${n > 0 ? "+" : ""}${n}`;
 }
 
+type RepoImpact = AcceptanceImpact["repos"][number];
+type NoChangeReason = NonNullable<RepoImpact["no_change_reason"]>;
+
+function repos(n: number): string {
+  return `${n} repo${n === 1 ? "" : "s"}`;
+}
+
+function names(rows: RepoImpact[]): string {
+  const shown = rows.slice(0, 3).map((r) => r.repo_id);
+  return rows.length > shown.length ? `${shown.join(", ")} and ${rows.length - shown.length} more` : shown.join(", ");
+}
+
+/** Why each affected repo whose figure stays put stays put — read from the structured
+    `no_change_reason`, so "no score changes" is never an unexplained no-op (Constitution VIII). */
+const NO_CHANGE_TEXT: Record<NoChangeReason, (rows: RepoImpact[], withdraw: boolean) => string> = {
+  awaiting_sync: (rows, withdraw) =>
+    `${repos(rows.length)} (${names(rows)}) ${rows.length === 1 ? "has" : "have"} no score yet: ` +
+    `${rows.length === 1 ? "its" : "their"} last snapshot was taken before this version of Hangar recorded ` +
+    `what it checks, so these checks have not been evaluated there. The score, ` +
+    `${withdraw ? "without" : "with"} them in it, appears after the next sync.`,
+  not_measured: (rows) =>
+    `${repos(rows.length)} (${names(rows)}) ${rows.length === 1 ? "has" : "have"} no score before or after, ` +
+    `for a reason unrelated to these checks.`,
+  not_counted: (rows) =>
+    `${repos(rows.length)} (${names(rows)}): the checks do not apply or are suppressed, so the score stays the same.`,
+  same_figure: (rows, withdraw) =>
+    `${repos(rows.length)} (${names(rows)}) ${withdraw ? "stop scoring" : "now score"} these checks, ` +
+    `but the percentage rounds to the same value.`,
+};
+
+const NO_CHANGE_ORDER: NoChangeReason[] = ["awaiting_sync", "same_figure", "not_counted", "not_measured"];
+
+/** Connections whose repos wait for a sync before the accepted checks show in their figure. */
+export function awaitingConnections(impact: AcceptanceImpact): string[] {
+  return [...new Set(impact.repos.filter((r) => r.no_change_reason === "awaiting_sync").map((r) => r.connection_id))];
+}
+
 function ImpactSummary({ impact, withdraw }: { impact: AcceptanceImpact; withdraw: boolean }) {
   const changed = impact.repos.filter((r) => r.score_changes);
   const shown = changed.slice(0, 8);
   const before = impact.fleet_before.compliance_pct;
   const after = impact.fleet_after.compliance_pct;
+  const unchanged = NO_CHANGE_ORDER.map((reason) => ({
+    reason,
+    rows: impact.repos.filter((r) => !r.score_changes && r.no_change_reason === reason),
+  })).filter((g) => g.rows.length > 0);
   return (
     <div data-testid="acceptance-impact" style={{ fontSize: 12, lineHeight: 1.55 }}>
       <p style={{ margin: "0 0 8px" }}>
@@ -74,19 +119,30 @@ function ImpactSummary({ impact, withdraw }: { impact: AcceptanceImpact; withdra
       </p>
       <p data-testid="acceptance-impact-counts" style={{ margin: "0 0 8px" }}>
         {impact.changed_count === 0
-          ? "No repo's score changes."
+          ? "No repo's score changes"
           : `${impact.changed_count} repo score${impact.changed_count === 1 ? "" : "s"} change`}
-        {impact.changed_count > 0 && impact.affected_count > impact.changed_count
+        {impact.affected_count > impact.changed_count
           ? ` (${impact.affected_count} gain or lose a scored check)`
           : ""}
-        {impact.changed_count > 0 ? "." : ""}
+        .
         {impact.scope !== "repo" && (
           <>
             {" "}
-            Fleet compliance {formatPct(before)} → {formatPct(after)}.
+            {before == null && after == null
+              ? "Fleet compliance is not measured, before or after."
+              : `Fleet compliance ${formatPct(before)} → ${formatPct(after)}.`}
           </>
         )}
       </p>
+      {unchanged.length > 0 && (
+        <ul data-testid="acceptance-impact-unchanged" style={{ margin: "0 0 8px", paddingLeft: 16 }}>
+          {unchanged.map((g) => (
+            <li key={g.reason} data-testid={`unchanged-${g.reason}`} style={{ fontSize: 11.5 }}>
+              {NO_CHANGE_TEXT[g.reason](g.rows, withdraw)}
+            </li>
+          ))}
+        </ul>
+      )}
       {shown.length > 0 && (
         <ul style={{ margin: "0 0 8px", paddingLeft: 16 }}>
           {shown.map((r) => (
@@ -120,6 +176,12 @@ export function AcceptanceDialog({
 }) {
   const preview = useAcceptancePreview();
   const apply = useAcceptance();
+  const syncConn = useSyncConnection();
+  const syncFleet = useSyncFleet();
+  const { show } = useToast();
+  // Set once the change is applied and some affected repos still wait on a sync: the dialog
+  // stays open to say so and offer the refresh, instead of closing on a figure that did not move.
+  const [applied, setApplied] = useState<{ awaiting: number; connections: string[] } | null>(null);
   const withdraw = plan.withdraw === true;
   const planKey = JSON.stringify(plan);
 
@@ -129,7 +191,70 @@ export function AcceptanceDialog({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [planKey]);
 
-  const confirm = () => apply.mutate(plan, { onSuccess: onClose });
+  const confirm = () =>
+    apply.mutate(plan, {
+      onSuccess: (result) => {
+        const impact = result?.impact ?? preview.data;
+        const connections = impact ? awaitingConnections(impact) : [];
+        if (withdraw || !impact || connections.length === 0) {
+          onClose();
+          return;
+        }
+        setApplied({ awaiting: impact.awaiting_sync_count, connections });
+      },
+    });
+
+  const refreshing = syncConn.isPending || syncFleet.isPending;
+  const refresh = () => {
+    if (!applied) return;
+    const done = {
+      onSuccess: (r: Parameters<typeof refreshMessage>[0]) => {
+        const m = refreshMessage(r);
+        show(m.text, m.tone);
+        onClose();
+      },
+      onError: () => show("Refresh failed — use Refresh on the Providers screen", "error"),
+    };
+    if (applied.connections.length === 1) syncConn.mutate(applied.connections[0], done);
+    else syncFleet.mutate(undefined, done);
+  };
+
+  if (applied) {
+    return (
+      <Modal onClose={onClose} label={title} width={520}>
+        <h2 style={{ margin: "0 0 10px", fontSize: 16, fontWeight: 700 }}>{title}</h2>
+        <p data-testid="acceptance-awaiting-sync" role="status" style={{ fontSize: 12, lineHeight: 1.55, margin: 0 }}>
+          Accepted. {repos(applied.awaiting)} {applied.awaiting === 1 ? "has" : "have"} no score until{" "}
+          {applied.awaiting === 1 ? "its" : "their"} next sync, because these checks have not been evaluated there
+          yet; the dashboard shows the new score once that sync lands. Refresh now, or wait for the scheduled
+          poll.
+        </p>
+        <div style={{ display: "flex", justifyContent: "flex-end", gap: 8, marginTop: 16 }}>
+          <button
+            type="button"
+            onClick={onClose}
+            style={{ ...btn, background: "transparent", color: "var(--fg-2)", border: "1px solid var(--border)" }}
+          >
+            Done
+          </button>
+          <button
+            type="button"
+            onClick={refresh}
+            disabled={refreshing}
+            style={{
+              ...btn,
+              background: "var(--fg)",
+              color: "var(--surface)",
+              border: "1px solid var(--fg)",
+              opacity: refreshing ? 0.5 : 1,
+            }}
+          >
+            {refreshing ? "Refreshing…" : "Refresh now"}
+          </button>
+        </div>
+      </Modal>
+    );
+  }
 
   return (
     <Modal onClose={onClose} label={title} width={520}>

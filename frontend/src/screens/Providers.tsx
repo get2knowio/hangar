@@ -17,10 +17,13 @@ import { useToast } from "../app/state";
 import { useAccess, useAudit, useProviders, useSyncConnection } from "../lib/api";
 import {
   CAPABILITY_LABEL,
+  HEALTH_COLOR,
   SELECTION_LABEL,
   connectNotice,
+  connectionHealth,
   credentialRejected,
   pathOf,
+  READ_ONLY_TEXT,
 } from "../lib/connections";
 import { ago, attemptTone, describeAttempt, describeCoverage, refreshMessage } from "../lib/freshness";
 
@@ -140,21 +143,40 @@ export function Providers() {
         {(data.connections ?? []).map((cn) => (
           <div key={cn.id} style={{ border: "1px solid var(--border)", borderRadius: 8, background: "var(--surface)", padding: "16px 18px" }}>
             <div style={{ display: "flex", alignItems: "center", gap: 12 }}>
-              <span style={{ width: 9, height: 9, borderRadius: "50%", background: "var(--pass)", flex: "none" }} />
-              <span className="mono" style={{ fontSize: 14, fontWeight: 700 }}>
-                {cn.label}
-              </span>
+              {(() => {
+                // The same health encoding as the topbar switcher, with its label shown — not a
+                // hardcoded green (Constitution VIII).
+                const health = connectionHealth(cn);
+                return (
+                  <span
+                    data-testid="connection-health"
+                    data-tone={health.tone}
+                    title={health.detail}
+                    style={{ display: "flex", alignItems: "center", gap: 6, flex: "none" }}
+                  >
+                    <span style={{ width: 9, height: 9, borderRadius: "50%", background: HEALTH_COLOR[health.tone] }} />
+                    <span className="mono" style={{ fontSize: 14, fontWeight: 700 }}>
+                      {cn.label}
+                    </span>
+                    <span style={{ fontSize: 11, color: "var(--muted)" }}>{health.label}</span>
+                  </span>
+                );
+              })()}
               <span style={{ fontSize: 10, fontWeight: 600, color: "var(--fg-2)", border: "1px solid var(--border)", borderRadius: 4, padding: "2px 8px" }}>
                 {cn.type}
               </span>
               <span
+                data-testid="write-access"
+                // Access is a fact, not a health signal: neutral, with what it means on hover.
+                // Yellow on this card means the connection is stale or partly synced.
+                title={cn.writes ? "Hangar can open fix PRs and change settings where the connection holds the grants" : READ_ONLY_TEXT}
                 style={{
                   fontSize: 11,
                   fontWeight: 600,
-                  color: cn.writes ? "var(--pass)" : "var(--warn)",
-                  background: cn.writes ? "var(--pass-bg)" : "var(--warn-bg)",
+                  color: "var(--fg-2)",
+                  border: "1px solid var(--border)",
                   borderRadius: 5,
-                  padding: "3px 9px",
+                  padding: "2px 9px",
                 }}
               >
                 {cn.write_label}

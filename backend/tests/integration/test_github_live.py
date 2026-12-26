@@ -147,6 +147,9 @@ async def test_etag_304_with_cached_snapshot_carries_forward_and_sends_if_none_m
         description="Fleet control plane",
         fails=["license"],
         unknowns=[],
+        # Written by this version: it recorded evaluating the body-derived checks, so a 304
+        # may carry them forward (a pre-#204 snapshot is re-read in full instead).
+        evaluated=["default_branch", "description", "license", "secret_scanning"],
     )
     result = await adapter.interrogate(conn, "hangar", previous=previous)
 
@@ -339,6 +342,9 @@ async def test_304_with_previous_refreshes_volatile_signals(respx_mock) -> None:
         description="Fleet control plane",
         fails=["license"],
         unknowns=[],
+        # Written by this version: it recorded evaluating the body-derived checks, so a 304
+        # may carry them forward (a pre-#204 snapshot is re-read in full instead).
+        evaluated=["default_branch", "description", "license", "secret_scanning"],
     )
     repo = await adapter.interrogate(conn, "hangar", previous=previous)
 
