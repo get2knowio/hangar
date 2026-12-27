@@ -124,9 +124,11 @@ function AgentAccessSwitch({ fixPrEnabled }: { fixPrEnabled: boolean }) {
           environment, not here. */}
       <p style={{ margin: "6px 0 0", color: "var(--fg-2)" }} data-testid="agent-service-token">
         {s.service_token_configured
-          ? `Service token: configured (from HANGAR_AGENT_SERVICE_TOKEN) — read-only, cannot open pull requests; suspended while agent access is off${
-              s.enabled ? "." : " (suspended now)."
-            }`
+          ? `Service token: configured (from HANGAR_AGENT_SERVICE_TOKEN) — read-only, cannot open pull requests; ${
+              s.service_token_verify
+                ? "may request verifications (fresh provider reads, HANGAR_AGENT_SERVICE_TOKEN_VERIFY)"
+                : "cannot request verifications"
+            }; suspended while agent access is off${s.enabled ? "." : " (suspended now)."}`
           : "Service token: not configured."}
       </p>
       {confirming && !s.locked && (

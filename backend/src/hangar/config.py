@@ -13,6 +13,7 @@ from __future__ import annotations
 
 import hmac
 import ipaddress
+import re
 from enum import StrEnum
 from pathlib import Path
 from urllib.parse import quote
@@ -171,6 +172,16 @@ class Settings(BaseSettings):
     agent_service_token: str | None = Field(
         default=None,
         description="read-only service token accepted on /mcp and /api/v1/agent/",
+    )
+    # Whether the service token may also call hangar_verify_fix (the ``verify`` scope). Off by
+    # default: a verification is a fresh provider read of one repository whose result is
+    # written as that repository's stored evaluation, and the service token reaches every
+    # connection, so one front end could otherwise drive provider reads across the whole fleet.
+    # Even when on, service-token verifications have their own budget on top of the per-repo
+    # bounds (services/verification.py). Without the service token set this changes nothing.
+    agent_service_token_verify: bool = Field(
+        default=False,
+        description="let HANGAR_AGENT_SERVICE_TOKEN also request verifications (provider reads)",
     )
 
     # --- webhooks (FR-033) ---
@@ -486,6 +497,18 @@ _DISTINCT_FROM_SERVICE_TOKEN = (
 )
 
 
+# The issued agent token's shape (``auth/agent_tokens.py``: ``TOKEN_PREFIX`` and ``_TOKEN_RE``),
+# repeated here because that module imports this one; a unit test asserts they stay equal.
+_ISSUED_TOKEN_PREFIX = "hgr_"
+_ISSUED_TOKEN_RE = re.compile(r"^hgr_(at_[0-9a-f]{12})_([A-Za-z0-9_-]{43})$")
+# A floor on distinct characters, not an entropy estimate: it refuses the values a person
+# types or pastes by mistake ("a" * 32, "abcd" * 8, "password" * 4 has 7) while every
+# generated value passes with a vast margin — `openssl rand -hex 32` (64 hex characters) and
+# `secrets.token_urlsafe(32)` (43 of 64 symbols) virtually always show 15+ distinct
+# characters. Real entropy cannot be measured from one sample; this catches the obvious cases.
+MIN_SERVICE_TOKEN_DISTINCT_CHARS = 10
+
+
 def service_token_problems(settings: Settings) -> list[str]:
     """Why ``HANGAR_AGENT_SERVICE_TOKEN`` is unsafe to accept (G25); empty when unset or fine.
 
@@ -499,6 +522,21 @@ def service_token_problems(settings: Settings) -> list[str]:
         problems.append(
             f"HANGAR_AGENT_SERVICE_TOKEN must be at least {MIN_SECRET_LENGTH} characters. "
             "Generate one with python -c 'import secrets; print(secrets.token_urlsafe(32))'."
+        )
+    if token.startswith(_ISSUED_TOKEN_PREFIX) or _ISSUED_TOKEN_RE.match(token):
+        # An issued agent token pasted here would outlive its own revocation and expiry (the
+        # service token is tried first and is never revoked in Hangar) and would gain every
+        # connection. The two kinds of credential must never share a shape.
+        problems.append(
+            f"HANGAR_AGENT_SERVICE_TOKEN must not be an issued agent token or start with "
+            f"'{_ISSUED_TOKEN_PREFIX}' (the issued-token prefix). Generate a new random value "
+            "instead, e.g. openssl rand -hex 32."
+        )
+    elif len(set(token)) < MIN_SERVICE_TOKEN_DISTINCT_CHARS:
+        problems.append(
+            f"HANGAR_AGENT_SERVICE_TOKEN must contain at least {MIN_SERVICE_TOKEN_DISTINCT_CHARS} "
+            "different characters: a repeated or patterned value is guessable whatever its "
+            "length. Generate a new random value, e.g. openssl rand -hex 32."
         )
     if not all("!" <= ch <= "~" for ch in token):
         # It travels as `Authorization: Bearer <token>`, and the bearer value is trimmed: a

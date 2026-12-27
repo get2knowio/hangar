@@ -295,10 +295,16 @@ inside the cooldown and a concurrent request.
   accepted only as `Authorization: Bearer` on the agent paths, in the same middleware branch
   as agent tokens (the channel switch and forward-auth's trusted-peer and identity checks
   apply unchanged), compared in constant time, redacted from logs and never returned by any
-  API (only `service_token_configured`). Its scopes MUST be exactly `findings:read` and
-  `verify` over every connection (read on each request), never `fix:pr`. Startup MUST refuse a
-  value under 32 characters, with a space/control/non-ASCII character, or equal to another
-  Hangar secret (startup gate G25). It has no expiry and is not revocable in Hangar; changing
+  API (only `service_token_configured` and `service_token_verify`). Its scopes MUST be exactly
+  `findings:read` over every connection (read on each request), plus `verify` only when
+  `HANGAR_AGENT_SERVICE_TOKEN_VERIFY=true` (default false), never `fix:pr`. Service-token
+  verifications MUST be bounded by their own budget (10 per 10 minutes) on top of the per-repo
+  bounds, and MUST start the per-repo cooldown only for the service token itself. Startup MUST
+  refuse a value under 32 characters, with a space/control/non-ASCII character, with fewer than
+  10 distinct characters, shaped like an issued agent token (`hgr_` prefix), or equal to another
+  Hangar secret (startup gate G25). Failed bearer authentication on the agent paths MUST be
+  bounded per peer address (30 per minute, then 429 with `Retry-After` before any token is
+  checked); successful requests MUST NOT count. It has no expiry and is not revocable in Hangar; changing
   the variable and restarting replaces it.
 - **FR-005**: Revocation and expiry MUST take effect on the next request.
 - **FR-006**: Hangar MUST enforce scope on every agent call: missing scope → 403

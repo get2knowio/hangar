@@ -10,8 +10,12 @@ remediation overlay. A Hangar-recorded fix, a "mark merged", an open PR or a pas
 can never yield ``verified_pass`` here — only a fresh provider read that evaluated the check.
 
 Bounds (Constitution VI): one verification in flight per ``(connection, repo)``; a 60 s
-cooldown after each one finishes; a 60 s read timeout; no automatic retry; a verification left
-pending for 180 s (e.g. the process restarted) is reported as failed.
+cooldown after each one finishes; at most :data:`MAX_CONCURRENT_VERIFICATIONS` in flight across
+the whole instance, whoever asks; a 60 s read timeout; no automatic retry; a verification left
+pending for 180 s (e.g. the process restarted) is reported as failed. The service token
+(``HANGAR_AGENT_SERVICE_TOKEN``, which reaches every connection) also has its own budget,
+:data:`SERVICE_TOKEN_VERIFY_BUDGET` per :data:`SERVICE_TOKEN_VERIFY_WINDOW_SECONDS`, and its
+verifications cool a repository down only for itself (see :func:`request_verification`).
 
 This module deliberately does not edit ``services/sync.py`` (spec 006 owns it); it composes
 the adapter's ``interrogate`` with the existing ``SyncService._upsert_repo``.
@@ -25,7 +29,7 @@ import secrets
 from datetime import UTC, datetime, timedelta
 
 import structlog
-from sqlalchemy import select
+from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from hangar.agent_contract import (
@@ -39,7 +43,7 @@ from hangar.agent_contract import (
     VerifyOutcome,
     VerifyStatus,
 )
-from hangar.auth.agent_tokens import AgentPrincipal, agent_http_error
+from hangar.auth.agent_tokens import SERVICE_TOKEN_ID, AgentPrincipal, agent_http_error
 from hangar.domain.models import Determination, ProviderConnection, Repo, UnknownReason
 from hangar.domain.policy import determination, enabled_checks
 from hangar.persistence import repositories as repo_store
@@ -53,6 +57,17 @@ COOLDOWN_SECONDS = 60
 READ_TIMEOUT_SECONDS = 60.0
 PENDING_TIMEOUT_SECONDS = 180
 POLL_AFTER_SECONDS = 5
+# Instance-wide: provider reads in flight at once, across every principal and repository. A
+# verification is interactive (an agent checking its own fix), so a handful is plenty; it
+# bounds what any number of tokens can make Hangar ask a provider for at the same time.
+MAX_CONCURRENT_VERIFICATIONS = 4
+# The service token's own budget, on top of the per-repo bounds: it reaches every connection,
+# so without one a single front end could walk the fleet re-reading one repository after
+# another. Ten per ten minutes is one a minute on average — enough for people checking their
+# fixes through a front end, far too few to sweep a fleet. Durable (counted from the stored
+# rows), so a restart does not refill it.
+SERVICE_TOKEN_VERIFY_BUDGET = 10
+SERVICE_TOKEN_VERIFY_WINDOW_SECONDS = 600
 
 # Why an expected revision could not be confirmed (issue #222). A revision is confirmed only
 # when the fresh read itself reports the default-branch head commit it evaluated.
@@ -133,6 +148,61 @@ async def _expire_if_stuck(session: AsyncSession, row: AgentVerificationRow) -> 
 _COOLDOWN_EXEMPT = frozenset({"abandoned", "credential_unavailable", "repo_gone"})
 
 
+async def _check_instance_bounds(session: AsyncSession, principal: AgentPrincipal) -> None:
+    """Refuse (429) past the instance-wide concurrency cap or the service token's budget."""
+    now = _now()
+    in_flight = (
+        await session.execute(
+            select(func.count())
+            .select_from(AgentVerificationRow)
+            .where(
+                AgentVerificationRow.status == VerifyStatus.pending.value,
+                AgentVerificationRow.requested_at
+                > now - timedelta(seconds=PENDING_TIMEOUT_SECONDS),
+            )
+        )
+    ).scalar_one()
+    if in_flight >= MAX_CONCURRENT_VERIFICATIONS:
+        raise agent_http_error(
+            429,
+            AgentErrorCode.rate_limited,
+            f"Hangar already has {MAX_CONCURRENT_VERIFICATIONS} verifications in flight; it "
+            "bounds how many provider reads run at once.",
+            f"Wait {POLL_AFTER_SECONDS} seconds and try again.",
+            retry_after_seconds=POLL_AFTER_SECONDS,
+        )
+    if principal.token_id != SERVICE_TOKEN_ID:
+        return
+    window_start = now - timedelta(seconds=SERVICE_TOKEN_VERIFY_WINDOW_SECONDS)
+    used = (
+        await session.execute(
+            select(AgentVerificationRow.requested_at, AgentVerificationRow.error_code)
+            .where(
+                AgentVerificationRow.token_id == SERVICE_TOKEN_ID,
+                AgentVerificationRow.requested_at > window_start,
+            )
+            .order_by(AgentVerificationRow.requested_at)
+        )
+    ).all()
+    # Failures that never reached the provider cost nothing and do not count.
+    counted = [_aware(at) or now for at, code in used if code not in _COOLDOWN_EXEMPT]
+    if len(counted) >= SERVICE_TOKEN_VERIFY_BUDGET:
+        oldest = counted[-SERVICE_TOKEN_VERIFY_BUDGET]
+        wait = max(
+            1,
+            int(SERVICE_TOKEN_VERIFY_WINDOW_SECONDS - (now - oldest).total_seconds()) + 1,
+        )
+        raise agent_http_error(
+            429,
+            AgentErrorCode.rate_limited,
+            f"The service token may request {SERVICE_TOKEN_VERIFY_BUDGET} verifications per "
+            f"{SERVICE_TOKEN_VERIFY_WINDOW_SECONDS // 60} minutes across all repositories, and "
+            "has used them.",
+            f"Reuse earlier results or wait {wait} seconds.",
+            retry_after_seconds=wait,
+        )
+
+
 async def request_verification(
     session: AsyncSession,
     principal: AgentPrincipal,
@@ -164,7 +234,7 @@ async def request_verification(
                         AgentVerificationRow.repo_id == repo_id,
                     )
                     .order_by(AgentVerificationRow.requested_at.desc())
-                    .limit(5)
+                    .limit(10)
                 )
             )
             .scalars()
@@ -182,8 +252,18 @@ async def request_verification(
                     verification_id=prior.id if prior.token_id == principal.token_id else None,
                     retry_after_seconds=POLL_AFTER_SECONDS,
                 )
+        # The per-repo cooldown. A verification by an issued token cools the repository down
+        # for everyone, as it always has; one by the service token cools it down only for the
+        # service token. So the shared front end can neither keep every repository in cooldown
+        # (blocking the agents the operator issued tokens to) nor read one repository more than
+        # once a minute itself — at most one extra read a minute, and its own budget caps those.
+        # The in-flight check above stays shared: one read of a repository at a time, whoever.
         done = [
-            r for r in recent if r.completed_at is not None and r.error_code not in _COOLDOWN_EXEMPT
+            r
+            for r in recent
+            if r.completed_at is not None
+            and r.error_code not in _COOLDOWN_EXEMPT
+            and (r.token_id == principal.token_id or r.token_id != SERVICE_TOKEN_ID)
         ]
         if done:
             last = max(done, key=lambda r: _aware(r.completed_at) or _now())
@@ -199,6 +279,8 @@ async def request_verification(
                     retry_after_seconds=wait,
                     verification_id=last.id if last.token_id == principal.token_id else None,
                 )
+
+        await _check_instance_bounds(session, principal)
 
         before = {
             cid: {

@@ -36,6 +36,7 @@ from hangar.auth.agent_tokens import (
     INVALID_TOKEN_ACTION,
     AgentPrincipal,
     agent_error_response,
+    auth_failure_limiter,
     authenticate,
     bearer_token,
     is_agent_path,
@@ -174,6 +175,20 @@ class ForwardAuthMiddleware(BaseHTTPMiddleware):
         refused = self._refuse_untrusted_agent_route(request)
         if refused is not None:
             return refused
+        # A peer that has used its failed-authentication budget is answered 429 before any token
+        # is looked at (and before a database read), so guessing a token is bounded per address.
+        # Successful requests never count toward it.
+        peer = request.client.host if request.client else "unknown"
+        wait = auth_failure_limiter.blocked(peer)
+        if wait is not None:
+            log.warning("agent.auth_failures_throttled", path=request.url.path, peer=peer)
+            return agent_error_response(
+                429,
+                AgentErrorCode.rate_limited,
+                "Too many requests from this address failed authentication.",
+                f"Wait {wait} seconds, then call Hangar again with a current agent token.",
+                retry_after_seconds=wait,
+            )
         # One short session for the rest of the admission decision; it is closed before the
         # request runs.
         async with get_sessionmaker()() as session:
@@ -250,6 +265,7 @@ class ForwardAuthMiddleware(BaseHTTPMiddleware):
         token = bearer_token(request.headers.get("Authorization"))
         principal, reason = await authenticate(session, token, settings)
         if principal is None:
+            auth_failure_limiter.record(request.client.host if request.client else "unknown")
             log.warning("agent.token_rejected", path=path, reason=reason)
             return agent_error_response(
                 401,

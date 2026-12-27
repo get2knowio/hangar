@@ -20,14 +20,29 @@ _Changes landing on `main` that have not yet been released._
   same access check (forward-auth still requires the trusted proxy), and only while agent access
   is on — switching agent access off (or locking it off) refuses it with the same
   `agent_access_disabled` answer.
-- It is **read-only**: `findings:read` and `verify` over every connection, and never `fix:pr`,
-  even with `HANGAR_AGENT_FIX_PR=true`. It works on no other route, so it cannot issue or revoke
-  tokens or switch agent access. Calls are attributed to `agent:service-token`.
+- It is **read-only** — meaning it cannot change anything on a provider: `findings:read` over
+  every connection, and never `fix:pr`, even with `HANGAR_AGENT_FIX_PR=true`. It works on no
+  other route, so it cannot issue or revoke tokens or switch agent access. Calls are attributed
+  to `agent:service-token`. Hangar's own `hangar-fix` client does not use it (it accepts only
+  issued `hgr_at_…` tokens).
+- **Verify is opt-in** with `HANGAR_AGENT_SERVICE_TOKEN_VERIFY=true` (off by default). A
+  verification is not passive: it makes a fresh provider read of one repository and writes the
+  result as that repository's stored evaluation. When allowed, the service token may start at
+  most 10 verifications per 10 minutes across all repositories, and its verifications start the
+  per-repository 60 s cooldown only for itself, so it cannot hold issued tokens' verifications
+  back. Instance-wide, at most 4 verifications (any token) now run at once.
 - Hangar refuses to start if the value is shorter than 32 characters, contains a space, control
-  or non-ASCII character, or equals another Hangar secret. It is compared in constant time,
-  redacted from logs and never displayed. Rotate it by changing the variable and restarting.
-- Providers → Agent access shows "Service token: configured … / not configured"; the
-  agent-access API gains `service_token_configured`, the access posture an
+  or non-ASCII character, has fewer than 10 different characters, starts with `hgr_` or has the
+  shape of an issued agent token, or equals another Hangar secret; the message says to generate
+  a new random value (`openssl rand -hex 32`). It is compared in constant time, redacted from
+  logs and never displayed. Rotate it by changing the variable and restarting.
+- Failed bearer authentication on `/mcp` and `/api/v1/agent/` is now limited per client address:
+  after 30 failures in a minute that address gets 429 with `Retry-After` on those paths for the
+  rest of the minute, before any token is checked. Successful requests never count; other routes
+  are unaffected. This applies to issued agent tokens too.
+- Providers → Agent access shows "Service token: configured … / not configured" and whether it
+  may request verifications; the agent-access API gains `service_token_configured` and
+  `service_token_verify`, the access posture an
   `agent-service-token` warning while it is accepted, and `whoami`'s `expires_at` is `null` for
   the service token (it has no expiry). The posture contract now also lists the existing
   `agent-access-invalid` warning code.

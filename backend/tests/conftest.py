@@ -83,6 +83,7 @@ def _env(monkeypatch, tmp_path) -> Iterator[None]:
         "HANGAR_AGENT_FIX_PR_PER_REPO_HOURLY",
         # The service token is opt-in; a developer's own value must never reach a test.
         "HANGAR_AGENT_SERVICE_TOKEN",
+        "HANGAR_AGENT_SERVICE_TOKEN_VERIFY",
     ):
         monkeypatch.delenv(name, raising=False)
     # Clear any inherited Postgres selection so the per-test SQLite URL above wins —
@@ -93,7 +94,12 @@ def _env(monkeypatch, tmp_path) -> Iterator[None]:
 
     set_settings(Settings())
     _run_sync(reset_engine())
+    # Process-local failed-authentication budget (keyed per peer): every test starts empty.
+    from hangar.auth.agent_tokens import auth_failure_limiter
+
+    auth_failure_limiter.reset()
     yield
+    auth_failure_limiter.reset()
     _run_sync(reset_engine())
 
 

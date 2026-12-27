@@ -152,6 +152,31 @@ REFUSE = [
         lambda: _dis(agent_service_token="w" * 40, webhook_secret="w" * 40),
         "must differ from HANGAR_WEBHOOK_SECRET",
     ),
+    # Review of PR #308: an issued agent token pasted as the service token would outlive its
+    # own revocation (the service token is tried first) and gain every connection.
+    (
+        "G25 service token is an issued agent token",
+        lambda: _dis(
+            agent_service_token="hgr_at_0123456789ab_" + "Zq3_-x9LmP2rT8vW" * 2 + "k" * 11
+        ),
+        "must not be an issued agent token.*openssl rand -hex 32",
+    ),
+    (
+        "G25 service token with the issued-token prefix",
+        lambda: _dis(agent_service_token="hgr_" + "Zq3x9LmP2rT8vWa1" * 2),
+        "start with 'hgr_'",
+    ),
+    # Low entropy: long enough, but guessable whatever its length.
+    (
+        "G25 service token of one repeated character",
+        lambda: _dis(agent_service_token="a" * 40),
+        "at least 10 different characters.*openssl rand -hex 32",
+    ),
+    (
+        "G25 service token of a repeated short pattern",
+        lambda: _dis(agent_service_token="password" * 5),
+        "at least 10 different characters",
+    ),
 ]
 
 
@@ -172,6 +197,38 @@ def test_a_strong_distinct_service_token_starts_and_empty_means_unset() -> None:
     validate_startup(_dis(agent_service_token="A1b2-C3d4_" * 4))
     assert _dis(agent_service_token="").agent_service_token is None
     validate_startup(_dis(agent_service_token=""))
+
+
+def test_generated_service_tokens_clear_the_distinct_character_floor() -> None:
+    # The floor must never refuse what the docs tell operators to generate.
+    import secrets
+
+    for _ in range(200):
+        validate_startup(_dis(agent_service_token=secrets.token_hex(32)))
+        validate_startup(_dis(agent_service_token=secrets.token_urlsafe(32)))
+
+
+def test_the_issued_token_shape_in_config_matches_agent_tokens() -> None:
+    # config.py repeats the issued-token shape (agent_tokens imports config); keep them equal.
+    from hangar import config
+    from hangar.auth import agent_tokens
+
+    assert config._ISSUED_TOKEN_PREFIX == agent_tokens.TOKEN_PREFIX
+    assert config._ISSUED_TOKEN_RE.pattern == agent_tokens._TOKEN_RE.pattern
+    _, plaintext, _ = agent_tokens.new_token()
+    with pytest.raises(StartupError, match="must not be an issued agent token"):
+        validate_startup(_dis(agent_service_token=plaintext))
+
+
+def test_service_token_verify_is_off_by_default_and_strict(monkeypatch) -> None:
+    from pydantic import ValidationError
+
+    assert _dis().agent_service_token_verify is False
+    monkeypatch.setenv("HANGAR_AGENT_SERVICE_TOKEN_VERIFY", "true")
+    assert Settings().agent_service_token_verify is True
+    monkeypatch.setenv("HANGAR_AGENT_SERVICE_TOKEN_VERIFY", "perhaps")
+    with pytest.raises(ValidationError):
+        Settings()
 
 
 def test_refusal_lists_every_problem_at_once() -> None:

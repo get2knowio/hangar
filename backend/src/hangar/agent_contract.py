@@ -198,6 +198,11 @@ class AgentAccessSetting(BaseModel):
         "one read-only service token (never fix:pr) while the channel is on; its value is never "
         "shown"
     )
+    service_token_verify: bool = Field(
+        description="the service token may also request verifications (fresh provider reads that "
+        "rewrite the repository's stored evaluation): HANGAR_AGENT_SERVICE_TOKEN is set and "
+        "HANGAR_AGENT_SERVICE_TOKEN_VERIFY=true"
+    )
 
 
 class AgentAccessUpdate(BaseModel):
