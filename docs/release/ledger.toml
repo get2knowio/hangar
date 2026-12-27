@@ -3028,18 +3028,23 @@ class = "mocked"
 [[claim]]
 id = "AGENT-TOKEN-BOUNDARY"
 title = "Agent tokens pass the same fail-closed access boundary and can be revoked"
-claim = "The agent channel is off unless HANGAR_AGENT_ACCESS=true; agent tokens are scoped to connections and scopes, stored only as SHA-256 digests, accepted only from the Authorization header at the exact path /mcp and under /api/v1/agent/, inside the same branch of the spec-003 middleware (forward-auth still requires the trusted proxy; a session cookie or forwarded identity never opens either path), bound to the issuing access mode and issuer, rate-limited per token across both paths, and stop working on revocation or expiry."
+claim = "The agent channel is off unless an operator switches it on in Hangar (audited, resolved on every agent request, so switching it off refuses existing tokens at once and suspends them without deleting them) or, with nothing switched, HANGAR_AGENT_ACCESS=true; HANGAR_AGENT_ACCESS_LOCKED=true makes the variable final and refuses the switch; agent tokens are scoped to connections and scopes, stored only as SHA-256 digests, accepted only from the Authorization header at the exact path /mcp and under /api/v1/agent/, inside the same branch of the spec-003 middleware (forward-auth still requires the trusted proxy; a session cookie or forwarded identity never opens either path), bound to the issuing access mode and issuer, rate-limited per token across both paths, and stop working on revocation or expiry."
 source = "spec 008 FR-013..FR-018, SC-002; spec 016 FR-002..FR-004, FR-008, FR-009, SC-002"
 journey = "An operator issues a token to an agent, then revokes it; an attacker with a leaked token or a direct connection tries to use it."
 owner = "@pofallon"
 role = "security"
-implementation = ["backend/src/hangar/auth/agent_tokens.py", "backend/src/hangar/auth/forward_auth.py", "backend/src/hangar/api/agent_tokens.py", "frontend/src/components/AgentAccess.tsx"]
+implementation = ["backend/src/hangar/auth/agent_tokens.py", "backend/src/hangar/auth/forward_auth.py", "backend/src/hangar/api/agent_tokens.py", "backend/src/hangar/services/agent_access.py", "frontend/src/components/AgentAccess.tsx"]
 missing_proof = "A packaged run behind a real forward-auth proxy routing /mcp and /api/v1/agent/ past SSO, and in OIDC mode, with the owner's review of the token design (#221, #243)."
 status = "unverified"
 follow_up = ["#221", "#243"]
 
 [[claim.tests]]
 path = "backend/tests/integration/test_agent_tokens.py"
+names = []
+class = "mocked"
+
+[[claim.tests]]
+path = "backend/tests/integration/test_agent_access_switch.py"
 names = []
 class = "mocked"
 

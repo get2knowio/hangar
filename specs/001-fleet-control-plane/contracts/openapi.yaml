@@ -1057,8 +1057,8 @@ paths:
       tags: [agent-access]
       summary: >
         Agent tokens (spec 008), for the operator UI. Lists every token with its scope,
-        expiry and whether it is active now; never a token value. Also reports whether the
-        opt-in agent channel (HANGAR_AGENT_ACCESS) is enabled.
+        expiry and whether it is active now (or suspended while agent access is off); never a
+        token value. Also reports whether the opt-in agent channel is on right now.
       responses:
         "200":
           description: Tokens, newest first
@@ -1083,8 +1083,43 @@ paths:
           content:
             application/json:
               schema: { $ref: "#/components/schemas/IssuedToken" }
-        "409": { description: The agent channel is disabled (HANGAR_AGENT_ACCESS is not true) }
+        "409": { description: "Agent access is off (switched off in Hangar, or HANGAR_AGENT_ACCESS false with nothing switched in Hangar)" }
         "422": { description: Unknown connection, or a repository outside the listed connections }
+
+  /access/agent-access:
+    get:
+      tags: [agent-access]
+      summary: >
+        Whether the opt-in agent channel (MCP at /mcp, and /api/v1/agent/) is on right now, and
+        where that comes from: a switch made in Hangar (with when and by whom), or
+        HANGAR_AGENT_ACCESS when nothing has been switched in Hangar or the host operator
+        locked it (HANGAR_AGENT_ACCESS_LOCKED).
+      responses:
+        "200":
+          description: The agent channel's effective state
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/AgentAccessSetting" }
+    put:
+      tags: [agent-access]
+      summary: >
+        Switch the agent channel on or off from inside Hangar. Same boundary as token
+        management (an agent token is never accepted here). Takes effect on the next agent
+        request without a restart; switching it off refuses every agent token (tokens are
+        suspended, not deleted). A real change writes one audit entry; asking for the state
+        already in effect changes nothing.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/AgentAccessUpdate" }
+      responses:
+        "200":
+          description: The agent channel's state after the switch
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/AgentAccessSetting" }
+        "409": { description: "The host operator locked agent access (HANGAR_AGENT_ACCESS_LOCKED=true)" }
 
   /access/agent-tokens/{token_id}:
     delete:
@@ -2241,6 +2276,58 @@ components:
         message: { type: string }
     # ---- spec 008 agent surface: generated from hangar.agent_contract (kept in sync by
     # ---- backend/tests/unit/test_agent_contract_sync.py; do not hand-edit)
+    AgentAccessSetting:
+      description: 'The agent channel''s switch: its effective state and where that state
+        comes from.'
+      properties:
+        enabled:
+          description: whether /mcp and /api/v1/agent/ accept agent tokens now
+          type: boolean
+        source:
+          $ref: '#/components/schemas/AgentAccessSource'
+        environment_default:
+          description: the value of HANGAR_AGENT_ACCESS
+          type: boolean
+        locked:
+          description: 'HANGAR_AGENT_ACCESS_LOCKED is set: the environment value is final
+            and the switch cannot be changed in Hangar'
+          type: boolean
+        updated_at:
+          anyOf:
+          - format: date-time
+            type: string
+          - type: 'null'
+          default: null
+          description: when it was last switched in Hangar (null unless source is hangar)
+        updated_by:
+          anyOf:
+          - type: string
+          - type: 'null'
+          default: null
+          description: who last switched it in Hangar (null unless source is hangar)
+        mcp_path:
+          description: the MCP endpoint's path on this Hangar instance
+          type: string
+      required:
+      - enabled
+      - source
+      - environment_default
+      - locked
+      - mcp_path
+      type: object
+    AgentAccessSource:
+      description: Where the agent channel's on/off state comes from right now.
+      enum:
+      - hangar
+      - environment
+      type: string
+    AgentAccessUpdate:
+      properties:
+        enabled:
+          type: boolean
+      required:
+      - enabled
+      type: object
     AgentError:
       description: 'The ``detail`` of every agent-facing error: what happened and what to do next.'
       properties:
@@ -2423,6 +2510,11 @@ components:
           - type: 'null'
           default: null
         active:
+          type: boolean
+        suspended:
+          default: false
+          description: would be honoured, but agent access is off; it works again when
+            the channel is switched back on (revoke it to end it for good)
           type: boolean
       required:
       - id

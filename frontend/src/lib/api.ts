@@ -639,3 +639,26 @@ export function useRevokeAgentToken() {
     onSuccess: () => qc.invalidateQueries({ queryKey: ["agent-tokens"] }),
   });
 }
+
+// The agent channel's on/off switch. The server resolves it on every agent request, so the
+// state shown here is the one /mcp enforces; switching it also changes which tokens are
+// active (suspended while off), the access posture's warnings and the audit log.
+export type AgentAccessSetting = components["schemas"]["AgentAccessSetting"];
+
+export const useAgentAccess = () =>
+  useQuery({ queryKey: ["agent-access"], queryFn: () => get<AgentAccessSetting>("/access/agent-access") });
+
+export function useSwitchAgentAccess() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: async (enabled: boolean) =>
+      (await send<AgentAccessSetting>("PUT", "/access/agent-access", { enabled })).data,
+    onSuccess: (data) => {
+      qc.setQueryData(["agent-access"], data);
+      qc.invalidateQueries({ queryKey: ["agent-access"] });
+      qc.invalidateQueries({ queryKey: ["agent-tokens"] });
+      qc.invalidateQueries({ queryKey: ["audit"] });
+      qc.invalidateQueries({ queryKey: ["access"] });
+    },
+  });
+}

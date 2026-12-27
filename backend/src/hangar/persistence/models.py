@@ -10,6 +10,7 @@ every access path resolves by that pair — never by name alone (Constitution I)
 from __future__ import annotations
 
 from datetime import datetime
+from typing import Any
 
 from sqlalchemy import (
     JSON,
@@ -530,3 +531,20 @@ class AgentFixRequestRow(Base):
     branch: Mapped[str | None] = mapped_column(String(255), nullable=True)
     audit_id: Mapped[int | None] = mapped_column(Integer, nullable=True)
     detail: Mapped[str | None] = mapped_column(String(256), nullable=True)
+
+
+class InstallSettingRow(Base):
+    """One install-level setting an operator changed from inside Hangar.
+
+    Keyed by a fixed setting name (today only ``agent_access_enabled``). A row exists only once
+    someone has made a choice in the UI; until then the setting follows its environment
+    variable, so an upgraded install behaves exactly as before. Who changed it and when are
+    kept here for the screen; the audit log keeps the full history.
+    """
+
+    __tablename__ = "install_settings"
+
+    key: Mapped[str] = mapped_column(String(64), primary_key=True)
+    value: Mapped[Any] = mapped_column(JSON)
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    updated_by: Mapped[str] = mapped_column(String(128))

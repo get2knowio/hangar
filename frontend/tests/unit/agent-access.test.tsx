@@ -4,16 +4,26 @@
 import { act, fireEvent, render, screen } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-import type { AgentTokenList, ConnectionCard } from "../../src/lib/api";
+import type { AgentAccessSetting, AgentTokenList, ConnectionCard } from "../../src/lib/api";
 
 const issueMutate = vi.hoisted(() => vi.fn());
 const revokeMutate = vi.hoisted(() => vi.fn());
+const switchMutate = vi.hoisted(() => vi.fn());
 const tokens = vi.hoisted(() => ({ current: undefined as unknown }));
+const setting = vi.hoisted(() => ({ current: undefined as unknown }));
+const switchError = vi.hoisted(() => ({ current: null as Error | null }));
 
 vi.mock("../../src/lib/api", () => ({
   useAgentTokens: () => ({ data: tokens.current, isError: false }),
+  useAgentAccess: () => ({ data: setting.current, isError: false }),
   useIssueAgentToken: () => ({ mutate: issueMutate, isPending: false, isError: false }),
   useRevokeAgentToken: () => ({ mutate: revokeMutate, isPending: false, isError: false }),
+  useSwitchAgentAccess: () => ({
+    mutate: switchMutate,
+    isPending: false,
+    isError: switchError.current !== null,
+    error: switchError.current,
+  }),
 }));
 
 import { AgentAccess } from "../../src/components/AgentAccess";
@@ -44,8 +54,22 @@ function list(over: Partial<AgentTokenList> = {}): AgentTokenList {
         revoked_at: null,
         last_used_at: null,
         active: true,
+        suspended: false,
       },
     ],
+    ...over,
+  };
+}
+
+function access(over: Partial<AgentAccessSetting> = {}): AgentAccessSetting {
+  return {
+    enabled: true,
+    source: "environment",
+    environment_default: true,
+    locked: false,
+    updated_at: null,
+    updated_by: null,
+    mcp_path: "/mcp",
     ...over,
   };
 }
@@ -53,13 +77,21 @@ function list(over: Partial<AgentTokenList> = {}): AgentTokenList {
 beforeEach(() => {
   issueMutate.mockReset();
   revokeMutate.mockReset();
+  switchMutate.mockReset();
+  switchError.current = null;
+  setting.current = access();
 });
 
 describe("AgentAccess", () => {
   it("explains how to enable the channel when it is off and offers no issue form", () => {
     tokens.current = list({ agent_access_enabled: false, tokens: [] });
+    setting.current = access({ enabled: false, environment_default: false });
     render(<AgentAccess connections={connections} />);
-    expect(screen.getByText(/HANGAR_AGENT_ACCESS=true/)).toBeTruthy();
+    expect(screen.getByTestId("issue-disabled").textContent).toMatch(/no token can be issued/);
+    expect(screen.getByTestId("issue-disabled").textContent).toMatch(/Turn it on above/);
+    expect(screen.getByTestId("agent-access-source").textContent).toBe(
+      "From HANGAR_AGENT_ACCESS=false (not switched in Hangar yet).",
+    );
     expect(screen.queryByRole("button", { name: "Issue token" })).toBeNull();
   });
 
@@ -161,5 +193,104 @@ describe("AgentAccess", () => {
     expect(screen.getByText("revoked")).toBeTruthy();
     expect(screen.getByText("expired")).toBeTruthy();
     expect(screen.getAllByRole("button", { name: "Revoke" })).toHaveLength(1);
+  });
+});
+
+describe("AgentAccess switch", () => {
+  it("turns agent access on only after a confirmation that says what it allows", () => {
+    tokens.current = list({ agent_access_enabled: false, tokens: [] });
+    setting.current = access({ enabled: false, environment_default: false });
+    render(<AgentAccess connections={connections} />);
+    const sw = screen.getByRole("switch", { name: "Agent access (MCP)" }) as HTMLInputElement;
+    expect(sw.checked).toBe(false);
+    expect(screen.getByTestId("agent-access-endpoint").textContent).toContain(
+      `${window.location.origin}/mcp`,
+    );
+    fireEvent.click(sw);
+    expect(switchMutate).not.toHaveBeenCalled();
+    const dialog = screen.getByRole("dialog", { name: "Turn on agent access" });
+    const text = dialog.textContent ?? "";
+    expect(text).toContain(`${window.location.origin}/mcp`);
+    expect(text).toMatch(/findings, fix plans and verification results/);
+    expect(text).toMatch(/cannot open pull requests/);
+    expect(text).toMatch(/scoped, expire and can be revoked/);
+    fireEvent.click(screen.getByRole("button", { name: "Turn on" }));
+    expect(switchMutate).toHaveBeenCalledWith(true, expect.anything());
+  });
+
+  it("says fix pull requests are possible when the instance allows them", () => {
+    tokens.current = list({ agent_access_enabled: false, agent_fix_pr_enabled: true, tokens: [] });
+    setting.current = access({ enabled: false, environment_default: false });
+    render(<AgentAccess connections={connections} />);
+    fireEvent.click(screen.getByRole("switch", { name: "Agent access (MCP)" }));
+    const text = screen.getByRole("dialog").textContent ?? "";
+    expect(text).toMatch(/fix:pr scope may open the exact fix PR/);
+    expect(text).not.toMatch(/cannot open pull requests/);
+  });
+
+  it("can be cancelled without switching anything", () => {
+    tokens.current = list();
+    render(<AgentAccess connections={connections} />);
+    fireEvent.click(screen.getByRole("switch", { name: "Agent access (MCP)" }));
+    fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
+    expect(screen.queryByRole("dialog")).toBeNull();
+    expect(switchMutate).not.toHaveBeenCalled();
+  });
+
+  it("turning off warns that tokens are suspended, not deleted, and lists them as suspended", () => {
+    tokens.current = list();
+    setting.current = access({
+      source: "hangar",
+      updated_at: "2026-12-20T10:00:00Z",
+      updated_by: "paul",
+    });
+    const { rerender } = render(<AgentAccess connections={connections} />);
+    expect(screen.getByTestId("agent-access-source").textContent).toBe(
+      "Turned on in Hangar on 2026-12-20 by paul.",
+    );
+    fireEvent.click(screen.getByRole("switch", { name: "Agent access (MCP)" }));
+    expect(screen.getByRole("dialog", { name: "Turn off agent access" }).textContent).toMatch(
+      /suspended, not deleted/,
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Turn off" }));
+    expect(switchMutate).toHaveBeenCalledWith(false, expect.anything());
+
+    // The server's answer: off, the token suspended (not active), issuance closed.
+    const base = list().tokens[0];
+    tokens.current = list({
+      agent_access_enabled: false,
+      tokens: [{ ...base, active: false, suspended: true }],
+    });
+    setting.current = access({
+      enabled: false,
+      source: "hangar",
+      updated_at: "2026-12-21T10:00:00Z",
+      updated_by: "paul",
+    });
+    rerender(<AgentAccess connections={connections} />);
+    expect(screen.getByText("suspended")).toBeTruthy();
+    expect(screen.getByTestId("issue-disabled").textContent).toMatch(/tokens below are suspended/);
+    expect(screen.queryByRole("button", { name: "Issue token" })).toBeNull();
+    expect(screen.getByRole("button", { name: "Revoke" })).toBeTruthy(); // still revocable
+  });
+
+  it("shows a lock by the host operator and offers no switch", () => {
+    tokens.current = list({ agent_access_enabled: false, tokens: [] });
+    setting.current = access({ enabled: false, environment_default: false, locked: true });
+    render(<AgentAccess connections={connections} />);
+    const sw = screen.getByRole("switch", { name: "Agent access (MCP)" }) as HTMLInputElement;
+    expect(sw.disabled).toBe(true);
+    expect(screen.getByTestId("agent-access-source").textContent).toMatch(
+      /Locked by the host operator \(HANGAR_AGENT_ACCESS_LOCKED\)/,
+    );
+    fireEvent.click(sw);
+    expect(screen.queryByRole("dialog")).toBeNull();
+  });
+
+  it("surfaces a refused switch as an error", () => {
+    tokens.current = list();
+    switchError.current = new Error("The host operator locked agent access");
+    render(<AgentAccess connections={connections} />);
+    expect(screen.getByRole("alert").textContent).toMatch(/locked agent access/);
   });
 });

@@ -122,15 +122,28 @@ class Settings(BaseSettings):
     )
 
     # --- agent access (spec 008) ---
-    # Opt-in MCP agent channel. Off by default: while false every /mcp and /api/v1/agent/
+    # Opt-in MCP agent channel. Off by default: while off every /mcp and /api/v1/agent/
     # request is refused and no agent token can be issued. Turning it on opens only the exact
     # MCP endpoint /mcp (spec 016) and the /api/v1/agent/ prefix, and only to operator-issued,
     # scoped, expiring, revocable tokens that still pass this instance's access mode
     # (forward-auth keeps its trusted-proxy requirement). It weakens no existing gate. See
     # docs/agent-mcp.md.
+    #
+    # This is the install's DEFAULT: an operator admitted to Hangar can switch the channel on
+    # or off on the Providers screen, and that stored choice then wins over this variable
+    # (services/agent_access.py), read on every agent request.
     agent_access: bool = Field(
         default=False,
-        description="enable the opt-in MCP agent channel (/mcp and /api/v1/agent/)",
+        description="default for the opt-in MCP agent channel (/mcp and /api/v1/agent/) "
+        "until it is switched in Hangar",
+    )
+    # Host-operator lock. When true, HANGAR_AGENT_ACCESS is final: a choice stored in Hangar is
+    # ignored and the switch on the Providers screen is refused. Set it with
+    # HANGAR_AGENT_ACCESS=false to forbid the agent channel on this host. It can only take
+    # control away from the UI, never open anything. See docs/configuration.md.
+    agent_access_locked: bool = Field(
+        default=False,
+        description="make HANGAR_AGENT_ACCESS final; refuse switching agent access in Hangar",
     )
     # Spec 012: agent fix PRs (``hangar_open_fix_pr``). Off by default. When false no
     # ``fix:pr`` token can be issued, no plan id is issued, and every fix-PR call is refused —

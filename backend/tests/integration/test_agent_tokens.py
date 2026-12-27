@@ -41,12 +41,13 @@ def test_agent_channel_is_disabled_by_default(client) -> None:
     r = client.get(WHOAMI, headers=bearer("hgr_at_000000000000_" + "a" * 43))
     assert r.status_code == 403
     assert r.json()["detail"]["code"] == "agent_access_disabled"
-    assert "HANGAR_AGENT_ACCESS" in r.json()["detail"]["action"]
+    # The agent is pointed at the operator's switch (Providers → Agent access), not a restart.
+    assert "Providers → Agent access" in r.json()["detail"]["action"]
     r = client.post(
         "/api/v1/access/agent-tokens", json={"name": "x", "connection_ids": ["gh-main"]}
     )
     assert r.status_code == 409
-    assert "HANGAR_AGENT_ACCESS" in r.json()["detail"]
+    assert "Turn agent access on" in r.json()["detail"]
     listing = client.get("/api/v1/access/agent-tokens").json()
     assert listing["agent_access_enabled"] is False
 

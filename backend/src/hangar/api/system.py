@@ -72,9 +72,11 @@ async def access_posture(
     state and encryption-key status, and never the value of any secret.
     """
     from hangar.auth.posture import build_posture
+    from hangar.services import agent_access
     from hangar.services.connections import credential_counts
 
-    return build_posture(settings, await credential_counts(session))
+    agent = await agent_access.resolve(session, settings)
+    return build_posture(settings, await credential_counts(session), agent)
 
 
 @router.get("/first-run")

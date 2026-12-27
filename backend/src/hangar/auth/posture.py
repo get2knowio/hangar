@@ -9,9 +9,13 @@ ignored, key status, counts — and never the value of any secret.
 from __future__ import annotations
 
 import ipaddress
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
+from hangar.agent_contract import AgentAccessSource
 from hangar.config import AccessMode, Settings
+
+if TYPE_CHECKING:
+    from hangar.services.agent_access import AgentAccessState
 
 # Settings that restrict or configure a mode, keyed by the mode that enforces them. A
 # setting configured while a *different* mode is active is ignored — and must be visible as
@@ -67,9 +71,15 @@ def _broad_cidrs(settings: Settings) -> list[str]:
 
 
 def warnings_for(
-    settings: Settings, credentials: dict[str, int] | None = None
+    settings: Settings,
+    credentials: dict[str, int] | None = None,
+    agent: AgentAccessState | None = None,
 ) -> list[dict[str, str]]:
-    """Structured warnings ``{code, message}`` for the current configuration."""
+    """Structured warnings ``{code, message}`` for the current configuration.
+
+    ``agent`` is the agent channel's effective state (``services/agent_access.py``), which lives
+    partly in the database; without it (the pre-migration startup gate) the agent warnings are
+    left out here and logged by the lifespan once the state can be read."""
     from hangar.persistence.crypto import KeyStatus, classify_key
 
     mode = settings.access_mode
@@ -134,28 +144,8 @@ def warnings_for(
                 "HANGAR_OIDC_REDIRECT_URL is unset — the redirect URI is derived from request "
                 "headers. Set it to the external https:// callback URL behind a proxy.",
             )
-    if settings.agent_access:
-        add(
-            "agent-access",
-            "HANGAR_AGENT_ACCESS=true: /mcp and /api/v1/agent/ accept operator-issued agent "
-            "tokens (read-only scopes, expiring, revocable). Revoke unused tokens on the "
-            "Providers screen; unset the variable to close the channel."
-            + (
-                " The proxy must route /mcp and /api/v1/agent/ to Hangar without SSO and must "
-                "strip the identity header on those routes; the agent token is the credential "
-                "there (docs/agent-mcp.md)."
-                if mode is AccessMode.forward_auth
-                else ""
-            ),
-        )
-    if settings.agent_access and settings.agent_fix_pr:
-        add(
-            "agent-fix-pr",
-            "HANGAR_AGENT_FIX_PR=true: agent tokens with the fix:pr scope can open fix pull "
-            "requests (never a push, merge or settings change) for the repositories they name, "
-            "bound to the change Hangar previewed. Unset it to refuse every agent write at once "
-            "(docs/agent-mcp.md).",
-        )
+    if agent is not None:
+        out.extend(agent_warnings(settings, agent))
     key = classify_key(settings.secret_key)
     if key is KeyStatus.derived:
         add(
@@ -192,11 +182,56 @@ def warnings_for(
     return out
 
 
+def agent_warnings(settings: Settings, agent: AgentAccessState) -> list[dict[str, str]]:
+    """The agent channel's warnings, when it is on (its state may come from Hangar or env)."""
+    if not agent.enabled:
+        return []
+    out: list[dict[str, str]] = []
+    if agent.source is AgentAccessSource.hangar:
+        origin = f"Agent access was turned on in Hangar by {agent.updated_by}"
+        close = "turn it off on the Providers screen to close the channel"
+    else:
+        origin = "HANGAR_AGENT_ACCESS=true"
+        close = (
+            "unset the variable to close the channel"
+            if agent.locked
+            else "turn it off on the Providers screen (or unset the variable) to close the channel"
+        )
+    out.append(
+        {
+            "code": "agent-access",
+            "message": f"{origin}: /mcp and /api/v1/agent/ accept operator-issued agent tokens "
+            "(scoped, expiring, revocable). Revoke unused tokens on the Providers screen; "
+            f"{close}."
+            + (
+                " The proxy must route /mcp and /api/v1/agent/ to Hangar without SSO and must "
+                "strip the identity header on those routes; the agent token is the credential "
+                "there (docs/agent-mcp.md)."
+                if settings.access_mode is AccessMode.forward_auth
+                else ""
+            ),
+        }
+    )
+    if settings.agent_fix_pr:
+        out.append(
+            {
+                "code": "agent-fix-pr",
+                "message": "HANGAR_AGENT_FIX_PR=true: agent tokens with the fix:pr scope can open "
+                "fix pull requests (never a push, merge or settings change) for the repositories "
+                "they name, bound to the change Hangar previewed. Unset it to refuse every agent "
+                "write at once (docs/agent-mcp.md).",
+            }
+        )
+    return out
+
+
 def startup_warnings(settings: Settings) -> list[str]:
     return [w["message"] for w in warnings_for(settings)]
 
 
-def build_posture(settings: Settings, credentials: dict[str, int]) -> dict[str, Any]:
+def build_posture(
+    settings: Settings, credentials: dict[str, int], agent: AgentAccessState | None = None
+) -> dict[str, Any]:
     """The access posture document (contracts/access-posture.md). Contains no secret."""
     from hangar.persistence.crypto import KeyStatus, classify_key
 
@@ -252,5 +287,5 @@ def build_posture(settings: Settings, credentials: dict[str, int]) -> dict[str, 
         },
         "credentials": credentials,
         "ignored": ignored_settings(settings),
-        "warnings": warnings_for(settings, credentials),
+        "warnings": warnings_for(settings, credentials, agent),
     }

@@ -2,15 +2,24 @@
 
    The token value is shown exactly once, right after issuing; Hangar stores only its digest
    and can never show it again. Everything here goes through the same access boundary as the
-   rest of the UI. The channel itself is opt-in (HANGAR_AGENT_ACCESS=true on the server).
+   rest of the UI. The channel itself is opt-in: an operator switches it on or off here (with
+   a confirmation, audited), HANGAR_AGENT_ACCESS is only the default until someone does, and a
+   host operator can lock it with HANGAR_AGENT_ACCESS_LOCKED. While it is off no token can be
+   issued and existing tokens are suspended (not deleted).
    Spec 012: the fix:pr scope (agent fix pull requests) is offered only while the server allows
    it (HANGAR_AGENT_FIX_PR=true), for one connection and an explicit repository list, and with
    a shorter maximum expiry — the server enforces the same rules. */
 
 import { useState } from "react";
 
-import type { AgentTokenInfo, ConnectionCard, IssuedAgentToken } from "../lib/api";
-import { useAgentTokens, useIssueAgentToken, useRevokeAgentToken } from "../lib/api";
+import type { AgentAccessSetting, AgentTokenInfo, ConnectionCard, IssuedAgentToken } from "../lib/api";
+import {
+  useAgentAccess,
+  useAgentTokens,
+  useIssueAgentToken,
+  useRevokeAgentToken,
+  useSwitchAgentAccess,
+} from "../lib/api";
 
 const label: React.CSSProperties = {
   fontSize: 11,
@@ -42,7 +51,106 @@ const button: React.CSSProperties = {
 function tokenState(t: AgentTokenInfo, now: number): string {
   if (t.revoked_at) return "revoked";
   if (Date.parse(t.expires_at) <= now) return "expired";
+  if (t.suspended) return "suspended";
   return t.active ? "active" : "inactive";
+}
+
+/* Where the switch's state comes from, in words (structured fields only — never parsed). */
+function sourceText(s: AgentAccessSetting): string {
+  if (s.locked) {
+    return `Locked by the host operator (HANGAR_AGENT_ACCESS_LOCKED): HANGAR_AGENT_ACCESS=${String(
+      s.environment_default,
+    )} decides and it cannot be changed here.`;
+  }
+  if (s.source === "hangar" && s.updated_at) {
+    return `Turned ${s.enabled ? "on" : "off"} in Hangar on ${s.updated_at.slice(0, 10)} by ${
+      s.updated_by ?? "unknown"
+    }.`;
+  }
+  return `From HANGAR_AGENT_ACCESS=${String(s.environment_default)} (not switched in Hangar yet).`;
+}
+
+function AgentAccessSwitch({ fixPrEnabled }: { fixPrEnabled: boolean }) {
+  const setting = useAgentAccess();
+  const toggle = useSwitchAgentAccess();
+  const [confirming, setConfirming] = useState(false);
+  const s = setting.data;
+  if (setting.isError) {
+    return (
+      <p role="alert" style={{ margin: "0 0 12px", color: "var(--warn)" }}>
+        Couldn’t load the agent access setting.
+      </p>
+    );
+  }
+  if (!s) return null;
+  const endpoint = `${window.location.origin}${s.mcp_path}`;
+  const next = !s.enabled;
+  return (
+    <div style={{ marginBottom: 14, paddingBottom: 12, borderBottom: "1px solid var(--border-2)" }}>
+      <div style={{ display: "flex", gap: 12, alignItems: "center", flexWrap: "wrap" }}>
+        <label style={{ display: "flex", gap: 8, alignItems: "center", fontWeight: 600 }}>
+          <input
+            type="checkbox"
+            role="switch"
+            aria-label="Agent access (MCP)"
+            checked={s.enabled}
+            disabled={s.locked || toggle.isPending}
+            onChange={() => setConfirming(true)}
+          />
+          Agent access (MCP) is {s.enabled ? "on" : "off"}
+        </label>
+        <span style={{ color: "var(--fg-2)" }} data-testid="agent-access-source">
+          {sourceText(s)}
+        </span>
+      </div>
+      <p style={{ margin: "6px 0 0", color: "var(--fg-2)" }} data-testid="agent-access-endpoint">
+        MCP endpoint: <code className="mono">{endpoint}</code>
+        {s.enabled ? "" : " (refuses every request while agent access is off)"}
+      </p>
+      {confirming && !s.locked && (
+        <div
+          role="dialog"
+          aria-label={next ? "Turn on agent access" : "Turn off agent access"}
+          style={{ marginTop: 10, padding: 10, border: "1px solid var(--border-2)", borderRadius: 6 }}
+        >
+          {next ? (
+            <p style={{ margin: "0 0 8px" }}>
+              Turning agent access on lets a coding agent that holds a token you issue call Hangar at{" "}
+              <code className="mono">{endpoint}</code> (and <code className="mono">/api/v1/agent/</code>).
+              With a token it can read findings, fix plans and verification results for the connections
+              you choose, and — with “verify” — ask for a bounded re-read of a repository.{" "}
+              {fixPrEnabled
+                ? "Fix pull requests are allowed on this instance (HANGAR_AGENT_FIX_PR), so a token you give the fix:pr scope may open the exact fix PR Hangar previewed — never a push, merge or settings change."
+                : "It cannot open pull requests or change anything."}{" "}
+              Tokens are scoped, expire and can be revoked; nothing is issued until you issue one.
+            </p>
+          ) : (
+            <p style={{ margin: "0 0 8px" }}>
+              Turning agent access off refuses every agent request at once, on{" "}
+              <code className="mono">{endpoint}</code> and <code className="mono">/api/v1/agent/</code>.
+              Existing tokens are suspended, not deleted: they work again if agent access is turned back
+              on. Revoke a token to end it for good.
+            </p>
+          )}
+          <button
+            style={{ ...button, color: next ? "var(--accent)" : "var(--warn)" }}
+            disabled={toggle.isPending}
+            onClick={() => toggle.mutate(next, { onSettled: () => setConfirming(false) })}
+          >
+            {next ? "Turn on" : "Turn off"}
+          </button>{" "}
+          <button style={button} onClick={() => setConfirming(false)}>
+            Cancel
+          </button>
+        </div>
+      )}
+      {toggle.isError && (
+        <p role="alert" style={{ color: "var(--warn)", margin: "8px 0 0" }}>
+          {toggle.error.message}
+        </p>
+      )}
+    </div>
+  );
 }
 
 export function AgentAccess({ connections }: { connections: ConnectionCard[] }) {
@@ -84,11 +192,15 @@ export function AgentAccess({ connections }: { connections: ConnectionCard[] }) 
     <section aria-label="Agent access">
       <div style={label}>Agent access — MCP tokens</div>
       <div style={box}>
+        <AgentAccessSwitch fixPrEnabled={data.agent_fix_pr_enabled ?? false} />
         {!data.agent_access_enabled ? (
-          <p style={{ margin: 0, color: "var(--fg-2)" }}>
-            The agent channel is off. Set <code className="mono">HANGAR_AGENT_ACCESS=true</code> and
-            restart Hangar to let a coding agent read findings over MCP (at{" "}
-            <code className="mono">/mcp</code>) with a scoped token. See docs/agent-mcp.md.
+          <p style={{ margin: 0, color: "var(--fg-2)" }} data-testid="issue-disabled">
+            Agent access is off, so no token can be issued
+            {data.tokens.some((t) => t.suspended)
+              ? " and the tokens below are suspended (not deleted; they work again when it is turned back on)"
+              : ""}
+            . Turn it on above to let a coding agent read findings over MCP with a scoped token. See
+            docs/agent-mcp.md.
           </p>
         ) : (
           <>

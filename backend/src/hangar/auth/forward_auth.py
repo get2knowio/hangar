@@ -22,6 +22,7 @@ import ipaddress
 import time
 
 import structlog
+from sqlalchemy.ext.asyncio import AsyncSession
 from starlette.middleware.base import (
     BaseHTTPMiddleware,
     RequestResponseEndpoint,
@@ -33,6 +34,7 @@ from starlette.types import ASGIApp
 from hangar.agent_contract import AgentErrorCode
 from hangar.auth.agent_tokens import (
     INVALID_TOKEN_ACTION,
+    AgentPrincipal,
     agent_error_response,
     authenticate,
     bearer_token,
@@ -148,24 +150,58 @@ class ForwardAuthMiddleware(BaseHTTPMiddleware):
     ) -> Response:
         """Admit an agent request only with a valid token, under the active mode's rules.
 
-        - The channel is opt-in (``HANGAR_AGENT_ACCESS``); off ⇒ refused.
+        - The channel is opt-in; off ⇒ refused. Whether it is on is resolved from the database
+          on THIS request (``services/agent_access.py``: the switch on the Providers screen,
+          else ``HANGAR_AGENT_ACCESS``), so switching it off refuses the next call without a
+          restart — existing tokens are suspended, not deleted.
         - forward-auth: the peer must be the trusted proxy, exactly as for any UI request; an
           identity header, when the proxy sends one, must be the allowed operator.
         - oidc / disabled: no session or header is consulted on this prefix — the token is the
           credential, and it is bound to the mode and issuer it was created under.
         An operator session or identity header without a token is never enough here.
         """
+        from hangar.persistence.db import get_sessionmaker
+
+        # One short session for the whole admission decision; it is closed before the
+        # request runs.
+        async with get_sessionmaker()() as session:
+            admitted = await self._admit_agent(request, session)
+        if isinstance(admitted, Response):
+            return admitted
+        principal = admitted
+        settings = self.settings
+        mode = settings.access_mode
+        wait = limiter.check(principal.token_id)
+        if wait is not None:
+            return agent_error_response(
+                429,
+                AgentErrorCode.rate_limited,
+                "This agent token exceeded its request budget.",
+                f"Wait {wait} seconds before calling Hangar again.",
+                retry_after_seconds=wait,
+            )
+        request.state.agent = principal
+        request.state.actor = f"agent:{principal.token_id}"
+        request.state.access_mode = mode.value if mode else None
+        return await call_next(request)
+
+    async def _admit_agent(
+        self, request: Request, session: AsyncSession
+    ) -> AgentPrincipal | Response:
+        """The admission checks of :meth:`_dispatch_agent`, in order; a refusal or the agent."""
+        from hangar.services import agent_access
+
         settings = self.settings
         path = request.url.path
-        if not settings.agent_access:
+        state = await agent_access.resolve(session, settings)
+        if not state.enabled:
             return agent_error_response(
                 403,
                 AgentErrorCode.agent_access_disabled,
                 "The agent channel is disabled on this Hangar instance.",
-                "Ask the operator to set HANGAR_AGENT_ACCESS=true and restart Hangar.",
+                state.how_to_enable(),
             )
-        mode = settings.access_mode
-        if mode is AccessMode.forward_auth:
+        if settings.access_mode is AccessMode.forward_auth:
             if not _peer_trusted(request, settings):
                 log.warning(
                     "agent.untrusted_peer",
@@ -188,11 +224,8 @@ class ForwardAuthMiddleware(BaseHTTPMiddleware):
                     "Use the operator's proxy route for the agent channel.",
                 )
 
-        from hangar.persistence.db import get_sessionmaker
-
         token = bearer_token(request.headers.get("Authorization"))
-        async with get_sessionmaker()() as session:
-            principal, reason = await authenticate(session, token, settings)
+        principal, reason = await authenticate(session, token, settings)
         if principal is None:
             log.warning("agent.token_rejected", path=path, reason=reason)
             return agent_error_response(
@@ -201,19 +234,7 @@ class ForwardAuthMiddleware(BaseHTTPMiddleware):
                 "The agent token is missing, invalid, expired or revoked.",
                 INVALID_TOKEN_ACTION,
             )
-        wait = limiter.check(principal.token_id)
-        if wait is not None:
-            return agent_error_response(
-                429,
-                AgentErrorCode.rate_limited,
-                "This agent token exceeded its request budget.",
-                f"Wait {wait} seconds before calling Hangar again.",
-                retry_after_seconds=wait,
-            )
-        request.state.agent = principal
-        request.state.actor = f"agent:{principal.token_id}"
-        request.state.access_mode = mode.value if mode else None
-        return await call_next(request)
+        return principal
 
 
 def current_actor(request: Request) -> str:
