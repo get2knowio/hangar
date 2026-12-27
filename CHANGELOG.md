@@ -12,6 +12,26 @@ is the human-readable summary going forward.
 
 _Changes landing on `main` that have not yet been released._
 
+### Added — a read-only service token for an MCP front end
+
+- New **`HANGAR_AGENT_SERVICE_TOKEN`** (unset by default): one long-lived bearer secret that an
+  MCP front end or other trusted service can use to reach `/mcp` (and `/api/v1/agent/`) without
+  an operator-issued token per user. It is accepted exactly where agent tokens are, through the
+  same access check (forward-auth still requires the trusted proxy), and only while agent access
+  is on — switching agent access off (or locking it off) refuses it with the same
+  `agent_access_disabled` answer.
+- It is **read-only**: `findings:read` and `verify` over every connection, and never `fix:pr`,
+  even with `HANGAR_AGENT_FIX_PR=true`. It works on no other route, so it cannot issue or revoke
+  tokens or switch agent access. Calls are attributed to `agent:service-token`.
+- Hangar refuses to start if the value is shorter than 32 characters, contains a space, control
+  or non-ASCII character, or equals another Hangar secret. It is compared in constant time,
+  redacted from logs and never displayed. Rotate it by changing the variable and restarting.
+- Providers → Agent access shows "Service token: configured … / not configured"; the
+  agent-access API gains `service_token_configured`, the access posture an
+  `agent-service-token` warning while it is accepted, and `whoami`'s `expires_at` is `null` for
+  the service token (it has no expiry). The posture contract now also lists the existing
+  `agent-access-invalid` warning code.
+
 ### Fixed — the connection menu closes when you click elsewhere
 
 - The topbar connection switcher's menu now closes on a click anywhere outside it, or on

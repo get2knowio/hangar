@@ -17,6 +17,13 @@ weaker door into Hangar. So a token is:
   (spec 016), and only after the same middleware applies forward-auth's trusted-peer check (see
   ``auth/forward_auth.py``).
 
+One more credential is accepted on the same paths, through the same :func:`authenticate`: the
+**service token** (``HANGAR_AGENT_SERVICE_TOKEN``), a single long-lived secret the host operator
+sets for an MCP front end or other trusted service. It is compared in constant time, holds
+exactly :data:`SERVICE_TOKEN_SCOPES` (the read scopes, never ``fix:pr``) across every connection,
+and is governed by the same channel switch and forward-auth proxy checks as an agent token. It is
+not issued, listed or revoked in Hangar: rotating it means changing the variable and restarting.
+
 This module holds no FastAPI routes; the middleware calls :func:`authenticate`.
 """
 
@@ -57,6 +64,18 @@ RATE_LIMIT_REQUESTS = 120
 RATE_LIMIT_WINDOW_SECONDS = 60
 _LAST_USED_GRANULARITY = timedelta(seconds=60)
 
+# The service token's principal (``HANGAR_AGENT_SERVICE_TOKEN``). Its id never collides with an
+# issued token's (``at_`` + 12 hex), so verifications, rate budgets and audit actors
+# (``agent:service-token``) stay its own.
+SERVICE_TOKEN_ID = "service-token"
+SERVICE_TOKEN_NAME = "Service token (HANGAR_AGENT_SERVICE_TOKEN)"
+SERVICE_TOKEN_ISSUER = "host operator (HANGAR_AGENT_SERVICE_TOKEN)"
+# Exactly the read scopes an issued token can hold. Never ``fix:pr``, whatever
+# HANGAR_AGENT_FIX_PR says: the service token cannot open a pull request.
+SERVICE_TOKEN_SCOPES: frozenset[AgentScope] = frozenset(
+    {AgentScope.findings_read, AgentScope.verify}
+)
+
 
 def is_agent_path(path: str) -> bool:
     """Whether ``path`` belongs to the agent channel, where a token is required and accepted."""
@@ -84,7 +103,9 @@ class AgentPrincipal:
     scopes: frozenset[AgentScope]
     connection_ids: tuple[str, ...]
     repos: frozenset[tuple[str, str]] | None
-    expires_at: datetime
+    # ``None`` only for the service token, which has no expiry (it ends when the host operator
+    # changes or unsets HANGAR_AGENT_SERVICE_TOKEN and restarts).
+    expires_at: datetime | None
     issued_by: str
 
     def has(self, scope: AgentScope) -> bool:
@@ -204,11 +225,16 @@ async def authenticate(
 
     The reason is for the server log only; the client always gets one generic 401 so the
     response is not an oracle for which check failed.
+
+    The configured service token is tried first, in constant time; anything else goes through
+    the issued-token checks below, so a bearer that matches neither is refused exactly as before.
     """
     from hangar.persistence.models import AgentTokenRow
 
     if not token:
         return None, "missing"
+    if is_service_token(token, settings):
+        return await _service_principal(session), "ok"
     m = _TOKEN_RE.match(token)
     if m is None:
         return None, "malformed"
@@ -250,6 +276,37 @@ async def authenticate(
 
 
 _SCOPE_VALUES = frozenset(s.value for s in AgentScope)
+
+
+def is_service_token(token: str, settings: Settings) -> bool:
+    """Whether ``token`` is the configured service token (constant-time; False when unset)."""
+    configured = settings.agent_service_token
+    if not configured:
+        return False
+    # Bytes, not str: compare_digest refuses non-ASCII str, and a presented header may hold any.
+    return hmac.compare_digest(token.encode(), configured.encode())
+
+
+async def _service_principal(session: AsyncSession) -> AgentPrincipal:
+    """The service token's principal: read scopes over every connection that exists NOW.
+
+    The connection list is read on every request, so a connection added or removed in Hangar is
+    in or out of the service token's view on the next call; repositories are not narrowed.
+    """
+    from sqlalchemy import select
+
+    from hangar.persistence.models import ConnectionRow
+
+    ids = (await session.execute(select(ConnectionRow.id).order_by(ConnectionRow.id))).scalars()
+    return AgentPrincipal(
+        token_id=SERVICE_TOKEN_ID,
+        token_name=SERVICE_TOKEN_NAME,
+        scopes=SERVICE_TOKEN_SCOPES,
+        connection_ids=tuple(ids),
+        repos=None,
+        expires_at=None,
+        issued_by=SERVICE_TOKEN_ISSUER,
+    )
 
 
 def _aware(dt: datetime) -> datetime:

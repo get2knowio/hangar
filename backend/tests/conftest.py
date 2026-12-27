@@ -81,6 +81,8 @@ def _env(monkeypatch, tmp_path) -> Iterator[None]:
         "HANGAR_AGENT_FIX_PR",
         "HANGAR_AGENT_FIX_PR_PER_TOKEN_DAILY",
         "HANGAR_AGENT_FIX_PR_PER_REPO_HOURLY",
+        # The service token is opt-in; a developer's own value must never reach a test.
+        "HANGAR_AGENT_SERVICE_TOKEN",
     ):
         monkeypatch.delenv(name, raising=False)
     # Clear any inherited Postgres selection so the per-test SQLite URL above wins —

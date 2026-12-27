@@ -28,6 +28,7 @@ Refuse = raise `StartupError` (process exits non-zero). Warn = returned warning 
 | G22 | `HANGAR_SECRET_KEY_PREVIOUS` set, `HANGAR_SECRET_KEY` unset | refuse |
 | G23 | any configured restriction the mode ignores | start + `ignored-setting` warning per variable |
 | G24 | Postgres host without password | refuse (unchanged) |
+| G25 | `HANGAR_AGENT_SERVICE_TOKEN` set (non-empty) and < 32 chars, containing a space / control / non-ASCII character, or equal to `HANGAR_SECRET_KEY`, `HANGAR_SECRET_KEY_PREVIOUS`, `HANGAR_SESSION_SECRET`, `HANGAR_TRUSTED_PROXY_SECRET`, `HANGAR_OIDC_CLIENT_SECRET`, `HANGAR_WEBHOOK_SECRET` or `HANGAR_POSTGRES_PASSWORD` | refuse (any mode; the message names variables, never the value) |
 
 The launcher (`python -m hangar`) binds exactly `HANGAR_HOST:HANGAR_PORT`, so G8/G9 evaluate the
 real bind.

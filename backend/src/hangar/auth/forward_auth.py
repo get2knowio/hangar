@@ -161,6 +161,11 @@ class ForwardAuthMiddleware(BaseHTTPMiddleware):
         - oidc / disabled: no session or header is consulted on this prefix — the token is the
           credential, and it is bound to the mode and issuer it was created under.
         An operator session or identity header without a token is never enough here.
+
+        The service token (``HANGAR_AGENT_SERVICE_TOKEN``) takes exactly this path too: the same
+        proxy checks, the same channel switch, the same ``authenticate`` call (which tries it
+        first, in constant time), the same rate limit (keyed ``service-token``) and the actor
+        ``agent:service-token``. It is never consulted outside the agent paths.
         """
         from hangar.persistence.db import get_sessionmaker
 

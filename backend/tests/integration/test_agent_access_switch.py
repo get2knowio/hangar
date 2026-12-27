@@ -89,6 +89,7 @@ def test_with_nothing_switched_the_environment_variable_decides(monkeypatch) -> 
             "updated_at": None,
             "updated_by": None,
             "mcp_path": "/mcp",
+            "service_token_configured": False,
         }
         assert c.get(TOKENS).json()["agent_access_enabled"] is False
         assert run(_stored()) is None

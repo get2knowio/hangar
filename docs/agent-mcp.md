@@ -76,8 +76,8 @@ The agent channel is exactly two places, and nothing else accepts an agent token
 
 | Path | What | Credential |
 |---|---|---|
-| `/mcp` (exact path) | the MCP endpoint agents connect to | agent token (`Authorization: Bearer`) |
-| `/api/v1/agent/` (prefix) | the same data as typed REST (OpenAPI); used by tooling and tests | agent token (`Authorization: Bearer`) |
+| `/mcp` (exact path) | the MCP endpoint agents connect to | agent token, or the [service token](#service-token-for-an-mcp-front-end) (`Authorization: Bearer`) |
+| `/api/v1/agent/` (prefix) | the same data as typed REST (OpenAPI); used by tooling and tests | agent token, or the service token (`Authorization: Bearer`) |
 
 Both pass through the same access middleware as the UI, in the same branch: the channel must be
 enabled, forward-auth's trusted proxy is still required, and the token is checked on every
@@ -213,6 +213,58 @@ working when any of these happens:
 - their issuer is no longer allowed: removed from `HANGAR_FORWARD_AUTH_ALLOWED_USER`, or no
   longer admitted by the OIDC allowlist.
 
+## Service token for an MCP front end
+
+An agent token is per agent: an operator issues it, it expires, and it names its connections.
+Some deployments put a single MCP front end or other trusted service in front of Hangar — a
+gateway that already decides who may call which MCP server — and want it to reach `/mcp` with one
+bearer secret. For that, the host operator can set **one** long-lived, read-only service token:
+
+```bash
+HANGAR_AGENT_SERVICE_TOKEN="$(python -c 'import secrets; print(secrets.token_urlsafe(32))')"   # deploy/.env, then restart
+```
+
+The front end sends it as `Authorization: Bearer <token>` to `https://<your-hangar>/mcp` (or
+`/api/v1/agent/`). Hangar does not know or care which front end that is; who may reach the
+front end, and through which route, is that front end's own business.
+
+| | Agent token | Service token |
+|---|---|---|
+| Who creates it | an operator, on Providers → Agent access | the host operator, in the environment |
+| Where it is accepted | `/mcp` and `/api/v1/agent/` only | the same, and nothing else |
+| Agent access switched off, or locked off | refused, 403 `agent_access_disabled` (suspended) | the same |
+| forward-auth | must arrive through the trusted proxy (`HANGAR_TRUSTED_PROXY_CIDR` / `X-Hangar-Proxy-Secret`); a forwarded identity other than the allowed operator is refused (`untrusted_peer` / `identity_mismatch`) | the same rules, in the same check, before the token is looked at |
+| oidc / disabled | the bearer token is the credential; session cookies are ignored | the same |
+| Scopes | `findings:read`, optionally `verify`, optionally `fix:pr` | exactly `findings:read` and `verify` — **never `fix:pr`**, even with `HANGAR_AGENT_FIX_PR=true` |
+| Connections | the ones named when issued (optionally named repositories) | every connection in Hangar, read on each request (one added later is visible on the next call) |
+| Expiry, revocation | expires (≤ 90 days); revocable on the Providers screen; dies with an access-mode change or its issuer leaving the allowlist | none in Hangar: it lasts until the variable is changed or unset and Hangar restarted |
+| Shown to the operator | listed, value shown once at issue | only "configured / not configured" on Providers → Agent access (`service_token_configured` in `GET /api/v1/access/agent-access`); never the value |
+| Rate limit | 120 requests per minute per token | 120 requests per minute for the service token as a whole |
+| Audit / logs | actor `agent:<token id>` | actor `agent:service-token`; `whoami` answers `token_id: "service-token"`, `expires_at: null` |
+
+What it can never do: open a pull request, change anything in Hangar, or reach any route other
+than the two agent paths — so it cannot issue or revoke tokens, read the token list, or switch
+agent access (those routes are behind the operator boundary, where a bearer token is not a
+credential at all). A bearer that is neither the service token nor a valid agent token gets the
+usual 401 `invalid_token`.
+
+**Strength and handling.** Hangar refuses to start if the value is shorter than 32 characters,
+contains a space, control or non-ASCII character (it travels in an HTTP header), or equals
+`HANGAR_SECRET_KEY`, `HANGAR_SECRET_KEY_PREVIOUS`, `HANGAR_SESSION_SECRET`,
+`HANGAR_TRUSTED_PROXY_SECRET`, `HANGAR_OIDC_CLIENT_SECRET`, `HANGAR_WEBHOOK_SECRET` or
+`HANGAR_POSTGRES_PASSWORD`; the refusal names the variables, never the value. An empty value
+means unset. It is compared in constant time and redacted from every log line. While it is set
+and agent access is on, the access posture carries an `agent-service-token` warning.
+
+**Rotation.** Put the new value in the environment, restart Hangar, then update the front end:
+from the restart on, only the new value is accepted (there is no overlap window). To stop
+accepting it, unset the variable and restart, or switch agent access off for an immediate stop
+that also suspends every agent token.
+
+**Behind forward-auth**, route the front end's calls to `/mcp` exactly as the agent routes are
+described [above](#enable-it): past SSO, through the trusted proxy (or with
+`X-Hangar-Proxy-Secret`), with the identity header stripped.
+
 ## How verification stays honest
 
 - A recorded remediation, an open PR, or a "Mark merged" click is **not** a pass.
@@ -275,6 +327,11 @@ working when any of these happens:
 
 ## Threat model (summary)
 
+- **The service token is the one exception to "issued, scoped, expiring".** It is set by the
+  host operator, holds only the read scopes over every connection, never `fix:pr`, and is
+  governed by the same switch and proxy checks; see
+  [Service token for an MCP front end](#service-token-for-an-mcp-front-end). Treat it like
+  any other host secret: whoever holds it can read every connection's findings over MCP.
 - **The token is a bearer credential.** It is 256 bits of randomness with a recognisable
   `hgr_at_` prefix, so secret scanners can find a leaked one. Hangar stores only its SHA-256
   digest and compares in constant time. It accepts the token only at `/mcp` and under

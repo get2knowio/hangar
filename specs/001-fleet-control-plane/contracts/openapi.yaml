@@ -1095,7 +1095,8 @@ paths:
         HANGAR_AGENT_ACCESS when nothing has been switched in Hangar or the host operator
         locked it (HANGAR_AGENT_ACCESS_LOCKED). A stored choice that is not a boolean is
         reported as source invalid and the channel is off (fail closed; the variable is not
-        consulted).
+        consulted). service_token_configured says whether HANGAR_AGENT_SERVICE_TOKEN is set
+        (never its value).
       responses:
         "200":
           description: The agent channel's effective state
@@ -1326,7 +1327,9 @@ components:
       scheme: bearer
       description: >
         A Hangar agent token (hgr_at_…), issued by an operator and accepted only on /agent/
-        paths, behind the same access boundary as the UI (spec 008, spec 003).
+        paths, behind the same access boundary as the UI (spec 008, spec 003). The service
+        token set by HANGAR_AGENT_SERVICE_TOKEN is accepted the same way, with the read scopes
+        only (findings:read, verify; never fix:pr) across every connection.
   responses:
     AgentProblem:
       description: >
@@ -1746,7 +1749,8 @@ components:
           enum: [evaluation-mode, legacy-selector, public-bind, ignored-setting, broad-proxy-cidr,
                  oidc-tls-disabled, insecure-cookie, derived-redirect, derived-key,
                  no-encryption-key, unreadable-credentials, rejected-credentials,
-                 provider-isolation, agent-access, agent-fix-pr]
+                 provider-isolation, agent-access, agent-access-invalid, agent-fix-pr,
+                 agent-service-token]
         message: { type: string }
     FirstRun:
       type: object
@@ -2314,12 +2318,18 @@ components:
         mcp_path:
           description: the MCP endpoint's path on this Hangar instance
           type: string
+        service_token_configured:
+          description: 'HANGAR_AGENT_SERVICE_TOKEN is set: /mcp and /api/v1/agent/ also accept
+            that one read-only service token (never fix:pr) while the channel is on; its value
+            is never shown'
+          type: boolean
       required:
       - enabled
       - source
       - environment_default
       - locked
       - mcp_path
+      - service_token_configured
       type: object
     AgentAccessSource:
       description: Where the agent channel's on/off state comes from right now.
@@ -2582,8 +2592,12 @@ components:
             type: array
           - type: 'null'
         expires_at:
-          format: date-time
-          type: string
+          anyOf:
+          - format: date-time
+            type: string
+          - type: 'null'
+          description: when the token expires; null for the service token (HANGAR_AGENT_SERVICE_TOKEN),
+            which has no expiry
         tools:
           items:
             type: string

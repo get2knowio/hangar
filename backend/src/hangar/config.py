@@ -11,6 +11,7 @@ compatibility.
 
 from __future__ import annotations
 
+import hmac
 import ipaddress
 from enum import StrEnum
 from pathlib import Path
@@ -160,6 +161,17 @@ class Settings(BaseSettings):
     agent_fix_pr_per_repo_hourly: int = Field(
         default=3, ge=1, le=20, description="agent fix-PR attempts per repository per hour"
     )
+    # One long-lived, read-only bearer secret for an MCP front end or other trusted service
+    # that fronts Hangar's agent channel. Accepted exactly where agent tokens are (/mcp and
+    # /api/v1/agent/, same middleware branch, same forward-auth proxy rules) and only while the
+    # agent channel is on; it holds the read scopes only (never fix:pr) across every
+    # connection. Unset (or empty) = not accepted. Rotate by changing it and restarting. The
+    # startup gate refuses a short value or one equal to another Hangar secret. See
+    # docs/agent-mcp.md ("Service token for an MCP front end").
+    agent_service_token: str | None = Field(
+        default=None,
+        description="read-only service token accepted on /mcp and /api/v1/agent/",
+    )
 
     # --- webhooks (FR-033) ---
     webhook_secret: str | None = Field(
@@ -266,6 +278,13 @@ class Settings(BaseSettings):
         if v in {"forward-auth", "forward_auth"}:
             return "enabled"
         return v
+
+    @field_validator("agent_service_token", mode="before")
+    @classmethod
+    def _unset_service_token(cls, v: object) -> object:
+        # Compose forwards an unset variable as an empty string: empty means "not set". Any
+        # other value (whitespace included) is kept as given and judged by validate_startup.
+        return None if v == "" else v
 
     @field_validator("isolate_providers", mode="before")
     @classmethod
@@ -454,13 +473,57 @@ def _refuse(problems: list[str]) -> None:
         raise StartupError("Hangar refuses to start (fail-closed):\n  - " + "\n  - ".join(problems))
 
 
+# The other secrets the agent service token must not reuse: reusing one would make a leak of
+# either a leak of both (and, for the proxy secret, would let the token holder pose as the proxy).
+_DISTINCT_FROM_SERVICE_TOKEN = (
+    ("HANGAR_SECRET_KEY", "secret_key"),
+    ("HANGAR_SECRET_KEY_PREVIOUS", "secret_key_previous"),
+    ("HANGAR_SESSION_SECRET", "session_secret"),
+    ("HANGAR_TRUSTED_PROXY_SECRET", "trusted_proxy_secret"),
+    ("HANGAR_OIDC_CLIENT_SECRET", "oidc_client_secret"),
+    ("HANGAR_WEBHOOK_SECRET", "webhook_secret"),
+    ("HANGAR_POSTGRES_PASSWORD", "postgres_password"),
+)
+
+
+def service_token_problems(settings: Settings) -> list[str]:
+    """Why ``HANGAR_AGENT_SERVICE_TOKEN`` is unsafe to accept (G25); empty when unset or fine.
+
+    The messages name variables only — never the value.
+    """
+    token = settings.agent_service_token
+    if token is None:
+        return []
+    problems: list[str] = []
+    if len(token) < MIN_SECRET_LENGTH:
+        problems.append(
+            f"HANGAR_AGENT_SERVICE_TOKEN must be at least {MIN_SECRET_LENGTH} characters. "
+            "Generate one with python -c 'import secrets; print(secrets.token_urlsafe(32))'."
+        )
+    if not all("!" <= ch <= "~" for ch in token):
+        # It travels as `Authorization: Bearer <token>`, and the bearer value is trimmed: a
+        # space, control or non-ASCII character could never match (or could not be sent).
+        problems.append(
+            "HANGAR_AGENT_SERVICE_TOKEN may contain only printable ASCII characters without "
+            "spaces (it is sent as an HTTP bearer token)."
+        )
+    for name, attr in _DISTINCT_FROM_SERVICE_TOKEN:
+        other = getattr(settings, attr, None)
+        if isinstance(other, str) and other and hmac.compare_digest(other.encode(), token.encode()):
+            problems.append(
+                f"HANGAR_AGENT_SERVICE_TOKEN must differ from {name}: each secret is rotated "
+                "and leaked independently."
+            )
+    return problems
+
+
 def validate_startup(settings: Settings) -> list[str]:
     """Fail-closed startup gate (Constitution III, FR-029/FR-030/FR-031; spec 003).
 
     Returns a list of human-readable *warnings* to log. Raises :class:`StartupError`
     naming every variable to fix when the configuration is unsafe, ambiguous or an
     incomplete protected configuration. The rule table is
-    ``specs/003-operator-access-boundary/contracts/startup-gate.md`` (G1–G24).
+    ``specs/003-operator-access-boundary/contracts/startup-gate.md`` (G1–G25).
     """
     # Local imports: both modules import this one.
     from hangar.auth.posture import startup_warnings
@@ -610,6 +673,9 @@ def validate_startup(settings: Settings) -> list[str]:
             "HANGAR_POSTGRES_HOST is set but HANGAR_POSTGRES_PASSWORD is missing. Provide the "
             "password (or unset HANGAR_POSTGRES_HOST to use SQLite)."
         )
+
+    # --- agent service token (G25) ---
+    problems.extend(service_token_problems(settings))
 
     _refuse(problems)
 

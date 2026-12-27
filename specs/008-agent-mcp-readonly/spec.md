@@ -290,6 +290,16 @@ inside the cooldown and a concurrent request.
 - **FR-004**: A token MUST carry a non-empty connection list, an optional repo list, scopes
   from {`findings:read`, `verify`} and a mandatory expiry of 1–90 days. Unknown scopes and
   unknown connections MUST be refused at issue.
+- **FR-004a** *(amendment: owner decision, service token for an MCP front end)*: The host
+  operator MAY set one service token, `HANGAR_AGENT_SERVICE_TOKEN`. When set it MUST be
+  accepted only as `Authorization: Bearer` on the agent paths, in the same middleware branch
+  as agent tokens (the channel switch and forward-auth's trusted-peer and identity checks
+  apply unchanged), compared in constant time, redacted from logs and never returned by any
+  API (only `service_token_configured`). Its scopes MUST be exactly `findings:read` and
+  `verify` over every connection (read on each request), never `fix:pr`. Startup MUST refuse a
+  value under 32 characters, with a space/control/non-ASCII character, or equal to another
+  Hangar secret (startup gate G25). It has no expiry and is not revocable in Hangar; changing
+  the variable and restarting replaces it.
 - **FR-005**: Revocation and expiry MUST take effect on the next request.
 - **FR-006**: Hangar MUST enforce scope on every agent call: missing scope → 403
   `missing_scope`; repo outside inventory → 404 `repo_not_found`.

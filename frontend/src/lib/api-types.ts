@@ -2593,7 +2593,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Whether the opt-in agent channel (MCP at /mcp, and /api/v1/agent/) is on right now, and where that comes from: a switch made in Hangar (with when and by whom), or HANGAR_AGENT_ACCESS when nothing has been switched in Hangar or the host operator locked it (HANGAR_AGENT_ACCESS_LOCKED). A stored choice that is not a boolean is reported as source invalid and the channel is off (fail closed; the variable is not consulted). */
+        /** Whether the opt-in agent channel (MCP at /mcp, and /api/v1/agent/) is on right now, and where that comes from: a switch made in Hangar (with when and by whom), or HANGAR_AGENT_ACCESS when nothing has been switched in Hangar or the host operator locked it (HANGAR_AGENT_ACCESS_LOCKED). A stored choice that is not a boolean is reported as source invalid and the channel is off (fail closed; the variable is not consulted). service_token_configured says whether HANGAR_AGENT_SERVICE_TOKEN is set (never its value). */
         get: {
             parameters: {
                 query?: never;
@@ -3443,7 +3443,7 @@ export interface components {
         };
         AccessWarning: {
             /** @enum {string} */
-            code: "evaluation-mode" | "legacy-selector" | "public-bind" | "ignored-setting" | "broad-proxy-cidr" | "oidc-tls-disabled" | "insecure-cookie" | "derived-redirect" | "derived-key" | "no-encryption-key" | "unreadable-credentials" | "rejected-credentials" | "provider-isolation" | "agent-access" | "agent-fix-pr";
+            code: "evaluation-mode" | "legacy-selector" | "public-bind" | "ignored-setting" | "broad-proxy-cidr" | "oidc-tls-disabled" | "insecure-cookie" | "derived-redirect" | "derived-key" | "no-encryption-key" | "unreadable-credentials" | "rejected-credentials" | "provider-isolation" | "agent-access" | "agent-access-invalid" | "agent-fix-pr" | "agent-service-token";
             message: string;
         };
         FirstRun: {
@@ -3994,6 +3994,8 @@ export interface components {
             updated_by: string | null;
             /** @description the MCP endpoint's path on this Hangar instance */
             mcp_path: string;
+            /** @description HANGAR_AGENT_SERVICE_TOKEN is set: /mcp and /api/v1/agent/ also accept that one read-only service token (never fix:pr) while the channel is on; its value is never shown */
+            service_token_configured: boolean;
         };
         /**
          * @description Where the agent channel's on/off state comes from right now.
@@ -4087,8 +4089,8 @@ export interface components {
             scopes: components["schemas"]["AgentScope"][];
             connections: components["schemas"]["ConnectionScope"][];
             repos: components["schemas"]["RepoRef"][] | null;
-            /** Format: date-time */
-            expires_at: string;
+            /** @description when the token expires; null for the service token (HANGAR_AGENT_SERVICE_TOKEN), which has no expiry */
+            expires_at: string | null;
             tools: string[];
         };
         /** @enum {string} */

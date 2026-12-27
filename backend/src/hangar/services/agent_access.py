@@ -65,7 +65,7 @@ class AgentAccessState:
     updated_at: datetime | None = None
     updated_by: str | None = None
 
-    def to_contract(self) -> AgentAccessSetting:
+    def to_contract(self, settings: Settings) -> AgentAccessSetting:
         return AgentAccessSetting(
             enabled=self.enabled,
             source=self.source,
@@ -74,6 +74,7 @@ class AgentAccessState:
             updated_at=self.updated_at,
             updated_by=self.updated_by,
             mcp_path=MCP_PATH,
+            service_token_configured=settings.agent_service_token is not None,
         )
 
     def how_to_enable(self) -> str:

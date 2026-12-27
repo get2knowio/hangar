@@ -196,7 +196,7 @@ async def get_agent_access(
     session: AsyncSession = Depends(session_dep), settings: Settings = Depends(settings_dep)
 ) -> AgentAccessSetting:
     """Whether the agent channel is on, and whether that comes from Hangar or the environment."""
-    return (await agent_access.resolve(session, settings)).to_contract()
+    return (await agent_access.resolve(session, settings)).to_contract(settings)
 
 
 @router.put("/access/agent-access", response_model=AgentAccessSetting)
@@ -219,4 +219,4 @@ async def put_agent_access(
             detail="The host operator locked agent access (HANGAR_AGENT_ACCESS_LOCKED=true): "
             "HANGAR_AGENT_ACCESS decides and it cannot be switched in Hangar.",
         ) from None
-    return state.to_contract()
+    return state.to_contract(settings)

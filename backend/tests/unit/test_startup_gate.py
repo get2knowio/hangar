@@ -1,4 +1,4 @@
-"""Startup gate table (spec 003, contracts/startup-gate.md G1–G24).
+"""Startup gate table (spec 003, contracts/startup-gate.md G1–G25).
 
 Each row is a configuration and the expected outcome: refuse (with the variable the message
 must name) or start (optionally with a warning code). Settings are built with explicit
@@ -117,6 +117,41 @@ REFUSE = [
         "HANGAR_SECRET_KEY_PREVIOUS",
     ),
     ("G24 postgres without password", lambda: _dis(postgres_host="db"), "HANGAR_POSTGRES_PASSWORD"),
+    (
+        "G25 short service token",
+        lambda: _dis(agent_service_token="t" * 31),
+        "HANGAR_AGENT_SERVICE_TOKEN must be at least 32",
+    ),
+    (
+        "G25 service token with a space",
+        lambda: _dis(agent_service_token="t" * 20 + " " + "t" * 20),
+        "printable ASCII",
+    ),
+    (
+        "G25 service token with non-ASCII",
+        lambda: _dis(agent_service_token="t" * 32 + "é"),
+        "printable ASCII",
+    ),
+    (
+        "G25 service token == encryption key",
+        lambda: _dis(agent_service_token=FERNET),
+        "must differ from HANGAR_SECRET_KEY",
+    ),
+    (
+        "G25 service token == proxy secret",
+        lambda: _fa(agent_service_token=PROXY_SECRET),
+        "must differ from HANGAR_TRUSTED_PROXY_SECRET",
+    ),
+    (
+        "G25 service token == session secret",
+        lambda: _oidc(agent_service_token=SESSION_SECRET),
+        "must differ from HANGAR_SESSION_SECRET",
+    ),
+    (
+        "G25 service token == webhook secret",
+        lambda: _dis(agent_service_token="w" * 40, webhook_secret="w" * 40),
+        "must differ from HANGAR_WEBHOOK_SECRET",
+    ),
 ]
 
 
@@ -124,6 +159,19 @@ REFUSE = [
 def test_refuses(label: str, build, names: str) -> None:
     with pytest.raises(StartupError, match=names):
         validate_startup(build())
+
+
+def test_a_service_token_refusal_never_echoes_the_value() -> None:
+    value = "short-but-recognisable-zz"
+    with pytest.raises(StartupError) as exc:
+        validate_startup(_dis(agent_service_token=value))
+    assert value not in str(exc.value)
+
+
+def test_a_strong_distinct_service_token_starts_and_empty_means_unset() -> None:
+    validate_startup(_dis(agent_service_token="A1b2-C3d4_" * 4))
+    assert _dis(agent_service_token="").agent_service_token is None
+    validate_startup(_dis(agent_service_token=""))
 
 
 def test_refusal_lists_every_problem_at_once() -> None:
