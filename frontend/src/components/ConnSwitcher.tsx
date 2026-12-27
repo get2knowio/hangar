@@ -8,7 +8,7 @@
    connections" claims nothing when there are none (no dot) and otherwise takes the worst
    constituent's colour, so green means every connection is live and synced (Constitution VIII). */
 
-import { useState } from "react";
+import { useCallback, useRef, useState } from "react";
 import { useConnection } from "../app/state";
 import { docsUrl, useProviders } from "../lib/api";
 import {
@@ -22,6 +22,7 @@ import {
   READ_ONLY_DOC,
   READ_ONLY_TEXT,
 } from "../lib/connections";
+import { useDismiss } from "../lib/useDismiss";
 
 function Dot({ health, testId }: { health: ConnectionHealth | null; testId?: string }) {
   if (!health) return null;
@@ -45,6 +46,9 @@ interface Option {
 
 export function ConnSwitcher() {
   const [open, setOpen] = useState(false);
+  const rootRef = useRef<HTMLDivElement>(null);
+  const close = useCallback(() => setOpen(false), []);
+  useDismiss(rootRef, open, close);
   const { active, setActive } = useConnection();
   const { data } = useProviders();
   const connections = data?.connections ?? [];
@@ -73,7 +77,7 @@ export function ConnSwitcher() {
   const anyReadOnly = options.some((o) => o.readOnly);
 
   return (
-    <div style={{ position: "relative" }}>
+    <div ref={rootRef} style={{ position: "relative" }}>
       <div
         data-testid="conn-switcher"
         onClick={() => setOpen((o) => !o)}
