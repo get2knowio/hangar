@@ -12,6 +12,53 @@ is the human-readable summary going forward.
 
 _Changes landing on `main` that have not yet been released._
 
+### Added — a read-only service token for an MCP front end
+
+- New **`HANGAR_AGENT_SERVICE_TOKEN`** (unset by default): one long-lived bearer secret that an
+  MCP front end or other trusted service can use to reach `/mcp` (and `/api/v1/agent/`) without
+  an operator-issued token per user. It is accepted exactly where agent tokens are, through the
+  same access check (forward-auth still requires the trusted proxy), and only while agent access
+  is on — switching agent access off (or locking it off) refuses it with the same
+  `agent_access_disabled` answer.
+- It is **read-only** — meaning it cannot change anything on a provider: `findings:read` over
+  every connection, and never `fix:pr`, even with `HANGAR_AGENT_FIX_PR=true`. It works on no
+  other route, so it cannot issue or revoke tokens or switch agent access. Calls are attributed
+  to `agent:service-token`. Hangar's own `hangar-fix` client does not use it (it accepts only
+  issued `hgr_at_…` tokens).
+- **Verify is opt-in** with `HANGAR_AGENT_SERVICE_TOKEN_VERIFY=true` (off by default). A
+  verification is not passive: it makes a fresh provider read of one repository and writes the
+  result as that repository's stored evaluation. When allowed, the service token may start at
+  most 10 verifications per 10 minutes across all repositories, and its verifications start the
+  per-repository 60 s cooldown only for itself, so it cannot hold issued tokens' verifications
+  back. Instance-wide, at most 4 verifications (any token) now run at once.
+- Hangar refuses to start if the value is shorter than 32 characters, contains a space, control
+  or non-ASCII character, has fewer than 10 different characters, starts with `hgr_` or has the
+  shape of an issued agent token, or equals another Hangar secret; the message says to generate
+  a new random value (`openssl rand -hex 32`). It is compared in constant time, redacted from
+  logs and never displayed. Rotate it by changing the variable and restarting.
+- Failed bearer authentication on `/mcp` and `/api/v1/agent/` is now limited per client address:
+  after 30 failures in a minute that address gets 429 with `Retry-After` on those paths for the
+  rest of the minute, before any token is checked. Successful requests never count; other routes
+  are unaffected. This applies to issued agent tokens too.
+- New **`HANGAR_FORWARDED_ALLOW_IPS`** (default `127.0.0.1`; comma-separated IPs/CIDRs, or `*`):
+  the peers whose `X-Forwarded-For` / `X-Forwarded-Proto` Hangar believes. The failed-auth limit
+  keys on the client those peers name, so behind a reverse proxy in another container set it to
+  the proxy's address or network — otherwise every client shares the proxy's budget and one
+  client's 30 bad bearers lock all agent users out for a minute. Use `*` only when Hangar is
+  reachable solely through the proxy. A malformed value refuses startup (gate G26).
+  forward-auth's `HANGAR_TRUSTED_PROXY_CIDR` keeps checking the connection's own peer, never the
+  header: `python -m hangar` now turns uvicorn's own proxy-header rewriting off and Hangar
+  applies the list itself after recording that peer. Previously a proxy on loopback with a
+  `127.0.0.1/32` CIDR had its forwarded requests refused as untrusted, because uvicorn had
+  already replaced the peer with the forwarded client. uvicorn's own `FORWARDED_ALLOW_IPS`
+  variable no longer has any effect; use `HANGAR_FORWARDED_ALLOW_IPS`.
+- Providers → Agent access shows "Service token: configured … / not configured" and whether it
+  may request verifications; the agent-access API gains `service_token_configured` and
+  `service_token_verify`, the access posture an
+  `agent-service-token` warning while it is accepted, and `whoami`'s `expires_at` is `null` for
+  the service token (it has no expiry). The posture contract now also lists the existing
+  `agent-access-invalid` warning code.
+
 ### Fixed — the connection menu closes when you click elsewhere
 
 - The topbar connection switcher's menu now closes on a click anywhere outside it, or on

@@ -36,8 +36,8 @@ def _redirect_uri(request: Request, settings: Settings) -> str:
     """The OIDC redirect URI: explicit config wins; else derive from the request.
 
     Behind a TLS-terminating proxy the internal scheme/host differ from the public ones, so
-    ``HANGAR_OIDC_REDIRECT_URL`` is recommended; the derived form honors forwarded headers
-    when uvicorn runs with ``--proxy-headers``.
+    ``HANGAR_OIDC_REDIRECT_URL`` is recommended; the derived form honors ``X-Forwarded-Proto``
+    from a peer in ``HANGAR_FORWARDED_ALLOW_IPS``.
     """
     if settings.oidc_redirect_url:
         return settings.oidc_redirect_url

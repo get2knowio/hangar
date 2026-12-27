@@ -1,4 +1,4 @@
-"""Startup gate table (spec 003, contracts/startup-gate.md G1–G24).
+"""Startup gate table (spec 003, contracts/startup-gate.md G1–G26).
 
 Each row is a configuration and the expected outcome: refuse (with the variable the message
 must name) or start (optionally with a warning code). Settings are built with explicit
@@ -117,6 +117,83 @@ REFUSE = [
         "HANGAR_SECRET_KEY_PREVIOUS",
     ),
     ("G24 postgres without password", lambda: _dis(postgres_host="db"), "HANGAR_POSTGRES_PASSWORD"),
+    (
+        "G25 short service token",
+        lambda: _dis(agent_service_token="t" * 31),
+        "HANGAR_AGENT_SERVICE_TOKEN must be at least 32",
+    ),
+    (
+        "G25 service token with a space",
+        lambda: _dis(agent_service_token="t" * 20 + " " + "t" * 20),
+        "printable ASCII",
+    ),
+    (
+        "G25 service token with non-ASCII",
+        lambda: _dis(agent_service_token="t" * 32 + "é"),
+        "printable ASCII",
+    ),
+    (
+        "G25 service token == encryption key",
+        lambda: _dis(agent_service_token=FERNET),
+        "must differ from HANGAR_SECRET_KEY",
+    ),
+    (
+        "G25 service token == proxy secret",
+        lambda: _fa(agent_service_token=PROXY_SECRET),
+        "must differ from HANGAR_TRUSTED_PROXY_SECRET",
+    ),
+    (
+        "G25 service token == session secret",
+        lambda: _oidc(agent_service_token=SESSION_SECRET),
+        "must differ from HANGAR_SESSION_SECRET",
+    ),
+    (
+        "G25 service token == webhook secret",
+        lambda: _dis(agent_service_token="w" * 40, webhook_secret="w" * 40),
+        "must differ from HANGAR_WEBHOOK_SECRET",
+    ),
+    # Review of PR #308: an issued agent token pasted as the service token would outlive its
+    # own revocation (the service token is tried first) and gain every connection.
+    (
+        "G25 service token is an issued agent token",
+        lambda: _dis(
+            agent_service_token="hgr_at_0123456789ab_" + "Zq3_-x9LmP2rT8vW" * 2 + "k" * 11
+        ),
+        "must not be an issued agent token.*openssl rand -hex 32",
+    ),
+    (
+        "G25 service token with the issued-token prefix",
+        lambda: _dis(agent_service_token="hgr_" + "Zq3x9LmP2rT8vWa1" * 2),
+        "start with 'hgr_'",
+    ),
+    # Low entropy: long enough, but guessable whatever its length.
+    (
+        "G25 service token of one repeated character",
+        lambda: _dis(agent_service_token="a" * 40),
+        "at least 10 different characters.*openssl rand -hex 32",
+    ),
+    (
+        "G25 service token of a repeated short pattern",
+        lambda: _dis(agent_service_token="password" * 5),
+        "at least 10 different characters",
+    ),
+    # A typo in HANGAR_FORWARDED_ALLOW_IPS would make uvicorn match nothing, silently.
+    (
+        "G26 forwarded allow-list is not an address",
+        lambda: _dis(forwarded_allow_ips="traefik"),
+        "HANGAR_FORWARDED_ALLOW_IPS must be.*'traefik'",
+    ),
+    (
+        "G26 forwarded allow-list network with host bits",
+        lambda: _dis(forwarded_allow_ips="127.0.0.1, 172.30.5.1/24"),
+        "HANGAR_FORWARDED_ALLOW_IPS must be.*'172.30.5.1/24'",
+    ),
+    (
+        "G26 forwarded allow-list mixes * with addresses",
+        lambda: _dis(forwarded_allow_ips="10.0.0.1,*"),
+        r"\* \(only valid on its own\)",
+    ),
+    ("G26 forwarded allow-list empty", lambda: _dis(forwarded_allow_ips="  "), "is empty"),
 ]
 
 
@@ -124,6 +201,51 @@ REFUSE = [
 def test_refuses(label: str, build, names: str) -> None:
     with pytest.raises(StartupError, match=names):
         validate_startup(build())
+
+
+def test_a_service_token_refusal_never_echoes_the_value() -> None:
+    value = "short-but-recognisable-zz"
+    with pytest.raises(StartupError) as exc:
+        validate_startup(_dis(agent_service_token=value))
+    assert value not in str(exc.value)
+
+
+def test_a_strong_distinct_service_token_starts_and_empty_means_unset() -> None:
+    validate_startup(_dis(agent_service_token="A1b2-C3d4_" * 4))
+    assert _dis(agent_service_token="").agent_service_token is None
+    validate_startup(_dis(agent_service_token=""))
+
+
+def test_generated_service_tokens_clear_the_distinct_character_floor() -> None:
+    # The floor must never refuse what the docs tell operators to generate.
+    import secrets
+
+    for _ in range(200):
+        validate_startup(_dis(agent_service_token=secrets.token_hex(32)))
+        validate_startup(_dis(agent_service_token=secrets.token_urlsafe(32)))
+
+
+def test_the_issued_token_shape_in_config_matches_agent_tokens() -> None:
+    # config.py repeats the issued-token shape (agent_tokens imports config); keep them equal.
+    from hangar import config
+    from hangar.auth import agent_tokens
+
+    assert config._ISSUED_TOKEN_PREFIX == agent_tokens.TOKEN_PREFIX
+    assert config._ISSUED_TOKEN_RE.pattern == agent_tokens._TOKEN_RE.pattern
+    _, plaintext, _ = agent_tokens.new_token()
+    with pytest.raises(StartupError, match="must not be an issued agent token"):
+        validate_startup(_dis(agent_service_token=plaintext))
+
+
+def test_service_token_verify_is_off_by_default_and_strict(monkeypatch) -> None:
+    from pydantic import ValidationError
+
+    assert _dis().agent_service_token_verify is False
+    monkeypatch.setenv("HANGAR_AGENT_SERVICE_TOKEN_VERIFY", "true")
+    assert Settings().agent_service_token_verify is True
+    monkeypatch.setenv("HANGAR_AGENT_SERVICE_TOKEN_VERIFY", "perhaps")
+    with pytest.raises(ValidationError):
+        Settings()
 
 
 def test_refusal_lists_every_problem_at_once() -> None:
@@ -230,9 +352,25 @@ def test_unset_message_names_canonical_selector_and_its_values() -> None:
 
 
 def test_launcher_binds_the_gated_host_and_port() -> None:
-    """FR-005: the socket the launcher opens is the one the gate validated."""
-    set_settings(_dis(host="0.0.0.0", port=8123, allow_public_bind=True))
+    """FR-005: the socket the launcher opens is the one the gate validated.
+
+    uvicorn's proxy-header rewriting stays off: it would replace the direct peer the
+    forward-auth trust check reads before the app could record it. The app applies
+    HANGAR_FORWARDED_ALLOW_IPS itself (hangar.auth.client_address).
+    """
+    set_settings(
+        _dis(host="0.0.0.0", port=8123, allow_public_bind=True, forwarded_allow_ips="10.9.0.0/16")
+    )
     try:
-        assert server_options() == {"host": "0.0.0.0", "port": 8123}
+        assert server_options() == {"host": "0.0.0.0", "port": 8123, "proxy_headers": False}
     finally:
         set_settings(Settings())
+
+
+@pytest.mark.parametrize("value", ["127.0.0.1", "*", " 172.30.5.0/24 , 10.0.0.7 ", "::1,fd00::/8"])
+def test_well_formed_forwarded_allow_lists_start(value: str) -> None:
+    validate_startup(_dis(forwarded_allow_ips=value))
+
+
+def test_forwarded_allow_list_defaults_to_loopback() -> None:
+    assert _dis().forwarded_allow_ips == "127.0.0.1"

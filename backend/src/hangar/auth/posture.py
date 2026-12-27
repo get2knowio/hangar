@@ -221,6 +221,25 @@ def agent_warnings(settings: Settings, agent: AgentAccessState) -> list[dict[str
             ),
         }
     )
+    if settings.agent_service_token is not None:
+        out.append(
+            {
+                "code": "agent-service-token",
+                "message": "HANGAR_AGENT_SERVICE_TOKEN is set: /mcp and /api/v1/agent/ also accept "
+                "that one service token, read-only (never fix:pr) across every connection, under "
+                "the same rules as agent tokens. "
+                + (
+                    "HANGAR_AGENT_SERVICE_TOKEN_VERIFY=true: it may also request verifications, "
+                    "each a fresh provider read that rewrites that repository's stored evaluation "
+                    "(bounded per service token and per repository). "
+                    if settings.agent_service_token_verify
+                    else "It cannot request verifications (HANGAR_AGENT_SERVICE_TOKEN_VERIFY is "
+                    "off). "
+                )
+                + "It does not expire and cannot be revoked in Hangar: change or unset the "
+                "variable and restart to rotate or remove it (docs/agent-mcp.md).",
+            }
+        )
     if settings.agent_fix_pr:
         out.append(
             {

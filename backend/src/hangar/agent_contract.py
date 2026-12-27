@@ -193,6 +193,16 @@ class AgentAccessSetting(BaseModel):
         description="who last switched it in Hangar (null unless source is hangar or invalid)",
     )
     mcp_path: str = Field(description="the MCP endpoint's path on this Hangar instance")
+    service_token_configured: bool = Field(
+        description="HANGAR_AGENT_SERVICE_TOKEN is set: /mcp and /api/v1/agent/ also accept that "
+        "one read-only service token (never fix:pr) while the channel is on; its value is never "
+        "shown"
+    )
+    service_token_verify: bool = Field(
+        description="the service token may also request verifications (fresh provider reads that "
+        "rewrite the repository's stored evaluation): HANGAR_AGENT_SERVICE_TOKEN is set and "
+        "HANGAR_AGENT_SERVICE_TOKEN_VERIFY=true"
+    )
 
 
 class AgentAccessUpdate(BaseModel):
@@ -231,7 +241,10 @@ class AgentWhoami(BaseModel):
     scopes: list[AgentScope]
     connections: list[ConnectionScope]
     repos: list[RepoRef] | None
-    expires_at: datetime
+    expires_at: datetime | None = Field(
+        description="when the token expires; null for the service token "
+        "(HANGAR_AGENT_SERVICE_TOKEN), which has no expiry"
+    )
     tools: list[str]
 
 

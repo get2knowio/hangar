@@ -16,9 +16,15 @@ from hangar.config import get_settings
 
 
 def server_options() -> dict[str, Any]:
-    """The uvicorn options, derived only from settings (unit-tested)."""
+    """The uvicorn options, derived only from settings (unit-tested).
+
+    ``proxy_headers`` is off on purpose: uvicorn's handling rewrites the connection's client
+    address in place before the app runs, which would hide the direct peer the forward-auth
+    trust check must see. The app applies ``HANGAR_FORWARDED_ALLOW_IPS`` itself, after
+    recording that peer (``hangar.auth.client_address.ClientAddressMiddleware``).
+    """
     settings = get_settings()
-    return {"host": settings.host, "port": settings.port}
+    return {"host": settings.host, "port": settings.port, "proxy_headers": False}
 
 
 def main() -> None:

@@ -70,6 +70,8 @@ function access(over: Partial<AgentAccessSetting> = {}): AgentAccessSetting {
     updated_at: null,
     updated_by: null,
     mcp_path: "/mcp",
+    service_token_configured: false,
+    service_token_verify: false,
     ...over,
   };
 }
@@ -323,6 +325,36 @@ describe("AgentAccess switch", () => {
     );
     fireEvent.click(screen.getByRole("button", { name: "Pin off" }));
     expect(switchMutate).toHaveBeenCalledWith(false);
+  });
+
+  it("shows the service token's status, never a value", () => {
+    tokens.current = list();
+    const { unmount } = render(<AgentAccess connections={connections} />);
+    expect(screen.getByTestId("agent-service-token").textContent).toBe("Service token: not configured.");
+    unmount();
+
+    setting.current = access({ service_token_configured: true });
+    const on = render(<AgentAccess connections={connections} />);
+    expect(screen.getByTestId("agent-service-token").textContent).toBe(
+      "Service token: configured (from HANGAR_AGENT_SERVICE_TOKEN) — read-only, cannot open pull requests; cannot request verifications; suspended while agent access is off.",
+    );
+    on.unmount();
+
+    // Verify allowed: the line says so.
+    setting.current = access({ service_token_configured: true, service_token_verify: true });
+    const verify = render(<AgentAccess connections={connections} />);
+    expect(screen.getByTestId("agent-service-token").textContent).toBe(
+      "Service token: configured (from HANGAR_AGENT_SERVICE_TOKEN) — read-only, cannot open pull requests; may request verifications (fresh provider reads, HANGAR_AGENT_SERVICE_TOKEN_VERIFY); suspended while agent access is off.",
+    );
+    verify.unmount();
+
+    // Channel off: the same line says the token is refused right now.
+    tokens.current = list({ agent_access_enabled: false, tokens: [] });
+    setting.current = access({ enabled: false, service_token_configured: true });
+    render(<AgentAccess connections={connections} />);
+    expect(screen.getByTestId("agent-service-token").textContent).toBe(
+      "Service token: configured (from HANGAR_AGENT_SERVICE_TOKEN) — read-only, cannot open pull requests; cannot request verifications; suspended while agent access is off (suspended now).",
+    );
   });
 
   it("surfaces a refused switch as an error", () => {

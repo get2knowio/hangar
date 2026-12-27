@@ -119,6 +119,18 @@ function AgentAccessSwitch({ fixPrEnabled }: { fixPrEnabled: boolean }) {
         MCP endpoint: <code className="mono">{endpoint}</code>
         {s.enabled ? "" : " (refuses every request while agent access is off)"}
       </p>
+      {/* The host operator's service token (HANGAR_AGENT_SERVICE_TOKEN): status only — Hangar
+          never returns, and this screen never shows, its value. It is set and rotated in the
+          environment, not here. */}
+      <p style={{ margin: "6px 0 0", color: "var(--fg-2)" }} data-testid="agent-service-token">
+        {s.service_token_configured
+          ? `Service token: configured (from HANGAR_AGENT_SERVICE_TOKEN) — read-only, cannot open pull requests; ${
+              s.service_token_verify
+                ? "may request verifications (fresh provider reads, HANGAR_AGENT_SERVICE_TOKEN_VERIFY)"
+                : "cannot request verifications"
+            }; suspended while agent access is off${s.enabled ? "." : " (suspended now)."}`
+          : "Service token: not configured."}
+      </p>
       {confirming && !s.locked && (
         <div
           role="dialog"

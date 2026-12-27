@@ -27,6 +27,7 @@ SECRET_SETTINGS = (
     "oidc_client_secret",
     "webhook_secret",
     "postgres_password",
+    "agent_service_token",
 )
 
 

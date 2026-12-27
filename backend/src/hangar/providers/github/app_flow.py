@@ -81,7 +81,7 @@ def _instance_base_url(request: Request, settings: Settings) -> str:
     """The instance's browser-visible base URL for the manifest callback URLs.
 
     Explicit ``HANGAR_BASE_URL`` wins (recommended behind a proxy); else derive from the
-    request (honors forwarded headers when uvicorn runs with ``--proxy-headers``). LAN/VPN
+    request (honors ``X-Forwarded-Proto`` from a peer in ``HANGAR_FORWARDED_ALLOW_IPS``). LAN/VPN
     URLs are valid — these are browser redirects; GitHub never connects inbound.
     """
     if settings.base_url:

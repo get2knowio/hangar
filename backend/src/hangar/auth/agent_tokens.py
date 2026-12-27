@@ -17,6 +17,14 @@ weaker door into Hangar. So a token is:
   (spec 016), and only after the same middleware applies forward-auth's trusted-peer check (see
   ``auth/forward_auth.py``).
 
+One more credential is accepted on the same paths, through the same :func:`authenticate`: the
+**service token** (``HANGAR_AGENT_SERVICE_TOKEN``), a single long-lived secret the host operator
+sets for an MCP front end or other trusted service. It is compared in constant time, holds
+exactly :data:`SERVICE_TOKEN_SCOPES` (``findings:read``; plus ``verify`` only with
+``HANGAR_AGENT_SERVICE_TOKEN_VERIFY=true``; never ``fix:pr``) across every connection, and is
+governed by the same channel switch and forward-auth proxy checks as an agent token. It is
+not issued, listed or revoked in Hangar: rotating it means changing the variable and restarting.
+
 This module holds no FastAPI routes; the middleware calls :func:`authenticate`.
 """
 
@@ -57,6 +65,35 @@ RATE_LIMIT_REQUESTS = 120
 RATE_LIMIT_WINDOW_SECONDS = 60
 _LAST_USED_GRANULARITY = timedelta(seconds=60)
 
+# The service token's principal (``HANGAR_AGENT_SERVICE_TOKEN``). Its id never collides with an
+# issued token's (``at_`` + 12 hex), so verifications, rate budgets and audit actors
+# (``agent:service-token``) stay its own.
+SERVICE_TOKEN_ID = "service-token"
+SERVICE_TOKEN_NAME = "Service token (HANGAR_AGENT_SERVICE_TOKEN)"
+SERVICE_TOKEN_ISSUER = "host operator (HANGAR_AGENT_SERVICE_TOKEN)"
+# The service token reads findings and nothing else by default. ``verify`` (a fresh provider
+# read of a repository, written as its stored evaluation) is added only with
+# HANGAR_AGENT_SERVICE_TOKEN_VERIFY=true, because the service token reaches every connection.
+# Never ``fix:pr``, whatever HANGAR_AGENT_FIX_PR says: it cannot open a pull request.
+SERVICE_TOKEN_SCOPES: frozenset[AgentScope] = frozenset({AgentScope.findings_read})
+SERVICE_TOKEN_VERIFY_SCOPES: frozenset[AgentScope] = SERVICE_TOKEN_SCOPES | {AgentScope.verify}
+
+# Failed bearer authentication on the agent paths, per peer address (the address the request
+# came from, as uvicorn reports it). A guesser gets this many refusals per window and is then
+# answered 429 for the rest of the window without any token being checked, so the service
+# token (or any token) cannot be brute-forced at line rate. A successful request never counts.
+AUTH_FAILURE_LIMIT = 30
+AUTH_FAILURE_WINDOW_SECONDS = 60
+
+
+def service_token_scopes(settings: Settings) -> frozenset[AgentScope]:
+    """The service token's scopes under ``settings`` (read per request, like the token)."""
+    return (
+        SERVICE_TOKEN_VERIFY_SCOPES
+        if settings.agent_service_token_verify
+        else (SERVICE_TOKEN_SCOPES)
+    )
+
 
 def is_agent_path(path: str) -> bool:
     """Whether ``path`` belongs to the agent channel, where a token is required and accepted."""
@@ -84,7 +121,9 @@ class AgentPrincipal:
     scopes: frozenset[AgentScope]
     connection_ids: tuple[str, ...]
     repos: frozenset[tuple[str, str]] | None
-    expires_at: datetime
+    # ``None`` only for the service token, which has no expiry (it ends when the host operator
+    # changes or unsets HANGAR_AGENT_SERVICE_TOKEN and restarts).
+    expires_at: datetime | None
     issued_by: str
 
     def has(self, scope: AgentScope) -> bool:
@@ -166,6 +205,64 @@ class RateLimiter:
 limiter = RateLimiter()
 
 
+class FailureLimiter:
+    """Sliding-window budget of FAILED authentications per peer (process-local).
+
+    Unlike :class:`RateLimiter`, looking does not count: :meth:`blocked` is asked before the
+    token is checked and :meth:`record` is called only when the check failed, so successful
+    requests never use the budget. Keys whose window has emptied are dropped, so the table
+    stays small however many addresses a guesser uses.
+    """
+
+    _PRUNE_AT = 4096
+
+    def __init__(
+        self, limit: int = AUTH_FAILURE_LIMIT, window: float = AUTH_FAILURE_WINDOW_SECONDS
+    ) -> None:
+        self.limit = limit
+        self.window = window
+        self._windows: dict[str, deque[float]] = {}
+
+    def _trim(self, hits: deque[float], now: float) -> None:
+        while hits and now - hits[0] >= self.window:
+            hits.popleft()
+
+    def blocked(self, key: str, now: float | None = None) -> int | None:
+        """Seconds to wait when ``key`` has used its failure budget, else None (records nothing)."""
+        now = time.monotonic() if now is None else now
+        hits = self._windows.get(key)
+        if hits is None:
+            return None
+        self._trim(hits, now)
+        if not hits:
+            del self._windows[key]
+            return None
+        if len(hits) >= self.limit:
+            return max(1, int(self.window - (now - hits[0])) + 1)
+        return None
+
+    def record(self, key: str, now: float | None = None) -> None:
+        """Count one failed authentication from ``key``."""
+        now = time.monotonic() if now is None else now
+        if key not in self._windows and len(self._windows) >= self._PRUNE_AT:
+            for k in list(self._windows):
+                self._trim(self._windows[k], now)
+                if not self._windows[k]:
+                    del self._windows[k]
+            # Still full of live windows (thousands of addresses failing at once): forget the
+            # oldest half rather than grow without bound or prune on every request.
+            if len(self._windows) >= self._PRUNE_AT:
+                for k in list(self._windows)[: self._PRUNE_AT // 2]:
+                    del self._windows[k]
+        self._windows.setdefault(key, deque()).append(now)
+
+    def reset(self) -> None:
+        self._windows.clear()
+
+
+auth_failure_limiter = FailureLimiter()
+
+
 # ------------------------------------------------------------------- authentication
 def issuer_still_admitted(row: Any, settings: Settings) -> bool:
     """Whether the token's issuer passes the CURRENT allowlist of the current mode."""
@@ -204,11 +301,16 @@ async def authenticate(
 
     The reason is for the server log only; the client always gets one generic 401 so the
     response is not an oracle for which check failed.
+
+    The configured service token is tried first, in constant time; anything else goes through
+    the issued-token checks below, so a bearer that matches neither is refused exactly as before.
     """
     from hangar.persistence.models import AgentTokenRow
 
     if not token:
         return None, "missing"
+    if is_service_token(token, settings):
+        return await _service_principal(session, settings), "ok"
     m = _TOKEN_RE.match(token)
     if m is None:
         return None, "malformed"
@@ -250,6 +352,37 @@ async def authenticate(
 
 
 _SCOPE_VALUES = frozenset(s.value for s in AgentScope)
+
+
+def is_service_token(token: str, settings: Settings) -> bool:
+    """Whether ``token`` is the configured service token (constant-time; False when unset)."""
+    configured = settings.agent_service_token
+    if not configured:
+        return False
+    # Bytes, not str: compare_digest refuses non-ASCII str, and a presented header may hold any.
+    return hmac.compare_digest(token.encode(), configured.encode())
+
+
+async def _service_principal(session: AsyncSession, settings: Settings) -> AgentPrincipal:
+    """The service token's principal: its scopes over every connection that exists NOW.
+
+    The connection list is read on every request, so a connection added or removed in Hangar is
+    in or out of the service token's view on the next call; repositories are not narrowed.
+    """
+    from sqlalchemy import select
+
+    from hangar.persistence.models import ConnectionRow
+
+    ids = (await session.execute(select(ConnectionRow.id).order_by(ConnectionRow.id))).scalars()
+    return AgentPrincipal(
+        token_id=SERVICE_TOKEN_ID,
+        token_name=SERVICE_TOKEN_NAME,
+        scopes=service_token_scopes(settings),
+        connection_ids=tuple(ids),
+        repos=None,
+        expires_at=None,
+        issued_by=SERVICE_TOKEN_ISSUER,
+    )
 
 
 def _aware(dt: datetime) -> datetime:

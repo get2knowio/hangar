@@ -25,6 +25,7 @@ from starlette.routing import Route
 from hangar import __version__
 from hangar.api import api_router
 from hangar.auth.agent_tokens import MCP_PATH
+from hangar.auth.client_address import ClientAddressMiddleware
 from hangar.auth.forward_auth import ForwardAuthMiddleware
 from hangar.auth.oidc_routes import router as oidc_router
 from hangar.config import Settings, get_settings, validate_startup
@@ -183,7 +184,7 @@ def create_app() -> FastAPI:
 
     # Middleware are applied inner→outer in this add order; the access-control check is the
     # innermost security boundary (Constitution III). SessionMiddleware must wrap it so
-    # request.session exists for the oidc branch; CORS is outermost so even a 401 carries
+    # request.session exists for the oidc branch; CORS wraps both so even a 401 carries
     # CORS headers for the dev SPA.
     if settings.isolate_providers:
         # Innermost: the access boundary still decides first; this only refuses further.
@@ -211,6 +212,9 @@ def create_app() -> FastAPI:
         # Cookie-based OIDC sessions require credentialed CORS (origins stay an explicit list).
         allow_credentials=True,
     )
+    # Outermost: record the direct peer for trust decisions, then take the client address and
+    # scheme from X-Forwarded-* only when that peer is in HANGAR_FORWARDED_ALLOW_IPS.
+    app.add_middleware(ClientAddressMiddleware, forwarded_allow_ips=settings.forwarded_allow_ips)
 
     # Credential failures are operator-actionable states, not server errors: no usable key,
     # unreadable ciphertext, or a live connection with no credential. 409 with a message that
