@@ -25,11 +25,12 @@ CONTRACT = (
     / "contracts"
     / "openapi.yaml"
 )
-REQUESTS = [c.IssueTokenBody, c.ResolveBody, c.VerifyBody, c.OpenFixPrBody]
+REQUESTS = [c.IssueTokenBody, c.ResolveBody, c.VerifyBody, c.OpenFixPrBody, c.AgentAccessUpdate]
 RESPONSES = [
     c.AgentTokenList,
     c.IssuedToken,
     c.RevokedToken,
+    c.AgentAccessSetting,
     c.AgentWhoami,
     c.ResolveResult,
     c.FindingsPage,
@@ -79,10 +80,10 @@ def test_every_agent_operation_names_its_typed_bodies() -> None:
     agent_ops = {
         (m, p): op
         for p, item in doc["paths"].items()
-        if p.startswith(("/agent/", "/access/agent-tokens"))
+        if p.startswith(("/agent/", "/access/agent-tokens", "/access/agent-access"))
         for m, op in item.items()
     }
-    assert len(agent_ops) == 10
+    assert len(agent_ops) == 12
     for (method, path), op in agent_ops.items():
         ok = next(code for code in op["responses"] if code.startswith("2"))
         ref = op["responses"][ok]["content"]["application/json"]["schema"]["$ref"]

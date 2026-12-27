@@ -2519,7 +2519,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Agent tokens (spec 008), for the operator UI. Lists every token with its scope, expiry and whether it is active now; never a token value. Also reports whether the opt-in agent channel (HANGAR_AGENT_ACCESS) is enabled. */
+        /** Agent tokens (spec 008), for the operator UI. Lists every token with its scope, expiry and whether it is active now (or suspended while agent access is off); never a token value. Also reports whether the opt-in agent channel is on right now. */
         get: {
             parameters: {
                 query?: never;
@@ -2564,7 +2564,7 @@ export interface paths {
                         "application/json": components["schemas"]["IssuedToken"];
                     };
                 };
-                /** @description The agent channel is disabled (HANGAR_AGENT_ACCESS is not true) */
+                /** @description Agent access is off (switched off in Hangar, a stored choice that is unreadable, or HANGAR_AGENT_ACCESS false with nothing switched in Hangar) */
                 409: {
                     headers: {
                         [name: string]: unknown;
@@ -2580,6 +2580,73 @@ export interface paths {
                 };
             };
         };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/access/agent-access": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Whether the opt-in agent channel (MCP at /mcp, and /api/v1/agent/) is on right now, and where that comes from: a switch made in Hangar (with when and by whom), or HANGAR_AGENT_ACCESS when nothing has been switched in Hangar or the host operator locked it (HANGAR_AGENT_ACCESS_LOCKED). A stored choice that is not a boolean is reported as source invalid and the channel is off (fail closed; the variable is not consulted). */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description The agent channel's effective state */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["AgentAccessSetting"];
+                    };
+                };
+            };
+        };
+        /** Switch the agent channel on or off from inside Hangar. Same boundary as token management (an agent token is never accepted here). Takes effect on the next agent request without a restart; switching it off refuses every agent token (tokens are suspended, not deleted). While the state follows HANGAR_AGENT_ACCESS (or the stored value is unreadable) the choice is stored even when it matches the current state, pinning it against a later change of the variable, and audited as a pin. Each stored choice writes one audit entry; asking for the choice already stored changes nothing. */
+        put: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["AgentAccessUpdate"];
+                };
+            };
+            responses: {
+                /** @description The agent channel's state after the switch */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["AgentAccessSetting"];
+                    };
+                };
+                /** @description The host operator locked agent access (HANGAR_AGENT_ACCESS_LOCKED=true) */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -3906,6 +3973,36 @@ export interface components {
             code: "unknown_check" | "repo_not_found" | "no_rule" | "blank_reason" | "reason_too_long" | "no_repos" | "too_many_repos";
             message: string;
         };
+        /** @description The agent channel's switch: its effective state and where that state comes from. */
+        AgentAccessSetting: {
+            /** @description whether /mcp and /api/v1/agent/ accept agent tokens now */
+            enabled: boolean;
+            source: components["schemas"]["AgentAccessSource"];
+            /** @description the value of HANGAR_AGENT_ACCESS */
+            environment_default: boolean;
+            /** @description HANGAR_AGENT_ACCESS_LOCKED is set: the environment value is final and the switch cannot be changed in Hangar */
+            locked: boolean;
+            /**
+             * @description when it was last switched in Hangar (null unless source is hangar or invalid)
+             * @default null
+             */
+            updated_at: string | null;
+            /**
+             * @description who last switched it in Hangar (null unless source is hangar or invalid)
+             * @default null
+             */
+            updated_by: string | null;
+            /** @description the MCP endpoint's path on this Hangar instance */
+            mcp_path: string;
+        };
+        /**
+         * @description Where the agent channel's on/off state comes from right now.
+         * @enum {string}
+         */
+        AgentAccessSource: "hangar" | "environment" | "invalid";
+        AgentAccessUpdate: {
+            enabled: boolean;
+        };
         /** @description The ``detail`` of every agent-facing error: what happened and what to do next. */
         AgentError: {
             code: components["schemas"]["AgentErrorCode"];
@@ -3967,6 +4064,11 @@ export interface components {
             /** @default null */
             last_used_at: string | null;
             active: boolean;
+            /**
+             * @description would be honoured, but agent access is off; it works again when the channel is switched back on (revoke it to end it for good)
+             * @default false
+             */
+            suspended: boolean;
         };
         AgentTokenList: {
             agent_access_enabled: boolean;

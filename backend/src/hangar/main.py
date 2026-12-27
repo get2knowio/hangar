@@ -70,12 +70,22 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
     await _migrate_or_refuse()
     # Key replacement: re-encrypt stored secrets under the current key when a previous key
     # is configured (counts only are logged).
+    from hangar.auth.posture import agent_warnings
     from hangar.persistence.rotation import rotate_stored_secrets
+    from hangar.services import agent_access
     from hangar.services.connections import credential_counts
 
     async with get_sessionmaker()() as session:
         await rotate_stored_secrets(session)
         unreadable = (await credential_counts(session))["unreadable"]
+        # The agent channel's state may have been switched in Hangar, so its warnings can only
+        # be logged once the database is readable (the pre-migration gate leaves them out).
+        agent = await agent_access.resolve(session, settings)
+        locked_conflict = await agent_access.locked_conflict(session, settings)
+    if locked_conflict:
+        log.warning("startup.warning", message=locked_conflict)
+    for agent_warning in agent_warnings(settings, agent):
+        log.warning("startup.warning", message=agent_warning["message"])
     if unreadable:
         # Wrong or missing key after a restore (spec 007): say so at startup, not at first use.
         log.warning(

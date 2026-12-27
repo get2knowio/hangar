@@ -43,7 +43,9 @@ Release-ledger claims added by this spec: `AGENT-MCP-READONLY`, `AGENT-TOKEN-BOU
   (`/api/v1/agent/…`). Hangar runs no MCP transport of its own. The adapter holds only an
   agent token and the Hangar URL; provider credentials never leave Hangar.
 - Q: Is the agent channel on by default?
-  → A: No. It is opt-in with `HANGAR_AGENT_ACCESS=enabled` (default `disabled`). While
+  → A: No. It is opt-in with `HANGAR_AGENT_ACCESS=enabled` (default `disabled`). *(Amended:
+  the variable is now the default for a runtime switch an operator uses on the Providers
+  screen, which a host operator can lock with `HANGAR_AGENT_ACCESS_LOCKED`; see FR-001.)* While
   disabled, every `/api/v1/agent/` request is refused (403, code `agent_access_disabled`)
   and issuing a token is refused (409). The variable only *opens* this surface; it weakens no
   existing gate, and it is documented with the other security knobs.
@@ -156,8 +158,10 @@ UI's.
 
 **Acceptance Scenarios**:
 
-1. **Given** `HANGAR_AGENT_ACCESS` is unset, **When** any `/api/v1/agent/` path is called or a
-   token is requested, **Then** both are refused and the response names the variable.
+1. **Given** `HANGAR_AGENT_ACCESS` is unset and nothing is stored with the runtime switch (or
+   the switch was turned off, or the stored choice is unreadable), **When** any
+   `/api/v1/agent/` path is called or a token is requested, **Then** both are refused and the
+   response says how to turn agent access on (FR-001).
 2. **Given** agent access is enabled, **When** the operator issues a token, **Then** the
    plaintext is shown once, only its digest is stored, and the list endpoint never returns it.
 3. **Given** a revoked or expired token, **When** the agent calls any tool, **Then** Hangar
@@ -266,8 +270,17 @@ inside the cooldown and a concurrent request.
 
 ### Functional Requirements
 
-- **FR-001**: The agent channel MUST be opt-in (`HANGAR_AGENT_ACCESS=enabled`, default
-  disabled). While disabled, agent requests and token issuance MUST be refused naming the variable.
+- **FR-001**: The agent channel MUST be opt-in (off by default). Its state is resolved on every
+  agent request, in this order: (a) with `HANGAR_AGENT_ACCESS_LOCKED=true`, `HANGAR_AGENT_ACCESS`
+  is final and the runtime switch MUST be refused (409); (b) otherwise a choice an admitted
+  operator stored with the runtime switch (Providers → Agent access, `PUT
+  /api/v1/access/agent-access`, audited) wins; a stored row that is not a boolean MUST refuse
+  the channel (fail closed, reported as source `invalid`) rather than fall back to the
+  variable; (c) with nothing stored, `HANGAR_AGENT_ACCESS` (default `false`) decides. Once a
+  choice is stored, changing or unsetting the variable does not change the channel — only the
+  switch or the lock does. While the channel is off, agent requests (403
+  `agent_access_disabled`) and token issuance (409) MUST be refused with an action that names
+  how to turn it on (the switch, or — when locked — the variable and the lock).
 - **FR-002**: Every `/api/v1/agent/` request MUST pass through the existing access middleware
   and require a valid agent token; forward-auth MUST still require a trusted peer; a token
   MUST be honoured only under its issuing access mode and while its issuer passes the current

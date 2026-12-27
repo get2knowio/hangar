@@ -2180,11 +2180,12 @@ Rule: Announcement is blocked while any gating claim is not verified. Scope may 
 
 - Status: **unverified** · Owner: @pofallon · Role: security
 - Source: spec 008 FR-013..FR-018, SC-002; spec 016 FR-002..FR-004, FR-008, FR-009, SC-002
-- Claim: The agent channel is off unless HANGAR_AGENT_ACCESS=true; agent tokens are scoped to connections and scopes, stored only as SHA-256 digests, accepted only from the Authorization header at the exact path /mcp and under /api/v1/agent/, inside the same branch of the spec-003 middleware (forward-auth still requires the trusted proxy; a session cookie or forwarded identity never opens either path), bound to the issuing access mode and issuer, rate-limited per token across both paths, and stop working on revocation or expiry.
+- Claim: The agent channel is off unless an operator switches it on in Hangar (audited, resolved on every agent request, so switching it off refuses existing tokens at once and suspends them without deleting them) or, with nothing stored, HANGAR_AGENT_ACCESS=true (a stored choice that is not a boolean refuses the channel instead of falling back to the variable); HANGAR_AGENT_ACCESS_LOCKED=true makes the variable final and refuses the switch; agent tokens are scoped to connections and scopes, stored only as SHA-256 digests, accepted only from the Authorization header at the exact path /mcp and under /api/v1/agent/, inside the same branch of the spec-003 middleware (forward-auth still requires the trusted proxy; a session cookie or forwarded identity never opens either path), bound to the issuing access mode and issuer, rate-limited per token across both paths, and stop working on revocation or expiry.
 - Journey: An operator issues a token to an agent, then revokes it; an attacker with a leaked token or a direct connection tries to use it.
-- Implementation: `backend/src/hangar/auth/agent_tokens.py`, `backend/src/hangar/auth/forward_auth.py`, `backend/src/hangar/api/agent_tokens.py`, `frontend/src/components/AgentAccess.tsx`
+- Implementation: `backend/src/hangar/auth/agent_tokens.py`, `backend/src/hangar/auth/forward_auth.py`, `backend/src/hangar/api/agent_tokens.py`, `backend/src/hangar/services/agent_access.py`, `frontend/src/components/AgentAccess.tsx`
 - Existing tests:
   - `backend/tests/integration/test_agent_tokens.py` [mocked]
+  - `backend/tests/integration/test_agent_access_switch.py` [mocked]
   - `backend/tests/integration/test_mcp_http.py` [mocked]: test_bad_or_missing_tokens_are_refused_before_any_tool_runs, test_forward_auth_mcp_requires_the_trusted_proxy_and_the_token, test_oidc_session_cookie_alone_never_authorizes_mcp, test_per_token_rate_limit_is_shared_with_the_rest_surface
   - `frontend/tests/unit/agent-access.test.tsx` [mocked]
 - Missing proof: A packaged run behind a real forward-auth proxy routing /mcp and /api/v1/agent/ past SSO, and in OIDC mode, with the owner's review of the token design (#221, #243).

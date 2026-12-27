@@ -24,11 +24,50 @@ The real-repository acceptance demo is tracked in
 
 ## Enable it
 
-The channel is off unless you turn it on:
+The channel is off unless you turn it on. Turn it on (or off) from inside Hangar, on
+**Providers → Agent access**: the **Agent access (MCP)** switch asks you to confirm, shows the
+endpoint URL agents connect to, and takes effect on the next agent request, with no restart.
+Each change is recorded in the audit log (Providers → audit) with who made it and when, and the
+screen shows where the current state comes from.
+
+`HANGAR_AGENT_ACCESS` is the **default** until someone uses the switch:
 
 ```bash
 HANGAR_AGENT_ACCESS=true   # deploy/.env, then restart Hangar
 ```
+
+| Situation | What decides |
+|---|---|
+| Nothing switched in Hangar yet | `HANGAR_AGENT_ACCESS` (default `false`) — an existing install behaves exactly as before |
+| Switched in Hangar | the stored choice, which wins over `HANGAR_AGENT_ACCESS` and survives restarts |
+| Stored choice unreadable (the row holds something other than `true`/`false`) | nobody: the channel is **refused** (fail closed; the variable is not consulted) and the screen says so — switch it, or pin it, to store a valid choice |
+| `HANGAR_AGENT_ACCESS_LOCKED=true` | `HANGAR_AGENT_ACCESS` only; the switch shows "locked by the host operator" and refuses changes |
+
+**Once a choice is stored, `HANGAR_AGENT_ACCESS` no longer changes the channel** — unsetting it
+does not close it, setting it does not open it. Only the switch, or the lock, does. While the
+state still follows the variable, the screen offers **Pin on** / **Pin off**: it stores the state
+in effect (audited as "Agent access pinned on/off"), so a later change of the variable by an
+installer cannot open or close the channel behind your back. Asking for the choice that is
+already stored changes nothing and writes no audit entry.
+
+**The lock hides a stored choice; it does not delete it.** Removing `HANGAR_AGENT_ACCESS_LOCKED`
+brings back whatever was stored before (or while) it was set. When the lock is on and the stored
+choice disagrees with the locked value, Hangar logs a `startup.warning` saying so at every
+start. If that stored choice is not what you want, switch it right after unlocking — or set it
+before you lock.
+
+The lock is for a host operator who wants the decision kept out of the UI — for example a
+forward-auth deployment whose proxy does not route `/mcp`, or a policy of no agent access on this
+host. `HANGAR_AGENT_ACCESS=false` with `HANGAR_AGENT_ACCESS_LOCKED=true` forbids the channel;
+the lock never opens anything by itself. The same switch is available as
+`GET`/`PUT /api/v1/access/agent-access` (behind the normal access boundary; an agent token is
+never accepted there).
+
+**Turning it off** refuses every agent request on the next call — `/mcp` and `/api/v1/agent/`
+answer 403 `agent_access_disabled` — and no token can be issued. Existing tokens are
+**suspended, not deleted**: the token list shows them as `suspended`, and they work again if the
+channel is turned back on (unless they expired or were revoked meanwhile). Revoke a token to end
+it for good.
 
 When it is on, `/api/v1/access` reports an `agent-access` warning, so the channel is always
 visible in the access posture.
@@ -266,7 +305,8 @@ An agent can ask Hangar to open the fix pull request Hangar itself would open fo
 content check (a missing `SECURITY.md`, `LICENSE`, `CODEOWNERS`, templates, contributing guide,
 Dependabot or release-please config, or a missing update cooldown). It is **off by default**.
 
-**Enable it.** Set `HANGAR_AGENT_FIX_PR=true` (with `HANGAR_AGENT_ACCESS=true`) and restart.
+**Enable it.** Set `HANGAR_AGENT_FIX_PR=true` and restart, with agent access on (see
+[Enable it](#enable-it)).
 The access posture then carries an `agent-fix-pr` warning. Unsetting it refuses every agent
 write on the next request, including from tokens already issued.
 

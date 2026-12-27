@@ -22,6 +22,7 @@ import ipaddress
 import time
 
 import structlog
+from sqlalchemy.ext.asyncio import AsyncSession
 from starlette.middleware.base import (
     BaseHTTPMiddleware,
     RequestResponseEndpoint,
@@ -33,6 +34,7 @@ from starlette.types import ASGIApp
 from hangar.agent_contract import AgentErrorCode
 from hangar.auth.agent_tokens import (
     INVALID_TOKEN_ACTION,
+    AgentPrincipal,
     agent_error_response,
     authenticate,
     bearer_token,
@@ -148,59 +150,34 @@ class ForwardAuthMiddleware(BaseHTTPMiddleware):
     ) -> Response:
         """Admit an agent request only with a valid token, under the active mode's rules.
 
-        - The channel is opt-in (``HANGAR_AGENT_ACCESS``); off ⇒ refused.
+        - forward-auth's proxy checks run first and read only the request, so an untrusted peer
+          costs no database read (``_refuse_untrusted_agent_route``).
+        - The channel is opt-in; off ⇒ refused. Whether it is on is resolved from the database
+          on THIS request (``services/agent_access.py``: the switch on the Providers screen,
+          else ``HANGAR_AGENT_ACCESS``), so switching it off refuses the next call without a
+          restart — existing tokens are suspended, not deleted.
         - forward-auth: the peer must be the trusted proxy, exactly as for any UI request; an
           identity header, when the proxy sends one, must be the allowed operator.
         - oidc / disabled: no session or header is consulted on this prefix — the token is the
           credential, and it is bound to the mode and issuer it was created under.
         An operator session or identity header without a token is never enough here.
         """
-        settings = self.settings
-        path = request.url.path
-        if not settings.agent_access:
-            return agent_error_response(
-                403,
-                AgentErrorCode.agent_access_disabled,
-                "The agent channel is disabled on this Hangar instance.",
-                "Ask the operator to set HANGAR_AGENT_ACCESS=true and restart Hangar.",
-            )
-        mode = settings.access_mode
-        if mode is AccessMode.forward_auth:
-            if not _peer_trusted(request, settings):
-                log.warning(
-                    "agent.untrusted_peer",
-                    path=path,
-                    peer=request.client.host if request.client else None,
-                )
-                return agent_error_response(
-                    403,
-                    AgentErrorCode.untrusted_peer,
-                    "This request did not come through Hangar's trusted proxy.",
-                    "Use the proxy URL the operator uses for Hangar, not Hangar's own address.",
-                )
-            identity = request.headers.get(settings.forward_auth_user_header)
-            if identity and identity.strip() not in settings.forward_auth_allowed_users_list:
-                log.warning("agent.identity_mismatch", path=path)
-                return agent_error_response(
-                    403,
-                    AgentErrorCode.identity_mismatch,
-                    "The proxy identified a user who may not use Hangar.",
-                    "Use the operator's proxy route for the agent channel.",
-                )
-
         from hangar.persistence.db import get_sessionmaker
 
-        token = bearer_token(request.headers.get("Authorization"))
+        # The proxy checks read only the request, so they run first: a peer that is not the
+        # trusted proxy is refused without costing a database read.
+        refused = self._refuse_untrusted_agent_route(request)
+        if refused is not None:
+            return refused
+        # One short session for the rest of the admission decision; it is closed before the
+        # request runs.
         async with get_sessionmaker()() as session:
-            principal, reason = await authenticate(session, token, settings)
-        if principal is None:
-            log.warning("agent.token_rejected", path=path, reason=reason)
-            return agent_error_response(
-                401,
-                AgentErrorCode.invalid_token,
-                "The agent token is missing, invalid, expired or revoked.",
-                INVALID_TOKEN_ACTION,
-            )
+            admitted = await self._admit_agent(request, session)
+        if isinstance(admitted, Response):
+            return admitted
+        principal = admitted
+        settings = self.settings
+        mode = settings.access_mode
         wait = limiter.check(principal.token_id)
         if wait is not None:
             return agent_error_response(
@@ -214,6 +191,68 @@ class ForwardAuthMiddleware(BaseHTTPMiddleware):
         request.state.actor = f"agent:{principal.token_id}"
         request.state.access_mode = mode.value if mode else None
         return await call_next(request)
+
+    def _refuse_untrusted_agent_route(self, request: Request) -> Response | None:
+        """forward-auth's proxy checks for an agent request (no database read); ``None`` = pass.
+
+        The peer must be the trusted proxy, exactly as for any UI request; an identity header,
+        when the proxy sends one, must be the allowed operator. Other modes have no such check.
+        """
+        settings = self.settings
+        path = request.url.path
+        if settings.access_mode is not AccessMode.forward_auth:
+            return None
+        if not _peer_trusted(request, settings):
+            log.warning(
+                "agent.untrusted_peer",
+                path=path,
+                peer=request.client.host if request.client else None,
+            )
+            return agent_error_response(
+                403,
+                AgentErrorCode.untrusted_peer,
+                "This request did not come through Hangar's trusted proxy.",
+                "Use the proxy URL the operator uses for Hangar, not Hangar's own address.",
+            )
+        identity = request.headers.get(settings.forward_auth_user_header)
+        if identity and identity.strip() not in settings.forward_auth_allowed_users_list:
+            log.warning("agent.identity_mismatch", path=path)
+            return agent_error_response(
+                403,
+                AgentErrorCode.identity_mismatch,
+                "The proxy identified a user who may not use Hangar.",
+                "Use the operator's proxy route for the agent channel.",
+            )
+        return None
+
+    async def _admit_agent(
+        self, request: Request, session: AsyncSession
+    ) -> AgentPrincipal | Response:
+        """The database-backed admission checks (channel on, then the token); refusal or agent."""
+        from hangar.services import agent_access
+
+        settings = self.settings
+        path = request.url.path
+        state = await agent_access.resolve(session, settings)
+        if not state.enabled:
+            return agent_error_response(
+                403,
+                AgentErrorCode.agent_access_disabled,
+                "The agent channel is disabled on this Hangar instance.",
+                state.how_to_enable(),
+            )
+
+        token = bearer_token(request.headers.get("Authorization"))
+        principal, reason = await authenticate(session, token, settings)
+        if principal is None:
+            log.warning("agent.token_rejected", path=path, reason=reason)
+            return agent_error_response(
+                401,
+                AgentErrorCode.invalid_token,
+                "The agent token is missing, invalid, expired or revoked.",
+                INVALID_TOKEN_ACTION,
+            )
+        return principal
 
 
 def current_actor(request: Request) -> str:

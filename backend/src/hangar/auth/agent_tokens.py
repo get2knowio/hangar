@@ -256,11 +256,22 @@ def _aware(dt: datetime) -> datetime:
     return dt if dt.tzinfo is not None else dt.replace(tzinfo=UTC)
 
 
-def token_info(row: Any, settings: Settings, now: datetime | None = None) -> AgentTokenInfo:
+def token_info(
+    row: Any, settings: Settings, now: datetime | None = None, *, channel_open: bool
+) -> AgentTokenInfo:
     """The operator's view of a token. ``active`` is true only when the token would be
-    honoured right now: not revoked, not expired, same access mode, issuer still admitted."""
+    honoured right now: the agent channel is on, and the token is not revoked, not expired,
+    issued under the current access mode and its issuer is still admitted. ``suspended`` marks
+    a token that would be honoured but for the channel being off (``channel_open`` false)."""
     now = now or datetime.now(UTC)
     mode = settings.access_mode
+    usable = (
+        row.revoked_at is None
+        and _aware(row.expires_at) > now
+        and mode is not None
+        and row.issued_access_mode == mode.value
+        and issuer_still_admitted(row, settings)
+    )
     return AgentTokenInfo(
         id=row.id,
         name=row.name,
@@ -273,11 +284,6 @@ def token_info(row: Any, settings: Settings, now: datetime | None = None) -> Age
         expires_at=_aware(row.expires_at),
         revoked_at=_aware(row.revoked_at) if row.revoked_at else None,
         last_used_at=_aware(row.last_used_at) if row.last_used_at else None,
-        active=(
-            row.revoked_at is None
-            and _aware(row.expires_at) > now
-            and mode is not None
-            and row.issued_access_mode == mode.value
-            and issuer_still_admitted(row, settings)
-        ),
+        active=usable and channel_open,
+        suspended=usable and not channel_open,
     )

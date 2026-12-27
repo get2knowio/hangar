@@ -136,6 +136,11 @@ class AgentTokenInfo(BaseModel):
     revoked_at: datetime | None = None
     last_used_at: datetime | None = None
     active: bool
+    suspended: bool = Field(
+        False,
+        description="would be honoured, but agent access is off; it works again when the "
+        "channel is switched back on (revoke it to end it for good)",
+    )
 
 
 class IssuedToken(BaseModel):
@@ -154,6 +159,44 @@ class AgentTokenList(BaseModel):
 
 class RevokedToken(BaseModel):
     info: AgentTokenInfo
+
+
+class AgentAccessSource(StrEnum):
+    """Where the agent channel's on/off state comes from right now."""
+
+    # ``hangar``: an operator switched it on the Providers screen (the stored choice wins).
+    # ``environment``: nothing has been switched in Hangar, or the host operator locked it —
+    # HANGAR_AGENT_ACCESS decides.
+    # ``invalid``: a choice is stored but its value is not a boolean — the channel is refused
+    # (fail closed; the variable is NOT consulted) until an operator switches it again.
+    hangar = "hangar"
+    environment = "environment"
+    invalid = "invalid"
+
+
+class AgentAccessSetting(BaseModel):
+    """The agent channel's switch: its effective state and where that state comes from."""
+
+    enabled: bool = Field(description="whether /mcp and /api/v1/agent/ accept agent tokens now")
+    source: AgentAccessSource
+    environment_default: bool = Field(description="the value of HANGAR_AGENT_ACCESS")
+    locked: bool = Field(
+        description="HANGAR_AGENT_ACCESS_LOCKED is set: the environment value is final and the "
+        "switch cannot be changed in Hangar"
+    )
+    updated_at: datetime | None = Field(
+        None,
+        description="when it was last switched in Hangar (null unless source is hangar or invalid)",
+    )
+    updated_by: str | None = Field(
+        None,
+        description="who last switched it in Hangar (null unless source is hangar or invalid)",
+    )
+    mcp_path: str = Field(description="the MCP endpoint's path on this Hangar instance")
+
+
+class AgentAccessUpdate(BaseModel):
+    enabled: bool
 
 
 # ----------------------------------------------------------------------- agent reads

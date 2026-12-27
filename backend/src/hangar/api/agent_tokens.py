@@ -1,4 +1,5 @@
-"""Operator endpoints that issue, list and revoke MCP agent tokens (spec 008).
+"""Operator endpoints that issue, list and revoke MCP agent tokens (spec 008), and switch the
+agent channel itself on or off (``/access/agent-access``; ``services/agent_access.py``).
 
 These sit under ``/api/v1/access/`` — behind the normal spec-003 access boundary, so only an
 operator who has already been admitted can reach them. An agent token is NOT accepted here
@@ -17,6 +18,8 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from hangar.agent_contract import (
     MAX_FIX_PR_TOKEN_DAYS,
+    AgentAccessSetting,
+    AgentAccessUpdate,
     AgentScope,
     AgentTokenList,
     IssuedToken,
@@ -28,6 +31,7 @@ from hangar.auth.agent_tokens import new_token, token_info
 from hangar.config import Settings
 from hangar.persistence import repositories as repo_store
 from hangar.persistence.models import AgentTokenRow
+from hangar.services import agent_access
 
 log = structlog.get_logger(__name__)
 
@@ -43,13 +47,14 @@ async def list_agent_tokens(
         .scalars()
         .all()
     )
+    state = await agent_access.resolve(session, settings)
     return AgentTokenList(
-        agent_access_enabled=settings.agent_access,
+        agent_access_enabled=state.enabled,
         agent_fix_pr_enabled=settings.agent_fix_pr,
         scopes_available=[
             s for s in AgentScope if s is not AgentScope.fix_pr or settings.agent_fix_pr
         ],
-        tokens=[token_info(r, settings) for r in rows],
+        tokens=[token_info(r, settings, channel_open=state.enabled) for r in rows],
     )
 
 
@@ -61,11 +66,17 @@ async def issue_agent_token(
     settings: Settings = Depends(settings_dep),
     actor: str = Depends(actor_dep),
 ) -> IssuedToken:
-    if not settings.agent_access:
+    state = await agent_access.resolve(session, settings)
+    if not state.enabled:
         raise HTTPException(
             status_code=409,
-            detail="Agent access is disabled. Set HANGAR_AGENT_ACCESS=true and restart Hangar "
-            "before issuing agent tokens.",
+            detail="Agent access is off, so no agent token can be issued. "
+            + (
+                "The host operator locked it off (HANGAR_AGENT_ACCESS_LOCKED); they must set "
+                "HANGAR_AGENT_ACCESS=true and restart Hangar."
+                if state.locked
+                else "Turn agent access on (Providers → Agent access) first."
+            ),
         )
     mode = settings.access_mode
     if mode is None:  # unreachable past the startup gate; never issue without a mode
@@ -158,7 +169,7 @@ async def issue_agent_token(
         connections=connection_ids,
         expires_at=row.expires_at.isoformat(),
     )
-    return IssuedToken(token=plaintext, info=token_info(row, settings, now))
+    return IssuedToken(token=plaintext, info=token_info(row, settings, now, channel_open=True))
 
 
 @router.delete("/access/agent-tokens/{token_id}", response_model=RevokedToken)
@@ -176,4 +187,36 @@ async def revoke_agent_token(
         row.revoked_by = actor
         await session.commit()
         log.info("agent_token.revoked", token_id=token_id, actor=actor)
-    return RevokedToken(info=token_info(row, settings))
+    state = await agent_access.resolve(session, settings)
+    return RevokedToken(info=token_info(row, settings, channel_open=state.enabled))
+
+
+@router.get("/access/agent-access", response_model=AgentAccessSetting)
+async def get_agent_access(
+    session: AsyncSession = Depends(session_dep), settings: Settings = Depends(settings_dep)
+) -> AgentAccessSetting:
+    """Whether the agent channel is on, and whether that comes from Hangar or the environment."""
+    return (await agent_access.resolve(session, settings)).to_contract()
+
+
+@router.put("/access/agent-access", response_model=AgentAccessSetting)
+async def put_agent_access(
+    body: AgentAccessUpdate,
+    session: AsyncSession = Depends(session_dep),
+    settings: Settings = Depends(settings_dep),
+    actor: str = Depends(actor_dep),
+) -> AgentAccessSetting:
+    """Switch the agent channel on or off from inside Hangar (audited; takes effect at once).
+
+    Same boundary as token management: only an operator already admitted to Hangar reaches
+    this, and an agent token is never accepted here. Refused (409) when the host operator
+    locked the setting with ``HANGAR_AGENT_ACCESS_LOCKED``."""
+    try:
+        state = await agent_access.switch(session, settings, enabled=body.enabled, actor=actor)
+    except agent_access.AgentAccessLocked:
+        raise HTTPException(
+            status_code=409,
+            detail="The host operator locked agent access (HANGAR_AGENT_ACCESS_LOCKED=true): "
+            "HANGAR_AGENT_ACCESS decides and it cannot be switched in Hangar.",
+        ) from None
+    return state.to_contract()

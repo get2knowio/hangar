@@ -41,12 +41,13 @@ def test_agent_channel_is_disabled_by_default(client) -> None:
     r = client.get(WHOAMI, headers=bearer("hgr_at_000000000000_" + "a" * 43))
     assert r.status_code == 403
     assert r.json()["detail"]["code"] == "agent_access_disabled"
-    assert "HANGAR_AGENT_ACCESS" in r.json()["detail"]["action"]
+    # The agent is pointed at the operator's switch (Providers → Agent access), not a restart.
+    assert "Providers → Agent access" in r.json()["detail"]["action"]
     r = client.post(
         "/api/v1/access/agent-tokens", json={"name": "x", "connection_ids": ["gh-main"]}
     )
     assert r.status_code == 409
-    assert "HANGAR_AGENT_ACCESS" in r.json()["detail"]
+    assert "Turn agent access on" in r.json()["detail"]
     listing = client.get("/api/v1/access/agent-tokens").json()
     assert listing["agent_access_enabled"] is False
 
@@ -343,3 +344,47 @@ def test_posture_warns_when_agent_access_is_enabled(monkeypatch) -> None:
     with agent_app(monkeypatch) as c:
         codes = [w["code"] for w in c.get("/api/v1/access").json()["warnings"]]
         assert "agent-access" in codes
+
+
+def test_forward_auth_refuses_an_untrusted_agent_peer_before_any_database_read(
+    monkeypatch,
+) -> None:
+    """The proxy checks read only the request, so an untrusted peer costs no database read.
+
+    Same refusals as before (shape and code); they are simply decided first — including when
+    the channel itself is off, which used to be looked up before the peer was checked.
+    """
+    from hangar.services import agent_access
+
+    with agent_app(monkeypatch, **_fa_env()) as c:
+        token, _ = issue(c, ["gh-main"], headers={**_PROXY, "Remote-User": "paul"})
+        assert (
+            c.put(
+                "/api/v1/access/agent-access",
+                json={"enabled": False},
+                headers={**_PROXY, "Remote-User": "paul"},
+            ).json()["enabled"]
+            is False
+        )
+        real = agent_access.resolve
+        calls: list[str] = []
+
+        async def counting(*args, **kwargs):
+            calls.append("resolve")
+            return await real(*args, **kwargs)
+
+        monkeypatch.setattr(agent_access, "resolve", counting)
+        r = c.get(WHOAMI, headers=bearer(token))
+        assert r.status_code == 403
+        assert r.json()["detail"] == {
+            "code": "untrusted_peer",
+            "message": "This request did not come through Hangar's trusted proxy.",
+            "action": "Use the proxy URL the operator uses for Hangar, not Hangar's own address.",
+        }
+        r = c.get(WHOAMI, headers={**bearer(token), **_PROXY, "Remote-User": "mallory"})
+        assert r.status_code == 403 and r.json()["detail"]["code"] == "identity_mismatch"
+        assert calls == []
+        # Through the proxy the channel state IS read (and here refuses: it was switched off).
+        r = c.get(WHOAMI, headers={**bearer(token), **_PROXY})
+        assert r.status_code == 403 and r.json()["detail"]["code"] == "agent_access_disabled"
+        assert calls == ["resolve"]

@@ -167,7 +167,8 @@ start without it.
 `/api/v1/health`; the SPA shell (`/`) and `/assets/*`; the API description (`/docs`,
 `/redoc`, `/openapi.json` — the schema, no data); `/auth/*` (the OIDC login flow, which guards
 itself); and `/api/v1/webhooks/{connection_id}`, which is authenticated by its HMAC signature
-instead. With `HANGAR_AGENT_ACCESS=true`, `/mcp` and `/api/v1/agent/` are authenticated by an
+instead. With agent access on (the switch on Providers → Agent access, defaulting to
+`HANGAR_AGENT_ACCESS`), `/mcp` and `/api/v1/agent/` are authenticated by an
 operator-issued agent token in the `Authorization` header instead of the operator's identity
 (in forward-auth mode the request must still arrive through the trusted proxy); with it off,
 both are refused. Everything else needs an admitted identity. A forward-auth proxy in front still
@@ -415,7 +416,8 @@ or reconnect, then try again; a preview or write the provider accepts clears the
   **off by default** for the beta (`HANGAR_BULK_WRITES=false`; planning still works):
   [remediation-bulk.md](remediation-bulk.md).
 - **Coding agents** can read findings over MCP with an operator-issued, scoped, expiring token
-  (`HANGAR_AGENT_ACCESS=true`, off by default) and fix repository-wide findings through a
+  (off by default; switch it on at Providers → Agent access, or default it with
+  `HANGAR_AGENT_ACCESS=true`) and fix repository-wide findings through a
   helper: [agent-mcp.md](agent-mcp.md), [agent-workflow.md](agent-workflow.md).
 
 ## Backup

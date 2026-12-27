@@ -17,6 +17,43 @@ _Changes landing on `main` that have not yet been released._
 - The topbar connection switcher's menu now closes on a click anywhere outside it, or on
   Escape. Before, only clicking *All connections* again closed it (owner report on 0.5.2).
 
+### Added — switch agent access (MCP) on and off from inside Hangar
+
+- **Providers → Agent access** now has an **Agent access (MCP)** switch. Until now the agent
+  channel could only be opened with `HANGAR_AGENT_ACCESS`, which some installers fix at install
+  time and never let you change. An operator can now turn the channel on or off from Hangar,
+  after a confirmation that says what turning it on allows (agents can read findings, fix plans
+  and verification results with a scoped, expiring, revocable token; pull requests only if
+  `HANGAR_AGENT_FIX_PR` is on) and shows the endpoint URL. It takes effect on the next agent
+  request, with no restart. Each change is recorded in the audit log with who made it.
+- `HANGAR_AGENT_ACCESS` is now the **default**, not the only switch: an install where nobody
+  has used the switch behaves exactly as before. Once switched in Hangar, the stored choice wins
+  and survives restarts; the screen says whether the state comes from Hangar (when, and by whom)
+  or from `HANGAR_AGENT_ACCESS`.
+- **Behaviour change — once a choice is stored, unsetting `HANGAR_AGENT_ACCESS` no longer
+  closes the channel.** Only the switch (or `HANGAR_AGENT_ACCESS_LOCKED`) does; check
+  Providers → Agent access before relying on the variable. While the state still follows the
+  variable, **Pin on** / **Pin off** stores it explicitly (audited as a pin) so a later change of
+  the variable cannot move it. A stored choice that is unreadable refuses the channel (fail
+  closed, shown as such, with an `agent-access-invalid` posture warning) instead of falling
+  back to the variable. Removing the lock brings a stored choice back; startup warns while
+  the lock hides a stored choice that disagrees with it.
+- Two operators making the first choice at the same moment no longer get an error; one choice
+  is stored and audited once.
+- In forward-auth mode an agent request from a peer that is not the trusted proxy is refused
+  before any database read (same `untrusted_peer` / `identity_mismatch` answers as before).
+- **Turning it off** refuses every agent request at once (`/mcp` and `/api/v1/agent/` answer
+  403 `agent_access_disabled`) and closes token issuance. Existing tokens are **suspended, not
+  deleted** — listed as `suspended`, and honoured again if the channel is turned back on.
+- New **`HANGAR_AGENT_ACCESS_LOCKED`** (default `false`) lets a host operator make
+  `HANGAR_AGENT_ACCESS` final: the switch then shows "locked by the host operator" and refuses
+  changes. With `HANGAR_AGENT_ACCESS=false` it forbids agent access on that host; it never opens
+  anything.
+- API: `GET`/`PUT /api/v1/access/agent-access` (behind the normal access boundary; an agent
+  token is never accepted there). Agent tokens gain a `suspended` field.
+- Upgrading adds one empty table (`install_settings`, migration `a7d3e9b1c5f2`); downgrading
+  drops it and the install follows `HANGAR_AGENT_ACCESS` again.
+
 ### Docs — 0.5.2 is the newest release
 
 - The README, SECURITY.md, the operator guide, the configuration reference, known limitations,
