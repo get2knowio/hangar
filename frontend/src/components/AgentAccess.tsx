@@ -67,7 +67,12 @@ function sourceText(s: AgentAccessSetting): string {
       s.updated_by ?? "unknown"
     }.`;
   }
-  return `From HANGAR_AGENT_ACCESS=${String(s.environment_default)} (not switched in Hangar yet).`;
+  if (s.source === "invalid") {
+    return "The choice stored in Hangar is unreadable, so agent access is refused (HANGAR_AGENT_ACCESS is not consulted). Switch it on, or pin it off, to store a valid choice.";
+  }
+  return `Follows HANGAR_AGENT_ACCESS=${String(
+    s.environment_default,
+  )} (not switched in Hangar yet) — switching, or pinning, stores your choice and the variable no longer changes it.`;
 }
 
 function AgentAccessSwitch({ fixPrEnabled }: { fixPrEnabled: boolean }) {
@@ -102,6 +107,13 @@ function AgentAccessSwitch({ fixPrEnabled }: { fixPrEnabled: boolean }) {
         <span style={{ color: "var(--fg-2)" }} data-testid="agent-access-source">
           {sourceText(s)}
         </span>
+        {!s.locked && s.source !== "hangar" && (
+          /* Store the state already in effect, so a later change of HANGAR_AGENT_ACCESS (or an
+             unreadable stored value) no longer decides it. Opens or closes nothing now. */
+          <button style={button} disabled={toggle.isPending} onClick={() => toggle.mutate(s.enabled)}>
+            {s.enabled ? "Pin on" : "Pin off"}
+          </button>
+        )}
       </div>
       <p style={{ margin: "6px 0 0", color: "var(--fg-2)" }} data-testid="agent-access-endpoint">
         MCP endpoint: <code className="mono">{endpoint}</code>
@@ -117,8 +129,8 @@ function AgentAccessSwitch({ fixPrEnabled }: { fixPrEnabled: boolean }) {
             <p style={{ margin: "0 0 8px" }}>
               Turning agent access on lets a coding agent that holds a token you issue call Hangar at{" "}
               <code className="mono">{endpoint}</code> (and <code className="mono">/api/v1/agent/</code>).
-              With a token it can read findings, fix plans and verification results for the connections
-              you choose, and — with “verify” — ask for a bounded re-read of a repository.{" "}
+              With a token it can read findings, fix plans and verification results for the connections you
+              choose, and — with “verify” — ask for a bounded re-read of a repository.{" "}
               {fixPrEnabled
                 ? "Fix pull requests are allowed on this instance (HANGAR_AGENT_FIX_PR), so a token you give the fix:pr scope may open the exact fix PR Hangar previewed — never a push, merge or settings change."
                 : "It cannot open pull requests or change anything."}{" "}
@@ -128,8 +140,8 @@ function AgentAccessSwitch({ fixPrEnabled }: { fixPrEnabled: boolean }) {
             <p style={{ margin: "0 0 8px" }}>
               Turning agent access off refuses every agent request at once, on{" "}
               <code className="mono">{endpoint}</code> and <code className="mono">/api/v1/agent/</code>.
-              Existing tokens are suspended, not deleted: they work again if agent access is turned back
-              on. Revoke a token to end it for good.
+              Existing tokens are suspended, not deleted: they work again if agent access is turned back on.
+              Revoke a token to end it for good.
             </p>
           )}
           <button
@@ -179,7 +191,14 @@ export function AgentAccess({ connections }: { connections: ConnectionCard[] }) 
   if (!data) return null;
 
   const fixPrOn = fixPr && data.agent_fix_pr_enabled;
-  const repoNames = [...new Set(repoText.split(/[\s,]+/).map((s) => s.trim()).filter(Boolean))];
+  const repoNames = [
+    ...new Set(
+      repoText
+        .split(/[\s,]+/)
+        .map((s) => s.trim())
+        .filter(Boolean),
+    ),
+  ];
   const maxDays = fixPrOn ? data.fix_pr_max_expiry_days : data.max_expiry_days;
   const effectiveDays = Math.min(days, maxDays);
   // A fix:pr token names one connection and the repositories it may open PRs for.
@@ -205,9 +224,9 @@ export function AgentAccess({ connections }: { connections: ConnectionCard[] }) 
         ) : (
           <>
             <p style={{ margin: "0 0 10px", color: "var(--fg-2)" }}>
-              A token lets a coding agent read this fleet’s findings for the connections you pick
-              (and, with “verify”, ask Hangar for one bounded re-read of a repository). It never
-              grants provider credentials.{" "}
+              A token lets a coding agent read this fleet’s findings for the connections you pick (and, with
+              “verify”, ask Hangar for one bounded re-read of a repository). It never grants provider
+              credentials.{" "}
               {data.agent_fix_pr_enabled
                 ? "With “fix PRs” it may ask Hangar to open the exact fix pull request Hangar previewed, for the repositories you list — never a push, merge or settings change."
                 : "It grants no write access."}{" "}
@@ -238,13 +257,13 @@ export function AgentAccess({ connections }: { connections: ConnectionCard[] }) 
                 ))}
               </fieldset>
               <label>
-                <input type="checkbox" checked={verify} onChange={(e) => setVerify(e.target.checked)} />{" "}
-                Allow verify (bounded re-read)
+                <input type="checkbox" checked={verify} onChange={(e) => setVerify(e.target.checked)} /> Allow
+                verify (bounded re-read)
               </label>
               {data.agent_fix_pr_enabled && (
                 <label>
-                  <input type="checkbox" checked={fixPr} onChange={(e) => setFixPr(e.target.checked)} />{" "}
-                  Allow fix PRs (fix:pr)
+                  <input type="checkbox" checked={fixPr} onChange={(e) => setFixPr(e.target.checked)} /> Allow
+                  fix PRs (fix:pr)
                 </label>
               )}
               {fixPrOn && (
@@ -260,12 +279,18 @@ export function AgentAccess({ connections }: { connections: ConnectionCard[] }) 
               )}
               <label>
                 Expires in{" "}
-                <select aria-label="Expiry" value={effectiveDays} onChange={(e) => setDays(Number(e.target.value))}>
-                  {[...new Set([1, 7, 30, maxDays])].filter((d) => d <= maxDays).map((d) => (
-                    <option key={d} value={d}>
-                      {d} days
-                    </option>
-                  ))}
+                <select
+                  aria-label="Expiry"
+                  value={effectiveDays}
+                  onChange={(e) => setDays(Number(e.target.value))}
+                >
+                  {[...new Set([1, 7, 30, maxDays])]
+                    .filter((d) => d <= maxDays)
+                    .map((d) => (
+                      <option key={d} value={d}>
+                        {d} days
+                      </option>
+                    ))}
                 </select>
               </label>
               <button
@@ -304,8 +329,8 @@ export function AgentAccess({ connections }: { connections: ConnectionCard[] }) 
             </div>
             {fixPrOn && !fixPrReady && (
               <p style={{ color: "var(--fg-2)", margin: "8px 0 0" }}>
-                A fix-PR token needs exactly one connection and the repositories it may open pull
-                requests for.
+                A fix-PR token needs exactly one connection and the repositories it may open pull requests
+                for.
               </p>
             )}
             {issue.isError && (
@@ -314,16 +339,23 @@ export function AgentAccess({ connections }: { connections: ConnectionCard[] }) 
               </p>
             )}
             {issued && (
-              <div role="status" style={{ marginTop: 12, padding: 10, border: "1px solid var(--border-2)", borderRadius: 6 }}>
+              <div
+                role="status"
+                style={{ marginTop: 12, padding: 10, border: "1px solid var(--border-2)", borderRadius: 6 }}
+              >
                 <div style={{ fontWeight: 600 }}>Copy this token now — Hangar will not show it again.</div>
-                <code className="mono" data-testid="issued-token" style={{ display: "block", wordBreak: "break-all", margin: "6px 0" }}>
+                <code
+                  className="mono"
+                  data-testid="issued-token"
+                  style={{ display: "block", wordBreak: "break-all", margin: "6px 0" }}
+                >
                   {issued.token}
                 </code>
                 <p style={{ margin: "0 0 8px", color: "var(--fg-2)" }} data-testid="mcp-endpoint">
                   Point the agent’s MCP client (streamable HTTP) at{" "}
-                  <code className="mono">{`${window.location.origin}/mcp`}</code> and send the token as
-                  the header <code className="mono">Authorization: Bearer …</code> — never in a URL.
-                  See docs/agent-mcp.md.
+                  <code className="mono">{`${window.location.origin}/mcp`}</code> and send the token as the
+                  header <code className="mono">Authorization: Bearer …</code> — never in a URL. See
+                  docs/agent-mcp.md.
                 </p>
                 <button style={button} onClick={() => setIssued(null)}>
                   I’ve stored it
@@ -354,7 +386,9 @@ export function AgentAccess({ connections }: { connections: ConnectionCard[] }) 
                     <td>{t.name}</td>
                     <td className="mono">{t.scopes.join(", ")}</td>
                     <td className="mono">
-                      {t.repos ? t.repos.map((r) => `${r.connection_id}/${r.repo_id}`).join(", ") : t.connection_ids.join(", ")}
+                      {t.repos
+                        ? t.repos.map((r) => `${r.connection_id}/${r.repo_id}`).join(", ")
+                        : t.connection_ids.join(", ")}
                     </td>
                     <td>{t.issued_by}</td>
                     <td>{t.expires_at.slice(0, 10)}</td>
@@ -370,7 +404,10 @@ export function AgentAccess({ connections }: { connections: ConnectionCard[] }) 
                             Confirm revoke
                           </button>
                         ) : (
-                          <button style={{ ...button, color: "var(--warn)" }} onClick={() => setConfirming(t.id)}>
+                          <button
+                            style={{ ...button, color: "var(--warn)" }}
+                            onClick={() => setConfirming(t.id)}
+                          >
                             Revoke
                           </button>
                         ))}

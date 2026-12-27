@@ -184,6 +184,15 @@ def warnings_for(
 
 def agent_warnings(settings: Settings, agent: AgentAccessState) -> list[dict[str, str]]:
     """The agent channel's warnings, when it is on (its state may come from Hangar or env)."""
+    if agent.source is AgentAccessSource.invalid:
+        return [
+            {
+                "code": "agent-access-invalid",
+                "message": "The agent access choice stored in Hangar is unreadable, so /mcp and "
+                "/api/v1/agent/ refuse every agent token (HANGAR_AGENT_ACCESS is not consulted). "
+                "Switch agent access on or off on the Providers screen to store a valid choice.",
+            }
+        ]
     if not agent.enabled:
         return []
     out: list[dict[str, str]] = []

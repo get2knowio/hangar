@@ -40,7 +40,21 @@ HANGAR_AGENT_ACCESS=true   # deploy/.env, then restart Hangar
 |---|---|
 | Nothing switched in Hangar yet | `HANGAR_AGENT_ACCESS` (default `false`) — an existing install behaves exactly as before |
 | Switched in Hangar | the stored choice, which wins over `HANGAR_AGENT_ACCESS` and survives restarts |
+| Stored choice unreadable (the row holds something other than `true`/`false`) | nobody: the channel is **refused** (fail closed; the variable is not consulted) and the screen says so — switch it, or pin it, to store a valid choice |
 | `HANGAR_AGENT_ACCESS_LOCKED=true` | `HANGAR_AGENT_ACCESS` only; the switch shows "locked by the host operator" and refuses changes |
+
+**Once a choice is stored, `HANGAR_AGENT_ACCESS` no longer changes the channel** — unsetting it
+does not close it, setting it does not open it. Only the switch, or the lock, does. While the
+state still follows the variable, the screen offers **Pin on** / **Pin off**: it stores the state
+in effect (audited as "Agent access pinned on/off"), so a later change of the variable by an
+installer cannot open or close the channel behind your back. Asking for the choice that is
+already stored changes nothing and writes no audit entry.
+
+**The lock hides a stored choice; it does not delete it.** Removing `HANGAR_AGENT_ACCESS_LOCKED`
+brings back whatever was stored before (or while) it was set. When the lock is on and the stored
+choice disagrees with the locked value, Hangar logs a `startup.warning` saying so at every
+start. If that stored choice is not what you want, switch it right after unlocking — or set it
+before you lock.
 
 The lock is for a host operator who wants the decision kept out of the UI — for example a
 forward-auth deployment whose proxy does not route `/mcp`, or a policy of no agent access on this

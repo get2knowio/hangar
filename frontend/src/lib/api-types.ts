@@ -2564,7 +2564,7 @@ export interface paths {
                         "application/json": components["schemas"]["IssuedToken"];
                     };
                 };
-                /** @description Agent access is off (switched off in Hangar, or HANGAR_AGENT_ACCESS false with nothing switched in Hangar) */
+                /** @description Agent access is off (switched off in Hangar, a stored choice that is unreadable, or HANGAR_AGENT_ACCESS false with nothing switched in Hangar) */
                 409: {
                     headers: {
                         [name: string]: unknown;
@@ -2593,7 +2593,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Whether the opt-in agent channel (MCP at /mcp, and /api/v1/agent/) is on right now, and where that comes from: a switch made in Hangar (with when and by whom), or HANGAR_AGENT_ACCESS when nothing has been switched in Hangar or the host operator locked it (HANGAR_AGENT_ACCESS_LOCKED). */
+        /** Whether the opt-in agent channel (MCP at /mcp, and /api/v1/agent/) is on right now, and where that comes from: a switch made in Hangar (with when and by whom), or HANGAR_AGENT_ACCESS when nothing has been switched in Hangar or the host operator locked it (HANGAR_AGENT_ACCESS_LOCKED). A stored choice that is not a boolean is reported as source invalid and the channel is off (fail closed; the variable is not consulted). */
         get: {
             parameters: {
                 query?: never;
@@ -2614,7 +2614,7 @@ export interface paths {
                 };
             };
         };
-        /** Switch the agent channel on or off from inside Hangar. Same boundary as token management (an agent token is never accepted here). Takes effect on the next agent request without a restart; switching it off refuses every agent token (tokens are suspended, not deleted). A real change writes one audit entry; asking for the state already in effect changes nothing. */
+        /** Switch the agent channel on or off from inside Hangar. Same boundary as token management (an agent token is never accepted here). Takes effect on the next agent request without a restart; switching it off refuses every agent token (tokens are suspended, not deleted). While the state follows HANGAR_AGENT_ACCESS (or the stored value is unreadable) the choice is stored even when it matches the current state, pinning it against a later change of the variable, and audited as a pin. Each stored choice writes one audit entry; asking for the choice already stored changes nothing. */
         put: {
             parameters: {
                 query?: never;
@@ -3983,12 +3983,12 @@ export interface components {
             /** @description HANGAR_AGENT_ACCESS_LOCKED is set: the environment value is final and the switch cannot be changed in Hangar */
             locked: boolean;
             /**
-             * @description when it was last switched in Hangar (null unless source is hangar)
+             * @description when it was last switched in Hangar (null unless source is hangar or invalid)
              * @default null
              */
             updated_at: string | null;
             /**
-             * @description who last switched it in Hangar (null unless source is hangar)
+             * @description who last switched it in Hangar (null unless source is hangar or invalid)
              * @default null
              */
             updated_by: string | null;
@@ -3999,7 +3999,7 @@ export interface components {
          * @description Where the agent channel's on/off state comes from right now.
          * @enum {string}
          */
-        AgentAccessSource: "hangar" | "environment";
+        AgentAccessSource: "hangar" | "environment" | "invalid";
         AgentAccessUpdate: {
             enabled: boolean;
         };

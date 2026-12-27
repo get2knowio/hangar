@@ -81,6 +81,9 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
         # The agent channel's state may have been switched in Hangar, so its warnings can only
         # be logged once the database is readable (the pre-migration gate leaves them out).
         agent = await agent_access.resolve(session, settings)
+        locked_conflict = await agent_access.locked_conflict(session, settings)
+    if locked_conflict:
+        log.warning("startup.warning", message=locked_conflict)
     for agent_warning in agent_warnings(settings, agent):
         log.warning("startup.warning", message=agent_warning["message"])
     if unreadable:

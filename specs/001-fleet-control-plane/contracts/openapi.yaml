@@ -1083,7 +1083,7 @@ paths:
           content:
             application/json:
               schema: { $ref: "#/components/schemas/IssuedToken" }
-        "409": { description: "Agent access is off (switched off in Hangar, or HANGAR_AGENT_ACCESS false with nothing switched in Hangar)" }
+        "409": { description: "Agent access is off (switched off in Hangar, a stored choice that is unreadable, or HANGAR_AGENT_ACCESS false with nothing switched in Hangar)" }
         "422": { description: Unknown connection, or a repository outside the listed connections }
 
   /access/agent-access:
@@ -1093,7 +1093,9 @@ paths:
         Whether the opt-in agent channel (MCP at /mcp, and /api/v1/agent/) is on right now, and
         where that comes from: a switch made in Hangar (with when and by whom), or
         HANGAR_AGENT_ACCESS when nothing has been switched in Hangar or the host operator
-        locked it (HANGAR_AGENT_ACCESS_LOCKED).
+        locked it (HANGAR_AGENT_ACCESS_LOCKED). A stored choice that is not a boolean is
+        reported as source invalid and the channel is off (fail closed; the variable is not
+        consulted).
       responses:
         "200":
           description: The agent channel's effective state
@@ -1106,8 +1108,10 @@ paths:
         Switch the agent channel on or off from inside Hangar. Same boundary as token
         management (an agent token is never accepted here). Takes effect on the next agent
         request without a restart; switching it off refuses every agent token (tokens are
-        suspended, not deleted). A real change writes one audit entry; asking for the state
-        already in effect changes nothing.
+        suspended, not deleted). While the state follows HANGAR_AGENT_ACCESS (or the stored
+        value is unreadable) the choice is stored even when it matches the current state,
+        pinning it against a later change of the variable, and audited as a pin. Each stored
+        choice writes one audit entry; asking for the choice already stored changes nothing.
       requestBody:
         required: true
         content:
@@ -2298,13 +2302,15 @@ components:
             type: string
           - type: 'null'
           default: null
-          description: when it was last switched in Hangar (null unless source is hangar)
+          description: when it was last switched in Hangar (null unless source is hangar
+            or invalid)
         updated_by:
           anyOf:
           - type: string
           - type: 'null'
           default: null
-          description: who last switched it in Hangar (null unless source is hangar)
+          description: who last switched it in Hangar (null unless source is hangar or
+            invalid)
         mcp_path:
           description: the MCP endpoint's path on this Hangar instance
           type: string
@@ -2320,6 +2326,7 @@ components:
       enum:
       - hangar
       - environment
+      - invalid
       type: string
     AgentAccessUpdate:
       properties:

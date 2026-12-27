@@ -30,6 +30,18 @@ _Changes landing on `main` that have not yet been released._
   has used the switch behaves exactly as before. Once switched in Hangar, the stored choice wins
   and survives restarts; the screen says whether the state comes from Hangar (when, and by whom)
   or from `HANGAR_AGENT_ACCESS`.
+- **Behaviour change — once a choice is stored, unsetting `HANGAR_AGENT_ACCESS` no longer
+  closes the channel.** Only the switch (or `HANGAR_AGENT_ACCESS_LOCKED`) does; check
+  Providers → Agent access before relying on the variable. While the state still follows the
+  variable, **Pin on** / **Pin off** stores it explicitly (audited as a pin) so a later change of
+  the variable cannot move it. A stored choice that is unreadable refuses the channel (fail
+  closed, shown as such, with an `agent-access-invalid` posture warning) instead of falling
+  back to the variable. Removing the lock brings a stored choice back; startup warns while
+  the lock hides a stored choice that disagrees with it.
+- Two operators making the first choice at the same moment no longer get an error; one choice
+  is stored and audited once.
+- In forward-auth mode an agent request from a peer that is not the trusted proxy is refused
+  before any database read (same `untrusted_peer` / `identity_mismatch` answers as before).
 - **Turning it off** refuses every agent request at once (`/mcp` and `/api/v1/agent/` answer
   403 `agent_access_disabled`) and closes token issuance. Existing tokens are **suspended, not
   deleted** — listed as `suspended`, and honoured again if the channel is turned back on.

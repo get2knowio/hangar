@@ -167,8 +167,11 @@ class AgentAccessSource(StrEnum):
     # ``hangar``: an operator switched it on the Providers screen (the stored choice wins).
     # ``environment``: nothing has been switched in Hangar, or the host operator locked it —
     # HANGAR_AGENT_ACCESS decides.
+    # ``invalid``: a choice is stored but its value is not a boolean — the channel is refused
+    # (fail closed; the variable is NOT consulted) until an operator switches it again.
     hangar = "hangar"
     environment = "environment"
+    invalid = "invalid"
 
 
 class AgentAccessSetting(BaseModel):
@@ -182,10 +185,12 @@ class AgentAccessSetting(BaseModel):
         "switch cannot be changed in Hangar"
     )
     updated_at: datetime | None = Field(
-        None, description="when it was last switched in Hangar (null unless source is hangar)"
+        None,
+        description="when it was last switched in Hangar (null unless source is hangar or invalid)",
     )
     updated_by: str | None = Field(
-        None, description="who last switched it in Hangar (null unless source is hangar)"
+        None,
+        description="who last switched it in Hangar (null unless source is hangar or invalid)",
     )
     mcp_path: str = Field(description="the MCP endpoint's path on this Hangar instance")
 

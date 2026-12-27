@@ -90,7 +90,7 @@ describe("AgentAccess", () => {
     expect(screen.getByTestId("issue-disabled").textContent).toMatch(/no token can be issued/);
     expect(screen.getByTestId("issue-disabled").textContent).toMatch(/Turn it on above/);
     expect(screen.getByTestId("agent-access-source").textContent).toBe(
-      "From HANGAR_AGENT_ACCESS=false (not switched in Hangar yet).",
+      "Follows HANGAR_AGENT_ACCESS=false (not switched in Hangar yet) — switching, or pinning, stores your choice and the variable no longer changes it.",
     );
     expect(screen.queryByRole("button", { name: "Issue token" })).toBeNull();
   });
@@ -285,6 +285,44 @@ describe("AgentAccess switch", () => {
     );
     fireEvent.click(sw);
     expect(screen.queryByRole("dialog")).toBeNull();
+  });
+
+  it("pins the state the variable gives, so a later change of the variable does not decide it", () => {
+    tokens.current = list();
+    render(<AgentAccess connections={connections} />);
+    fireEvent.click(screen.getByRole("button", { name: "Pin on" }));
+    expect(switchMutate).toHaveBeenCalledWith(true);
+    expect(screen.queryByRole("dialog")).toBeNull(); // opens or closes nothing now
+  });
+
+  it("offers no pin once a choice is stored, or while locked", () => {
+    tokens.current = list();
+    setting.current = access({ source: "hangar", updated_at: "2026-12-20T10:00:00Z", updated_by: "paul" });
+    const { rerender } = render(<AgentAccess connections={connections} />);
+    expect(screen.queryByRole("button", { name: /^Pin/ })).toBeNull();
+    setting.current = access({ locked: true });
+    rerender(<AgentAccess connections={connections} />);
+    expect(screen.queryByRole("button", { name: /^Pin/ })).toBeNull();
+  });
+
+  it("says an unreadable stored choice keeps agent access off and offers to repair it", () => {
+    tokens.current = list({ agent_access_enabled: false, tokens: [] });
+    setting.current = access({
+      enabled: false,
+      source: "invalid",
+      environment_default: true,
+      updated_at: "2026-12-20T10:00:00Z",
+      updated_by: "hand",
+    });
+    render(<AgentAccess connections={connections} />);
+    expect(screen.getByTestId("agent-access-source").textContent).toMatch(
+      /stored in Hangar is unreadable, so agent access is refused \(HANGAR_AGENT_ACCESS is not consulted\)/,
+    );
+    expect((screen.getByRole("switch", { name: "Agent access (MCP)" }) as HTMLInputElement).checked).toBe(
+      false,
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Pin off" }));
+    expect(switchMutate).toHaveBeenCalledWith(false);
   });
 
   it("surfaces a refused switch as an error", () => {
