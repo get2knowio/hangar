@@ -213,6 +213,11 @@ class Settings(BaseSettings):
     # --- networking / runtime ---
     host: str = Field(default="127.0.0.1")
     port: int = Field(default=8000)
+    # Which direct peers may set X-Forwarded-For / X-Forwarded-Proto (uvicorn's
+    # forwarded_allow_ips: comma-separated IPs/CIDRs, or "*"). Only the client address used for
+    # throttling/logging and the request scheme follow it; trust decisions never do
+    # (hangar.auth.client_address). Format checked at startup (G26).
+    forwarded_allow_ips: str = Field(default="127.0.0.1")
 
     # --- sync / poller (Constitution VI) ---
     poll_interval_seconds: int = Field(default=300)
@@ -561,9 +566,10 @@ def validate_startup(settings: Settings) -> list[str]:
     Returns a list of human-readable *warnings* to log. Raises :class:`StartupError`
     naming every variable to fix when the configuration is unsafe, ambiguous or an
     incomplete protected configuration. The rule table is
-    ``specs/003-operator-access-boundary/contracts/startup-gate.md`` (G1–G25).
+    ``specs/003-operator-access-boundary/contracts/startup-gate.md`` (G1–G26).
     """
     # Local imports: both modules import this one.
+    from hangar.auth.client_address import forwarded_allow_ips_problem
     from hangar.auth.posture import startup_warnings
     from hangar.persistence.crypto import KeyStatus, classify_key
 
@@ -714,6 +720,11 @@ def validate_startup(settings: Settings) -> list[str]:
 
     # --- agent service token (G25) ---
     problems.extend(service_token_problems(settings))
+
+    # --- forwarded client address (G26) ---
+    forwarded_problem = forwarded_allow_ips_problem(settings.forwarded_allow_ips)
+    if forwarded_problem:
+        problems.append(forwarded_problem)
 
     _refuse(problems)
 

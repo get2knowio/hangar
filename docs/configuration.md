@@ -25,7 +25,7 @@ The commented example file is [`deploy/.env.example`](../deploy/.env.example).
 | `HANGAR_TRUSTED_PROXY_SECRET` | forward-auth⁴ | — | Shared secret (≥32 chars) the proxy sends as `X-Hangar-Proxy-Secret`. |
 | `HANGAR_OIDC_ISSUER` | oidc | — | OIDC issuer base URL (discovery `…/.well-known/openid-configuration`). |
 | `HANGAR_OIDC_CLIENT_ID` / `HANGAR_OIDC_CLIENT_SECRET` | oidc | — | Confidential-client credentials registered at your IdP. |
-| `HANGAR_OIDC_REDIRECT_URL` | recommended (oidc) | derived | e.g. `https://hangar.<domain>/auth/callback`. Set it (or run uvicorn `--proxy-headers`) behind TLS. |
+| `HANGAR_OIDC_REDIRECT_URL` | recommended (oidc) | derived | e.g. `https://hangar.<domain>/auth/callback`. Set it behind TLS, or list the proxy in `HANGAR_FORWARDED_ALLOW_IPS` so the derived one follows `X-Forwarded-Proto`. |
 | `HANGAR_OIDC_SCOPES` | no | `openid email profile` | Scopes requested at login. |
 | `HANGAR_OIDC_USERNAME_CLAIM` | no | `email` | ID-token claim used as the audit actor. |
 | `HANGAR_OIDC_ALLOWED_USERS` / `HANGAR_OIDC_ALLOWED_GROUPS` | oidc (one) | — | Who may enter (email/sub, or group via `HANGAR_OIDC_GROUPS_CLAIM`). At least one is required in oidc. |
@@ -43,6 +43,7 @@ The commented example file is [`deploy/.env.example`](../deploy/.env.example).
 | `HANGAR_BASE_URL` | recommended (Connect with GitHub) | derived | Instance browser URL for the GitHub App manifest callbacks. LAN/VPN URLs are valid (browser redirects; no inbound). |
 | `HANGAR_GITHUB_APP_PUBLIC` | no | `false` | Register the Connect-with-GitHub App as **public** so it can be installed on your orgs, not just your personal account (one connection per org). "Public" ≠ Marketplace-listed; Hangar still solely holds the key. Applies to newly created Apps only. |
 | `HANGAR_HOST` / `HANGAR_PORT` | no | `127.0.0.1` / `8000` (image: `0.0.0.0`) | The address `python -m hangar` binds, and the one the startup gate checks. |
+| `HANGAR_FORWARDED_ALLOW_IPS` | behind a proxy⁵ | `127.0.0.1` | Peers whose `X-Forwarded-For` / `X-Forwarded-Proto` Hangar believes: comma-separated IP addresses and CIDR networks, or `*` (uvicorn's `forwarded_allow_ips`). Malformed values refuse startup (G26). |
 | `HANGAR_POSTGRES_HOST` | no | unset | Set to switch to Postgres (takes precedence over `HANGAR_DATABASE_URL`). |
 | `HANGAR_POSTGRES_PASSWORD` | with `_HOST` | — | Postgres password; required when `HANGAR_POSTGRES_HOST` is set (fail-closed). |
 | `HANGAR_POSTGRES_PORT` / `HANGAR_POSTGRES_DB` / `HANGAR_POSTGRES_USER` | no | `5432` / `hangar` / `hangar` | Remaining Postgres connection parts. |
@@ -79,6 +80,16 @@ Hangar refuses to start (fail-closed, FR-029).
 ³ Required only when running the backend **outside** a container (it must point at the built
 SPA, e.g. `frontend/dist`); the container image sets it for you.
 ⁴ forward-auth needs at least one of `HANGAR_TRUSTED_PROXY_SECRET` / `HANGAR_TRUSTED_PROXY_CIDR`.
+⁵ Behind a reverse proxy on another address (Traefik, Caddy or nginx in its own container),
+every connection comes from the proxy. Set `HANGAR_FORWARDED_ALLOW_IPS` to the proxy's address
+or network (e.g. `172.30.5.0/24`) so the failed-authentication throttle on the agent paths, the
+logs and the derived redirect URLs see the real client and scheme. Left at the default, every
+client behind the proxy shares one throttle budget — one client sending 30 bad bearers in a
+minute locks all agent users out for the rest of that minute. Use `*` only when Hangar's port
+is reachable solely through the proxy: `*` believes the header from **any** peer, so a client
+that can reach Hangar directly could name any address and pick its own throttle bucket. Trust
+decisions never follow the header: `HANGAR_TRUSTED_PROXY_CIDR` is always checked against the
+connection's own peer, so listing the proxy here does not weaken forward-auth.
 
 ## Generate and rotate the credential-encryption key
 

@@ -42,6 +42,7 @@ from hangar.auth.agent_tokens import (
     is_agent_path,
     limiter,
 )
+from hangar.auth.client_address import client_address, direct_peer
 from hangar.auth.oidc import session_valid
 from hangar.config import AccessMode, Settings
 
@@ -67,7 +68,9 @@ def _peer_trusted(request: Request, settings: Settings) -> bool:
     nets = settings.trusted_proxy_networks
     if not nets:
         return False
-    client = request.client.host if request.client else None
+    # The DIRECT peer — the machine holding the connection — never the X-Forwarded-For client:
+    # that header is client-writable, and behind the proxy the client is never the proxy.
+    client = direct_peer(request)
     if not client:
         return False
     try:
@@ -125,7 +128,8 @@ class ForwardAuthMiddleware(BaseHTTPMiddleware):
             log.warning(
                 "auth.untrusted_peer",
                 path=path,
-                peer=request.client.host if request.client else None,
+                peer=direct_peer(request),
+                client=client_address(request),
             )
             return JSONResponse(
                 {"detail": "identity header not trusted from this source"}, status_code=403
@@ -178,10 +182,12 @@ class ForwardAuthMiddleware(BaseHTTPMiddleware):
         # A peer that has used its failed-authentication budget is answered 429 before any token
         # is looked at (and before a database read), so guessing a token is bounded per address.
         # Successful requests never count toward it.
-        peer = request.client.host if request.client else "unknown"
-        wait = auth_failure_limiter.blocked(peer)
+        # Keyed on the CLIENT (X-Forwarded-For from a proxy in HANGAR_FORWARDED_ALLOW_IPS), not
+        # the direct peer: keyed on the proxy, one bad client would lock out every agent user.
+        client = client_address(request)
+        wait = auth_failure_limiter.blocked(client)
         if wait is not None:
-            log.warning("agent.auth_failures_throttled", path=request.url.path, peer=peer)
+            log.warning("agent.auth_failures_throttled", path=request.url.path, client=client)
             return agent_error_response(
                 429,
                 AgentErrorCode.rate_limited,
@@ -226,7 +232,8 @@ class ForwardAuthMiddleware(BaseHTTPMiddleware):
             log.warning(
                 "agent.untrusted_peer",
                 path=path,
-                peer=request.client.host if request.client else None,
+                peer=direct_peer(request),
+                client=client_address(request),
             )
             return agent_error_response(
                 403,
@@ -265,8 +272,9 @@ class ForwardAuthMiddleware(BaseHTTPMiddleware):
         token = bearer_token(request.headers.get("Authorization"))
         principal, reason = await authenticate(session, token, settings)
         if principal is None:
-            auth_failure_limiter.record(request.client.host if request.client else "unknown")
-            log.warning("agent.token_rejected", path=path, reason=reason)
+            client = client_address(request)
+            auth_failure_limiter.record(client)
+            log.warning("agent.token_rejected", path=path, reason=reason, client=client)
             return agent_error_response(
                 401,
                 AgentErrorCode.invalid_token,

@@ -270,11 +270,24 @@ own revocation and expiry and gain every connection — generate a new random va
 `HANGAR_POSTGRES_PASSWORD`; the refusal names the variables, never the value. An empty value
 means unset. It is compared in constant time and redacted from every log line. While it is set
 and agent access is on, the access posture carries an `agent-service-token` warning.
-Guessing is bounded: after 30 failed bearer authentications in a minute from one address,
-`/mcp` and `/api/v1/agent/` answer that address 429 `rate_limited` (with `Retry-After`) for the
-rest of the minute without checking any token. Successful requests never count, and no other
-route is affected. Behind forward-auth every agent request arrives from the proxy's address, so
-the budget is shared by all clients behind it.
+Guessing is bounded: after 30 failed bearer authentications in a minute from one client
+address, `/mcp` and `/api/v1/agent/` answer that address 429 `rate_limited` (with `Retry-After`)
+for the rest of the minute without checking any token — a valid token included. Successful
+requests never count, and no other route is affected.
+
+**Client address behind a proxy.** The address is the connection's peer, unless that peer is
+listed in `HANGAR_FORWARDED_ALLOW_IPS` (default `127.0.0.1`), in which case it is the client the
+peer names in `X-Forwarded-For`. Behind a reverse proxy on another address — Traefik, Caddy or
+nginx in its own container, and every forward-auth deployment — set it to the proxy's address or
+network. Otherwise every client arrives with the proxy's address and shares one budget: anyone
+who can reach the proxy can lock every agent user out for a minute with 30 bad bearers. That is
+the trade-off of a per-address bound, and it remains for clients that genuinely share an address
+(one NAT, or one MCP gateway making calls for many users): they share a budget. Set `*` only
+when Hangar's port is reachable solely through the proxy, because `*` believes the header from
+any peer, and a client that reaches Hangar directly could then name a fresh address on each
+request and escape the bound. Trust never follows the header: forward-auth's
+`HANGAR_TRUSTED_PROXY_CIDR` is checked against the connection's own peer, so listing the proxy
+here neither admits a forged identity nor stops the proxy being trusted.
 
 **Rotation.** Put the new value in the environment, restart Hangar, then update the front end:
 from the restart on, only the new value is accepted (there is no overlap window). To stop
@@ -340,7 +353,7 @@ described [above](#enable-it): past SSO, through the trusted proxy (or with
 | Verifications per repository | one in flight (409); one completed read per 60 s (429). Failures that never reached the provider are exempt. A service-token verification starts the 60 s cooldown only for the service token. |
 | Verifications in flight, whole instance | 4, whoever asks (429 `rate_limited`, `Retry-After: 5`) |
 | Service-token verifications | only with `HANGAR_AGENT_SERVICE_TOKEN_VERIFY=true`; 10 per 10 minutes across all repositories (429 `rate_limited`, `Retry-After`) |
-| Failed bearer authentication, agent paths | 30 per minute per peer address; then 429 `rate_limited` with `Retry-After`, before any token is checked |
+| Failed bearer authentication, agent paths | 30 per minute per client address (the `X-Forwarded-For` client when the peer is in `HANGAR_FORWARDED_ALLOW_IPS`); then 429 `rate_limited` with `Retry-After`, before any token is checked |
 | Provider read during verification | 60 s timeout, no automatic retry. A row left pending for 180 s is reported `failed`/`abandoned`. |
 | `/mcp` request body | 64 KiB (413); one JSON-RPC message per request (a batch is refused) |
 | `/mcp` tool result | 256 KiB of structured content (`response_too_large`, never truncated) |

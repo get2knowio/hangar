@@ -303,8 +303,10 @@ inside the cooldown and a concurrent request.
   refuse a value under 32 characters, with a space/control/non-ASCII character, with fewer than
   10 distinct characters, shaped like an issued agent token (`hgr_` prefix), or equal to another
   Hangar secret (startup gate G25). Failed bearer authentication on the agent paths MUST be
-  bounded per peer address (30 per minute, then 429 with `Retry-After` before any token is
-  checked); successful requests MUST NOT count. It has no expiry and is not revocable in Hangar; changing
+  bounded per client address (30 per minute, then 429 with `Retry-After` before any token is
+  checked); successful requests MUST NOT count. The client address is the connection's peer,
+  or the `X-Forwarded-For` client when that peer is in `HANGAR_FORWARDED_ALLOW_IPS` (startup
+  gate G26); forward-auth's proxy trust MUST keep using the connection's peer. It has no expiry and is not revocable in Hangar; changing
   the variable and restarting replaces it.
 - **FR-005**: Revocation and expiry MUST take effect on the next request.
 - **FR-006**: Hangar MUST enforce scope on every agent call: missing scope → 403

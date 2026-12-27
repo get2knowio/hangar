@@ -40,6 +40,18 @@ _Changes landing on `main` that have not yet been released._
   after 30 failures in a minute that address gets 429 with `Retry-After` on those paths for the
   rest of the minute, before any token is checked. Successful requests never count; other routes
   are unaffected. This applies to issued agent tokens too.
+- New **`HANGAR_FORWARDED_ALLOW_IPS`** (default `127.0.0.1`; comma-separated IPs/CIDRs, or `*`):
+  the peers whose `X-Forwarded-For` / `X-Forwarded-Proto` Hangar believes. The failed-auth limit
+  keys on the client those peers name, so behind a reverse proxy in another container set it to
+  the proxy's address or network — otherwise every client shares the proxy's budget and one
+  client's 30 bad bearers lock all agent users out for a minute. Use `*` only when Hangar is
+  reachable solely through the proxy. A malformed value refuses startup (gate G26).
+  forward-auth's `HANGAR_TRUSTED_PROXY_CIDR` keeps checking the connection's own peer, never the
+  header: `python -m hangar` now turns uvicorn's own proxy-header rewriting off and Hangar
+  applies the list itself after recording that peer. Previously a proxy on loopback with a
+  `127.0.0.1/32` CIDR had its forwarded requests refused as untrusted, because uvicorn had
+  already replaced the peer with the forwarded client. uvicorn's own `FORWARDED_ALLOW_IPS`
+  variable no longer has any effect; use `HANGAR_FORWARDED_ALLOW_IPS`.
 - Providers → Agent access shows "Service token: configured … / not configured" and whether it
   may request verifications; the agent-access API gains `service_token_configured` and
   `service_token_verify`, the access posture an

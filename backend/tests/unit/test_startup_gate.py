@@ -1,4 +1,4 @@
-"""Startup gate table (spec 003, contracts/startup-gate.md G1–G25).
+"""Startup gate table (spec 003, contracts/startup-gate.md G1–G26).
 
 Each row is a configuration and the expected outcome: refuse (with the variable the message
 must name) or start (optionally with a warning code). Settings are built with explicit
@@ -177,6 +177,23 @@ REFUSE = [
         lambda: _dis(agent_service_token="password" * 5),
         "at least 10 different characters",
     ),
+    # A typo in HANGAR_FORWARDED_ALLOW_IPS would make uvicorn match nothing, silently.
+    (
+        "G26 forwarded allow-list is not an address",
+        lambda: _dis(forwarded_allow_ips="traefik"),
+        "HANGAR_FORWARDED_ALLOW_IPS must be.*'traefik'",
+    ),
+    (
+        "G26 forwarded allow-list network with host bits",
+        lambda: _dis(forwarded_allow_ips="127.0.0.1, 172.30.5.1/24"),
+        "HANGAR_FORWARDED_ALLOW_IPS must be.*'172.30.5.1/24'",
+    ),
+    (
+        "G26 forwarded allow-list mixes * with addresses",
+        lambda: _dis(forwarded_allow_ips="10.0.0.1,*"),
+        r"\* \(only valid on its own\)",
+    ),
+    ("G26 forwarded allow-list empty", lambda: _dis(forwarded_allow_ips="  "), "is empty"),
 ]
 
 
@@ -335,9 +352,25 @@ def test_unset_message_names_canonical_selector_and_its_values() -> None:
 
 
 def test_launcher_binds_the_gated_host_and_port() -> None:
-    """FR-005: the socket the launcher opens is the one the gate validated."""
-    set_settings(_dis(host="0.0.0.0", port=8123, allow_public_bind=True))
+    """FR-005: the socket the launcher opens is the one the gate validated.
+
+    uvicorn's proxy-header rewriting stays off: it would replace the direct peer the
+    forward-auth trust check reads before the app could record it. The app applies
+    HANGAR_FORWARDED_ALLOW_IPS itself (hangar.auth.client_address).
+    """
+    set_settings(
+        _dis(host="0.0.0.0", port=8123, allow_public_bind=True, forwarded_allow_ips="10.9.0.0/16")
+    )
     try:
-        assert server_options() == {"host": "0.0.0.0", "port": 8123}
+        assert server_options() == {"host": "0.0.0.0", "port": 8123, "proxy_headers": False}
     finally:
         set_settings(Settings())
+
+
+@pytest.mark.parametrize("value", ["127.0.0.1", "*", " 172.30.5.0/24 , 10.0.0.7 ", "::1,fd00::/8"])
+def test_well_formed_forwarded_allow_lists_start(value: str) -> None:
+    validate_startup(_dis(forwarded_allow_ips=value))
+
+
+def test_forwarded_allow_list_defaults_to_loopback() -> None:
+    assert _dis().forwarded_allow_ips == "127.0.0.1"

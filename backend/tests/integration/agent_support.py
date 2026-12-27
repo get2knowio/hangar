@@ -80,7 +80,11 @@ class LiveHangar:
         self.sock = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
         self.sock.bind(("127.0.0.1", 0))
         self.url = f"http://127.0.0.1:{self.sock.getsockname()[1]}"
-        config = uvicorn.Config(create_app(), log_level="warning", lifespan="on")
+        # proxy_headers off, as the launcher sets it (hangar.__main__.server_options): the app
+        # applies HANGAR_FORWARDED_ALLOW_IPS itself, after recording the direct peer.
+        config = uvicorn.Config(
+            create_app(), log_level="warning", lifespan="on", proxy_headers=False
+        )
         self.server = uvicorn.Server(config)
         self.thread = threading.Thread(
             target=self.server.run, kwargs={"sockets": [self.sock]}, daemon=True
