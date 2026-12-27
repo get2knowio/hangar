@@ -148,3 +148,42 @@ describe("connectionHealth / fleetHealth", () => {
     );
   });
 });
+
+describe("dismissing the menu (owner report, 0.5.2)", () => {
+  beforeEach(() => {
+    state.connections = [card()];
+    state.active = "all";
+  });
+
+  function openMenu() {
+    render(
+      <div>
+        <p data-testid="elsewhere">page</p>
+        <ConnSwitcher />
+      </div>,
+    );
+    fireEvent.click(screen.getByTestId("conn-switcher"));
+    expect(screen.getByTestId("conn-switcher-menu")).toBeInTheDocument();
+  }
+
+  it("closes on a press anywhere outside it", () => {
+    openMenu();
+    fireEvent.pointerDown(screen.getByTestId("elsewhere"));
+    expect(screen.queryByTestId("conn-switcher-menu")).toBeNull();
+  });
+
+  it("closes on Escape", () => {
+    openMenu();
+    fireEvent.keyDown(document, { key: "Escape" });
+    expect(screen.queryByTestId("conn-switcher-menu")).toBeNull();
+  });
+
+  it("stays open for a press inside the menu, and the trigger still toggles it", () => {
+    openMenu();
+    fireEvent.pointerDown(screen.getByTestId("conn-switcher-legend"));
+    expect(screen.getByTestId("conn-switcher-menu")).toBeInTheDocument();
+    fireEvent.pointerDown(screen.getByTestId("conn-switcher"));
+    fireEvent.click(screen.getByTestId("conn-switcher"));
+    expect(screen.queryByTestId("conn-switcher-menu")).toBeNull();
+  });
+});

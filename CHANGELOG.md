@@ -12,6 +12,11 @@ is the human-readable summary going forward.
 
 _Changes landing on `main` that have not yet been released._
 
+### Fixed — the connection menu closes when you click elsewhere
+
+- The topbar connection switcher's menu now closes on a click anywhere outside it, or on
+  Escape. Before, only clicking *All connections* again closed it (owner report on 0.5.2).
+
 ### Added — switch agent access (MCP) on and off from inside Hangar
 
 - **Providers → Agent access** now has an **Agent access (MCP)** switch. Until now the agent
