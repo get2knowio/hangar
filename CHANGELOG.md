@@ -12,6 +12,13 @@ is the human-readable summary going forward.
 
 _Changes landing on `main` that have not yet been released._
 
+## [0.5.3] - 2026-12-27
+
+> **Versioning note.** This release adds a database migration (`a7d3e9b1c5f2`, an `install_settings`
+> table) and two features, which Semantic Versioning would call a minor release (0.6.0). It is
+> numbered 0.5.3 to keep the 0.5.x numbering. Upgrading from 0.5.x is no longer migration-free:
+> Hangar takes its pre-migration backup and migrates on first start, as for 0.5.1.
+
 ### Added — a read-only service token for an MCP front end
 
 - New **`HANGAR_AGENT_SERVICE_TOKEN`** (unset by default): one long-lived bearer secret that an
@@ -827,6 +834,7 @@ every problem at startup and exits; fix the listed variables and restart.
 
 ## Released
 
+- **0.5.3** – 2026-12-27 – switch agent access (MCP) on and off from Hangar (with an operator lock); a read-only service token for an MCP front end (`HANGAR_AGENT_SERVICE_TOKEN`), with verify opt-in and bounded; failed agent sign-ins throttled per real client (`HANGAR_FORWARDED_ALLOW_IPS`); the connection menu closes on an outside click or Escape
 - **0.5.2** – 2026-12-26 – use an existing Hangar GitHub App (and its security hardening); the App name is checked before one is created; connection dots show health and say read-only in words; the accept preview states why a repository's score does not change, with a refresh offer
 - **0.5.1** – 2026-12-24 – private vulnerability reporting check (catalog v3 preview); secret scanning and dependency review count only on public repositories unless overridden; `release_please` suppressed for Hangar's own repository; dependency updates (SQLAlchemy 2.1, vitest 5, jest-dom 8, jsdom 31)
 - **0.5.0** – 2026-12-23 – check applicability (spec 018), lockfile for Go/Ruby/PHP/Pipenv, no-CI repositories fail `ci_workflow_green`, credential rejections on remediation writes, upgrade rehearsal from 0.4.0
