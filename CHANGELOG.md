@@ -12,6 +12,26 @@ is the human-readable summary going forward.
 
 _Changes landing on `main` that have not yet been released._
 
+### Docs — 0.5.3 is the newest release
+
+- The README, SECURITY.md, the operator guide, the configuration reference, known limitations,
+  upgrade and rollback, and image verification name 0.5.3
+  (`ghcr.io/get2knowio/hangar:0.5.3@sha256:d73691929f500209f2a14289af43c299eee0cef656c9fda5250dd510d6394cbc`)
+  as the newest release, with `latest`, `0` and `0.5` on it, `0.5.2`, `0.5.1` and `0.5.0` on their
+  own digests, `0.4` on 0.4.0 and `0.3` on 0.3.11. The README and the operator guide say that
+  upgrading from 0.5.2 or 0.5.1 is no longer a drop-in (migration `a7d3e9b1c5f2`, with its
+  pre-migration backup, and no score-history entry), name the agent-access switch and
+  `HANGAR_FORWARDED_ALLOW_IPS` as what to read first, and say that 0.3.11, 0.4.0 and 0.5.0 can go
+  straight to 0.5.3. Upgrade and rollback names `a7d3e9b1c5f2` as the packaged head.
+- The release ledger records candidate `cand-2026-12-28` (v0.5.3, `b2e0054`) and re-observes the
+  evidence the v0.5.3 release run produced. `REL-SIGNATURE` and `REL-PROVENANCE` stay verified,
+  now at v0.5.3: on the owner's Mac, with no registry login, `cosign verify` (identity
+  `release.yml` at `refs/tags/v0.5.3`) passed, the same digest against the v0.5.2 identity was
+  rejected (negative control), and `gh attestation verify` passed naming `release.yml` at
+  `refs/tags/v0.5.3` and commit `b2e0054`. An upgrade of the owner's homelab from 0.5.2 to 0.5.3 is
+  recorded as supporting evidence on `OPS-UPGRADE` and `AGENT-TOKEN-BOUNDARY`; it verifies
+  neither.
+
 ## [0.5.3] - 2026-12-27
 
 > **Versioning note.** This release adds a database migration (`a7d3e9b1c5f2`, an `install_settings`
@@ -847,7 +867,8 @@ every problem at startup and exits; fix the listed variables and restart.
 - **0.2.0** – 2026-07-07
 - **0.1.0** – 2026-06-28 – initial release
 
-[Unreleased]: https://github.com/get2knowio/hangar/compare/v0.5.2...HEAD
+[Unreleased]: https://github.com/get2knowio/hangar/compare/v0.5.3...HEAD
+[0.5.3]: https://github.com/get2knowio/hangar/compare/v0.5.2...v0.5.3
 [0.5.2]: https://github.com/get2knowio/hangar/compare/v0.5.1...v0.5.2
 [0.5.1]: https://github.com/get2knowio/hangar/compare/v0.5.0...v0.5.1
 [0.5.0]: https://github.com/get2knowio/hangar/compare/v0.4.0...v0.5.0

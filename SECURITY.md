@@ -15,16 +15,16 @@ Hangar is a **pre-1.0 beta**.
 - Reproduce a report against the **newest release**, and name it by version and digest
   (`ghcr.io/get2knowio/hangar:<version>@sha256:…`), not by the `latest` tag: a moving tag
   changes under you ([known limitations](docs/known-limitations.md#releases-and-images)).
-- The newest release is **0.5.2**
-  (`ghcr.io/get2knowio/hangar:0.5.2@sha256:8a7efda4a5da01b95280500bdce2dafc1591f12168c91e0dab2b147db7f0a4a7`),
-  built, signed and promoted by the gated release pipeline, as 0.4.0, 0.5.0 and 0.5.1 were before it; how to
+- The newest release is **0.5.3**
+  (`ghcr.io/get2knowio/hangar:0.5.3@sha256:d73691929f500209f2a14289af43c299eee0cef656c9fda5250dd510d6394cbc`),
+  built, signed and promoted by the gated release pipeline, as 0.4.0, 0.5.0, 0.5.1 and 0.5.2 were before it; how to
   verify its signature and provenance is in [image verification](docs/release/image-verification.md).
   0.3.11 and every earlier image were published before that pipeline and carry no signature
   or provenance. A report against `main` is welcome too: say which commit.
 
 | Version | Security fixes |
 |---|---|
-| Newest stable release (today 0.5.2) and `main` | yes, in the next release |
+| Newest stable release (today 0.5.3) and `main` | yes, in the next release |
 | Anything older | no; upgrade |
 
 ## Reporting a vulnerability

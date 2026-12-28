@@ -1,25 +1,27 @@
 # Upgrade and rollback
 
-The newest release is **v0.5.2**
-(`ghcr.io/get2knowio/hangar@sha256:8a7efda4a5da01b95280500bdce2dafc1591f12168c91e0dab2b147db7f0a4a7`),
-at Alembic revision `c6d2a8e4f1b7` (catalog v3), which is also the packaged head; v0.5.1 is at the
-same revision, since v0.5.2 adds no migration. CI rehearses
+The newest release is **v0.5.3**
+(`ghcr.io/get2knowio/hangar@sha256:d73691929f500209f2a14289af43c299eee0cef656c9fda5250dd510d6394cbc`),
+at Alembic revision `a7d3e9b1c5f2` (the `install_settings` table), which is also the packaged head;
+v0.5.1 and v0.5.2 are at `c6d2a8e4f1b7` (catalog v3), one revision below it. CI rehearses
 the upgrade from **all three** starting points in `deploy/upgrade-starts.json`: every pull
 request upgrades from each to the PR's image, on each platform.
 
 | Start | Image | Database | What the upgrade does |
 |---|---|---|---|
 | **v0.3.11** | `ghcr.io/get2knowio/hangar@sha256:fd57a43e07e796d204d5b181ac712f8260f8ebbe464522b5a62708dc512c9c77` | pre-Alembic (the last release before the schema-migration tooling) | pre-migration backup `hangar-pre-migration-pre-alembic-*`, then the legacy reconcile |
-| **v0.4.0** | `ghcr.io/get2knowio/hangar@sha256:ed89b5668749a6893bbd0f5cb6a56c7e12e04ad53ef8d51db3515f31d3f9e4c7` | Alembic-managed, revision `e7f1a3c5b9d2` | pre-migration backup `hangar-pre-migration-e7f1a3c5b9d2-*`, then `schema.migrate.upgrade` (v0.5.0 added migration `f3b8d2a6c4e1`, catalog v3 `c6d2a8e4f1b7`), adding both announcement rows; against an image at the same head it would do nothing (`schema.migrate.current`, no backup) |
-| **v0.5.0** | `ghcr.io/get2knowio/hangar@sha256:fa44c1f653421dfbd3b012ad270832b790c1c73b343fb210928f0a93d9902e22` | Alembic-managed, revision `f3b8d2a6c4e1` | a pre-migration backup `hangar-pre-migration-f3b8d2a6c4e1-*`, then `schema.migrate.upgrade` to `c6d2a8e4f1b7`, adding catalog v3's one announcement row (not spec 018's: v0.5.0 already carries that migration); against an image at v0.5.0's head it would do nothing (`schema.migrate.current`, no backup) |
+| **v0.4.0** | `ghcr.io/get2knowio/hangar@sha256:ed89b5668749a6893bbd0f5cb6a56c7e12e04ad53ef8d51db3515f31d3f9e4c7` | Alembic-managed, revision `e7f1a3c5b9d2` | pre-migration backup `hangar-pre-migration-e7f1a3c5b9d2-*`, then `schema.migrate.upgrade` (v0.5.0 added migration `f3b8d2a6c4e1`, catalog v3 `c6d2a8e4f1b7`, v0.5.3 `a7d3e9b1c5f2`), adding both announcement rows; against an image at the same head it would do nothing (`schema.migrate.current`, no backup) |
+| **v0.5.0** | `ghcr.io/get2knowio/hangar@sha256:fa44c1f653421dfbd3b012ad270832b790c1c73b343fb210928f0a93d9902e22` | Alembic-managed, revision `f3b8d2a6c4e1` | a pre-migration backup `hangar-pre-migration-f3b8d2a6c4e1-*`, then `schema.migrate.upgrade` through `c6d2a8e4f1b7` to `a7d3e9b1c5f2`, adding catalog v3's one announcement row (not spec 018's: v0.5.0 already carries that migration); against an image at v0.5.0's head it would do nothing (`schema.migrate.current`, no backup) |
 
-The packaged head (`c6d2a8e4f1b7`) is ahead of every start's, so every rehearsal migrates and
+The packaged head (`a7d3e9b1c5f2`) is ahead of every start's, so every rehearsal migrates and
 its interrupted-migration scenarios run. The v0.3.11 and v0.4.0 rehearsals expect two
-announcement rows (spec 018's and catalog v3's), the v0.5.0 rehearsal one (catalog v3's).
-Upgrades from v0.5.1 and v0.5.2 are not rehearsed yet: `deploy/upgrade-starts.json` lists
-v0.3.11, v0.4.0 and v0.5.0 only. Until a newer release adds a migration, an upgrade from v0.5.1
-or v0.5.2 to the current image is at the same head and does nothing (`schema.migrate.current`,
-no backup).
+announcement rows (spec 018's and catalog v3's), the v0.5.0 rehearsal one (catalog v3's);
+`a7d3e9b1c5f2` adds an empty table and no announcement row. Upgrades from v0.5.1 and v0.5.2 are
+not rehearsed yet: `deploy/upgrade-starts.json` lists v0.3.11, v0.4.0 and v0.5.0 only. An upgrade
+from v0.5.1 or v0.5.2 to v0.5.3 or the current image is below the head: it takes a pre-migration
+backup `hangar-pre-migration-c6d2a8e4f1b7-*` and runs `schema.migrate.upgrade` to `a7d3e9b1c5f2`,
+adding no announcement row. The release smoke of v0.5.3 ran that upgrade from a volume v0.5.2
+initialised, on both platforms.
 
 ## Upgrade
 
@@ -37,7 +39,7 @@ no backup).
    - `schema.migrate.legacy_reconcile` (from v0.3.11) or `schema.migrate.upgrade` (from v0.4.0 or later, when the image has newer migrations);
    - `schema.migrate.complete`.
 
-   A restart at the same version logs `schema.migrate.current`, migrates nothing and takes no backup. So does an upgrade between two releases with the same schema revision (v0.4.0 to v0.5.0 is not one, since v0.5.0 adds `f3b8d2a6c4e1`; v0.5.0 to v0.5.1 is not one either, since v0.5.1 adds `c6d2a8e4f1b7`; v0.5.1 to v0.5.2 is one, and so today is v0.5.2 to the current image).
+   A restart at the same version logs `schema.migrate.current`, migrates nothing and takes no backup. So does an upgrade between two releases with the same schema revision (v0.4.0 to v0.5.0 is not one, since v0.5.0 adds `f3b8d2a6c4e1`; v0.5.0 to v0.5.1 is not one either, since v0.5.1 adds `c6d2a8e4f1b7`; v0.5.1 to v0.5.2 is one; v0.5.2 to v0.5.3 is not, since v0.5.3 adds `a7d3e9b1c5f2`; today v0.5.3 to the current image is one).
 5. Verify the instance:
    - `/health` returns ok;
    - `GET /api/v1/access` shows `credentials.unreadable: 0`;
