@@ -28,9 +28,9 @@ _Changes landing on `main` that have not yet been released._
   now at v0.5.3: on the owner's Mac, with no registry login, `cosign verify` (identity
   `release.yml` at `refs/tags/v0.5.3`) passed, the same digest against the v0.5.2 identity was
   rejected (negative control), and `gh attestation verify` passed naming `release.yml` at
-  `refs/tags/v0.5.3` and commit `b2e0054`. An upgrade of the owner's homelab from 0.5.2 to 0.5.3 is
-  recorded as supporting evidence on `OPS-UPGRADE` and `AGENT-TOKEN-BOUNDARY`; it verifies
-  neither.
+  `refs/tags/v0.5.3` and commit `b2e0054`. An upgrade of the owner's homelab from 0.5.2 to 0.5.3 (the
+  0.5.3 digest above) is recorded as packaged evidence on `OPS-UPGRADE` and
+  `AGENT-TOKEN-BOUNDARY`; it verifies neither.
 
 ## [0.5.3] - 2026-12-27
 

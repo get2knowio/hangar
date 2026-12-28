@@ -3106,12 +3106,13 @@ class = "mocked"
 
 [[claim.evidence]]
 date = 2026-12-28
-class = "inspection"
-environment = "The owner's homelab, outside CI: Hola 0.11.0-rc.21 with try-hola's hangar package 2.0.0-rc.6 (the test bench session on the owner's machine, 2026-12-27/28; reported to this session, not re-run here). The report does not name the image digest the host ran, so this is not recorded as packaged evidence."
+class = "packaged"
+environment = "The owner's homelab, outside CI: Hola 0.11.0-rc.21 with the try-hola/hangar bundle 2.0.0-rc.6 (sha256:fb6aff8b05de8c5c54df601d0fc8e0228263adec669db3082deac8b3b1b4149c), running Hangar 0.5.3 at sha256:d73691929f500209f2a14289af43c299eee0cef656c9fda5250dd510d6394cbc (the test bench session on the owner's machine, 2026-12-27/28; reported to this session, not re-run here)"
 steps = "Upgrade the host's running 0.5.2 install to 0.5.3 on its existing volume through the package; check the start, health and the first sync (exact commands not given in the report)"
 expected = "Below the packaged head, the start writes a pre-migration backup, migrates to the packaged head and the instance comes up healthy with its state."
-observed = "The upgrade from 0.5.2 migrated to Alembic head a7d3e9b1c5f2 with a pre-migration backup taken first; the instance was healthy and its first sync after the upgrade succeeded. Not covered: seeded rows were not counted, the backup was not upgraded twice, and v0.5.2 is not a start in deploy/upgrade-starts.json, so this does not meet the missing proof."
+observed = "The upgrade from 0.5.2 migrated to Alembic head a7d3e9b1c5f2 with a pre-migration backup taken first; Hangar 0.5.3 at sha256:d73691929f500209f2a14289af43c299eee0cef656c9fda5250dd510d6394cbc was healthy with 0 restarts, and its first sync after the upgrade succeeded (1 repository, 0 failed). Not covered: seeded rows were not counted, the backup was not upgraded twice, and v0.5.2 is not a start in deploy/upgrade-starts.json, so this does not meet the missing proof."
 revision = "b2e005425309b4107a62e274647d13a4043512d0"
+digest = "sha256:d73691929f500209f2a14289af43c299eee0cef656c9fda5250dd510d6394cbc"
 
 [[claim]]
 id = "OPS-STARTUP-FAILSAFE"
@@ -3275,12 +3276,13 @@ class = "mocked"
 
 [[claim.evidence]]
 date = 2026-12-28
-class = "inspection"
-environment = "The owner's homelab, outside CI: Hola 0.11.0-rc.21 with try-hola's hangar package 2.0.0-rc.6 (the test bench session on the owner's machine, 2026-12-27/28; reported to this session, not re-run here). The report does not name the image digest the host ran, so this is not recorded as packaged evidence."
+class = "packaged"
+environment = "The owner's homelab, outside CI: Hola 0.11.0-rc.21 with the try-hola/hangar bundle 2.0.0-rc.6 (sha256:fb6aff8b05de8c5c54df601d0fc8e0228263adec669db3082deac8b3b1b4149c), running Hangar 0.5.3 at sha256:d73691929f500209f2a14289af43c299eee0cef656c9fda5250dd510d6394cbc (the test bench session on the owner's machine, 2026-12-27/28; reported to this session, not re-run here)"
 steps = "After the 0.5.3 upgrade, signed out (no session, no bearer token): request /api and /mcp (exact commands not given in the report)"
 expected = "With the agent channel not switched on, /mcp refuses with agent_access_disabled; the UI API refuses a request with no identity."
-observed = "Signed out, /api answered 401 and /mcp answered 403 agent_access_disabled. Not covered: the report does not say which access mode or proxy the host uses, or whether the channel was off by a stored choice or by HANGAR_AGENT_ACCESS; no token was issued, used or revoked."
+observed = "On Hangar 0.5.3 at sha256:d73691929f500209f2a14289af43c299eee0cef656c9fda5250dd510d6394cbc, signed out, /api answered 401 and /mcp answered 403 agent_access_disabled. The bundle set HANGAR_AGENT_SERVICE_TOKEN on upgrade without prompting, and the instance was healthy with it set. Not covered: the report does not say the service token was presented to /mcp, so whether the switch refuses it was not observed; the report does not say which access mode or proxy the host uses, or whether the channel was off by a stored choice or by HANGAR_AGENT_ACCESS; no token was issued, used or revoked."
 revision = "b2e005425309b4107a62e274647d13a4043512d0"
+digest = "sha256:d73691929f500209f2a14289af43c299eee0cef656c9fda5250dd510d6394cbc"
 
 [[claim]]
 id = "AGENT-VERIFY-HONEST"

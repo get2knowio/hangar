@@ -2265,10 +2265,10 @@ Rule: Announcement is blocked while any gating claim is not verified. Scope may 
     ~~~text
     python3 scripts/ops/rehearse.py --image hangar:rehearsal --previous <v0.3.11 digest> --platform <platform> (scenarios: seed-previous, backup-pre-upgrade, upgrade-1, restart-noop, upgrade-2); run https://github.com/get2knowio/hangar/actions/runs/49676627571, PR head 806ddb3ebb32a896ebfb2b48e27e7f25c5a701f0
     ~~~
-- Evidence 2: 2026-12-28 [inspection] revision `b2e005425309b4107a62e274647d13a4043512d0`
-  - Environment: The owner's homelab, outside CI: Hola 0.11.0-rc.21 with try-hola's hangar package 2.0.0-rc.6 (the test bench session on the owner's machine, 2026-12-27/28; reported to this session, not re-run here). The report does not name the image digest the host ran, so this is not recorded as packaged evidence.
+- Evidence 2: 2026-12-28 [packaged] revision `b2e005425309b4107a62e274647d13a4043512d0` digest `sha256:d73691929f500209f2a14289af43c299eee0cef656c9fda5250dd510d6394cbc`
+  - Environment: The owner's homelab, outside CI: Hola 0.11.0-rc.21 with the try-hola/hangar bundle 2.0.0-rc.6 (sha256:fb6aff8b05de8c5c54df601d0fc8e0228263adec669db3082deac8b3b1b4149c), running Hangar 0.5.3 at sha256:d73691929f500209f2a14289af43c299eee0cef656c9fda5250dd510d6394cbc (the test bench session on the owner's machine, 2026-12-27/28; reported to this session, not re-run here)
   - Expected: Below the packaged head, the start writes a pre-migration backup, migrates to the packaged head and the instance comes up healthy with its state.
-  - Observed: The upgrade from 0.5.2 migrated to Alembic head a7d3e9b1c5f2 with a pre-migration backup taken first; the instance was healthy and its first sync after the upgrade succeeded. Not covered: seeded rows were not counted, the backup was not upgraded twice, and v0.5.2 is not a start in deploy/upgrade-starts.json, so this does not meet the missing proof.
+  - Observed: The upgrade from 0.5.2 migrated to Alembic head a7d3e9b1c5f2 with a pre-migration backup taken first; Hangar 0.5.3 at sha256:d73691929f500209f2a14289af43c299eee0cef656c9fda5250dd510d6394cbc was healthy with 0 restarts, and its first sync after the upgrade succeeded (1 repository, 0 failed). Not covered: seeded rows were not counted, the backup was not upgraded twice, and v0.5.2 is not a start in deploy/upgrade-starts.json, so this does not meet the missing proof.
   - Steps:
 
     ~~~text
@@ -2369,10 +2369,10 @@ Rule: Announcement is blocked while any gating claim is not verified. Scope may 
   - `frontend/tests/unit/agent-access.test.tsx` [mocked]
 - Missing proof: A packaged run behind a real forward-auth proxy routing /mcp and /api/v1/agent/ past SSO, and in OIDC mode, with the owner's review of the token design (#221, #243).
 - Follow-up: #221, #243
-- Evidence 1: 2026-12-28 [inspection] revision `b2e005425309b4107a62e274647d13a4043512d0`
-  - Environment: The owner's homelab, outside CI: Hola 0.11.0-rc.21 with try-hola's hangar package 2.0.0-rc.6 (the test bench session on the owner's machine, 2026-12-27/28; reported to this session, not re-run here). The report does not name the image digest the host ran, so this is not recorded as packaged evidence.
+- Evidence 1: 2026-12-28 [packaged] revision `b2e005425309b4107a62e274647d13a4043512d0` digest `sha256:d73691929f500209f2a14289af43c299eee0cef656c9fda5250dd510d6394cbc`
+  - Environment: The owner's homelab, outside CI: Hola 0.11.0-rc.21 with the try-hola/hangar bundle 2.0.0-rc.6 (sha256:fb6aff8b05de8c5c54df601d0fc8e0228263adec669db3082deac8b3b1b4149c), running Hangar 0.5.3 at sha256:d73691929f500209f2a14289af43c299eee0cef656c9fda5250dd510d6394cbc (the test bench session on the owner's machine, 2026-12-27/28; reported to this session, not re-run here)
   - Expected: With the agent channel not switched on, /mcp refuses with agent_access_disabled; the UI API refuses a request with no identity.
-  - Observed: Signed out, /api answered 401 and /mcp answered 403 agent_access_disabled. Not covered: the report does not say which access mode or proxy the host uses, or whether the channel was off by a stored choice or by HANGAR_AGENT_ACCESS; no token was issued, used or revoked.
+  - Observed: On Hangar 0.5.3 at sha256:d73691929f500209f2a14289af43c299eee0cef656c9fda5250dd510d6394cbc, signed out, /api answered 401 and /mcp answered 403 agent_access_disabled. The bundle set HANGAR_AGENT_SERVICE_TOKEN on upgrade without prompting, and the instance was healthy with it set. Not covered: the report does not say the service token was presented to /mcp, so whether the switch refuses it was not observed; the report does not say which access mode or proxy the host uses, or whether the channel was off by a stored choice or by HANGAR_AGENT_ACCESS; no token was issued, used or revoked.
   - Steps:
 
     ~~~text
