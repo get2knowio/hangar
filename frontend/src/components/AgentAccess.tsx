@@ -98,12 +98,25 @@ function AgentAccessSwitch({ fixPrEnabled }: { fixPrEnabled: boolean }) {
             type="checkbox"
             role="switch"
             aria-label="Agent access (MCP)"
-            checked={s.enabled}
+            /* While the confirmation is open the box shows the state being asked for, so a click
+               visibly does something; nothing is stored until "Turn on" / "Turn off". Clicking it
+               again backs out, like Cancel. */
+            checked={confirming && !s.locked ? next : s.enabled}
+            aria-describedby={confirming && !s.locked ? "agent-access-pending" : undefined}
             disabled={s.locked || toggle.isPending}
-            onChange={() => setConfirming(true)}
+            onChange={() => setConfirming((c) => !c)}
           />
           Agent access (MCP) is {s.enabled ? "on" : "off"}
         </label>
+        {confirming && !s.locked && (
+          <span
+            id="agent-access-pending"
+            style={{ color: "var(--accent)" }}
+            data-testid="agent-access-pending"
+          >
+            Pending — confirm below to turn agent access {next ? "on" : "off"}
+          </span>
+        )}
         <span style={{ color: "var(--fg-2)" }} data-testid="agent-access-source">
           {sourceText(s)}
         </span>
