@@ -1,44 +1,76 @@
-/* Design tokens lifted verbatim from docs/prototype/Hangar.dc.html :root + dark theme.
-   Color is status-only; chrome stays monochrome. The theme toggle swaps the whole set
-   by setting data-theme="dark" on <html> (see ThemeProvider). (contracts/ui-spec.md) */
+/* Design tokens. Originally lifted verbatim from docs/prototype/Hangar.dc.html :root + dark
+   theme; re-skinned onto the brand palette (docs/brand/README.md). Status colour stays the only
+   semantic colour; the theme toggle swaps the whole set by setting data-theme="dark" on <html>
+   (see ThemeProvider). (contracts/ui-spec.md)
+
+   Every pairing below was measured (WCAG 2.x; the table is in docs/brand/README.md): text tokens
+   reach 4.5:1 on every surface they sit on — and white/surface text on the status colours, which
+   the badges use, does too. Where a brand colour itself falls short it is used through a derived
+   shade of the same hue (named "text shade" in the brand README), never as is:
+     light --pass   Horizon teal text shade   (teal #3a8e7e is 3.6:1 on ivory)
+     light --warn   Muted brass text shade    (brass #b48a50 is 2.9:1 on ivory)
+     dark  --pass   Horizon teal, lightened   (teal is 4.0:1 on the dark surface)
+   Brass on the light background fails even 3:1, so the light focus ring stays ink; the top bar
+   and the dark theme (ink / Night flight surfaces) take the brass ring (≥ 4.38:1). */
+
+:root {
+  --brand-ink: #173039;
+  --brand-ivory: #f7f6f1;
+  --brand-brass: #b48a50;
+  --brand-night: #101f25;
+  --brand-teal: #3a8e7e;
+  --brand-slate: #627e96;
+  --brand-stone: #c4bdb0;
+}
 
 :root,
 :root[data-theme="light"] {
-  --bg: #f5f4f0;
+  --bg: var(--brand-ivory);
   --surface: #ffffff;
   --surface-2: #faf9f6;
-  --border: #eceae5;
-  --border-2: #f3f1ec;
-  --fg: #1d1c1a;
+  --border: #eae8e3; /* Warm stone, 35% over white */
+  --border-2: #f3f2ef; /* Warm stone, 20% over white */
+  --fg: var(--brand-ink);
   --fg-2: #54514a;
   --muted: #8a877e;
   --hover: #f7f6f2;
-  --pass: #2f8f57;
-  --warn: #b9791a;
+  --pass: #31776a; /* Horizon teal text shade */
+  --warn: #85663b; /* Muted brass text shade */
   --fail: #c2443f;
   --unknown: #9a968c;
-  --pass-bg: #e9f3ec;
-  --warn-bg: #f7efe0;
+  --pass-bg: #e7f1f0;
+  --warn-bg: #f4ede5;
   --fail-bg: #f6e7e6;
   --shadow: 0 1px 2px rgba(0, 0, 0, 0.06);
+  --focus-ring: var(--brand-ink);
 }
 
-:root[data-theme="dark"] {
-  --bg: #0d100e;
-  --surface: #161a18;
-  --surface-2: #121514;
-  --border: #262b28;
-  --border-2: #1d211f;
-  --fg: #e9ebe6;
-  --fg-2: #a7aca5;
-  --muted: #6e736d;
-  --hover: #1c211e;
-  --pass: #5cc98a;
-  --warn: #e0a23c;
-  --fail: #f0635c;
-  --unknown: #6e736d;
-  --pass-bg: #13241a;
-  --warn-bg: #2a2113;
-  --fail-bg: #2a1715;
+/* The dark theme sits on Night flight. The top bar is Deep ink in BOTH themes and takes this
+   same set (so its text, borders, status dots and focus ring are measured against ink too). */
+:root[data-theme="dark"],
+.hg-topbar {
+  --bg: var(--brand-night);
+  --surface: #142830;
+  --surface-2: #12232a;
+  --border: #273d45;
+  --border-2: #1d2f37;
+  --fg: var(--brand-ivory);
+  --fg-2: #b6bab8;
+  --muted: #7d8485;
+  --hover: #1c3038;
+  --pass: #5da295; /* Horizon teal, lightened */
+  --warn: #b78f57; /* Muted brass, lightened a step */
+  --fail: #f16963;
+  --unknown: #7d8485;
+  --pass-bg: #183335;
+  --warn-bg: #2a302c;
+  --fail-bg: #2f292d;
   --shadow: 0 1px 2px rgba(0, 0, 0, 0.4);
+  --focus-ring: var(--brand-brass);
+}
+
+.hg-topbar {
+  --surface: var(--brand-ink);
+  --hover: #203c46;
+  --border: #2f4a54;
 }

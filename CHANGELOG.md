@@ -12,6 +12,22 @@ is the human-readable summary going forward.
 
 _Changes landing on `main` that have not yet been released._
 
+### Added — brand identity
+
+- **A wordmark, a monogram and a palette** under [`docs/brand/`](docs/brand/README.md) —
+  "Vintage aviation meets modern engineering.": the serif "HANGAR" wordmark (with transparent and
+  ivory cuts), the serif-H "fleet monogram" app icon as hand-drawn SVG plus a 16-px redraw and
+  PNG renders, and the seven-colour palette — Deep ink `#173039`, Ivory `#F7F6F1`, Muted brass
+  `#B48A50`, Night flight `#101F25`, Horizon teal `#3A8E7E`, Slate blue `#627E96`, Warm stone
+  `#C4BDB0` — with WCAG contrast results, derived text shades and usage rules.
+- **The app wears it.** The monogram is the favicon (SVG, PNG fallbacks, Apple touch icon) and,
+  with the wordmark, the lockup on a Deep-ink top bar and on the sign-in screen, replacing the
+  placeholder glyphs; the browser `theme-color` is Deep ink. The light theme sits on Ivory with
+  ink text and warm-stone borders; the dark theme on Night flight with ivory text. Passing status
+  is Horizon teal and warning status Muted brass, each through a shade measured to 4.5:1 on every
+  surface it appears on. Brass is otherwise an accent: the keyboard focus ring on the top bar and
+  in the dark theme, and a rule on the active navigation item. Layouts are unchanged.
+
 ## [0.5.4] - 2026-12-31
 
 > Upgrading from 0.5.3 adds no migration. `HANGAR_AGENT_AUTH` defaults to `tokens`, so an instance that does not set it behaves as before.

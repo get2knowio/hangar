@@ -53,4 +53,14 @@ describe("Topbar synced indicator", () => {
     renderTopbar();
     expect(screen.getByRole("link", { name: /hangar/i })).toHaveAttribute("href", "/");
   });
+
+  it("shows the brand lockup (monogram + wordmark) with the accessible name Hangar", () => {
+    useOverview.mockReturnValue({ data: undefined });
+    const { container } = renderTopbar();
+    const link = screen.getByRole("link", { name: "Hangar — fleet overview" });
+    const srcs = Array.from(link.querySelectorAll("img")).map((i) => i.getAttribute("src"));
+    expect(srcs).toEqual(["/brand/hangar-mark.svg", "/brand/wordmark-ivory.png"]);
+    // The images are decorative: the link's label is the name, not three alt texts.
+    for (const img of Array.from(container.querySelectorAll("img"))) expect(img).toHaveAttribute("alt", "");
+  });
 });

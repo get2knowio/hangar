@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 16" role="img" aria-label="Hangar" shape-rendering="crispEdges">
+  <title>Hangar</title>
+  <rect width="16" height="16" rx="3.5" fill="#173039" shape-rendering="geometricPrecision"/>
+  <path fill="#F7F6F1" d="M2 3H6V4H5V12H6V13H2V12H3V4H2ZM10 3H14V4H13V12H14V13H10V12H11V4H10ZM5 6H11V7H5Z"/>
+  <path fill="#B48A50" d="M6 8H10V9H6ZM6 10H10V11H6Z"/>
+</svg>

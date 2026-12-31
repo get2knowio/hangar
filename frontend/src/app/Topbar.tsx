@@ -1,4 +1,5 @@
-/* Topbar (52px): logo + breadcrumb, connection switcher, synced indicator, theme toggle. */
+/* Topbar (52px): brand lockup + breadcrumb, connection switcher, synced indicator, theme toggle.
+   The bar is Deep ink in both themes; .hg-topbar re-scopes the colour tokens for it (tokens.css). */
 
 import { Link, useLocation } from "react-router-dom";
 import { ConnSwitcher } from "../components/ConnSwitcher";
@@ -54,18 +55,11 @@ export function Topbar() {
           title="Fleet overview"
           style={{ display: "flex", alignItems: "center", gap: 9, textDecoration: "none", color: "inherit" }}
         >
-          <div style={{ width: 18, height: 18, background: "var(--fg)", borderRadius: 4, position: "relative" }}>
-            <div
-              style={{
-                position: "absolute",
-                inset: "5px 4px 4px 4px",
-                border: "1.5px solid var(--surface)",
-                borderBottom: "none",
-                borderRadius: "2px 2px 0 0",
-              }}
-            />
-          </div>
-          <span style={{ fontWeight: 700, fontSize: 15, letterSpacing: "-0.01em" }}>Hangar</span>
+          {/* The brand lockup: monogram + wordmark (docs/brand/) on the Deep-ink bar, so the
+              wordmark is its ivory cut in both themes. Both images are decorative — the link's
+              aria-label carries the accessible name "Hangar". */}
+          <img src="/brand/hangar-mark.svg" alt="" width={24} height={24} style={{ display: "block" }} />
+          <img src="/brand/wordmark-ivory.png" alt="" style={{ display: "block", height: 17, width: "auto" }} />
         </Link>
         <span style={{ color: "var(--border)" }}>/</span>
         <span style={{ fontSize: 13, color: "var(--fg-2)", fontWeight: 500 }}>{titleFor(pathname)}</span>

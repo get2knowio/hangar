@@ -1,3 +1,8 @@
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/brand/hangar-wordmark-on-dark.png">
+  <img alt="Hangar" src="docs/brand/hangar-wordmark-transparent.png" width="360">
+</picture>
+
 # Hangar
 
 <!-- Badges -->
@@ -338,6 +343,7 @@ vulnerability: [SECURITY.md](SECURITY.md).
 | Understanding results | [Scoring](docs/scoring.md) · [Check inventory](docs/checks.md) · [Bulk remediation](docs/remediation-bulk.md) · [Agent access (MCP)](docs/agent-mcp.md) · [Agent fix workflow](docs/agent-workflow.md) |
 | What is proven | [Release ledger](docs/release/LEDGER.md) · [Known limitations](docs/known-limitations.md) · [Repository controls review](docs/release/repository-controls.md) · [CHANGELOG](CHANGELOG.md) |
 | Developing Hangar | [CONTRIBUTING.md](CONTRIBUTING.md) · design under [`specs/`](specs/001-fleet-control-plane/) · [Product requirements](prd.md) · [Constitution](.specify/memory/constitution.md) |
+| Brand | [Wordmark, monogram and palette](docs/brand/README.md) — Deep ink, Ivory, Muted brass, Night flight and supporting colours; usage and contrast rules |
 
 ---
 

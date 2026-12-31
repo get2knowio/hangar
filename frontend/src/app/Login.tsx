@@ -14,25 +14,12 @@ export function Login({ loginUrl }: { loginUrl: string }) {
         background: "var(--bg)",
       }}
     >
-      <div style={{ display: "flex", alignItems: "center", gap: 12 }}>
-        <div
-          style={{
-            width: 34,
-            height: 34,
-            borderRadius: 8,
-            background: "var(--fg)",
-            color: "var(--bg)",
-            display: "flex",
-            alignItems: "center",
-            justifyContent: "center",
-            fontWeight: 800,
-            fontSize: 18,
-          }}
-        >
-          n
-        </div>
-        <span style={{ fontSize: 22, fontWeight: 800, letterSpacing: "-0.02em" }}>Hangar</span>
-      </div>
+      <h1 style={{ margin: 0, display: "flex", alignItems: "center", gap: 14 }}>
+        <img src="/brand/hangar-mark.svg" alt="" width={44} height={44} style={{ display: "block" }} />
+        <img className="hg-wordmark-ink" src="/brand/wordmark-ink.png" alt="" style={{ height: 30, width: "auto" }} />
+        <img className="hg-wordmark-ivory" src="/brand/wordmark-ivory.png" alt="" style={{ height: 30, width: "auto" }} />
+        <span className="sr-only">Hangar</span>
+      </h1>
       <div style={{ fontSize: 13, color: "var(--muted)" }}>Sign in to continue</div>
       <a
         href={loginUrl}
