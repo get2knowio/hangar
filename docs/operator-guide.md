@@ -6,7 +6,7 @@ upgraded, removing it, and getting help. Developing Hangar is a separate guide:
 [CONTRIBUTING.md](../CONTRIBUTING.md).
 
 **Which version this describes.** This guide describes the current `main` branch. The newest
-published release is **0.5.3**; anything listed under `[Unreleased]` in the
+published release is **0.5.4**; anything listed under `[Unreleased]` in the
 [CHANGELOG](../CHANGELOG.md) is not in it yet. 0.3.11 and earlier predate the access-mode
 settings; if you run 0.3.11, follow
 [its own README](https://github.com/get2knowio/hangar/blob/v0.3.11/README.md) instead. Where a
@@ -90,18 +90,20 @@ section is what to pin and why.
 `ghcr.io/get2knowio/hangar:<version>@sha256:<index digest>` (for Compose, in `HANGAR_IMAGE`).
 The digest is the identity; the tag is for reading.
 
-- **The newest release is 0.5.3**:
-  `ghcr.io/get2knowio/hangar:0.5.3@sha256:d73691929f500209f2a14289af43c299eee0cef656c9fda5250dd510d6394cbc`, published
-  through the gated, signed pipeline (spec 005). The previous one, 0.5.2, is
+- **The newest release is 0.5.4**:
+  `ghcr.io/get2knowio/hangar:0.5.4@sha256:3235d2e25fc6972c51ec8eb9e8a26b73ea684c30a9531f869f87fdcb71b2655c`, published
+  through the gated, signed pipeline (spec 005). The previous one, 0.5.3, is
+  `ghcr.io/get2knowio/hangar:0.5.3@sha256:d73691929f500209f2a14289af43c299eee0cef656c9fda5250dd510d6394cbc`,
+  before it 0.5.2 is
   `ghcr.io/get2knowio/hangar:0.5.2@sha256:8a7efda4a5da01b95280500bdce2dafc1591f12168c91e0dab2b147db7f0a4a7`,
-  before it 0.5.1 is
+  then 0.5.1 is
   `ghcr.io/get2knowio/hangar:0.5.1@sha256:1ff0ebd2b95aae85a1fbfffcdb9f52bde52a4bfce2e594d77a13a5022fd490b1`,
   then 0.5.0 is
   `ghcr.io/get2knowio/hangar:0.5.0@sha256:fa44c1f653421dfbd3b012ad270832b790c1c73b343fb210928f0a93d9902e22`,
   and before that 0.4.0 is
   `ghcr.io/get2knowio/hangar:0.4.0@sha256:ed89b5668749a6893bbd0f5cb6a56c7e12e04ad53ef8d51db3515f31d3f9e4c7`.
-- **`latest`, `0` and `0.5` point at 0.5.3, `0.4` at 0.4.0, and `0.3` at 0.3.11** (ledger claim
-  `REL-TAGS`, observed anonymously on 2026-12-28 with `python scripts/release_ledger.py compare`).
+- **`latest`, `0` and `0.5` point at 0.5.4, `0.4` at 0.4.0, and `0.3` at 0.3.11** (ledger claim
+  `REL-TAGS`, observed anonymously on 2026-12-31 with `python scripts/release_ledger.py compare`).
   They move with each release, so pin the version and digest anyway.
 - **0.3.11 and earlier are unsigned** and carry no provenance. 0.3.11 is
   `ghcr.io/get2knowio/hangar:0.3.11@sha256:fd57a43e07e796d204d5b181ac712f8260f8ebbe464522b5a62708dc512c9c77`.
@@ -109,7 +111,7 @@ The digest is the identity; the tag is for reading.
 - **Releases from the spec 005 pipeline onward** (0.4.0 and later) publish a release record with
   the digest and the commands to verify the signature and provenance before you run it:
   [image-verification.md](release/image-verification.md).
-- **To run something newer than 0.5.3** (anything under `[Unreleased]`), build the image from
+- **To run something newer than 0.5.4** (anything under `[Unreleased]`), build the image from
   source (`deploy/docker-compose.yml` builds it; see the quickstart).
 
 Platforms: `linux/amd64` and `linux/arm64`, each smoke-tested on native hardware in CI. arm64
@@ -472,10 +474,21 @@ switch on Providers → Agent access. An install where nobody uses the switch fo
 `FORWARDED_ALLOW_IPS`, set `HANGAR_FORWARDED_ALLOW_IPS` instead: the old variable no longer has
 any effect ([configuration](configuration.md)).
 
-Read the CHANGELOG before upgrading: the 0.5.3 entries from 0.5.2; the 0.5.2 entries as well
-from 0.5.1; the **Checks** entry of 0.5.1 as well from 0.5.0; the **Upgrade notes** of 0.5.0 as
-well from 0.4.0; and those of 0.4.0 as well from 0.3.11 (you can go straight from 0.3.11, 0.4.0,
-0.5.0 or 0.5.1 to 0.5.3). In 0.4.0 the
+Upgrading from 0.5.3 to 0.5.4 changes no schema: 0.5.4 adds no migration (the head stays
+`a7d3e9b1c5f2`), so the start logs `schema.migrate.current`, takes no pre-migration backup and
+writes no score-history entry. 0.5.4 adds `HANGAR_AGENT_AUTH`, which defaults to `tokens`: an
+install that does not set it issues and honours agent tokens exactly as before. Set it to
+`platform` only when an authenticating platform (an MCP gateway or identity-aware proxy) in front
+of Hangar owns agent identity; Hangar then issues no agent tokens, lists earlier ones as
+suspended, accepts only `HANGAR_AGENT_SERVICE_TOKEN` on `/mcp` and `/api/v1/agent/`, and refuses
+to start without it ([configuration](configuration.md)). The service token's scope can now be
+stored on Providers → Agent access; until one is stored, `HANGAR_AGENT_SERVICE_TOKEN_VERIFY`
+decides as before.
+
+Read the CHANGELOG before upgrading: the 0.5.4 entries from 0.5.3; the 0.5.3 entries as well
+from 0.5.2; the 0.5.2 entries as well from 0.5.1; the **Checks** entry of 0.5.1 as well from
+0.5.0; the **Upgrade notes** of 0.5.0 as well from 0.4.0; and those of 0.4.0 as well from 0.3.11
+(you can go straight from 0.3.11, 0.4.0, 0.5.0, 0.5.1 or 0.5.2 to 0.5.4). In 0.4.0 the
 access-mode settings refuse configurations 0.3.11 accepted (for example
 `HANGAR_FORWARD_AUTH=enabled` must become `HANGAR_ACCESS_MODE=forward-auth`, and forward-auth
 now needs an allowed user and proxy trust).
@@ -530,7 +543,7 @@ the relevant `docker logs hangar` lines, redacted as described in [Getting help]
 
 The current list, each linked to its tracking issue or ledger claim, is
 [known-limitations.md](known-limitations.md). The CHANGELOG's `[Unreleased]` section lists what
-changed since 0.5.3.
+changed since 0.5.4.
 
 ## Getting help
 

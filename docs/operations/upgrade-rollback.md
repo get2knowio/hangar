@@ -1,9 +1,10 @@
 # Upgrade and rollback
 
-The newest release is **v0.5.3**
-(`ghcr.io/get2knowio/hangar@sha256:d73691929f500209f2a14289af43c299eee0cef656c9fda5250dd510d6394cbc`),
+The newest release is **v0.5.4**
+(`ghcr.io/get2knowio/hangar@sha256:3235d2e25fc6972c51ec8eb9e8a26b73ea684c30a9531f869f87fdcb71b2655c`),
 at Alembic revision `a7d3e9b1c5f2` (the `install_settings` table), which is also the packaged head;
-v0.5.1 and v0.5.2 are at `c6d2a8e4f1b7` (catalog v3), one revision below it. CI rehearses
+v0.5.3 is at the same revision, since v0.5.4 adds no migration, and v0.5.1 and v0.5.2 are at
+`c6d2a8e4f1b7` (catalog v3), one revision below it. CI rehearses
 the upgrade from **all three** starting points in `deploy/upgrade-starts.json`: every pull
 request upgrades from each to the PR's image, on each platform.
 
@@ -16,12 +17,14 @@ request upgrades from each to the PR's image, on each platform.
 The packaged head (`a7d3e9b1c5f2`) is ahead of every start's, so every rehearsal migrates and
 its interrupted-migration scenarios run. The v0.3.11 and v0.4.0 rehearsals expect two
 announcement rows (spec 018's and catalog v3's), the v0.5.0 rehearsal one (catalog v3's);
-`a7d3e9b1c5f2` adds an empty table and no announcement row. Upgrades from v0.5.1 and v0.5.2 are
-not rehearsed yet: `deploy/upgrade-starts.json` lists v0.3.11, v0.4.0 and v0.5.0 only. An upgrade
-from v0.5.1 or v0.5.2 to v0.5.3 or the current image is below the head: it takes a pre-migration
-backup `hangar-pre-migration-c6d2a8e4f1b7-*` and runs `schema.migrate.upgrade` to `a7d3e9b1c5f2`,
-adding no announcement row. The release smoke of v0.5.3 ran that upgrade from a volume v0.5.2
-initialised, on both platforms.
+`a7d3e9b1c5f2` adds an empty table and no announcement row. Upgrades from v0.5.1, v0.5.2 and
+v0.5.3 are not rehearsed yet: `deploy/upgrade-starts.json` lists v0.3.11, v0.4.0 and v0.5.0 only.
+An upgrade from v0.5.1 or v0.5.2 to v0.5.4 or the current image is below the head: it takes a
+pre-migration backup `hangar-pre-migration-c6d2a8e4f1b7-*` and runs `schema.migrate.upgrade` to
+`a7d3e9b1c5f2`, adding no announcement row; the release smoke of v0.5.3 ran that upgrade from a
+volume v0.5.2 initialised, on both platforms. An upgrade from v0.5.3 to v0.5.4 or the current
+image is at the same head and does nothing (`schema.migrate.current`, no backup); the release
+smoke of v0.5.4 started from a volume v0.5.3 initialised, on both platforms.
 
 ## Upgrade
 
@@ -39,7 +42,7 @@ initialised, on both platforms.
    - `schema.migrate.legacy_reconcile` (from v0.3.11) or `schema.migrate.upgrade` (from v0.4.0 or later, when the image has newer migrations);
    - `schema.migrate.complete`.
 
-   A restart at the same version logs `schema.migrate.current`, migrates nothing and takes no backup. So does an upgrade between two releases with the same schema revision (v0.4.0 to v0.5.0 is not one, since v0.5.0 adds `f3b8d2a6c4e1`; v0.5.0 to v0.5.1 is not one either, since v0.5.1 adds `c6d2a8e4f1b7`; v0.5.1 to v0.5.2 is one; v0.5.2 to v0.5.3 is not, since v0.5.3 adds `a7d3e9b1c5f2`; today v0.5.3 to the current image is one).
+   A restart at the same version logs `schema.migrate.current`, migrates nothing and takes no backup. So does an upgrade between two releases with the same schema revision (v0.4.0 to v0.5.0 is not one, since v0.5.0 adds `f3b8d2a6c4e1`; v0.5.0 to v0.5.1 is not one either, since v0.5.1 adds `c6d2a8e4f1b7`; v0.5.1 to v0.5.2 is one; v0.5.2 to v0.5.3 is not, since v0.5.3 adds `a7d3e9b1c5f2`; v0.5.3 to v0.5.4 is one, and so today is v0.5.4 to the current image).
 5. Verify the instance:
    - `/health` returns ok;
    - `GET /api/v1/access` shows `credentials.unreadable: 0`;

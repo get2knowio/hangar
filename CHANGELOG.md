@@ -28,6 +28,28 @@ _Changes landing on `main` that have not yet been released._
   surface it appears on. Brass is otherwise an accent: the keyboard focus ring on the top bar and
   in the dark theme, and a rule on the active navigation item. Layouts are unchanged.
 
+### Docs — 0.5.4 is the newest release
+
+- The README, SECURITY.md, the operator guide, the configuration reference, known limitations,
+  upgrade and rollback, and image verification name 0.5.4
+  (`ghcr.io/get2knowio/hangar:0.5.4@sha256:3235d2e25fc6972c51ec8eb9e8a26b73ea684c30a9531f869f87fdcb71b2655c`)
+  as the newest release, with `latest`, `0` and `0.5` on it, `0.5.3`, `0.5.2`, `0.5.1` and `0.5.0`
+  on their own digests, `0.4` on 0.4.0 and `0.3` on 0.3.11. The README and the operator guide say
+  that upgrading from 0.5.3 is a drop-in (no migration; the head stays `a7d3e9b1c5f2`), that
+  `HANGAR_AGENT_AUTH` defaults to `tokens` so an install that does not set it behaves as before,
+  and that 0.3.11, 0.4.0, 0.5.0, 0.5.1 and 0.5.2 can go straight to 0.5.4. The brand identity
+  above is not in 0.5.4.
+- The release ledger records candidate `cand-2026-12-31` (v0.5.4, `8ec6fd1`; `main` one commit
+  ahead) and re-observes the evidence the v0.5.4 release run produced. `REL-SIGNATURE` and
+  `REL-PROVENANCE` stay verified, now at v0.5.4: on the owner's Mac, with no registry login,
+  `cosign verify` (identity `release.yml` at `refs/tags/v0.5.4`) passed on the index digest, the
+  same digest against the v0.5.3 identity was refused (negative control), and
+  `gh attestation verify` (without `--bundle-from-oci`, so through GitHub's attestation API)
+  passed naming `release.yml` at `refs/tags/v0.5.4` and commit `8ec6fd1`. An upgrade of the
+  owner's homelab from 0.5.3 to 0.5.4 (the 0.5.4 digest above, `HANGAR_AGENT_AUTH=platform`) is
+  recorded as packaged evidence on `OPS-UPGRADE` and `AGENT-TOKEN-BOUNDARY`; it verifies
+  neither.
+
 ## [0.5.4] - 2026-12-31
 
 > Upgrading from 0.5.3 adds no migration. `HANGAR_AGENT_AUTH` defaults to `tokens`, so an instance that does not set it behaves as before.
@@ -933,7 +955,8 @@ every problem at startup and exits; fix the listed variables and restart.
 - **0.2.0** – 2026-07-07
 - **0.1.0** – 2026-06-28 – initial release
 
-[Unreleased]: https://github.com/get2knowio/hangar/compare/v0.5.3...HEAD
+[Unreleased]: https://github.com/get2knowio/hangar/compare/v0.5.4...HEAD
+[0.5.4]: https://github.com/get2knowio/hangar/compare/v0.5.3...v0.5.4
 [0.5.3]: https://github.com/get2knowio/hangar/compare/v0.5.2...v0.5.3
 [0.5.2]: https://github.com/get2knowio/hangar/compare/v0.5.1...v0.5.2
 [0.5.1]: https://github.com/get2knowio/hangar/compare/v0.5.0...v0.5.1
