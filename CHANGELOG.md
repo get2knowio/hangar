@@ -12,6 +12,26 @@ is the human-readable summary going forward.
 
 _Changes landing on `main` that have not yet been released._
 
+### Added — platform-managed agent auth, and a scoped service token
+
+- **`HANGAR_AGENT_AUTH=platform`** for a Hangar that runs behind an authenticating platform (an
+  MCP gateway or identity-aware proxy) that owns agent identity and access. Hangar then issues no
+  agent tokens (`POST /api/v1/access/agent-tokens` answers 409 `agent_tokens_platform_managed`),
+  and `/mcp` and `/api/v1/agent/` accept only `HANGAR_AGENT_SERVICE_TOKEN`: any other bearer, a
+  token Hangar issued earlier included, gets the same 401 as an unknown token. Tokens issued
+  earlier stay listed as suspended ("platform-managed") and can still be revoked. Startup refuses
+  platform mode without `HANGAR_AGENT_SERVICE_TOKEN`, and any value other than `tokens` or
+  `platform` (gate G27). In practice all agent access then goes through the platform, since a
+  direct client needs its secret. The default, `tokens`, is today's behaviour.
+- **Scope the service token** on Providers → Agent access (`PUT
+  /api/v1/access/agent-access/service-token`): all connections or a chosen list, and whether it
+  may verify (`HANGAR_AGENT_SERVICE_TOKEN_VERIFY` is now only the default until a scope is
+  stored). Never `fix:pr`. Applied on the next request through the same connection narrowing as
+  an issued token, audited, and fail-closed on an unreadable stored value.
+- In platform mode the Agent access screen shows only the switch, the endpoint, the service
+  token's scope and any earlier tokens (to revoke); the access posture gains an
+  `agent-auth-platform` warning while agent access is on.
+
 ### Fixed — the agent-access switch no longer looks disabled
 
 Clicking **Agent access (MCP)** on Providers → Agent access opens a confirmation, and nothing changes until

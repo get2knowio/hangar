@@ -8,16 +8,27 @@
    issued and existing tokens are suspended (not deleted).
    Spec 012: the fix:pr scope (agent fix pull requests) is offered only while the server allows
    it (HANGAR_AGENT_FIX_PR=true), for one connection and an explicit repository list, and with
-   a shorter maximum expiry — the server enforces the same rules. */
+   a shorter maximum expiry — the server enforces the same rules.
+   HANGAR_AGENT_AUTH=platform: an authenticating platform in front of Hangar owns agent identity
+   and access, so this screen shows only the switch, the endpoint, the service token's scope and
+   any tokens issued earlier (suspended, to revoke); Hangar issues none. The service token's
+   scope (connections, verify) is offered in both modes whenever a service token is configured. */
 
 import { useState } from "react";
 
-import type { AgentAccessSetting, AgentTokenInfo, ConnectionCard, IssuedAgentToken } from "../lib/api";
+import type {
+  AgentAccessSetting,
+  AgentTokenInfo,
+  ConnectionCard,
+  IssuedAgentToken,
+  ServiceTokenScope,
+} from "../lib/api";
 import {
   useAgentAccess,
   useAgentTokens,
   useIssueAgentToken,
   useRevokeAgentToken,
+  useSetServiceTokenScope,
   useSwitchAgentAccess,
 } from "../lib/api";
 
@@ -51,7 +62,8 @@ const button: React.CSSProperties = {
 function tokenState(t: AgentTokenInfo, now: number): string {
   if (t.revoked_at) return "revoked";
   if (Date.parse(t.expires_at) <= now) return "expired";
-  if (t.suspended) return "suspended";
+  if (t.suspended)
+    return t.suspended_reason === "platform_managed" ? "suspended (platform-managed)" : "suspended";
   return t.active ? "active" : "inactive";
 }
 
@@ -75,7 +87,119 @@ function sourceText(s: AgentAccessSetting): string {
   )} (not switched in Hangar yet) — switching, or pinning, stores your choice and the variable no longer changes it.`;
 }
 
-function AgentAccessSwitch({ fixPrEnabled }: { fixPrEnabled: boolean }) {
+/* Where the service token's scope comes from, in words (structured fields only). */
+function scopeSourceText(scope: ServiceTokenScope): string {
+  if (scope.source === "invalid") {
+    return "The scope stored in Hangar is unreadable, so the service token reaches no connection and cannot verify. Save a scope to repair it.";
+  }
+  if (scope.source === "hangar" && scope.updated_at) {
+    return `Scoped in Hangar on ${scope.updated_at.slice(0, 10)} by ${scope.updated_by ?? "unknown"}.`;
+  }
+  return `Not scoped in Hangar yet: every connection; verify follows HANGAR_AGENT_SERVICE_TOKEN_VERIFY=${String(
+    scope.environment_verify,
+  )}.`;
+}
+
+/* The service token's scope: every connection or a chosen list, and whether it may verify (never
+   fix:pr). Remounted (keyed) whenever the server's stored scope changes, so the form starts from
+   what is in effect. */
+function ServiceTokenScopeControls({
+  scope,
+  connections,
+}: {
+  scope: ServiceTokenScope;
+  connections: ConnectionCard[];
+}) {
+  const save = useSetServiceTokenScope();
+  const [all, setAll] = useState(scope.all_connections);
+  const [ids, setIds] = useState<string[]>(scope.connection_ids);
+  const [verify, setVerify] = useState(scope.verify);
+  const known = new Set(connections.map((c) => c.id ?? ""));
+  const gone = scope.all_connections ? [] : scope.connection_ids.filter((id) => !known.has(id));
+  const sameIds =
+    [...ids].sort().join("\n") === [...scope.connection_ids].sort().join("\n") ||
+    (all && scope.all_connections);
+  const changed =
+    scope.source !== "hangar" || all !== scope.all_connections || verify !== scope.verify || !sameIds;
+  const toggle = (id: string) => setIds((s) => (s.includes(id) ? s.filter((x) => x !== id) : [...s, id]));
+  return (
+    <fieldset
+      aria-label="Service token scope"
+      data-testid="service-token-scope"
+      style={{ border: "1px solid var(--border-2)", borderRadius: 6, margin: "8px 0 0", padding: "8px 10px" }}
+    >
+      <legend style={{ fontSize: 11, color: "var(--muted)" }}>Service token scope</legend>
+      <p style={{ margin: "0 0 6px", color: "var(--fg-2)" }} data-testid="service-token-scope-source">
+        {scopeSourceText(scope)}
+      </p>
+      <div style={{ display: "flex", gap: 12, flexWrap: "wrap", alignItems: "center" }}>
+        <label>
+          <input type="checkbox" checked={all} onChange={(e) => setAll(e.target.checked)} /> All connections
+          (including ones added later)
+        </label>
+        {!all &&
+          connections.map((c) => (
+            <label key={c.id}>
+              <input
+                type="checkbox"
+                aria-label={`Service token may read ${c.label}`}
+                checked={ids.includes(c.id ?? "")}
+                onChange={() => toggle(c.id ?? "")}
+              />{" "}
+              {c.label}
+            </label>
+          ))}
+        <label>
+          <input
+            type="checkbox"
+            aria-label="Service token may verify"
+            checked={verify}
+            onChange={(e) => setVerify(e.target.checked)}
+          />{" "}
+          Allow verify (bounded re-read)
+        </label>
+        <button
+          style={{ ...button, color: "var(--accent)" }}
+          disabled={!changed || save.isPending}
+          onClick={() =>
+            save.mutate({
+              all_connections: all,
+              connection_ids: all ? [] : ids.filter((id) => known.has(id)),
+              verify,
+            })
+          }
+        >
+          Save scope
+        </button>
+      </div>
+      {!all && ids.filter((id) => known.has(id)).length === 0 && (
+        <p style={{ margin: "6px 0 0", color: "var(--warn)" }}>
+          No connection chosen: the service token will read nothing.
+        </p>
+      )}
+      {gone.length > 0 && (
+        <p style={{ margin: "6px 0 0", color: "var(--fg-2)" }} data-testid="service-token-scope-gone">
+          Removed connections in the stored scope match nothing:{" "}
+          <code className="mono">{gone.join(", ")}</code>.
+        </p>
+      )}
+      <p style={{ margin: "6px 0 0", color: "var(--fg-2)" }}>It can never open pull requests (no fix:pr).</p>
+      {save.isError && (
+        <p role="alert" style={{ color: "var(--warn)", margin: "6px 0 0" }}>
+          {save.error.message}
+        </p>
+      )}
+    </fieldset>
+  );
+}
+
+function AgentAccessSwitch({
+  fixPrEnabled,
+  connections,
+}: {
+  fixPrEnabled: boolean;
+  connections: ConnectionCard[];
+}) {
   const setting = useAgentAccess();
   const toggle = useSwitchAgentAccess();
   const [confirming, setConfirming] = useState(false);
@@ -90,6 +214,8 @@ function AgentAccessSwitch({ fixPrEnabled }: { fixPrEnabled: boolean }) {
   if (!s) return null;
   const endpoint = `${window.location.origin}${s.mcp_path}`;
   const next = !s.enabled;
+  const platform = s.agent_auth === "platform";
+  const scope = s.service_token_scope;
   return (
     <div style={{ marginBottom: 14, paddingBottom: 12, borderBottom: "1px solid var(--border-2)" }}>
       <div style={{ display: "flex", gap: 12, alignItems: "center", flexWrap: "wrap" }}>
@@ -135,22 +261,43 @@ function AgentAccessSwitch({ fixPrEnabled }: { fixPrEnabled: boolean }) {
       {/* The host operator's service token (HANGAR_AGENT_SERVICE_TOKEN): status only — Hangar
           never returns, and this screen never shows, its value. It is set and rotated in the
           environment, not here. */}
+      {platform && (
+        <p style={{ margin: "6px 0 0", color: "var(--fg-2)" }} data-testid="agent-auth-platform">
+          Agent tokens are managed by the authenticating platform in front of Hangar
+          (HANGAR_AGENT_AUTH=platform).
+        </p>
+      )}
       <p style={{ margin: "6px 0 0", color: "var(--fg-2)" }} data-testid="agent-service-token">
         {s.service_token_configured
           ? `Service token: configured (from HANGAR_AGENT_SERVICE_TOKEN) — read-only, cannot open pull requests; ${
               s.service_token_verify
-                ? "may request verifications (fresh provider reads, HANGAR_AGENT_SERVICE_TOKEN_VERIFY)"
+                ? "may request verifications (fresh provider reads)"
                 : "cannot request verifications"
             }; suspended while agent access is off${s.enabled ? "." : " (suspended now)."}`
           : "Service token: not configured."}
       </p>
+      {s.service_token_configured && scope && (
+        <ServiceTokenScopeControls
+          key={`${scope.source}|${scope.updated_at ?? ""}`}
+          scope={scope}
+          connections={connections}
+        />
+      )}
       {confirming && !s.locked && (
         <div
           role="dialog"
           aria-label={next ? "Turn on agent access" : "Turn off agent access"}
           style={{ marginTop: 10, padding: 10, border: "1px solid var(--border-2)", borderRadius: 6 }}
         >
-          {next ? (
+          {next && platform ? (
+            <p style={{ margin: "0 0 8px" }}>
+              Turning agent access on lets the authenticating platform in front of Hangar call{" "}
+              <code className="mono">{endpoint}</code> (and <code className="mono">/api/v1/agent/</code>) with
+              the service token, within the scope shown here: read findings, fix plans and verification
+              results, and — if verify is allowed — ask for a bounded re-read of a repository. It cannot open
+              pull requests or change anything. Hangar issues no agent tokens in this mode.
+            </p>
+          ) : next ? (
             <p style={{ margin: "0 0 8px" }}>
               Turning agent access on lets a coding agent that holds a token you issue call Hangar at{" "}
               <code className="mono">{endpoint}</code> (and <code className="mono">/api/v1/agent/</code>).
@@ -165,8 +312,9 @@ function AgentAccessSwitch({ fixPrEnabled }: { fixPrEnabled: boolean }) {
             <p style={{ margin: "0 0 8px" }}>
               Turning agent access off refuses every agent request at once, on{" "}
               <code className="mono">{endpoint}</code> and <code className="mono">/api/v1/agent/</code>.
-              Existing tokens are suspended, not deleted: they work again if agent access is turned back on.
-              Revoke a token to end it for good.
+              {platform
+                ? " The platform's service token is refused until agent access is turned back on."
+                : " Existing tokens are suspended, not deleted: they work again if agent access is turned back on. Revoke a token to end it for good."}
             </p>
           )}
           <button
@@ -232,11 +380,59 @@ export function AgentAccess({ connections }: { connections: ConnectionCard[] }) 
   const toggle = (id: string) =>
     setSelected((s) => (s.includes(id) ? s.filter((x) => x !== id) : [...s, id]));
 
+  if (data.agent_auth === "platform") {
+    /* Hangar issues no token here: only the earlier ones, so they can be revoked. */
+    const earlier = data.tokens.filter((t) => !t.revoked_at);
+    return (
+      <section aria-label="Agent access">
+        <div style={label}>Agent access — MCP</div>
+        <div style={box}>
+          <AgentAccessSwitch fixPrEnabled={false} connections={connections} />
+          {earlier.length > 0 && (
+            <div data-testid="platform-earlier-tokens">
+              <p style={{ margin: "0 0 6px", color: "var(--fg-2)" }}>
+                Tokens issued in Hangar earlier are suspended and not honoured while the platform manages
+                agent access. Revoke them to end them for good.
+              </p>
+              <ul style={{ margin: 0, paddingLeft: 18 }}>
+                {earlier.map((t) => (
+                  <li key={t.id} style={{ marginBottom: 4 }}>
+                    {t.name}{" "}
+                    <span style={{ color: "var(--fg-2)" }}>
+                      — issued by {t.issued_by}; {tokenState(t, now)}
+                    </span>{" "}
+                    {confirming === t.id ? (
+                      <button
+                        style={{ ...button, color: "var(--warn)" }}
+                        onClick={() => revoke.mutate(t.id, { onSettled: () => setConfirming(null) })}
+                      >
+                        Confirm revoke
+                      </button>
+                    ) : (
+                      <button style={{ ...button, color: "var(--warn)" }} onClick={() => setConfirming(t.id)}>
+                        Revoke
+                      </button>
+                    )}
+                  </li>
+                ))}
+              </ul>
+            </div>
+          )}
+          {revoke.isError && (
+            <p role="alert" style={{ color: "var(--warn)", margin: "8px 0 0" }}>
+              {revoke.error.message}
+            </p>
+          )}
+        </div>
+      </section>
+    );
+  }
+
   return (
     <section aria-label="Agent access">
       <div style={label}>Agent access — MCP tokens</div>
       <div style={box}>
-        <AgentAccessSwitch fixPrEnabled={data.agent_fix_pr_enabled ?? false} />
+        <AgentAccessSwitch fixPrEnabled={data.agent_fix_pr_enabled ?? false} connections={connections} />
         {!data.agent_access_enabled ? (
           <p style={{ margin: 0, color: "var(--fg-2)" }} data-testid="issue-disabled">
             Agent access is off, so no token can be issued

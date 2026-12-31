@@ -648,6 +648,25 @@ export type AgentAccessSetting = components["schemas"]["AgentAccessSetting"];
 export const useAgentAccess = () =>
   useQuery({ queryKey: ["agent-access"], queryFn: () => get<AgentAccessSetting>("/access/agent-access") });
 
+// The service token's scope (which connections, whether it may verify). Applied by the server on
+// every agent request; the response is the whole agent-access state, so it replaces the cache.
+export type ServiceTokenScope = components["schemas"]["ServiceTokenScope"];
+export type ServiceTokenScopeUpdate = components["schemas"]["ServiceTokenScopeUpdate"];
+
+export function useSetServiceTokenScope() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: async (body: ServiceTokenScopeUpdate) =>
+      (await send<AgentAccessSetting>("PUT", "/access/agent-access/service-token", body)).data,
+    onSuccess: (data) => {
+      qc.setQueryData(["agent-access"], data);
+      qc.invalidateQueries({ queryKey: ["agent-access"] });
+      qc.invalidateQueries({ queryKey: ["audit"] });
+      qc.invalidateQueries({ queryKey: ["access"] });
+    },
+  });
+}
+
 export function useSwitchAgentAccess() {
   const qc = useQueryClient();
   return useMutation({

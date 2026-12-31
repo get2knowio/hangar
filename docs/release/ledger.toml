@@ -3234,12 +3234,12 @@ class = "mocked"
 [[claim]]
 id = "AGENT-TOKEN-BOUNDARY"
 title = "Agent tokens pass the same fail-closed access boundary and can be revoked"
-claim = "The agent channel is off unless an operator switches it on in Hangar (audited, resolved on every agent request, so switching it off refuses existing tokens at once and suspends them without deleting them) or, with nothing stored, HANGAR_AGENT_ACCESS=true (a stored choice that is not a boolean refuses the channel instead of falling back to the variable); HANGAR_AGENT_ACCESS_LOCKED=true makes the variable final and refuses the switch; agent tokens are scoped to connections and scopes, stored only as SHA-256 digests, accepted only from the Authorization header at the exact path /mcp and under /api/v1/agent/, inside the same branch of the spec-003 middleware (forward-auth still requires the trusted proxy; a session cookie or forwarded identity never opens either path), bound to the issuing access mode and issuer, rate-limited per token across both paths, and stop working on revocation or expiry; failed bearer authentication on those paths is limited to 30 per minute per peer address (then 429 before any token is checked), and at most 4 verifications run at once instance-wide. The one other credential those paths accept is the optional HANGAR_AGENT_SERVICE_TOKEN: set by the host operator (startup refuses one under 32 characters, with fewer than 10 distinct characters, shaped like an issued agent token, or equal to another Hangar secret), compared in constant time, redacted from logs and never displayed, accepted only as a bearer on the same two paths through the same middleware branch, switch and forward-auth proxy checks, holding only findings:read across every connection (verify only with HANGAR_AGENT_SERVICE_TOKEN_VERIFY=true, then at most 10 verifications per 10 minutes, and its verifications cool a repository down only for itself; never fix:pr, whatever HANGAR_AGENT_FIX_PR says), rate-limited and audited as agent:service-token, and replaced or removed only by changing the variable and restarting."
-source = "spec 008 FR-013..FR-018, SC-002; spec 016 FR-002..FR-004, FR-008, FR-009, SC-002; owner decision: a read-only service token for an MCP front end"
+claim = "The agent channel is off unless an operator switches it on in Hangar (audited, resolved on every agent request, so switching it off refuses existing tokens at once and suspends them without deleting them) or, with nothing stored, HANGAR_AGENT_ACCESS=true (a stored choice that is not a boolean refuses the channel instead of falling back to the variable); HANGAR_AGENT_ACCESS_LOCKED=true makes the variable final and refuses the switch; agent tokens are scoped to connections and scopes, stored only as SHA-256 digests, accepted only from the Authorization header at the exact path /mcp and under /api/v1/agent/, inside the same branch of the spec-003 middleware (forward-auth still requires the trusted proxy; a session cookie or forwarded identity never opens either path), bound to the issuing access mode and issuer, rate-limited per token across both paths, and stop working on revocation or expiry; failed bearer authentication on those paths is limited to 30 per minute per peer address (then 429 before any token is checked), and at most 4 verifications run at once instance-wide. The one other credential those paths accept is the optional HANGAR_AGENT_SERVICE_TOKEN: set by the host operator (startup refuses one under 32 characters, with fewer than 10 distinct characters, shaped like an issued agent token, or equal to another Hangar secret), compared in constant time, redacted from logs and never displayed, accepted only as a bearer on the same two paths through the same middleware branch, switch and forward-auth proxy checks, holding only findings:read across every connection (verify only with HANGAR_AGENT_SERVICE_TOKEN_VERIFY=true, then at most 10 verifications per 10 minutes, and its verifications cool a repository down only for itself; never fix:pr, whatever HANGAR_AGENT_FIX_PR says), rate-limited and audited as agent:service-token, and replaced or removed only by changing the variable and restarting. An operator can narrow the service token to chosen connections and decide whether it may verify (one stored setting, read per request, applied through the same connection narrowing as an issued token, audited; an unreadable stored scope reaches no connection). With HANGAR_AGENT_AUTH=platform (startup refuses it without HANGAR_AGENT_SERVICE_TOKEN, and any value other than tokens or platform) Hangar issues no agent token (409 agent_tokens_platform_managed), lists and revokes earlier ones as suspended, and accepts only the service token: every other bearer, an issued token included, gets the same 401 as an unknown token."
+source = "spec 008 FR-013..FR-018, FR-004a..FR-004c, SC-002; spec 016 FR-002..FR-004, FR-008, FR-009, SC-002; owner decisions: a read-only service token for an MCP front end; platform-managed agent auth behind an authenticating proxy"
 journey = "An operator issues a token to an agent, then revokes it; an attacker with a leaked token or a direct connection tries to use it."
 owner = "@pofallon"
 role = "security"
-implementation = ["backend/src/hangar/auth/agent_tokens.py", "backend/src/hangar/auth/forward_auth.py", "backend/src/hangar/api/agent_tokens.py", "backend/src/hangar/services/agent_access.py", "backend/src/hangar/config.py", "backend/src/hangar/services/verification.py", "frontend/src/components/AgentAccess.tsx"]
+implementation = ["backend/src/hangar/auth/agent_tokens.py", "backend/src/hangar/auth/forward_auth.py", "backend/src/hangar/api/agent_tokens.py", "backend/src/hangar/services/agent_access.py", "backend/src/hangar/services/service_token_scope.py", "backend/src/hangar/config.py", "backend/src/hangar/services/verification.py", "frontend/src/components/AgentAccess.tsx"]
 missing_proof = "A packaged run behind a real forward-auth proxy routing /mcp and /api/v1/agent/ past SSO, and in OIDC mode, with the owner's review of the token design (#221, #243)."
 status = "unverified"
 follow_up = ["#221", "#243"]
@@ -3261,6 +3261,16 @@ class = "mocked"
 
 [[claim.tests]]
 path = "backend/tests/integration/test_agent_auth_failure_limit.py"
+names = []
+class = "mocked"
+
+[[claim.tests]]
+path = "backend/tests/integration/test_agent_auth_platform.py"
+names = []
+class = "mocked"
+
+[[claim.tests]]
+path = "backend/tests/integration/test_service_token_scope.py"
 names = []
 class = "mocked"
 

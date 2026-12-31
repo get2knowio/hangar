@@ -11,11 +11,12 @@ from __future__ import annotations
 import ipaddress
 from typing import TYPE_CHECKING, Any
 
-from hangar.agent_contract import AgentAccessSource
+from hangar.agent_contract import AgentAccessSource, AgentAuthMode
 from hangar.config import AccessMode, Settings
 
 if TYPE_CHECKING:
     from hangar.services.agent_access import AgentAccessState
+    from hangar.services.service_token_scope import ServiceTokenScopeState
 
 # Settings that restrict or configure a mode, keyed by the mode that enforces them. A
 # setting configured while a *different* mode is active is ignored — and must be visible as
@@ -74,6 +75,7 @@ def warnings_for(
     settings: Settings,
     credentials: dict[str, int] | None = None,
     agent: AgentAccessState | None = None,
+    service_scope: ServiceTokenScopeState | None = None,
 ) -> list[dict[str, str]]:
     """Structured warnings ``{code, message}`` for the current configuration.
 
@@ -145,7 +147,7 @@ def warnings_for(
                 "headers. Set it to the external https:// callback URL behind a proxy.",
             )
     if agent is not None:
-        out.extend(agent_warnings(settings, agent))
+        out.extend(agent_warnings(settings, agent, service_scope))
     key = classify_key(settings.secret_key)
     if key is KeyStatus.derived:
         add(
@@ -182,8 +184,16 @@ def warnings_for(
     return out
 
 
-def agent_warnings(settings: Settings, agent: AgentAccessState) -> list[dict[str, str]]:
-    """The agent channel's warnings, when it is on (its state may come from Hangar or env)."""
+def agent_warnings(
+    settings: Settings,
+    agent: AgentAccessState,
+    service_scope: ServiceTokenScopeState | None = None,
+) -> list[dict[str, str]]:
+    """The agent channel's warnings, when it is on (its state may come from Hangar or env).
+
+    ``service_scope`` is the service token's stored scope (``services/service_token_scope.py``);
+    without it the environment defaults are described (every connection, verify per
+    HANGAR_AGENT_SERVICE_TOKEN_VERIFY)."""
     if agent.source is AgentAccessSource.invalid:
         return [
             {
@@ -206,36 +216,76 @@ def agent_warnings(settings: Settings, agent: AgentAccessState) -> list[dict[str
             if agent.locked
             else "turn it off on the Providers screen (or unset the variable) to close the channel"
         )
+    platform = settings.agent_auth is AgentAuthMode.platform
+    accepts = (
+        "accept only the service token (HANGAR_AGENT_SERVICE_TOKEN); the authenticating platform "
+        "in front of Hangar owns agent identity and access"
+        if platform
+        else "accept operator-issued agent tokens (scoped, expiring, revocable). Revoke unused "
+        "tokens on the Providers screen"
+    )
     out.append(
         {
             "code": "agent-access",
-            "message": f"{origin}: /mcp and /api/v1/agent/ accept operator-issued agent tokens "
-            "(scoped, expiring, revocable). Revoke unused tokens on the Providers screen; "
-            f"{close}."
+            "message": f"{origin}: /mcp and /api/v1/agent/ {accepts}; {close}."
             + (
                 " The proxy must route /mcp and /api/v1/agent/ to Hangar without SSO and must "
-                "strip the identity header on those routes; the agent token is the credential "
-                "there (docs/agent-mcp.md)."
+                "strip the identity header on those routes; the "
+                + ("service token" if platform else "agent token")
+                + " is the credential there (docs/agent-mcp.md)."
                 if settings.access_mode is AccessMode.forward_auth
                 else ""
             ),
         }
     )
+    if platform:
+        out.append(
+            {
+                "code": "agent-auth-platform",
+                "message": "HANGAR_AGENT_AUTH=platform: Hangar issues no agent tokens and honours "
+                "none issued earlier (they are listed as suspended and can be revoked). A client "
+                "reaching /mcp directly needs the service token the platform holds, so in "
+                "practice all agent access goes through the platform. Set "
+                "HANGAR_AGENT_AUTH=tokens and restart to issue agent tokens in Hangar again.",
+            }
+        )
     if settings.agent_service_token is not None:
+        verify = (
+            service_scope.verify
+            if service_scope is not None
+            else settings.agent_service_token_verify
+        )
+        follows_env = service_scope is None or service_scope.source is AgentAccessSource.environment
+        if follows_env:
+            verify_origin = (
+                "HANGAR_AGENT_SERVICE_TOKEN_VERIFY=true"
+                if verify
+                else "HANGAR_AGENT_SERVICE_TOKEN_VERIFY is off"
+            )
+        else:
+            verify_origin = "as scoped on the Providers screen"
+        if service_scope is None or service_scope.all_connections:
+            reach = "across every connection"
+        elif service_scope.source is AgentAccessSource.invalid:
+            reach = "across no connection (its stored scope is unreadable; store it again)"
+        else:
+            n = len(service_scope.connection_ids or ())
+            reach = f"across {n} chosen connection(s)"
         out.append(
             {
                 "code": "agent-service-token",
-                "message": "HANGAR_AGENT_SERVICE_TOKEN is set: /mcp and /api/v1/agent/ also accept "
-                "that one service token, read-only (never fix:pr) across every connection, under "
-                "the same rules as agent tokens. "
+                "message": "HANGAR_AGENT_SERVICE_TOKEN is set: /mcp and /api/v1/agent/ "
+                + ("accept" if platform else "also accept")
+                + f" that one service token, read-only (never fix:pr) {reach}, under the same "
+                "rules as agent tokens. "
                 + (
-                    "HANGAR_AGENT_SERVICE_TOKEN_VERIFY=true: it may also request verifications, "
-                    "each a fresh provider read that rewrites that repository's stored evaluation "
-                    "(bounded per service token and per repository). "
-                    if settings.agent_service_token_verify
-                    else "It cannot request verifications (HANGAR_AGENT_SERVICE_TOKEN_VERIFY is "
-                    "off). "
+                    f"{verify_origin}: it may also request verifications, each a fresh provider "
+                    "read that rewrites that repository's stored evaluation (bounded per service "
+                    "token and per repository). "
+                    if verify
+                    else f"It cannot request verifications ({verify_origin}). "
                 )
+                + "Narrow what it reaches on the Providers screen. "
                 + "It does not expire and cannot be revoked in Hangar: change or unset the "
                 "variable and restart to rotate or remove it (docs/agent-mcp.md).",
             }
@@ -258,7 +308,10 @@ def startup_warnings(settings: Settings) -> list[str]:
 
 
 def build_posture(
-    settings: Settings, credentials: dict[str, int], agent: AgentAccessState | None = None
+    settings: Settings,
+    credentials: dict[str, int],
+    agent: AgentAccessState | None = None,
+    service_scope: ServiceTokenScopeState | None = None,
 ) -> dict[str, Any]:
     """The access posture document (contracts/access-posture.md). Contains no secret."""
     from hangar.persistence.crypto import KeyStatus, classify_key
@@ -315,5 +368,5 @@ def build_posture(
         },
         "credentials": credentials,
         "ignored": ignored_settings(settings),
-        "warnings": warnings_for(settings, credentials, agent),
+        "warnings": warnings_for(settings, credentials, agent, service_scope),
     }

@@ -34,6 +34,18 @@ class AgentScope(StrEnum):
     fix_pr = "fix:pr"
 
 
+class AgentAuthMode(StrEnum):
+    """Who owns agent identity and access on the agent channel (HANGAR_AGENT_AUTH)."""
+
+    # ``tokens`` (the default): Hangar issues scoped, expiring agent tokens on the Providers
+    # screen; the service token is optional. ``platform``: an authenticating platform in front of
+    # Hangar owns agent identity and access. Hangar issues no tokens, honours none it issued
+    # before, and accepts only the service token (HANGAR_AGENT_SERVICE_TOKEN, then required).
+
+    tokens = "tokens"
+    platform = "platform"
+
+
 class AgentErrorCode(StrEnum):
     invalid_token = "invalid_token"
     agent_access_disabled = "agent_access_disabled"
@@ -138,9 +150,23 @@ class AgentTokenInfo(BaseModel):
     active: bool
     suspended: bool = Field(
         False,
-        description="would be honoured, but agent access is off; it works again when the "
-        "channel is switched back on (revoke it to end it for good)",
+        description="would be honoured, but agent access is off or agent tokens are managed by "
+        "an authenticating platform (suspended_reason says which); it works again when that "
+        "changes (revoke it to end it for good)",
     )
+    suspended_reason: TokenSuspension | None = Field(
+        None, description="why a suspended token is not honoured now (null unless suspended)"
+    )
+
+
+class TokenSuspension(StrEnum):
+    """Why an otherwise usable agent token is not honoured right now."""
+
+    # The agent channel is switched off (or locked off).
+    agent_access_off = "agent_access_off"
+    # HANGAR_AGENT_AUTH=platform: an authenticating platform in front of Hangar owns agent
+    # access, so Hangar honours no token it issued.
+    platform_managed = "platform_managed"
 
 
 class IssuedToken(BaseModel):
@@ -150,6 +176,10 @@ class IssuedToken(BaseModel):
 
 class AgentTokenList(BaseModel):
     agent_access_enabled: bool
+    agent_auth: AgentAuthMode = Field(
+        AgentAuthMode.tokens,
+        description="HANGAR_AGENT_AUTH: under platform no token is issued and none is honoured",
+    )
     agent_fix_pr_enabled: bool = False
     max_expiry_days: int = MAX_TOKEN_DAYS
     fix_pr_max_expiry_days: int = MAX_FIX_PR_TOKEN_DAYS
@@ -200,13 +230,49 @@ class AgentAccessSetting(BaseModel):
     )
     service_token_verify: bool = Field(
         description="the service token may also request verifications (fresh provider reads that "
-        "rewrite the repository's stored evaluation): HANGAR_AGENT_SERVICE_TOKEN is set and "
-        "HANGAR_AGENT_SERVICE_TOKEN_VERIFY=true"
+        "rewrite the repository's stored evaluation): HANGAR_AGENT_SERVICE_TOKEN is set and its "
+        "scope allows verify (service_token_scope; HANGAR_AGENT_SERVICE_TOKEN_VERIFY until a "
+        "choice is stored)"
+    )
+    agent_auth: AgentAuthMode = Field(
+        description="HANGAR_AGENT_AUTH: tokens (Hangar issues agent tokens) or platform (an "
+        "authenticating platform in front of Hangar owns agent access; only the service token "
+        "is accepted and no token is issued)"
+    )
+    service_token_scope: ServiceTokenScope | None = Field(
+        description="what the service token may reach (null when it is not configured)"
     )
 
 
 class AgentAccessUpdate(BaseModel):
     enabled: bool
+
+
+class ServiceTokenScope(BaseModel):
+    """What the service token may reach, and where that comes from (enforced per request)."""
+
+    source: AgentAccessSource = Field(
+        description="hangar: an operator stored a scope; environment: nothing stored yet (every "
+        "connection, verify per HANGAR_AGENT_SERVICE_TOKEN_VERIFY); invalid: the stored scope is "
+        "unreadable, so the service token reaches no connection and may not verify"
+    )
+    all_connections: bool = Field(
+        description="it may read every connection, including ones added later"
+    )
+    connection_ids: list[str] = Field(
+        description="the connections it may read when all_connections is false (an id whose "
+        "connection was removed simply matches nothing)"
+    )
+    verify: bool = Field(description="it may request verifications (never fix:pr)")
+    environment_verify: bool = Field(description="the value of HANGAR_AGENT_SERVICE_TOKEN_VERIFY")
+    updated_at: datetime | None = None
+    updated_by: str | None = None
+
+
+class ServiceTokenScopeUpdate(BaseModel):
+    all_connections: bool
+    connection_ids: list[str] = Field(default_factory=list, max_length=50)
+    verify: bool
 
 
 # ----------------------------------------------------------------------- agent reads

@@ -123,6 +123,9 @@ are ignored there.
 
 ## Issue a token
 
+(Not available with `HANGAR_AGENT_AUTH=platform`: see
+[Behind an authenticating platform](#behind-an-authenticating-platform-hangar_agent_authplatform).)
+
 On **Providers → Agent access**, name the token, pick the connections it may read, tick
 "Allow verify" only if the agent should be able to trigger re-reads, and choose an expiry
 (at most 90 days). Copy the token right away. Hangar stores only its SHA-256 digest and
@@ -238,8 +241,8 @@ front end, and through which route, is that front end's own business.
 | Agent access switched off, or locked off | refused, 403 `agent_access_disabled` (suspended) | the same |
 | forward-auth | must arrive through the trusted proxy (`HANGAR_TRUSTED_PROXY_CIDR` / `X-Hangar-Proxy-Secret`); a forwarded identity other than the allowed operator is refused (`untrusted_peer` / `identity_mismatch`) | the same rules, in the same check, before the token is looked at |
 | oidc / disabled | the bearer token is the credential; session cookies are ignored | the same |
-| Scopes | `findings:read`, optionally `verify`, optionally `fix:pr` | `findings:read`; `verify` only with `HANGAR_AGENT_SERVICE_TOKEN_VERIFY=true`; **never `fix:pr`**, even with `HANGAR_AGENT_FIX_PR=true` |
-| Connections | the ones named when issued (optionally named repositories) | every connection in Hangar, read on each request (one added later is visible on the next call) |
+| Scopes | `findings:read`, optionally `verify`, optionally `fix:pr` | `findings:read`; `verify` only when its scope allows it (`HANGAR_AGENT_SERVICE_TOKEN_VERIFY=true` until an operator stores a scope); **never `fix:pr`**, even with `HANGAR_AGENT_FIX_PR=true` |
+| Connections | the ones named when issued (optionally named repositories) | every connection in Hangar, read on each request (one added later is visible on the next call) — or the connections an operator chose on Providers → Agent access ([scope it](#scope-the-service-token)) |
 | Expiry, revocation | expires (≤ 90 days); revocable on the Providers screen; dies with an access-mode change or its issuer leaving the allowlist | none in Hangar: it lasts until the variable is changed or unset and Hangar restarted |
 | Shown to the operator | listed, value shown once at issue | only "configured / not configured" and whether it may verify on Providers → Agent access (`service_token_configured`, `service_token_verify` in `GET /api/v1/access/agent-access`); never the value |
 | Rate limit | 120 requests per minute per token | 120 requests per minute for the service token as a whole |
@@ -297,6 +300,65 @@ that also suspends every agent token.
 **Behind forward-auth**, route the front end's calls to `/mcp` exactly as the agent routes are
 described [above](#enable-it): past SSO, through the trusted proxy (or with
 `X-Hangar-Proxy-Secret`), with the identity header stripped.
+
+### Scope the service token
+
+On **Providers → Agent access**, under the service-token line, an operator can narrow what the
+service token reaches (`PUT /api/v1/access/agent-access/service-token`, behind the operator
+boundary like the switch):
+
+- **Connections** — "All connections" (the default: every connection, including ones added
+  later) or a chosen list. A chosen connection that is later removed simply matches nothing;
+  the service token then sees one connection fewer, never another one.
+- **Allow verify** — whether it may call `hangar_verify_fix`. Until a scope is stored,
+  `HANGAR_AGENT_SERVICE_TOKEN_VERIFY` decides; once stored, the stored choice wins. The verify
+  budget and per-repository bounds above apply either way. It can never be given `fix:pr`.
+
+The scope is one stored setting, read on every agent request, so a change applies on the next
+call without a restart. The narrowing is applied exactly as an issued token's connection list
+is: `whoami`, `hangar_resolve_repo`, findings, fix plans and verifications all answer as if the
+other connections did not exist (`repo_not_found`, never an existence oracle), and `tools/list`
+drops `hangar_verify_fix` when verify is not allowed. Each change writes one audit entry
+("Service token scope changed"); storing the scope already stored writes nothing. If the stored
+value cannot be read, the service token reaches **no** connection and may not verify until an
+operator stores a scope again (fail closed; the environment default is not consulted).
+
+## Behind an authenticating platform (`HANGAR_AGENT_AUTH=platform`)
+
+Some deployments run Hangar behind a platform that already authenticates every caller and
+decides who may use which tool — an MCP gateway or an identity-aware proxy (for example an
+internal developer platform). There, Hangar issuing its own per-agent tokens is a second,
+competing identity system. Set:
+
+```bash
+HANGAR_AGENT_AUTH=platform
+HANGAR_AGENT_SERVICE_TOKEN="$(openssl rand -hex 32)"   # the platform sends this one secret
+```
+
+In platform mode:
+
+- **Hangar issues no agent tokens.** The issue form is gone from Providers → Agent access, and
+  `POST /api/v1/access/agent-tokens` answers 409 with `detail.code`
+  `agent_tokens_platform_managed`.
+- **Only the service token authenticates** on `/mcp` and `/api/v1/agent/`. Any other bearer — a
+  token Hangar issued earlier included, valid or not — is refused before any token is looked
+  up, with the same 401 `invalid_token` body as an unknown token (no oracle for which tokens
+  exist).
+- **Tokens issued earlier are suspended, not deleted.** The list shows them as suspended
+  (`suspended_reason: platform_managed`) with **Revoke**, so they can be cleaned up. Setting
+  `HANGAR_AGENT_AUTH=tokens` again brings back the ones that are still unrevoked and unexpired.
+- **Startup refuses** platform mode without `HANGAR_AGENT_SERVICE_TOKEN`, and any value of
+  `HANGAR_AGENT_AUTH` other than `tokens` or `platform` (gate G27).
+- The agent-access switch and the [service token's scope](#scope-the-service-token) still
+  apply: the switch turns the channel off for the platform too, and the scope bounds what the
+  platform can reach through Hangar. Per-user decisions (who may call which tool) are the
+  platform's.
+
+**Consequence:** a client that reaches `/mcp` directly needs the platform's secret, so in
+practice all agent access goes through the platform. Keep the service token where only the
+platform can read it, and (behind forward-auth) route `/mcp` exactly as described
+[above](#enable-it). When agent access is on, the access posture carries an
+`agent-auth-platform` warning.
 
 ## How verification stays honest
 
