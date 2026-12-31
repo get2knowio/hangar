@@ -12,6 +12,13 @@ is the human-readable summary going forward.
 
 _Changes landing on `main` that have not yet been released._
 
+### Fixed — the agent-access switch no longer looks disabled
+
+Clicking **Agent access (MCP)** on Providers → Agent access opens a confirmation, and nothing changes until
+**Turn on** or **Turn off** is clicked. The box used to stay as it was meanwhile, so it looked disabled. It now
+shows the state being asked for, with "Pending — confirm below" beside it; clicking it again or **Cancel**
+backs out, and nothing is stored until the confirmation.
+
 ### Docs — 0.5.3 is the newest release
 
 - The README, SECURITY.md, the operator guide, the configuration reference, known limitations,

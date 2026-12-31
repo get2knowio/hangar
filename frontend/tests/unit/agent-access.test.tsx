@@ -220,6 +220,38 @@ describe("AgentAccess switch", () => {
     expect(switchMutate).toHaveBeenCalledWith(true, expect.anything());
   });
 
+  it("shows the asked-for state as pending while the confirmation is open, and backs out on a second click", () => {
+    tokens.current = list({ agent_access_enabled: false, tokens: [] });
+    setting.current = access({ enabled: false, environment_default: false });
+    render(<AgentAccess connections={connections} />);
+    const sw = screen.getByRole("switch", { name: "Agent access (MCP)" }) as HTMLInputElement;
+    expect(screen.queryByTestId("agent-access-pending")).toBeNull();
+    fireEvent.click(sw);
+    // The box follows the click, so it does not look disabled; nothing is stored yet.
+    expect(sw.checked).toBe(true);
+    expect(screen.getByTestId("agent-access-pending").textContent).toMatch(
+      /confirm below to turn agent access on/,
+    );
+    expect(sw.getAttribute("aria-describedby")).toBe("agent-access-pending");
+    expect(switchMutate).not.toHaveBeenCalled();
+    fireEvent.click(sw);
+    expect(sw.checked).toBe(false);
+    expect(screen.queryByRole("dialog")).toBeNull();
+    expect(screen.queryByTestId("agent-access-pending")).toBeNull();
+    expect(switchMutate).not.toHaveBeenCalled();
+  });
+
+  it("returns the box to the stored state on Cancel", () => {
+    tokens.current = list({ agent_access_enabled: false, tokens: [] });
+    setting.current = access({ enabled: false, environment_default: false });
+    render(<AgentAccess connections={connections} />);
+    const sw = screen.getByRole("switch", { name: "Agent access (MCP)" }) as HTMLInputElement;
+    fireEvent.click(sw);
+    fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
+    expect(sw.checked).toBe(false);
+    expect(switchMutate).not.toHaveBeenCalled();
+  });
+
   it("says fix pull requests are possible when the instance allows them", () => {
     tokens.current = list({ agent_access_enabled: false, agent_fix_pr_enabled: true, tokens: [] });
     setting.current = access({ enabled: false, environment_default: false });
