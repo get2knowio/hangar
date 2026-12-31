@@ -420,7 +420,7 @@ async def remove_provider(
         raise HTTPException(status_code=404, detail="unknown connection")
     if row.provider_type == "github" and row.app_id:
         return await remove_github_app_connection(session, row, actor)
-    await conn_service.remove_connection(session, connection_id)
+    await conn_service.remove_connection(session, connection_id, actor=actor)
     return RemoveConnectionResult(org=row.owner, removed=True)
 
 

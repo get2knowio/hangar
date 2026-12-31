@@ -83,6 +83,7 @@ def test_with_nothing_stored_it_reads_every_connection_and_follows_the_variable(
         "connection_ids": [],
         "verify": False,
         "environment_verify": False,
+        "verify_locked": False,
         "updated_at": None,
         "updated_by": None,
     }
@@ -372,3 +373,119 @@ def test_the_posture_names_the_narrowing(app) -> None:
     )
     assert "across 1 chosen connection(s)" in text
     assert run(_all_connections())  # sanity: the fixture has repositories
+
+
+# ------------------------------------------- review of PR #321: budgets, lock, posture, timing
+def test_the_service_token_has_its_own_request_budget(monkeypatch) -> None:
+    from hangar.auth.agent_tokens import RATE_LIMIT_REQUESTS
+    from tests.integration.agent_support import issue
+
+    with agent_app(monkeypatch, HANGAR_AGENT_PLATFORM_RATE_LIMIT="3", **ENV) as c:
+        codes = [c.get(WHOAMI, headers=SVC).status_code for _ in range(4)]
+        assert codes == [200, 200, 200, 429]
+        r = c.get(WHOAMI, headers=SVC)
+        assert "HANGAR_AGENT_PLATFORM_RATE_LIMIT" in r.json()["detail"]["message"]
+        assert "Retry-After" in r.headers
+        # An issued token keeps the per-token budget, untouched by the service token's.
+        token, _ = issue(c, ["gh-main"])
+        assert all(c.get(WHOAMI, headers=bearer(token)).status_code == 200 for _ in range(5))
+    assert RATE_LIMIT_REQUESTS == 120
+
+
+def test_by_default_the_service_token_may_exceed_the_issued_token_budget(monkeypatch) -> None:
+    from hangar.auth.agent_tokens import RATE_LIMIT_REQUESTS
+
+    with agent_app(monkeypatch, HANGAR_AGENT_AUTH="platform", **ENV) as c:
+        codes = {c.get(WHOAMI, headers=SVC).status_code for _ in range(RATE_LIMIT_REQUESTS + 5)}
+        assert codes == {200}
+
+
+@pytest.mark.parametrize(
+    ("name", "value"),
+    [
+        ("HANGAR_AGENT_PLATFORM_RATE_LIMIT", "0"),
+        ("HANGAR_AGENT_PLATFORM_RATE_LIMIT", "10001"),
+        ("HANGAR_AGENT_PLATFORM_RATE_LIMIT", "lots"),
+        ("HANGAR_AGENT_SERVICE_TOKEN_VERIFY_BUDGET", "0"),
+        ("HANGAR_AGENT_SERVICE_TOKEN_VERIFY_BUDGET", "201"),
+    ],
+)
+def test_budget_settings_are_bounded(monkeypatch, name: str, value: str) -> None:
+    from pydantic import ValidationError
+
+    from hangar.config import Settings
+
+    monkeypatch.setenv(name, value)
+    with pytest.raises(ValidationError):
+        Settings()
+
+
+def test_the_verify_lock_makes_the_variable_final(monkeypatch) -> None:
+    env = {
+        **ENV,
+        "HANGAR_AGENT_SERVICE_TOKEN_VERIFY": "false",
+        "HANGAR_AGENT_SERVICE_TOKEN_VERIFY_LOCKED": "true",
+    }
+    with agent_app(monkeypatch, **env) as c:
+        scope = c.get(SWITCH).json()["service_token_scope"]
+        assert scope["verify_locked"] is True and scope["verify"] is False
+        r = _put(c, all_connections=True, verify=True)
+        assert r.status_code == 409
+        assert r.json()["detail"]["code"] == "service_token_verify_locked"
+        assert _scope_audit(c) == []
+        # The connections can still be scoped, with the locked value for verify.
+        assert _put(c, all_connections=False, ids=["gh-main"], verify=False).status_code == 200
+        assert _whoami_connections(c) == ["gh-main"]
+        assert len(_scope_audit(c)) == 1
+    # A verify choice stored before the lock is ignored while it is set.
+    monkeypatch.delenv("HANGAR_AGENT_SERVICE_TOKEN_VERIFY_LOCKED")
+    with agent_app(monkeypatch, **ENV) as c:
+        assert _put(c, all_connections=True, verify=True).status_code == 200
+        assert "verify" in c.get(WHOAMI, headers=SVC).json()["scopes"]
+    with agent_app(monkeypatch, **env) as c:
+        assert c.get(WHOAMI, headers=SVC).json()["scopes"] == ["findings:read"]
+        assert tools_list(c, SERVICE_TOKEN) == READ_TOOLS
+        assert c.get(SWITCH).json()["service_token_verify"] is False
+
+
+def test_the_posture_says_an_unreadable_scope_fails_closed(monkeypatch) -> None:
+    with agent_app(monkeypatch, **ENV) as c:
+        run(_store_raw("garbage"))
+        text = next(
+            w["message"]
+            for w in c.get("/api/v1/access").json()["warnings"]
+            if w["code"] == "agent-service-token"
+        )
+        assert "unreadable" in text and "fails closed" in text
+        assert "across NO connection" in text
+
+
+def test_platform_posture_is_shown_while_the_channel_is_off(monkeypatch) -> None:
+    with agent_app(monkeypatch, HANGAR_AGENT_AUTH="platform", **ENV) as c:
+        c.put(SWITCH, json={"enabled": False})
+        warnings = {w["code"]: w["message"] for w in c.get("/api/v1/access").json()["warnings"]}
+        assert "agent-auth-platform" in warnings
+        assert "refused too" in warnings["agent-auth-platform"]
+        assert "HANGAR_FORWARDED_ALLOW_IPS" in warnings["agent-auth-platform"]
+        assert "agent-access" not in warnings
+
+
+def test_the_service_token_is_compared_as_fixed_length_digests(monkeypatch) -> None:
+    import hmac
+
+    from hangar.auth import agent_tokens
+    from hangar.config import Settings
+
+    seen: list[tuple[int, int]] = []
+    real = hmac.compare_digest
+
+    def spy(a: Any, b: Any) -> bool:
+        seen.append((len(a), len(b)))
+        return real(a, b)
+
+    monkeypatch.setattr(agent_tokens.hmac, "compare_digest", spy)
+    settings = Settings(agent_service_token=SERVICE_TOKEN)
+    assert agent_tokens.is_service_token(SERVICE_TOKEN, settings)
+    assert not agent_tokens.is_service_token("x", settings)
+    assert not agent_tokens.is_service_token(SERVICE_TOKEN + "y" * 500, settings)
+    assert seen == [(32, 32)] * 3

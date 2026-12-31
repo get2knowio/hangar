@@ -194,8 +194,36 @@ def agent_warnings(
     ``service_scope`` is the service token's stored scope (``services/service_token_scope.py``);
     without it the environment defaults are described (every connection, verify per
     HANGAR_AGENT_SERVICE_TOKEN_VERIFY)."""
+    platform = settings.agent_auth is AgentAuthMode.platform
+    # Shown whether the channel is on or off: it says who owns agent access on this install,
+    # which matters before an operator switches the channel on.
+    platform_info = (
+        [
+            {
+                "code": "agent-auth-platform",
+                "message": "HANGAR_AGENT_AUTH=platform: Hangar issues no agent tokens and honours "
+                "none issued earlier (they are listed as suspended and can be revoked). "
+                + (
+                    "A client reaching /mcp directly needs the service token the platform holds, "
+                    "so in practice all agent access goes through the platform. "
+                    if agent.enabled
+                    else "Agent access is off, so the platform's service token is refused too "
+                    "until it is switched on. "
+                )
+                + "Per-user throttling is the platform's job: Hangar sees every caller as the "
+                "one service token (HANGAR_AGENT_PLATFORM_RATE_LIMIT requests per minute, "
+                "HANGAR_AGENT_SERVICE_TOKEN_VERIFY_BUDGET verifications per 10 minutes, for all "
+                "of them together), and HANGAR_FORWARDED_ALLOW_IPS must give the platform an "
+                "address of its own, or bad bearers from other clients sharing its address can "
+                "make Hangar answer the service token 429. Set HANGAR_AGENT_AUTH=tokens and "
+                "restart to issue agent tokens in Hangar again.",
+            }
+        ]
+        if platform
+        else []
+    )
     if agent.source is AgentAccessSource.invalid:
-        return [
+        return platform_info + [
             {
                 "code": "agent-access-invalid",
                 "message": "The agent access choice stored in Hangar is unreadable, so /mcp and "
@@ -204,7 +232,7 @@ def agent_warnings(
             }
         ]
     if not agent.enabled:
-        return []
+        return platform_info
     out: list[dict[str, str]] = []
     if agent.source is AgentAccessSource.hangar:
         origin = f"Agent access was turned on in Hangar by {agent.updated_by}"
@@ -216,7 +244,6 @@ def agent_warnings(
             if agent.locked
             else "turn it off on the Providers screen (or unset the variable) to close the channel"
         )
-    platform = settings.agent_auth is AgentAuthMode.platform
     accepts = (
         "accept only the service token (HANGAR_AGENT_SERVICE_TOKEN); the authenticating platform "
         "in front of Hangar owns agent identity and access"
@@ -238,25 +265,24 @@ def agent_warnings(
             ),
         }
     )
-    if platform:
-        out.append(
-            {
-                "code": "agent-auth-platform",
-                "message": "HANGAR_AGENT_AUTH=platform: Hangar issues no agent tokens and honours "
-                "none issued earlier (they are listed as suspended and can be revoked). A client "
-                "reaching /mcp directly needs the service token the platform holds, so in "
-                "practice all agent access goes through the platform. Set "
-                "HANGAR_AGENT_AUTH=tokens and restart to issue agent tokens in Hangar again.",
-            }
-        )
+    out.extend(platform_info)
     if settings.agent_service_token is not None:
         verify = (
             service_scope.verify
             if service_scope is not None
             else settings.agent_service_token_verify
         )
+        invalid = service_scope is not None and service_scope.source is AgentAccessSource.invalid
         follows_env = service_scope is None or service_scope.source is AgentAccessSource.environment
-        if follows_env:
+        if invalid:
+            verify_origin = "its stored scope is unreadable"
+        elif settings.agent_service_token_verify_locked:
+            verify_origin = (
+                "HANGAR_AGENT_SERVICE_TOKEN_VERIFY="
+                f"{str(settings.agent_service_token_verify).lower()}, locked by "
+                "HANGAR_AGENT_SERVICE_TOKEN_VERIFY_LOCKED"
+            )
+        elif follows_env:
             verify_origin = (
                 "HANGAR_AGENT_SERVICE_TOKEN_VERIFY=true"
                 if verify
@@ -264,10 +290,13 @@ def agent_warnings(
             )
         else:
             verify_origin = "as scoped on the Providers screen"
-        if service_scope is None or service_scope.all_connections:
+        if invalid:
+            reach = (
+                "across NO connection: its scope stored in Hangar is unreadable, so it fails "
+                "closed until an operator stores a scope again on the Providers screen"
+            )
+        elif service_scope is None or service_scope.all_connections:
             reach = "across every connection"
-        elif service_scope.source is AgentAccessSource.invalid:
-            reach = "across no connection (its stored scope is unreadable; store it again)"
         else:
             n = len(service_scope.connection_ids or ())
             reach = f"across {n} chosen connection(s)"
@@ -286,6 +315,8 @@ def agent_warnings(
                     else f"It cannot request verifications ({verify_origin}). "
                 )
                 + "Narrow what it reaches on the Providers screen. "
+                + f"All of its callers share one budget of {settings.agent_platform_rate_limit} "
+                "requests per minute (HANGAR_AGENT_PLATFORM_RATE_LIMIT). "
                 + "It does not expire and cannot be revoked in Hangar: change or unset the "
                 "variable and restart to rotate or remove it (docs/agent-mcp.md).",
             }

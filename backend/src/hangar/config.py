@@ -184,6 +184,31 @@ class Settings(BaseSettings):
         default=False,
         description="let HANGAR_AGENT_SERVICE_TOKEN also request verifications (provider reads)",
     )
+    # Host-operator lock for the line above, like HANGAR_AGENT_ACCESS_LOCKED: when true,
+    # HANGAR_AGENT_SERVICE_TOKEN_VERIFY is final — a verify choice stored in Hangar is ignored and
+    # changing it in Hangar is refused. It only takes control away from the UI.
+    agent_service_token_verify_locked: bool = Field(
+        default=False,
+        description="make HANGAR_AGENT_SERVICE_TOKEN_VERIFY final; refuse changing it in Hangar",
+    )
+    # The service token's own request budget (requests per minute), in both agent auth modes.
+    # Behind an authenticating platform every agent arrives as this one principal, so the
+    # per-token budget of an issued token (120/min) would be shared by the whole fleet; per-user
+    # throttling is the platform's job, and this bounds the platform as a whole.
+    agent_platform_rate_limit: int = Field(
+        default=600,
+        ge=1,
+        le=10000,
+        description="requests per minute for HANGAR_AGENT_SERVICE_TOKEN (all of its callers)",
+    )
+    # The service token's verification budget per 10 minutes, across every repository, on top of
+    # the per-repository bounds (services/verification.py).
+    agent_service_token_verify_budget: int = Field(
+        default=10,
+        ge=1,
+        le=200,
+        description="verifications per 10 minutes for HANGAR_AGENT_SERVICE_TOKEN",
+    )
 
     # Who owns agent identity and access: ``tokens`` (Hangar issues agent tokens; the default)
     # or ``platform`` (an authenticating platform in front of Hangar does: no token is issued or

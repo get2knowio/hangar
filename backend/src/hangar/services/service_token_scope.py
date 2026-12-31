@@ -4,11 +4,17 @@ The service token is one long-lived secret for an MCP front end or an authentica
 in front of Hangar. An admitted operator can narrow it on the Providers screen:
 
 - **connections** — every connection (the default; one added later is in view on the next
-  call) or a chosen list of connection ids. A listed id whose connection was later removed
-  simply matches nothing: the narrowing is the principal's ``connection_ids``, the very path
+  call) or a chosen list of connection ids. An id that names no connection matches nothing:
+  the narrowing is the principal's ``connection_ids``, the very path
   that scopes an issued token, so every agent route and MCP tool applies it.
 - **verify** — whether it may request verifications (fresh provider reads). Until a choice is
-  stored, ``HANGAR_AGENT_SERVICE_TOKEN_VERIFY`` decides. Never ``fix:pr``.
+  stored, ``HANGAR_AGENT_SERVICE_TOKEN_VERIFY`` decides. With
+  ``HANGAR_AGENT_SERVICE_TOKEN_VERIFY_LOCKED=true`` the variable is final: a stored verify
+  choice is ignored and changing it is refused. Never ``fix:pr``.
+
+Removing a connection drops its id from the stored scope in the same transaction (audited;
+``services/agent_references.py``), and Hangar never hands a new connection an id the scope
+still lists, so a listed id can never come to mean a different connection.
 
 The choice lives in ONE ``install_settings`` row (``agent_service_token_scope``), so a single
 read decides both. With no row the defaults above apply. A row that is present but unreadable
@@ -39,11 +45,15 @@ SETTING_KEY = "agent_service_token_scope"
 AUDIT_LABEL = "Agent access"
 AUDIT_NO_REPO = "-"
 CHANGED_LABEL = "Service token scope changed"
-MAX_CONNECTIONS = 50
+VERIFY_LOCKED_CODE = "service_token_verify_locked"
 
 
 class ServiceTokenNotConfigured(Exception):
     """``HANGAR_AGENT_SERVICE_TOKEN`` is unset, so there is nothing to scope."""
+
+
+class ServiceTokenVerifyLocked(Exception):
+    """``HANGAR_AGENT_SERVICE_TOKEN_VERIFY_LOCKED``: verify cannot be changed in Hangar."""
 
 
 @dataclass(frozen=True, slots=True)
@@ -55,6 +65,7 @@ class ServiceTokenScopeState:
     environment_verify: bool
     updated_at: datetime | None = None
     updated_by: str | None = None
+    verify_locked: bool = False
 
     @property
     def all_connections(self) -> bool:
@@ -80,6 +91,7 @@ class ServiceTokenScopeState:
             connection_ids=list(self.connection_ids or ()),
             verify=self.verify,
             environment_verify=self.environment_verify,
+            verify_locked=self.verify_locked,
             updated_at=self.updated_at,
             updated_by=self.updated_by,
         )
@@ -87,6 +99,12 @@ class ServiceTokenScopeState:
 
 def _aware(dt: datetime) -> datetime:
     return dt if dt.tzinfo is not None else dt.replace(tzinfo=UTC)
+
+
+def stored_connection_ids(value: Any) -> tuple[str, ...] | None:
+    """The connection ids a stored value lists (``None`` when it lists none or is unreadable)."""
+    parsed = _parse(value)
+    return parsed[0] if parsed is not None else None
 
 
 def _parse(value: Any) -> tuple[tuple[str, ...] | None, bool] | None:
@@ -106,8 +124,11 @@ def _parse(value: Any) -> tuple[tuple[str, ...] | None, bool] | None:
 
 def _state_from_row(row: InstallSettingRow | None, settings: Settings) -> ServiceTokenScopeState:
     env_verify = settings.agent_service_token_verify
+    locked = settings.agent_service_token_verify_locked
     if row is None:
-        return ServiceTokenScopeState(AgentAccessSource.environment, None, env_verify, env_verify)
+        return ServiceTokenScopeState(
+            AgentAccessSource.environment, None, env_verify, env_verify, verify_locked=locked
+        )
     parsed = _parse(row.value)
     if parsed is None:
         log.warning(
@@ -123,15 +144,17 @@ def _state_from_row(row: InstallSettingRow | None, settings: Settings) -> Servic
             env_verify,
             updated_at=_aware(row.updated_at),
             updated_by=row.updated_by,
+            verify_locked=locked,
         )
     ids, verify = parsed
     return ServiceTokenScopeState(
         AgentAccessSource.hangar,
         ids,
-        verify,
+        env_verify if locked else verify,
         env_verify,
         updated_at=_aware(row.updated_at),
         updated_by=row.updated_by,
+        verify_locked=locked,
     )
 
 
@@ -163,6 +186,8 @@ async def store(
     """
     if settings.agent_service_token is None:
         raise ServiceTokenNotConfigured
+    if settings.agent_service_token_verify_locked and verify != settings.agent_service_token_verify:
+        raise ServiceTokenVerifyLocked
     ids = None if connection_ids is None else tuple(sorted(set(connection_ids)))
     try:
         return await _store_once(session, settings, ids=ids, verify=verify, actor=actor)
@@ -227,4 +252,5 @@ async def _store_once(
         settings.agent_service_token_verify,
         now,
         actor,
+        verify_locked=settings.agent_service_token_verify_locked,
     )

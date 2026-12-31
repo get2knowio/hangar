@@ -14,7 +14,8 @@ cooldown after each one finishes; at most :data:`MAX_CONCURRENT_VERIFICATIONS` i
 the whole instance, whoever asks; a 60 s read timeout; no automatic retry; a verification left
 pending for 180 s (e.g. the process restarted) is reported as failed. The service token
 (``HANGAR_AGENT_SERVICE_TOKEN``, which reaches every connection) also has its own budget,
-:data:`SERVICE_TOKEN_VERIFY_BUDGET` per :data:`SERVICE_TOKEN_VERIFY_WINDOW_SECONDS`, and its
+``HANGAR_AGENT_SERVICE_TOKEN_VERIFY_BUDGET`` (default 10) per
+:data:`SERVICE_TOKEN_VERIFY_WINDOW_SECONDS`, and its
 verifications cool a repository down only for itself (see :func:`request_verification`).
 
 This module deliberately does not edit ``services/sync.py`` (spec 006 owns it); it composes
@@ -44,6 +45,7 @@ from hangar.agent_contract import (
     VerifyStatus,
 )
 from hangar.auth.agent_tokens import SERVICE_TOKEN_ID, AgentPrincipal, agent_http_error
+from hangar.config import get_settings
 from hangar.domain.models import Determination, ProviderConnection, Repo, UnknownReason
 from hangar.domain.policy import determination, enabled_checks
 from hangar.persistence import repositories as repo_store
@@ -65,8 +67,8 @@ MAX_CONCURRENT_VERIFICATIONS = 4
 # so without one a single front end could walk the fleet re-reading one repository after
 # another. Ten per ten minutes is one a minute on average — enough for people checking their
 # fixes through a front end, far too few to sweep a fleet. Durable (counted from the stored
-# rows), so a restart does not refill it.
-SERVICE_TOKEN_VERIFY_BUDGET = 10
+# rows), so a restart does not refill it. The number is HANGAR_AGENT_SERVICE_TOKEN_VERIFY_BUDGET
+# (read per request); behind an authenticating platform it is shared by every user of it.
 SERVICE_TOKEN_VERIFY_WINDOW_SECONDS = 600
 
 # Why an expected revision could not be confirmed (issue #222). A revision is confirmed only
@@ -186,8 +188,9 @@ async def _check_instance_bounds(session: AsyncSession, principal: AgentPrincipa
     ).all()
     # Failures that never reached the provider cost nothing and do not count.
     counted = [_aware(at) or now for at, code in used if code not in _COOLDOWN_EXEMPT]
-    if len(counted) >= SERVICE_TOKEN_VERIFY_BUDGET:
-        oldest = counted[-SERVICE_TOKEN_VERIFY_BUDGET]
+    budget = get_settings().agent_service_token_verify_budget
+    if len(counted) >= budget:
+        oldest = counted[-budget]
         wait = max(
             1,
             int(SERVICE_TOKEN_VERIFY_WINDOW_SECONDS - (now - oldest).total_seconds()) + 1,
@@ -195,7 +198,7 @@ async def _check_instance_bounds(session: AsyncSession, principal: AgentPrincipa
         raise agent_http_error(
             429,
             AgentErrorCode.rate_limited,
-            f"The service token may request {SERVICE_TOKEN_VERIFY_BUDGET} verifications per "
+            f"The service token may request {budget} verifications per "
             f"{SERVICE_TOKEN_VERIFY_WINDOW_SECONDS // 60} minutes across all repositories, and "
             "has used them.",
             f"Reuse earlier results or wait {wait} seconds.",

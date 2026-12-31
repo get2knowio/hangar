@@ -94,6 +94,7 @@ function scopeOf(over: Partial<ServiceTokenScope> = {}): ServiceTokenScope {
     connection_ids: [],
     verify: false,
     environment_verify: false,
+    verify_locked: false,
     updated_at: null,
     updated_by: null,
     ...over,
@@ -464,7 +465,10 @@ describe("AgentAccess switch", () => {
       false,
     );
     expect((screen.getByRole("button", { name: "Save scope" }) as HTMLButtonElement).disabled).toBe(true);
-    expect(screen.getByTestId("service-token-scope-gone").textContent).toMatch(/gone/);
+    const goneNote = screen.getByTestId("service-token-scope-gone").textContent ?? "";
+    expect(goneNote).toMatch(/gone/);
+    expect(goneNote).toMatch(/not current connections/);
+    expect(goneNote).toMatch(/saving drops them/);
   });
 
   it("says an unreadable stored scope reaches nothing and lets it be saved again", () => {
@@ -476,6 +480,30 @@ describe("AgentAccess switch", () => {
     render(<AgentAccess connections={connections} />);
     expect(screen.getByTestId("service-token-scope-source").textContent).toMatch(/reaches no connection/);
     expect((screen.getByRole("button", { name: "Save scope" }) as HTMLButtonElement).disabled).toBe(false);
+  });
+
+  it("shows a locked verify and saves the variable's value with a narrowing", () => {
+    tokens.current = list();
+    setting.current = access({
+      service_token_configured: true,
+      service_token_scope: scopeOf({ verify_locked: true, environment_verify: true, verify: true }),
+    });
+    render(<AgentAccess connections={connections} />);
+    const verify = screen.getByLabelText("Service token may verify") as HTMLInputElement;
+    expect(verify.disabled).toBe(true);
+    expect(verify.checked).toBe(true);
+    expect(screen.getByTestId("service-token-verify-locked").textContent).toMatch(
+      /HANGAR_AGENT_SERVICE_TOKEN_VERIFY_LOCKED.*HANGAR_AGENT_SERVICE_TOKEN_VERIFY=true decides/,
+    );
+    fireEvent.click(verify); // disabled: no change
+    fireEvent.click(screen.getByLabelText(/All connections/));
+    fireEvent.click(screen.getByLabelText("Service token may read gh:get2knowio"));
+    fireEvent.click(screen.getByRole("button", { name: "Save scope" }));
+    expect(scopeMutate).toHaveBeenCalledWith({
+      all_connections: false,
+      connection_ids: ["gh-main"],
+      verify: true,
+    });
   });
 
   it("offers no scope controls without a service token", () => {

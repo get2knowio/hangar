@@ -635,7 +635,7 @@ async def remove_github_app_connection(
         for r in await _github_connections_on(session, web)
         if r.app_id == row.app_id and r.id != row.id
     ]
-    await remove_connection(session, row.id)
+    await remove_connection(session, row.id, actor=actor)
 
     delete_app_url: str | None = None
     app_forgotten = False

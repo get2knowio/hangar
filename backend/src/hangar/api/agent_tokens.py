@@ -273,7 +273,7 @@ async def put_service_token_scope(
     """Scope the service token: every connection or a chosen list, and whether it may verify
     (never fix:pr). Audited; applies on the next agent request. Same boundary as the switch: an
     agent credential is never accepted here. 409 when HANGAR_AGENT_SERVICE_TOKEN is unset; 422
-    for a connection that does not exist (one removed later simply matches nothing)."""
+    for a connection that does not exist (removing one later drops it from the scope)."""
     if settings.agent_service_token is None:
         raise HTTPException(
             status_code=409,
@@ -291,7 +291,19 @@ async def put_service_token_scope(
             status_code=422,
             detail="Name connections only when all_connections is false.",
         )
-    await service_token_scope.store(
-        session, settings, connection_ids=ids, verify=body.verify, actor=actor
-    )
+    try:
+        await service_token_scope.store(
+            session, settings, connection_ids=ids, verify=body.verify, actor=actor
+        )
+    except service_token_scope.ServiceTokenVerifyLocked:
+        raise HTTPException(
+            status_code=409,
+            detail={
+                "code": service_token_scope.VERIFY_LOCKED_CODE,
+                "message": "The host operator locked verify for the service token "
+                "(HANGAR_AGENT_SERVICE_TOKEN_VERIFY_LOCKED=true): HANGAR_AGENT_SERVICE_TOKEN_VERIFY="
+                f"{str(settings.agent_service_token_verify).lower()} decides and it cannot be "
+                "changed in Hangar. Send that value for verify to change only the connections.",
+            },
+        ) from None
     return await _setting(session, settings)

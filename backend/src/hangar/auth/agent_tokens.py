@@ -201,14 +201,16 @@ class RateLimiter:
         self.window = window
         self._windows: dict[str, _Window] = {}
 
-    def check(self, key: str, now: float | None = None) -> int | None:
-        """Record one hit; return seconds to wait when over budget, else None."""
+    def check(self, key: str, now: float | None = None, limit: int | None = None) -> int | None:
+        """Record one hit; return seconds to wait when over budget, else None. ``limit``
+        overrides the default budget for this key (the service token has its own)."""
         now = time.monotonic() if now is None else now
+        budget = self.limit if limit is None else limit
         w = self._windows.setdefault(key, _Window())
         while w.hits and now - w.hits[0] >= self.window:
             w.hits.popleft()
-        if len(w.hits) >= self.limit:
-            return max(1, int(self.window - (now - w.hits[0])) + 1)
+        if len(w.hits) >= budget:
+            return max(1, int(self.window - (now - w.hits[-budget])) + 1)
         w.hits.append(now)
         return None
 
@@ -378,8 +380,12 @@ def is_service_token(token: str, settings: Settings) -> bool:
     configured = settings.agent_service_token
     if not configured:
         return False
-    # Bytes, not str: compare_digest refuses non-ASCII str, and a presented header may hold any.
-    return hmac.compare_digest(token.encode(), configured.encode())
+    # Compare fixed-length SHA-256 digests, so the time taken says nothing about the configured
+    # value's length (compare_digest on the raw values returns early on a length mismatch).
+    # Bytes, not str: a presented header may hold any character.
+    return hmac.compare_digest(
+        hashlib.sha256(token.encode()).digest(), hashlib.sha256(configured.encode()).digest()
+    )
 
 
 async def _service_principal(session: AsyncSession, settings: Settings) -> AgentPrincipal:

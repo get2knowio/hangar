@@ -2661,7 +2661,7 @@ export interface paths {
             cookie?: never;
         };
         get?: never;
-        /** Scope the service token (HANGAR_AGENT_SERVICE_TOKEN): every connection (including ones added later) or a chosen list of connection ids, and whether it may request verifications (never fix:pr). Same boundary as the switch; an agent credential is never accepted here. Stored in Hangar, audited, and applied on the next agent request, through the same connection narrowing as an issued token's connection list. Until a scope is stored the service token reads every connection and HANGAR_AGENT_SERVICE_TOKEN_VERIFY decides verify; a stored scope that is unreadable reaches no connection and may not verify (fail closed). A listed connection removed later simply matches nothing. Storing the scope already stored changes nothing and writes no audit entry. */
+        /** Scope the service token (HANGAR_AGENT_SERVICE_TOKEN): every connection (including ones added later) or a chosen list of connection ids, and whether it may request verifications (never fix:pr). Same boundary as the switch; an agent credential is never accepted here. Stored in Hangar, audited, and applied on the next agent request, through the same connection narrowing as an issued token's connection list. Until a scope is stored the service token reads every connection and HANGAR_AGENT_SERVICE_TOKEN_VERIFY decides verify (with HANGAR_AGENT_SERVICE_TOKEN_VERIFY_LOCKED=true it decides verify always, and a different verify is refused); a stored scope that is unreadable reaches no connection and may not verify (fail closed). Removing a connection drops it from the stored scope (audited), and a new connection is never given an id the scope or any agent token still lists. Storing the scope already stored changes nothing and writes no audit entry. */
         put: {
             parameters: {
                 query?: never;
@@ -2684,7 +2684,7 @@ export interface paths {
                         "application/json": components["schemas"]["AgentAccessSetting"];
                     };
                 };
-                /** @description No service token is configured (HANGAR_AGENT_SERVICE_TOKEN unset) */
+                /** @description No service token is configured (HANGAR_AGENT_SERVICE_TOKEN unset); or `service_token_verify_locked` (detail is {code, message}): HANGAR_AGENT_SERVICE_TOKEN_VERIFY_LOCKED=true and the body's verify differs from HANGAR_AGENT_SERVICE_TOKEN_VERIFY */
                 409: {
                     headers: {
                         [name: string]: unknown;
@@ -4454,12 +4454,14 @@ export interface components {
             source: components["schemas"]["AgentAccessSource"];
             /** @description it may read every connection, including ones added later */
             all_connections: boolean;
-            /** @description the connections it may read when all_connections is false (an id whose connection was removed simply matches nothing) */
+            /** @description the connections it may read when all_connections is false (removing a connection drops it from this list, and its id is not reused while listed) */
             connection_ids: string[];
             /** @description it may request verifications (never fix:pr) */
             verify: boolean;
             /** @description the value of HANGAR_AGENT_SERVICE_TOKEN_VERIFY */
             environment_verify: boolean;
+            /** @description HANGAR_AGENT_SERVICE_TOKEN_VERIFY_LOCKED is set: environment_verify is final and verify cannot be changed in Hangar */
+            verify_locked: boolean;
             /** @default null */
             updated_at: string | null;
             /** @default null */

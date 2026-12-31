@@ -322,11 +322,19 @@ inside the cooldown and a concurrent request.
 - **FR-004c** *(amendment: owner decision, service-token scoping)*: An admitted operator MAY
   scope the service token (`PUT /access/agent-access/service-token`): every connection (the
   default; including ones added later) or a chosen list of connection ids, and whether it may
-  verify (`HANGAR_AGENT_SERVICE_TOKEN_VERIFY` is the default until a scope is stored); never
-  `fix:pr`. The scope MUST be stored as one install setting, resolved from a single read on
+  verify (`HANGAR_AGENT_SERVICE_TOKEN_VERIFY` is the default until a scope is stored, and final
+  with `HANGAR_AGENT_SERVICE_TOKEN_VERIFY_LOCKED=true`, when a different verify MUST be refused
+  with 409 `service_token_verify_locked`); never `fix:pr`. The service token's request budget
+  (`HANGAR_AGENT_PLATFORM_RATE_LIMIT`, default 600/min) and verification budget
+  (`HANGAR_AGENT_SERVICE_TOKEN_VERIFY_BUDGET`, default 10 per 10 min) MUST be its own, bounded
+  settings; behind a platform they are shared by all its users, so per-user throttling is the
+  platform's. The service token MUST be compared as SHA-256 digests in constant time. The scope MUST be stored as one install setting, resolved from a single read on
   every agent request, applied through the principal's connection list (the same narrowing as
   an issued token's `connection_ids`, so every agent route and MCP tool honours it), audited,
-  and a no-op when unchanged. A listed id whose connection was removed MUST match nothing; a
+  and a no-op when unchanged. Removing a connection MUST drop its id, in the same transaction and audited, from the stored
+  scope and from every unrevoked issued token, and a new connection MUST NOT be given an id a
+  stored scope or any agent token still lists, so a listed id never comes to mean a different
+  connection; an id that names no connection MUST match nothing; a
   stored value Hangar cannot read MUST reach no connection and refuse verify (fail closed).
 - **FR-005**: Revocation and expiry MUST take effect on the next request.
 - **FR-006**: Hangar MUST enforce scope on every agent call: missing scope → 403

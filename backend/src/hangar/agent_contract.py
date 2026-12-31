@@ -260,11 +260,15 @@ class ServiceTokenScope(BaseModel):
         description="it may read every connection, including ones added later"
     )
     connection_ids: list[str] = Field(
-        description="the connections it may read when all_connections is false (an id whose "
-        "connection was removed simply matches nothing)"
+        description="the connections it may read when all_connections is false (removing a "
+        "connection drops it from this list, and its id is not reused while listed)"
     )
     verify: bool = Field(description="it may request verifications (never fix:pr)")
     environment_verify: bool = Field(description="the value of HANGAR_AGENT_SERVICE_TOKEN_VERIFY")
+    verify_locked: bool = Field(
+        description="HANGAR_AGENT_SERVICE_TOKEN_VERIFY_LOCKED is set: environment_verify is final "
+        "and verify cannot be changed in Hangar"
+    )
     updated_at: datetime | None = None
     updated_by: str | None = None
 

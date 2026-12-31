@@ -176,9 +176,10 @@ def test_the_setting_and_posture_report_platform_mode(monkeypatch) -> None:
         assert "issues no agent tokens" in warnings["agent-auth-platform"]
         assert "accept only the service token" in warnings["agent-access"]
         assert SERVICE_TOKEN not in str(warnings)
+        # Shown while the channel is off too: it says who owns agent access on this install.
         c.put(SWITCH, json={"enabled": False})
         codes = {w["code"] for w in c.get("/api/v1/access").json()["warnings"]}
-        assert "agent-auth-platform" not in codes
+        assert "agent-auth-platform" in codes and "agent-access" not in codes
     monkeypatch.delenv("HANGAR_AGENT_AUTH")
     with agent_app(monkeypatch, **ENV) as c:
         codes = {w["code"] for w in c.get("/api/v1/access").json()["warnings"]}

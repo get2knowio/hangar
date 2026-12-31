@@ -28,9 +28,27 @@ _Changes landing on `main` that have not yet been released._
   may verify (`HANGAR_AGENT_SERVICE_TOKEN_VERIFY` is now only the default until a scope is
   stored). Never `fix:pr`. Applied on the next request through the same connection narrowing as
   an issued token, audited, and fail-closed on an unreadable stored value.
+- **Upgrade note on verify:** an install that stores nothing keeps today's behaviour
+  (`HANGAR_AGENT_SERVICE_TOKEN_VERIFY` decides). Once an operator saves a scope on the Providers
+  screen, the stored verify choice wins over the variable, in both directions. A host operator
+  who wants the variable to stay final sets `HANGAR_AGENT_SERVICE_TOKEN_VERIFY_LOCKED=true`:
+  Hangar then ignores a stored verify choice and refuses to change it (409
+  `service_token_verify_locked`).
+- **Removing a connection drops it from agent credentials.** Its id is removed from the service
+  token's scope and from every unrevoked agent token in the same transaction, with an audit
+  entry each, and a new connection is never given an id that a scope or any agent token still
+  lists. Before this, a connection re-added under the same label could get the old id and be
+  reached by a credential that was never granted it.
+- **Service-token budgets:** `HANGAR_AGENT_PLATFORM_RATE_LIMIT` (requests per minute for the
+  service token, default 600; an issued token keeps 120) and
+  `HANGAR_AGENT_SERVICE_TOKEN_VERIFY_BUDGET` (verifications per 10 minutes, default 10). Behind a
+  platform every user shares them, so per-user throttling is the platform's job; give the
+  platform an address of its own via `HANGAR_FORWARDED_ALLOW_IPS`.
+- The service token is now compared as SHA-256 digests, so the comparison time does not depend
+  on the configured value's length.
 - In platform mode the Agent access screen shows only the switch, the endpoint, the service
   token's scope and any earlier tokens (to revoke); the access posture gains an
-  `agent-auth-platform` warning while agent access is on.
+  `agent-auth-platform` warning (shown whether agent access is on or off).
 
 ### Fixed — the agent-access switch no longer looks disabled
 

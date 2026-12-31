@@ -245,8 +245,8 @@ front end, and through which route, is that front end's own business.
 | Connections | the ones named when issued (optionally named repositories) | every connection in Hangar, read on each request (one added later is visible on the next call) — or the connections an operator chose on Providers → Agent access ([scope it](#scope-the-service-token)) |
 | Expiry, revocation | expires (≤ 90 days); revocable on the Providers screen; dies with an access-mode change or its issuer leaving the allowlist | none in Hangar: it lasts until the variable is changed or unset and Hangar restarted |
 | Shown to the operator | listed, value shown once at issue | only "configured / not configured" and whether it may verify on Providers → Agent access (`service_token_configured`, `service_token_verify` in `GET /api/v1/access/agent-access`); never the value |
-| Rate limit | 120 requests per minute per token | 120 requests per minute for the service token as a whole |
-| Verifications | per repository: one in flight, 60 s cooldown after each (shared by all issued tokens) | only with `HANGAR_AGENT_SERVICE_TOKEN_VERIFY=true`; at most 10 per 10 minutes across all repositories; one in flight per repository (shared); its own verifications cool a repository down only for itself, while an issued token's cool it down for the service token too |
+| Rate limit | 120 requests per minute per token | `HANGAR_AGENT_PLATFORM_RATE_LIMIT` (default 600) requests per minute for the service token as a whole, shared by everyone behind it |
+| Verifications | per repository: one in flight, 60 s cooldown after each (shared by all issued tokens) | only when its scope allows verify; at most `HANGAR_AGENT_SERVICE_TOKEN_VERIFY_BUDGET` (default 10) per 10 minutes across all repositories; one in flight per repository (shared); its own verifications cool a repository down only for itself, while an issued token's cool it down for the service token too |
 | Audit / logs | actor `agent:<token id>` | actor `agent:service-token`; `whoami` answers `token_id: "service-token"`, `expires_at: null` |
 
 **"Read-only" means it cannot change anything on the provider** — no pull request, push,
@@ -308,10 +308,15 @@ service token reaches (`PUT /api/v1/access/agent-access/service-token`, behind t
 boundary like the switch):
 
 - **Connections** — "All connections" (the default: every connection, including ones added
-  later) or a chosen list. A chosen connection that is later removed simply matches nothing;
-  the service token then sees one connection fewer, never another one.
+  later) or a chosen list. Removing a chosen connection drops it from the scope, audited, in
+  the same step as the removal (and drops it from every unrevoked agent token too). Hangar never
+  gives a new connection an id that the scope or any agent token still lists, so a connection
+  added later under the same label is never reached by accident.
 - **Allow verify** — whether it may call `hangar_verify_fix`. Until a scope is stored,
-  `HANGAR_AGENT_SERVICE_TOKEN_VERIFY` decides; once stored, the stored choice wins. The verify
+  `HANGAR_AGENT_SERVICE_TOKEN_VERIFY` decides; once stored, the stored choice wins — unless the
+  host operator set `HANGAR_AGENT_SERVICE_TOKEN_VERIFY_LOCKED=true`, which makes the variable
+  final (the screen shows the lock, and a different verify is refused with 409
+  `service_token_verify_locked`; the connections can still be scoped). The verify
   budget and per-repository bounds above apply either way. It can never be given `fix:pr`.
 
 The scope is one stored setting, read on every agent request, so a change applies on the next
@@ -354,11 +359,30 @@ In platform mode:
   platform can reach through Hangar. Per-user decisions (who may call which tool) are the
   platform's.
 
+**Throttling is the platform's job.** Behind the platform every agent arrives as the one service
+token, so Hangar cannot tell users apart and its budgets bound the platform as a whole:
+
+| Budget | Default | Setting |
+|---|---|---|
+| Requests to `/mcp` and `/api/v1/agent/` by the service token (all of its callers together) | 600 per minute (1–10000) | `HANGAR_AGENT_PLATFORM_RATE_LIMIT` |
+| Verifications by the service token, across all repositories | 10 per 10 minutes (1–200) | `HANGAR_AGENT_SERVICE_TOKEN_VERIFY_BUDGET` |
+| Per-repository verification cooldown for the service token | 60 s, shared by all its callers | — |
+
+Both settings apply to the service token in either mode. Limit each user in the platform; set
+these to what the platform as a whole may spend. **Give the platform an address of its own.**
+The failed-authentication bound (30 refused bearers per minute per client address, then 429 for
+that address) counts by the address Hangar sees. If the platform shares that address with
+other clients — every client behind the same reverse proxy, unless `HANGAR_FORWARDED_ALLOW_IPS`
+lists the proxy so Hangar reads the real client from `X-Forwarded-For` — then bad bearers from
+any of those clients use up the budget and Hangar answers the platform's service token 429 too.
+Set `HANGAR_FORWARDED_ALLOW_IPS` so the platform's requests arrive with an address no one else
+uses (see [Client address behind a proxy](#service-token-for-an-mcp-front-end)).
+
 **Consequence:** a client that reaches `/mcp` directly needs the platform's secret, so in
 practice all agent access goes through the platform. Keep the service token where only the
 platform can read it, and (behind forward-auth) route `/mcp` exactly as described
-[above](#enable-it). When agent access is on, the access posture carries an
-`agent-auth-platform` warning.
+[above](#enable-it). The access posture carries an `agent-auth-platform` warning in this
+mode, whether agent access is on or off.
 
 ## How verification stays honest
 

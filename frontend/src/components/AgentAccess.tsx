@@ -113,7 +113,12 @@ function ServiceTokenScopeControls({
   const save = useSetServiceTokenScope();
   const [all, setAll] = useState(scope.all_connections);
   const [ids, setIds] = useState<string[]>(scope.connection_ids);
-  const [verify, setVerify] = useState(scope.verify);
+  const [verifyChoice, setVerify] = useState(scope.verify);
+  // HANGAR_AGENT_SERVICE_TOKEN_VERIFY_LOCKED: the variable decides and the control is disabled.
+  const verify = scope.verify_locked ? scope.environment_verify : verifyChoice;
+  // Removing a connection drops it from the stored scope on the server, so an id here that is
+  // not a current connection is an edge case (a connection list still loading, say): it reaches
+  // nothing, and its id is never reused while listed.
   const known = new Set(connections.map((c) => c.id ?? ""));
   const gone = scope.all_connections ? [] : scope.connection_ids.filter((id) => !known.has(id));
   const sameIds =
@@ -154,9 +159,17 @@ function ServiceTokenScopeControls({
             type="checkbox"
             aria-label="Service token may verify"
             checked={verify}
+            disabled={scope.verify_locked}
             onChange={(e) => setVerify(e.target.checked)}
           />{" "}
           Allow verify (bounded re-read)
+          {scope.verify_locked && (
+            <span style={{ color: "var(--fg-2)" }} data-testid="service-token-verify-locked">
+              {" "}
+              — locked by the host operator (HANGAR_AGENT_SERVICE_TOKEN_VERIFY_LOCKED):
+              HANGAR_AGENT_SERVICE_TOKEN_VERIFY={String(scope.environment_verify)} decides
+            </span>
+          )}
         </label>
         <button
           style={{ ...button, color: "var(--accent)" }}
@@ -179,8 +192,8 @@ function ServiceTokenScopeControls({
       )}
       {gone.length > 0 && (
         <p style={{ margin: "6px 0 0", color: "var(--fg-2)" }} data-testid="service-token-scope-gone">
-          Removed connections in the stored scope match nothing:{" "}
-          <code className="mono">{gone.join(", ")}</code>.
+          The stored scope lists ids that are not current connections; they reach nothing, Hangar gives no new
+          connection those ids, and saving drops them: <code className="mono">{gone.join(", ")}</code>.
         </p>
       )}
       <p style={{ margin: "6px 0 0", color: "var(--fg-2)" }}>It can never open pull requests (no fix:pr).</p>
