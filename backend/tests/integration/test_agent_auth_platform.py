@@ -28,7 +28,10 @@ from tests.integration.test_mcp_http import ALL_TOOLS, rpc, tools_list
 
 SERVICE_TOKEN = "svc-Tk_" + "7f3Q9xLm2Ra8" * 3
 ENV = {"HANGAR_AGENT_SERVICE_TOKEN": SERVICE_TOKEN}
-PLATFORM = {**ENV, "HANGAR_AGENT_AUTH": "platform"}
+# The platform's own network, and the address its requests arrive from (FR-004d).
+PLATFORM_NET = "10.20.0.0/24"
+PLATFORM_PEER = "10.20.0.7"
+PLATFORM = {**ENV, "HANGAR_AGENT_AUTH": "platform", "HANGAR_AGENT_PLATFORM_PEERS": PLATFORM_NET}
 WHOAMI = "/api/v1/agent/whoami"
 SWITCH = "/api/v1/access/agent-access"
 TOKENS = "/api/v1/access/agent-tokens"
@@ -65,7 +68,7 @@ def _refusal(c: Any, headers: dict[str, str]) -> list[tuple[int, Any, str | None
 def test_an_issued_token_is_refused_exactly_like_an_unknown_one(monkeypatch) -> None:
     token, info = _issue_in_tokens_mode(monkeypatch)
     last_used = run(_row(info["id"])).last_used_at
-    with agent_app(monkeypatch, **PLATFORM) as c:
+    with agent_app(monkeypatch, peer=PLATFORM_PEER, **PLATFORM) as c:
         issued = _refusal(c, bearer(token))
         unknown = _refusal(c, bearer(UNKNOWN))
         garbage = _refusal(c, bearer("not-a-token"))
@@ -85,7 +88,7 @@ def test_an_issued_token_is_refused_exactly_like_an_unknown_one(monkeypatch) -> 
 
 def test_back_in_tokens_mode_the_unrevoked_token_works_again(monkeypatch) -> None:
     token, _ = _issue_in_tokens_mode(monkeypatch)
-    with agent_app(monkeypatch, **PLATFORM) as c:
+    with agent_app(monkeypatch, peer=PLATFORM_PEER, **PLATFORM) as c:
         assert c.get(WHOAMI, headers=bearer(token)).status_code == 401
     monkeypatch.setenv("HANGAR_AGENT_AUTH", "tokens")
     with agent_app(monkeypatch, **ENV) as c:
@@ -98,7 +101,7 @@ def test_failed_issued_tokens_count_against_the_failure_budget(monkeypatch) -> N
     monkeypatch.setattr(agent_tokens.auth_failure_limiter, "limit", 3)
     token, _ = _issue_in_tokens_mode(monkeypatch)
     agent_tokens.auth_failure_limiter.reset()
-    with agent_app(monkeypatch, **PLATFORM) as c:
+    with agent_app(monkeypatch, peer=PLATFORM_PEER, **PLATFORM) as c:
         for _ in range(3):
             assert c.get(WHOAMI, headers=bearer(token)).status_code == 401
         r = c.get(WHOAMI, headers=bearer(SERVICE_TOKEN))
@@ -108,7 +111,7 @@ def test_failed_issued_tokens_count_against_the_failure_budget(monkeypatch) -> N
 
 # ------------------------------------------------- no issuance; list and revoke stay
 def test_issuing_is_refused_with_a_platform_managed_code(monkeypatch) -> None:
-    with agent_app(monkeypatch, **PLATFORM) as c:
+    with agent_app(monkeypatch, peer=PLATFORM_PEER, **PLATFORM) as c:
         r = c.post(TOKENS, json={"name": "x", "connection_ids": ["gh-main"]})
         assert r.status_code == 409
         detail = r.json()["detail"]
@@ -129,7 +132,7 @@ def test_issuing_is_refused_with_a_platform_managed_code(monkeypatch) -> None:
 
 def test_earlier_tokens_are_listed_as_suspended_and_can_be_revoked(monkeypatch) -> None:
     token, info = _issue_in_tokens_mode(monkeypatch)
-    with agent_app(monkeypatch, **PLATFORM) as c:
+    with agent_app(monkeypatch, peer=PLATFORM_PEER, **PLATFORM) as c:
         listing = c.get(TOKENS).json()
         assert listing["agent_auth"] == "platform"
         (t,) = listing["tokens"]
@@ -168,7 +171,7 @@ def test_tokens_mode_reports_the_switch_as_the_suspension_reason(monkeypatch) ->
 
 # ------------------------------------------------------------ posture and setting
 def test_the_setting_and_posture_report_platform_mode(monkeypatch) -> None:
-    with agent_app(monkeypatch, **PLATFORM) as c:
+    with agent_app(monkeypatch, peer=PLATFORM_PEER, **PLATFORM) as c:
         s = c.get(SWITCH).json()
         assert s["agent_auth"] == "platform" and s["service_token_configured"] is True
         warnings = {w["code"]: w["message"] for w in c.get("/api/v1/access").json()["warnings"]}
@@ -203,7 +206,7 @@ def _settings(**kw: Any) -> Settings:
 
 def test_platform_mode_without_the_service_token_refuses_to_start() -> None:
     with pytest.raises(StartupError) as exc:
-        validate_startup(_settings(agent_auth_select="platform"))
+        validate_startup(_settings(agent_auth_select="platform", agent_platform_peers=PLATFORM_NET))
     msg = str(exc.value)
     assert "HANGAR_AGENT_AUTH=platform requires HANGAR_AGENT_SERVICE_TOKEN" in msg
 
@@ -231,7 +234,11 @@ def test_an_unknown_agent_auth_value_refuses_to_start(value: str) -> None:
     ],
 )
 def test_accepted_agent_auth_values(value: str | None, mode: AgentAuthMode) -> None:
-    s = _settings(agent_auth_select=value, agent_service_token=SERVICE_TOKEN)
+    s = _settings(
+        agent_auth_select=value,
+        agent_service_token=SERVICE_TOKEN,
+        agent_platform_peers=PLATFORM_NET,
+    )
     assert s.agent_auth is mode
     validate_startup(s)
 

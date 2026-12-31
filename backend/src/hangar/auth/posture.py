@@ -203,9 +203,22 @@ def agent_warnings(
                 "code": "agent-auth-platform",
                 "message": "HANGAR_AGENT_AUTH=platform: Hangar issues no agent tokens and honours "
                 "none issued earlier (they are listed as suspended and can be revoked). "
+                + "/mcp and /api/v1/agent/ answer only direct peers in "
+                "HANGAR_AGENT_PLATFORM_PEERS; every other address gets 404, as for a path Hangar "
+                "does not have, before any token is checked. A request carrying proxy-forwarding "
+                "headers (X-Forwarded-For, X-Forwarded-Host, Forwarded, X-Real-IP) gets the same "
+                "404 "
                 + (
-                    "A client reaching /mcp directly needs the service token the platform holds, "
-                    "so in practice all agent access goes through the platform. "
+                    "unless it comes from a platform peer that is not also in "
+                    "HANGAR_FORWARDED_ALLOW_IPS or HANGAR_TRUSTED_PROXY_CIDR "
+                    "(HANGAR_AGENT_PLATFORM_ALLOW_FORWARDED=true)"
+                    if settings.agent_platform_allow_forwarded
+                    else "(a reverse proxy relaying outside traffic; "
+                    "HANGAR_AGENT_PLATFORM_ALLOW_FORWARDED is off)"
+                )
+                + ". Agents connect through the platform, which also needs the service token. "
+                + (
+                    ""
                     if agent.enabled
                     else "Agent access is off, so the platform's service token is refused too "
                     "until it is switched on. "
@@ -213,10 +226,8 @@ def agent_warnings(
                 + "Per-user throttling is the platform's job: Hangar sees every caller as the "
                 "one service token (HANGAR_AGENT_PLATFORM_RATE_LIMIT requests per minute, "
                 "HANGAR_AGENT_SERVICE_TOKEN_VERIFY_BUDGET verifications per 10 minutes, for all "
-                "of them together), and HANGAR_FORWARDED_ALLOW_IPS must give the platform an "
-                "address of its own, or bad bearers from other clients sharing its address can "
-                "make Hangar answer the service token 429. Set HANGAR_AGENT_AUTH=tokens and "
-                "restart to issue agent tokens in Hangar again.",
+                "of them together). Set HANGAR_AGENT_AUTH=tokens and restart to issue agent "
+                "tokens in Hangar again.",
             }
         ]
         if platform
@@ -256,10 +267,15 @@ def agent_warnings(
             "code": "agent-access",
             "message": f"{origin}: /mcp and /api/v1/agent/ {accepts}; {close}."
             + (
-                " The proxy must route /mcp and /api/v1/agent/ to Hangar without SSO and must "
-                "strip the identity header on those routes; the "
-                + ("service token" if platform else "agent token")
-                + " is the credential there (docs/agent-mcp.md)."
+                " The platform reaches /mcp and /api/v1/agent/ directly from "
+                "HANGAR_AGENT_PLATFORM_PEERS, not through the reverse proxy, and must still pass "
+                "the proxy trust (X-Hangar-Proxy-Secret, or an address in "
+                "HANGAR_TRUSTED_PROXY_CIDR) and send no identity header other than the allowed "
+                "operator's; the service token is the credential there (docs/agent-mcp.md)."
+                if settings.access_mode is AccessMode.forward_auth and platform
+                else " The proxy must route /mcp and /api/v1/agent/ to Hangar without SSO and "
+                "must strip the identity header on those routes; the agent token is the "
+                "credential there (docs/agent-mcp.md)."
                 if settings.access_mode is AccessMode.forward_auth
                 else ""
             ),

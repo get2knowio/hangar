@@ -45,6 +45,7 @@ from hangar.auth.agent_tokens import (
 )
 from hangar.auth.client_address import client_address, direct_peer
 from hangar.auth.oidc import session_valid
+from hangar.auth.platform_peers import not_found, refuse_outside_platform
 from hangar.config import AccessMode, Settings
 
 log = structlog.get_logger(__name__)
@@ -156,6 +157,9 @@ class ForwardAuthMiddleware(BaseHTTPMiddleware):
     ) -> Response:
         """Admit an agent request only with a valid token, under the active mode's rules.
 
+        - platform mode (``HANGAR_AGENT_AUTH=platform``): a direct peer outside
+          ``HANGAR_AGENT_PLATFORM_PEERS``, or a request relayed with proxy-forwarding headers,
+          gets a plain 404 before anything else (``auth/platform_peers.py``).
         - forward-auth's proxy checks run first and read only the request, so an untrusted peer
           costs no database read (``_refuse_untrusted_agent_route``).
         - The channel is opt-in; off ⇒ refused. Whether it is on is resolved from the database
@@ -175,6 +179,11 @@ class ForwardAuthMiddleware(BaseHTTPMiddleware):
         """
         from hangar.persistence.db import get_sessionmaker
 
+        # Platform mode: for anyone but the platform's own network the agent paths do not
+        # exist — the router's plain 404, before every check below (no proxy verdict, no
+        # throttle accounting, no database read, no token comparison) — auth/platform_peers.py.
+        if refuse_outside_platform(request, self.settings):
+            return not_found()
         # The proxy checks read only the request, so they run first: a peer that is not the
         # trusted proxy is refused without costing a database read.
         refused = self._refuse_untrusted_agent_route(request)

@@ -395,7 +395,13 @@ def test_the_service_token_has_its_own_request_budget(monkeypatch) -> None:
 def test_by_default_the_service_token_may_exceed_the_issued_token_budget(monkeypatch) -> None:
     from hangar.auth.agent_tokens import RATE_LIMIT_REQUESTS
 
-    with agent_app(monkeypatch, HANGAR_AGENT_AUTH="platform", **ENV) as c:
+    with agent_app(
+        monkeypatch,
+        peer="10.20.0.7",
+        HANGAR_AGENT_AUTH="platform",
+        HANGAR_AGENT_PLATFORM_PEERS="10.20.0.0/24",
+        **ENV,
+    ) as c:
         codes = {c.get(WHOAMI, headers=SVC).status_code for _ in range(RATE_LIMIT_REQUESTS + 5)}
         assert codes == {200}
 
@@ -461,12 +467,21 @@ def test_the_posture_says_an_unreadable_scope_fails_closed(monkeypatch) -> None:
 
 
 def test_platform_posture_is_shown_while_the_channel_is_off(monkeypatch) -> None:
-    with agent_app(monkeypatch, HANGAR_AGENT_AUTH="platform", **ENV) as c:
+    with agent_app(
+        monkeypatch,
+        peer="10.20.0.7",
+        HANGAR_AGENT_AUTH="platform",
+        HANGAR_AGENT_PLATFORM_PEERS="10.20.0.0/24",
+        **ENV,
+    ) as c:
         c.put(SWITCH, json={"enabled": False})
         warnings = {w["code"]: w["message"] for w in c.get("/api/v1/access").json()["warnings"]}
         assert "agent-auth-platform" in warnings
         assert "refused too" in warnings["agent-auth-platform"]
-        assert "HANGAR_FORWARDED_ALLOW_IPS" in warnings["agent-auth-platform"]
+        # Outsiders can no longer reach the agent paths (FR-004d), so the old advice to give the
+        # platform an address of its own via HANGAR_FORWARDED_ALLOW_IPS became the peer rule.
+        assert "HANGAR_AGENT_PLATFORM_PEERS" in warnings["agent-auth-platform"]
+        assert "HANGAR_AGENT_PLATFORM_ALLOW_FORWARDED is off" in warnings["agent-auth-platform"]
         assert "agent-access" not in warnings
 
 

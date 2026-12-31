@@ -12,6 +12,31 @@ is the human-readable summary going forward.
 
 _Changes landing on `main` that have not yet been released._
 
+### Changed — in platform mode, the agent paths answer only the platform's network
+
+- **Breaking for `HANGAR_AGENT_AUTH=platform` installs: set `HANGAR_AGENT_PLATFORM_PEERS`**
+  (the platform's own IP addresses or CIDR networks, comma-separated) before upgrading — Hangar
+  refuses to start in platform mode without it (new startup gate G28, which also refuses `*`, a
+  network covering every address, or a malformed entry in any mode). `tokens` mode, the default,
+  is unchanged and needs nothing.
+- **Outsiders get a plain 404.** In platform mode a request to `/mcp` or `/api/v1/agent/` whose
+  direct peer (the connection itself, never `X-Forwarded-For`) is not in
+  `HANGAR_AGENT_PLATFORM_PEERS` gets exactly what a path Hangar does not have gets — same status,
+  body and headers — even with the valid service token. It is refused before any token is
+  compared, before the agent-access switch is read and before the failed-authentication throttle
+  counts it, so outsiders can no longer learn that the paths exist or spend the platform's
+  budget; the refusal is logged at debug only.
+- **Relayed requests too.** A request carrying `X-Forwarded-For`, `X-Forwarded-Host`, `Forwarded`
+  or `X-Real-IP` gets the same 404 even from a platform peer: the reverse proxy serving the UI
+  often shares the platform's network, and would otherwise carry outside clients to the agent
+  paths. `HANGAR_AGENT_PLATFORM_ALLOW_FORWARDED=true` admits such headers for a platform that adds
+  them itself — never from a peer that is also in `HANGAR_FORWARDED_ALLOW_IPS` or
+  `HANGAR_TRUSTED_PROXY_CIDR`.
+- **Providers → Agent access no longer shows Hangar's MCP URL in platform mode.** It says instead
+  that the agent paths are reachable only from the platform's network and that agents connect
+  through the platform. `GET /api/v1/access/agent-access` adds `platform_peers_configured` (never
+  the addresses). The `agent-auth-platform` posture warning describes the new rules.
+
 ### Added — brand identity
 
 - **A wordmark, a monogram and a palette** under [`docs/brand/`](docs/brand/README.md) —

@@ -84,6 +84,7 @@ class AgentAccessState:
             service_token_verify=configured and scope is not None and scope.verify,
             agent_auth=settings.agent_auth,
             service_token_scope=scope.to_contract() if configured and scope else None,
+            platform_peers_configured=bool(settings.agent_platform_peer_networks),
         )
 
     def how_to_enable(self) -> str:

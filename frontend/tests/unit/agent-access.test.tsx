@@ -83,6 +83,7 @@ function access(over: Partial<AgentAccessSetting> = {}): AgentAccessSetting {
     service_token_verify: false,
     agent_auth: "tokens",
     service_token_scope: null,
+    platform_peers_configured: false,
     ...over,
   };
 }
@@ -518,14 +519,20 @@ describe("AgentAccess switch", () => {
         agent_auth: "platform",
         service_token_configured: true,
         service_token_scope: scopeOf(),
+        platform_peers_configured: true,
       });
 
-    it("shows only the switch, the endpoint, the platform line and the scope — no issue form", () => {
+    it("shows only the switch, where it answers from, the platform line and the scope — no issue form", () => {
       tokens.current = list({ agent_auth: "platform", tokens: [] });
       setting.current = platform();
-      render(<AgentAccess connections={connections} />);
+      const { container } = render(<AgentAccess connections={connections} />);
       expect(screen.getByRole("switch", { name: "Agent access (MCP)" })).toBeTruthy();
-      expect(screen.getByTestId("agent-access-endpoint").textContent).toMatch(/\/mcp/);
+      expect(screen.getByTestId("agent-access-endpoint").textContent).toBe(
+        "Reachable only from the platform's network (HANGAR_AGENT_PLATFORM_PEERS) — agents connect through the platform.",
+      );
+      // Hangar's own MCP URL is never shown: it answers only the platform's network.
+      expect(container.textContent).not.toContain(window.location.origin);
+      expect(container.textContent).not.toMatch(/MCP endpoint/);
       expect(screen.getByTestId("agent-auth-platform").textContent).toBe(
         "Agent tokens are managed by the authenticating platform in front of Hangar (HANGAR_AGENT_AUTH=platform).",
       );
@@ -570,8 +577,33 @@ describe("AgentAccess switch", () => {
       const dialog = screen.getByRole("dialog", { name: "Turn on agent access" });
       expect(dialog.textContent).toMatch(/authenticating platform in front of Hangar/);
       expect(dialog.textContent).toMatch(/issues no agent tokens/);
+      expect(dialog.textContent).toMatch(/from its own network/);
+      expect(dialog.textContent).not.toContain(window.location.origin);
+      expect(screen.getByTestId("agent-access-endpoint").textContent).toMatch(
+        /platform is refused too/,
+      );
       fireEvent.click(screen.getByRole("button", { name: "Turn on" }));
       expect(switchMutate.mock.calls[0][0]).toBe(true);
+    });
+
+    it("words turning it off without Hangar's URL", () => {
+      tokens.current = list({ agent_auth: "platform", tokens: [] });
+      setting.current = platform();
+      const { container } = render(<AgentAccess connections={connections} />);
+      fireEvent.click(screen.getByRole("switch", { name: "Agent access (MCP)" }));
+      const dialog = screen.getByRole("dialog", { name: "Turn off agent access" });
+      expect(dialog.textContent).toMatch(/refuses every agent request at once, on \/mcp and \/api\/v1\/agent\//);
+      expect(container.textContent).not.toContain(window.location.origin);
+    });
+
+    it("says the agent paths answer no one when no platform network is configured", () => {
+      tokens.current = list({ agent_auth: "platform", tokens: [] });
+      setting.current = access({ ...platform(), platform_peers_configured: false });
+      const { container } = render(<AgentAccess connections={connections} />);
+      expect(screen.getByTestId("agent-access-endpoint").textContent).toMatch(
+        /HANGAR_AGENT_PLATFORM_PEERS is not set, so the agent paths answer no one/,
+      );
+      expect(container.textContent).not.toContain(window.location.origin);
     });
   });
 

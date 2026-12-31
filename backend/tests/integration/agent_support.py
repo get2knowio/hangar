@@ -19,8 +19,11 @@ from hangar.services.agent_fix_pr import preview_limiter
 
 
 @contextmanager
-def agent_app(monkeypatch: Any, **env: str) -> Iterator[TestClient]:
-    """A seeded app with the agent channel enabled (plus any extra HANGAR_* env)."""
+def agent_app(monkeypatch: Any, *, peer: str | None = None, **env: str) -> Iterator[TestClient]:
+    """A seeded app with the agent channel enabled (plus any extra HANGAR_* env).
+
+    ``peer`` is the direct peer address the test client connects from (TestClient's default is
+    the host name ``testclient``, which is not an IP address)."""
     monkeypatch.setenv("HANGAR_AGENT_ACCESS", "true")
     for k, v in env.items():
         monkeypatch.setenv(k, v)
@@ -29,7 +32,10 @@ def agent_app(monkeypatch: Any, **env: str) -> Iterator[TestClient]:
     preview_limiter.reset()
     from hangar.main import create_app
 
-    with TestClient(create_app()) as c:
+    client = (
+        TestClient(create_app()) if peer is None else TestClient(create_app(), client=(peer, 50000))
+    )
+    with client as c:
         yield c
     limiter.reset()
     preview_limiter.reset()

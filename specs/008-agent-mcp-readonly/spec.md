@@ -336,6 +336,21 @@ inside the cooldown and a concurrent request.
   stored scope or any agent token still lists, so a listed id never comes to mean a different
   connection; an id that names no connection MUST match nothing; a
   stored value Hangar cannot read MUST reach no connection and refuse verify (fail closed).
+- **FR-004d** *(amendment: owner decision, the agent paths answer only the platform)*: In
+  `platform` mode (FR-004b) `HANGAR_AGENT_PLATFORM_PEERS` (comma-separated IP addresses and CIDR
+  networks; no `*`, no network covering every address) MUST be set, or startup MUST refuse
+  (gate G28; a malformed value refuses in any mode). A request to the agent paths whose
+  **direct peer** (the connection's address, never `X-Forwarded-For`) is not in that list MUST
+  get the response Hangar gives for a path it does not have (404 `{"detail":"Not Found"}`, same
+  headers), before the forward-auth proxy checks, the failed-authentication throttle, the
+  agent-access read and any token comparison, and MUST NOT be logged above debug. A request from
+  a listed peer carrying `X-Forwarded-For`, `X-Forwarded-Host`, `Forwarded` or `X-Real-IP` MUST
+  get the same 404 (a reverse proxy relaying outside traffic can share the platform's network)
+  unless `HANGAR_AGENT_PLATFORM_ALLOW_FORWARDED=true`, and even then MUST get it when the peer is
+  also in `HANGAR_FORWARDED_ALLOW_IPS` or `HANGAR_TRUSTED_PROXY_CIDR`. The agent-access setting
+  MUST report only whether the list is configured (`platform_peers_configured`), never the
+  addresses, and the Agent access screen MUST NOT show Hangar's MCP URL in this mode. `tokens`
+  mode is unchanged.
 - **FR-005**: Revocation and expiry MUST take effect on the next request.
 - **FR-006**: Hangar MUST enforce scope on every agent call: missing scope → 403
   `missing_scope`; repo outside inventory → 404 `repo_not_found`.

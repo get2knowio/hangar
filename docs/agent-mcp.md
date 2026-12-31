@@ -26,7 +26,8 @@ The real-repository acceptance demo is tracked in
 
 The channel is off unless you turn it on. Turn it on (or off) from inside Hangar, on
 **Providers → Agent access**: the **Agent access (MCP)** switch asks you to confirm, shows the
-endpoint URL agents connect to, and takes effect on the next agent request, with no restart.
+endpoint URL agents connect to (in platform mode, instead, that the agent paths answer only the
+platform's network), and takes effect on the next agent request, with no restart.
 Each change is recorded in the audit log (Providers → audit) with who made it and when, and the
 screen shows where the current state comes from.
 
@@ -183,7 +184,9 @@ every request is authenticated on its own, there is no `Mcp-Session-Id`, and `GE
 Check the connection: the client should list Hangar's tools. If it reports an HTTP error
 instead, the response body names the reason — `invalid_token` (401), `agent_access_disabled`,
 `untrusted_peer` (403: not through the trusted proxy, or sent from a browser) or
-`rate_limited` (429).
+`rate_limited` (429). With `HANGAR_AGENT_AUTH=platform`, a bare `404 Not Found` means the
+request did not come directly from `HANGAR_AGENT_PLATFORM_PEERS`, or carried a forwarding
+header (see [Behind an authenticating platform](#behind-an-authenticating-platform-hangar_agent_authplatform)).
 
 A private CA: point your client's TLS trust at it (for Node-based clients such as Claude Code,
 `NODE_EXTRA_CA_CERTS`).
@@ -338,6 +341,7 @@ competing identity system. Set:
 ```bash
 HANGAR_AGENT_AUTH=platform
 HANGAR_AGENT_SERVICE_TOKEN="$(openssl rand -hex 32)"   # the platform sends this one secret
+HANGAR_AGENT_PLATFORM_PEERS=10.20.0.0/24               # the platform's own address(es) or network(s)
 ```
 
 In platform mode:
@@ -352,8 +356,41 @@ In platform mode:
 - **Tokens issued earlier are suspended, not deleted.** The list shows them as suspended
   (`suspended_reason: platform_managed`) with **Revoke**, so they can be cleaned up. Setting
   `HANGAR_AGENT_AUTH=tokens` again brings back the ones that are still unrevoked and unexpired.
-- **Startup refuses** platform mode without `HANGAR_AGENT_SERVICE_TOKEN`, and any value of
-  `HANGAR_AGENT_AUTH` other than `tokens` or `platform` (gate G27).
+- **The agent paths answer only the platform's network.** A request to `/mcp` or
+  `/api/v1/agent/` whose **direct peer** — the address of the TCP connection Hangar accepted,
+  never `X-Forwarded-For` — is not in `HANGAR_AGENT_PLATFORM_PEERS` gets a plain
+  `404 Not Found` — the same status, body (`{"detail":"Not Found"}`) and headers Hangar's router
+gives a route it does not have. (Other unknown paths still meet the access check first, so
+behind forward-auth or OIDC an outsider asking for one gets that refusal instead; the agent
+paths simply answer "not found" and nothing else.) That happens
+  before anything else: no token is compared, the agent-access switch is not read, nothing
+  counts toward the failed-authentication throttle, and the refusal is logged at `debug` only
+  (an internet-facing install would otherwise log every scanner). An outsider cannot tell the
+  paths exist, whether the channel is on, or whether a bearer was right — and cannot spend the
+  platform's budgets. Everything else in Hangar (the UI, `/api/v1/access/…`, webhooks) is
+  unchanged.
+- **Relayed requests are refused the same way.** A request that carries a proxy-forwarding
+  header — `X-Forwarded-For`, `X-Forwarded-Host`, `Forwarded` or `X-Real-IP` — gets the same
+  404, even from a platform peer. Why: the reverse proxy that serves Hangar's UI to the
+  public often sits on the same network as the platform, and an operator who lists that
+  network in `HANGAR_AGENT_PLATFORM_PEERS` would otherwise let the proxy carry any outside
+  client to the agent paths. A relay announces itself with those headers; the platform talks
+  to Hangar directly and needs none of them. If your platform adds them itself, set
+  `HANGAR_AGENT_PLATFORM_ALLOW_FORWARDED=true`. Even then they are refused from a peer that is
+  also in `HANGAR_FORWARDED_ALLOW_IPS` or `HANGAR_TRUSTED_PROXY_CIDR` — the settings that tell
+  Hangar which machine is the reverse proxy (`HANGAR_FORWARDED_ALLOW_IPS=*` therefore refuses
+  them from everyone).
+- **Startup refuses** platform mode without `HANGAR_AGENT_SERVICE_TOKEN` or without
+  `HANGAR_AGENT_PLATFORM_PEERS`, and any value of `HANGAR_AGENT_AUTH` other than `tokens` or
+  `platform` (gates G27, G28). `HANGAR_AGENT_PLATFORM_PEERS` is a comma-separated list of IP
+  addresses and CIDR networks (host bits clear); `*`, a network covering every address
+  (`0.0.0.0/0`, `::/0`) and anything malformed refuse startup in either mode (G28). In
+  `tokens` mode it is ignored.
+- **Behind forward-auth** the platform's requests must still pass the proxy trust, exactly as
+  before: send `X-Hangar-Proxy-Secret` (`HANGAR_TRUSTED_PROXY_SECRET`) from the platform —
+  the simplest — or have its address in `HANGAR_TRUSTED_PROXY_CIDR` (then it may not also send
+  forwarding headers, see above). Do not route `/mcp` or `/api/v1/agent/` through the public
+  reverse proxy at all: the platform connects to Hangar directly.
 - The agent-access switch and the [service token's scope](#scope-the-service-token) still
   apply: the switch turns the channel off for the platform too, and the scope bounds what the
   platform can reach through Hangar. Per-user decisions (who may call which tool) are the
@@ -369,20 +406,16 @@ token, so Hangar cannot tell users apart and its budgets bound the platform as a
 | Per-repository verification cooldown for the service token | 60 s, shared by all its callers | — |
 
 Both settings apply to the service token in either mode. Limit each user in the platform; set
-these to what the platform as a whole may spend. **Give the platform an address of its own.**
-The failed-authentication bound (30 refused bearers per minute per client address, then 429 for
-that address) counts by the address Hangar sees. If the platform shares that address with
-other clients — every client behind the same reverse proxy, unless `HANGAR_FORWARDED_ALLOW_IPS`
-lists the proxy so Hangar reads the real client from `X-Forwarded-For` — then bad bearers from
-any of those clients use up the budget and Hangar answers the platform's service token 429 too.
-Set `HANGAR_FORWARDED_ALLOW_IPS` so the platform's requests arrive with an address no one else
-uses (see [Client address behind a proxy](#service-token-for-an-mcp-front-end)).
+these to what the platform as a whole may spend. The failed-authentication bound (30 refused
+bearers per minute per client address, then 429 for that address) can no longer be spent by
+anyone else: a request from outside `HANGAR_AGENT_PLATFORM_PEERS`, or relayed with forwarding
+headers, is refused before it counts, so only the platform's own bad bearers do.
 
-**Consequence:** a client that reaches `/mcp` directly needs the platform's secret, so in
-practice all agent access goes through the platform. Keep the service token where only the
-platform can read it, and (behind forward-auth) route `/mcp` exactly as described
-[above](#enable-it). The access posture carries an `agent-auth-platform` warning in this
-mode, whether agent access is on or off.
+**Consequence:** Hangar's own `/mcp` URL is not an endpoint anyone else can use — the Agent
+access screen does not show it in this mode and says instead that the agent paths are
+reachable only from the platform's network. All agent access goes through the platform. Keep
+the service token where only the platform can read it. The access posture carries an
+`agent-auth-platform` warning in this mode, whether agent access is on or off.
 
 ## How verification stays honest
 

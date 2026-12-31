@@ -216,6 +216,23 @@ class Settings(BaseSettings):
     # and judged by validate_startup (G27), so an unrecognised value refuses startup with a
     # message naming the variable; until then it is treated as ``platform`` (the narrower).
     agent_auth_select: str | None = Field(default=None, alias="HANGAR_AGENT_AUTH")
+    # Platform mode only: the direct peers (comma-separated IP addresses / CIDR networks; no
+    # "*") that /mcp and /api/v1/agent/ answer at all. Every other peer gets the router's plain
+    # 404, before any token, switch or throttle is consulted (auth/platform_peers.py). REQUIRED
+    # in platform mode, format checked in any mode (G28). Ignored in tokens mode.
+    agent_platform_peers: str | None = Field(
+        default=None,
+        description="platform mode: the only direct peers /mcp and /api/v1/agent/ answer",
+    )
+    # Platform mode only: whether a request from a platform peer may carry proxy-forwarding
+    # headers (X-Forwarded-For, X-Forwarded-Host, Forwarded, X-Real-IP). Off: any of them gets
+    # the 404 (a relay of outside traffic). On, for a platform that adds them itself — but never
+    # from a peer that is also in HANGAR_FORWARDED_ALLOW_IPS or HANGAR_TRUSTED_PROXY_CIDR (the
+    # reverse proxy relaying public traffic).
+    agent_platform_allow_forwarded: bool = Field(
+        default=False,
+        description="platform mode: let platform peers send X-Forwarded-*/Forwarded/X-Real-IP",
+    )
 
     # --- webhooks (FR-033) ---
     webhook_secret: str | None = Field(
@@ -335,6 +352,13 @@ class Settings(BaseSettings):
         # other value (whitespace included) is kept as given and judged by validate_startup.
         return None if v == "" else v
 
+    @field_validator("agent_platform_peers", mode="before")
+    @classmethod
+    def _unset_platform_peers(cls, v: object) -> object:
+        # Compose forwards an unset variable as an empty string: empty means "not set". Any
+        # other value is kept as given and judged by validate_startup (G28).
+        return None if v == "" else v
+
     @field_validator("agent_auth_select", mode="before")
     @classmethod
     def _normalize_agent_auth(cls, v: object) -> object:
@@ -424,6 +448,15 @@ class Settings(BaseSettings):
         if self.agent_auth_select == AgentAuthMode.tokens.value:
             return AgentAuthMode.tokens
         return AgentAuthMode.platform
+
+    @property
+    def agent_platform_peer_networks(self) -> list[ipaddress.IPv4Network | ipaddress.IPv6Network]:
+        """The networks ``HANGAR_AGENT_PLATFORM_PEERS`` names (empty when unset or unusable)."""
+        from hangar.auth.client_address import parse_address_list
+
+        if self.agent_platform_peers is None:
+            return []
+        return [n for n in parse_address_list(self.agent_platform_peers) if n.prefixlen > 0]
 
     @property
     def oidc_allowed_users_list(self) -> list[str]:
@@ -636,13 +669,35 @@ def agent_auth_problems(settings: Settings) -> list[str]:
     return []
 
 
+def platform_peers_problems(settings: Settings) -> list[str]:
+    """Why ``HANGAR_AGENT_PLATFORM_PEERS`` cannot be honoured (G28); names variables only.
+
+    A set value must be a usable address list in any mode; platform mode requires one, because
+    there it is the only thing that lets anyone reach /mcp and /api/v1/agent/ at all.
+    """
+    from hangar.auth.client_address import platform_peers_problem
+
+    if settings.agent_platform_peers is not None:
+        problem = platform_peers_problem(settings.agent_platform_peers)
+        return [problem] if problem else []
+    # Only for a valid selector: an unreadable HANGAR_AGENT_AUTH is G27's message alone.
+    if settings.agent_auth_valid and settings.agent_auth is AgentAuthMode.platform:
+        return [
+            "HANGAR_AGENT_AUTH=platform requires HANGAR_AGENT_PLATFORM_PEERS: the platform's own "
+            "addresses or networks (comma-separated, e.g. 10.20.0.0/24). In platform mode /mcp "
+            "and /api/v1/agent/ answer only those direct peers. Set it, or set "
+            "HANGAR_AGENT_AUTH=tokens."
+        ]
+    return []
+
+
 def validate_startup(settings: Settings) -> list[str]:
     """Fail-closed startup gate (Constitution III, FR-029/FR-030/FR-031; spec 003).
 
     Returns a list of human-readable *warnings* to log. Raises :class:`StartupError`
     naming every variable to fix when the configuration is unsafe, ambiguous or an
     incomplete protected configuration. The rule table is
-    ``specs/003-operator-access-boundary/contracts/startup-gate.md`` (G1–G27).
+    ``specs/003-operator-access-boundary/contracts/startup-gate.md`` (G1–G28).
     """
     # Local imports: both modules import this one.
     from hangar.auth.client_address import forwarded_allow_ips_problem
@@ -799,6 +854,9 @@ def validate_startup(settings: Settings) -> list[str]:
 
     # --- agent auth mode (G27) ---
     problems.extend(agent_auth_problems(settings))
+
+    # --- platform peers (G28) ---
+    problems.extend(platform_peers_problems(settings))
 
     # --- forwarded client address (G26) ---
     forwarded_problem = forwarded_allow_ips_problem(settings.forwarded_allow_ips)

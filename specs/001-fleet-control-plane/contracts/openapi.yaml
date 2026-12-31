@@ -1102,7 +1102,9 @@ paths:
         verifications; service_token_scope what it may reach (see PUT
         /access/agent-access/service-token). agent_auth is HANGAR_AGENT_AUTH: under platform an
         authenticating platform in front of Hangar owns agent access, only the service token is
-        accepted and no agent token is issued or honoured.
+        accepted and no agent token is issued or honoured. platform_peers_configured says
+        whether HANGAR_AGENT_PLATFORM_PEERS is set (never the addresses): in platform mode the
+        agent paths answer only those direct peers and answer everyone else 404.
       responses:
         "200":
           description: The agent channel's effective state
@@ -2373,6 +2375,11 @@ components:
           - $ref: '#/components/schemas/ServiceTokenScope'
           - type: 'null'
           description: what the service token may reach (null when it is not configured)
+        platform_peers_configured:
+          description: 'HANGAR_AGENT_PLATFORM_PEERS names at least one network: in platform
+            mode /mcp and /api/v1/agent/ answer only those direct peers (everyone else gets
+            404); the addresses are never shown'
+          type: boolean
       required:
       - enabled
       - source
@@ -2383,6 +2390,7 @@ components:
       - service_token_verify
       - agent_auth
       - service_token_scope
+      - platform_peers_configured
       type: object
     AgentAccessSource:
       description: Where the agent channel's on/off state comes from right now.
