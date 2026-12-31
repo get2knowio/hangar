@@ -12,6 +12,10 @@ is the human-readable summary going forward.
 
 _Changes landing on `main` that have not yet been released._
 
+## [0.5.4] - 2026-12-31
+
+> Upgrading from 0.5.3 adds no migration. `HANGAR_AGENT_AUTH` defaults to `tokens`, so an instance that does not set it behaves as before.
+
 ### Added — platform-managed agent auth, and a scoped service token
 
 - **`HANGAR_AGENT_AUTH=platform`** for a Hangar that runs behind an authenticating platform (an
@@ -899,6 +903,7 @@ every problem at startup and exits; fix the listed variables and restart.
 
 ## Released
 
+- **0.5.4** – 2026-12-31 – platform-managed agent auth (`HANGAR_AGENT_AUTH=platform`: no token issuance, only the service token); scope the service token to chosen connections and verify, with its own budgets and a verify lock; removed connections are dropped from every agent scope and their ids never reused; the agent-access switch shows a pending state while its confirmation is open
 - **0.5.3** – 2026-12-27 – switch agent access (MCP) on and off from Hangar (with an operator lock); a read-only service token for an MCP front end (`HANGAR_AGENT_SERVICE_TOKEN`), with verify opt-in and bounded; failed agent sign-ins throttled per real client (`HANGAR_FORWARDED_ALLOW_IPS`); the connection menu closes on an outside click or Escape
 - **0.5.2** – 2026-12-26 – use an existing Hangar GitHub App (and its security hardening); the App name is checked before one is created; connection dots show health and say read-only in words; the accept preview states why a repository's score does not change, with a refresh offer
 - **0.5.1** – 2026-12-24 – private vulnerability reporting check (catalog v3 preview); secret scanning and dependency review count only on public repositories unless overridden; `release_please` suppressed for Hangar's own repository; dependency updates (SQLAlchemy 2.1, vitest 5, jest-dom 8, jsdom 31)
