@@ -1,5 +1,11 @@
 """Operator endpoints that issue, list and revoke MCP agent tokens (spec 008), and switch the
-agent channel itself on or off (``/access/agent-access``; ``services/agent_access.py``).
+agent channel itself on or off (``/access/agent-access``; ``services/agent_access.py``), and
+scope the service token (``/access/agent-access/service-token``;
+``services/service_token_scope.py``).
+
+Under ``HANGAR_AGENT_AUTH=platform`` an authenticating platform in front of Hangar owns agent
+identity and access: issuing answers 409 ``agent_tokens_platform_managed``, while listing and
+revoking keep working so tokens issued earlier stay visible and can be cleaned up.
 
 These sit under ``/api/v1/access/`` — behind the normal spec-003 access boundary, so only an
 operator who has already been admitted can reach them. An agent token is NOT accepted here
@@ -20,22 +26,38 @@ from hangar.agent_contract import (
     MAX_FIX_PR_TOKEN_DAYS,
     AgentAccessSetting,
     AgentAccessUpdate,
+    AgentAuthMode,
     AgentScope,
     AgentTokenList,
     IssuedToken,
     IssueTokenBody,
     RevokedToken,
+    ServiceTokenScopeUpdate,
 )
 from hangar.api.deps import actor_dep, session_dep, settings_dep
 from hangar.auth.agent_tokens import new_token, token_info
 from hangar.config import Settings
 from hangar.persistence import repositories as repo_store
 from hangar.persistence.models import AgentTokenRow
-from hangar.services import agent_access
+from hangar.services import agent_access, service_token_scope
 
 log = structlog.get_logger(__name__)
 
 router = APIRouter(tags=["agent-access"])
+
+# The 409 code for an issue request while HANGAR_AGENT_AUTH=platform.
+PLATFORM_MANAGED_CODE = "agent_tokens_platform_managed"
+
+
+async def _setting(session: AsyncSession, settings: Settings) -> AgentAccessSetting:
+    """The switch's state with the service token's scope (when it is configured)."""
+    state = await agent_access.resolve(session, settings)
+    scope = (
+        await service_token_scope.resolve(session, settings)
+        if settings.agent_service_token is not None
+        else None
+    )
+    return state.to_contract(settings, scope)
 
 
 @router.get("/access/agent-tokens", response_model=AgentTokenList)
@@ -50,6 +72,7 @@ async def list_agent_tokens(
     state = await agent_access.resolve(session, settings)
     return AgentTokenList(
         agent_access_enabled=state.enabled,
+        agent_auth=settings.agent_auth,
         agent_fix_pr_enabled=settings.agent_fix_pr,
         scopes_available=[
             s for s in AgentScope if s is not AgentScope.fix_pr or settings.agent_fix_pr
@@ -66,6 +89,18 @@ async def issue_agent_token(
     settings: Settings = Depends(settings_dep),
     actor: str = Depends(actor_dep),
 ) -> IssuedToken:
+    if settings.agent_auth is AgentAuthMode.platform:
+        # Checked first: it does not change with the switch, and nothing here is stored.
+        raise HTTPException(
+            status_code=409,
+            detail={
+                "code": PLATFORM_MANAGED_CODE,
+                "message": "Agent tokens are managed by the authenticating platform in front of "
+                "Hangar (HANGAR_AGENT_AUTH=platform), so Hangar issues none. Give the agent "
+                "access through that platform; tokens issued earlier are listed and can be "
+                "revoked.",
+            },
+        )
     state = await agent_access.resolve(session, settings)
     if not state.enabled:
         raise HTTPException(
@@ -195,8 +230,9 @@ async def revoke_agent_token(
 async def get_agent_access(
     session: AsyncSession = Depends(session_dep), settings: Settings = Depends(settings_dep)
 ) -> AgentAccessSetting:
-    """Whether the agent channel is on, and whether that comes from Hangar or the environment."""
-    return (await agent_access.resolve(session, settings)).to_contract(settings)
+    """Whether the agent channel is on, where that comes from, the agent auth mode, and what the
+    service token may reach."""
+    return await _setting(session, settings)
 
 
 @router.put("/access/agent-access", response_model=AgentAccessSetting)
@@ -219,4 +255,55 @@ async def put_agent_access(
             detail="The host operator locked agent access (HANGAR_AGENT_ACCESS_LOCKED=true): "
             "HANGAR_AGENT_ACCESS decides and it cannot be switched in Hangar.",
         ) from None
-    return state.to_contract(settings)
+    scope = (
+        await service_token_scope.resolve(session, settings)
+        if settings.agent_service_token is not None
+        else None
+    )
+    return state.to_contract(settings, scope)
+
+
+@router.put("/access/agent-access/service-token", response_model=AgentAccessSetting)
+async def put_service_token_scope(
+    body: ServiceTokenScopeUpdate,
+    session: AsyncSession = Depends(session_dep),
+    settings: Settings = Depends(settings_dep),
+    actor: str = Depends(actor_dep),
+) -> AgentAccessSetting:
+    """Scope the service token: every connection or a chosen list, and whether it may verify
+    (never fix:pr). Audited; applies on the next agent request. Same boundary as the switch: an
+    agent credential is never accepted here. 409 when HANGAR_AGENT_SERVICE_TOKEN is unset; 422
+    for a connection that does not exist (removing one later drops it from the scope)."""
+    if settings.agent_service_token is None:
+        raise HTTPException(
+            status_code=409,
+            detail="No service token is configured (HANGAR_AGENT_SERVICE_TOKEN), so there is "
+            "nothing to scope.",
+        )
+    ids: list[str] | None = None
+    if not body.all_connections:
+        ids = list(dict.fromkeys(body.connection_ids))
+        for cid in ids:
+            if await repo_store.get_connection_row(session, cid) is None:
+                raise HTTPException(status_code=422, detail=f"Unknown connection '{cid}'.")
+    elif body.connection_ids:
+        raise HTTPException(
+            status_code=422,
+            detail="Name connections only when all_connections is false.",
+        )
+    try:
+        await service_token_scope.store(
+            session, settings, connection_ids=ids, verify=body.verify, actor=actor
+        )
+    except service_token_scope.ServiceTokenVerifyLocked:
+        raise HTTPException(
+            status_code=409,
+            detail={
+                "code": service_token_scope.VERIFY_LOCKED_CODE,
+                "message": "The host operator locked verify for the service token "
+                "(HANGAR_AGENT_SERVICE_TOKEN_VERIFY_LOCKED=true): HANGAR_AGENT_SERVICE_TOKEN_VERIFY="
+                f"{str(settings.agent_service_token_verify).lower()} decides and it cannot be "
+                "changed in Hangar. Send that value for verify to change only the connections.",
+            },
+        ) from None
+    return await _setting(session, settings)

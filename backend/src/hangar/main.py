@@ -73,7 +73,7 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
     # is configured (counts only are logged).
     from hangar.auth.posture import agent_warnings
     from hangar.persistence.rotation import rotate_stored_secrets
-    from hangar.services import agent_access
+    from hangar.services import agent_access, service_token_scope
     from hangar.services.connections import credential_counts
 
     async with get_sessionmaker()() as session:
@@ -83,9 +83,10 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
         # be logged once the database is readable (the pre-migration gate leaves them out).
         agent = await agent_access.resolve(session, settings)
         locked_conflict = await agent_access.locked_conflict(session, settings)
+        service_scope = await service_token_scope.resolve(session, settings)
     if locked_conflict:
         log.warning("startup.warning", message=locked_conflict)
-    for agent_warning in agent_warnings(settings, agent):
+    for agent_warning in agent_warnings(settings, agent, service_scope):
         log.warning("startup.warning", message=agent_warning["message"])
     if unreadable:
         # Wrong or missing key after a restore (spec 007): say so at startup, not at first use.

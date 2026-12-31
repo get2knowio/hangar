@@ -21,6 +21,7 @@ from urllib.parse import quote
 from pydantic import Field, ValidationInfo, field_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
+from hangar.agent_contract import AgentAuthMode
 from hangar.netif import is_internal, wildcard_bind_addresses
 
 
@@ -183,6 +184,38 @@ class Settings(BaseSettings):
         default=False,
         description="let HANGAR_AGENT_SERVICE_TOKEN also request verifications (provider reads)",
     )
+    # Host-operator lock for the line above, like HANGAR_AGENT_ACCESS_LOCKED: when true,
+    # HANGAR_AGENT_SERVICE_TOKEN_VERIFY is final — a verify choice stored in Hangar is ignored and
+    # changing it in Hangar is refused. It only takes control away from the UI.
+    agent_service_token_verify_locked: bool = Field(
+        default=False,
+        description="make HANGAR_AGENT_SERVICE_TOKEN_VERIFY final; refuse changing it in Hangar",
+    )
+    # The service token's own request budget (requests per minute), in both agent auth modes.
+    # Behind an authenticating platform every agent arrives as this one principal, so the
+    # per-token budget of an issued token (120/min) would be shared by the whole fleet; per-user
+    # throttling is the platform's job, and this bounds the platform as a whole.
+    agent_platform_rate_limit: int = Field(
+        default=600,
+        ge=1,
+        le=10000,
+        description="requests per minute for HANGAR_AGENT_SERVICE_TOKEN (all of its callers)",
+    )
+    # The service token's verification budget per 10 minutes, across every repository, on top of
+    # the per-repository bounds (services/verification.py).
+    agent_service_token_verify_budget: int = Field(
+        default=10,
+        ge=1,
+        le=200,
+        description="verifications per 10 minutes for HANGAR_AGENT_SERVICE_TOKEN",
+    )
+
+    # Who owns agent identity and access: ``tokens`` (Hangar issues agent tokens; the default)
+    # or ``platform`` (an authenticating platform in front of Hangar does: no token is issued or
+    # honoured, only HANGAR_AGENT_SERVICE_TOKEN, which is then required). Read as a raw string
+    # and judged by validate_startup (G27), so an unrecognised value refuses startup with a
+    # message naming the variable; until then it is treated as ``platform`` (the narrower).
+    agent_auth_select: str | None = Field(default=None, alias="HANGAR_AGENT_AUTH")
 
     # --- webhooks (FR-033) ---
     webhook_secret: str | None = Field(
@@ -302,6 +335,15 @@ class Settings(BaseSettings):
         # other value (whitespace included) is kept as given and judged by validate_startup.
         return None if v == "" else v
 
+    @field_validator("agent_auth_select", mode="before")
+    @classmethod
+    def _normalize_agent_auth(cls, v: object) -> object:
+        # Compose forwards an unset variable as an empty string: empty means "not set".
+        if v is None:
+            return None
+        text = str(v).strip().lower()
+        return text or None
+
     @field_validator("isolate_providers", mode="before")
     @classmethod
     def _strict_isolation(cls, v: object) -> bool:
@@ -365,6 +407,23 @@ class Settings(BaseSettings):
         if self.access_mode_select:
             return AccessMode(self.access_mode_select)
         return self.legacy_access_mode  # None ⇒ fail-closed: nothing chosen
+
+    @property
+    def agent_auth_valid(self) -> bool:
+        """Whether ``HANGAR_AGENT_AUTH`` is unset or names a mode (G27 refuses otherwise)."""
+        return self.agent_auth_select is None or self.agent_auth_select in {
+            m.value for m in AgentAuthMode
+        }
+
+    @property
+    def agent_auth(self) -> AgentAuthMode:
+        """The agent auth mode. Unset means ``tokens``; an unrecognised value — refused at
+        startup — is read as ``platform``, the mode that honours fewer credentials."""
+        if self.agent_auth_select is None:
+            return AgentAuthMode.tokens
+        if self.agent_auth_select == AgentAuthMode.tokens.value:
+            return AgentAuthMode.tokens
+        return AgentAuthMode.platform
 
     @property
     def oidc_allowed_users_list(self) -> list[str]:
@@ -560,13 +619,30 @@ def service_token_problems(settings: Settings) -> list[str]:
     return problems
 
 
+def agent_auth_problems(settings: Settings) -> list[str]:
+    """Why ``HANGAR_AGENT_AUTH`` cannot be honoured (G27); names variables only, never a value
+    of a secret."""
+    if not settings.agent_auth_valid:
+        return [
+            "HANGAR_AGENT_AUTH must be 'tokens' (Hangar issues agent tokens; the default) or "
+            "'platform' (an authenticating platform in front of Hangar owns agent access)."
+        ]
+    if settings.agent_auth is AgentAuthMode.platform and settings.agent_service_token is None:
+        return [
+            "HANGAR_AGENT_AUTH=platform requires HANGAR_AGENT_SERVICE_TOKEN: in platform mode it "
+            "is the only credential /mcp and /api/v1/agent/ accept (the platform in front of "
+            "Hangar sends it). Set it, or set HANGAR_AGENT_AUTH=tokens."
+        ]
+    return []
+
+
 def validate_startup(settings: Settings) -> list[str]:
     """Fail-closed startup gate (Constitution III, FR-029/FR-030/FR-031; spec 003).
 
     Returns a list of human-readable *warnings* to log. Raises :class:`StartupError`
     naming every variable to fix when the configuration is unsafe, ambiguous or an
     incomplete protected configuration. The rule table is
-    ``specs/003-operator-access-boundary/contracts/startup-gate.md`` (G1–G26).
+    ``specs/003-operator-access-boundary/contracts/startup-gate.md`` (G1–G27).
     """
     # Local imports: both modules import this one.
     from hangar.auth.client_address import forwarded_allow_ips_problem
@@ -720,6 +796,9 @@ def validate_startup(settings: Settings) -> list[str]:
 
     # --- agent service token (G25) ---
     problems.extend(service_token_problems(settings))
+
+    # --- agent auth mode (G27) ---
+    problems.extend(agent_auth_problems(settings))
 
     # --- forwarded client address (G26) ---
     forwarded_problem = forwarded_allow_ips_problem(settings.forwarded_allow_ips)

@@ -1057,8 +1057,10 @@ paths:
       tags: [agent-access]
       summary: >
         Agent tokens (spec 008), for the operator UI. Lists every token with its scope,
-        expiry and whether it is active now (or suspended while agent access is off); never a
-        token value. Also reports whether the opt-in agent channel is on right now.
+        expiry and whether it is active now (or suspended while agent access is off, or while
+        HANGAR_AGENT_AUTH=platform); never a token value. Also reports whether the opt-in agent
+        channel is on right now and the agent auth mode. Works in platform mode too, so tokens
+        issued earlier stay visible and can be revoked.
       responses:
         "200":
           description: Tokens, newest first
@@ -1083,7 +1085,7 @@ paths:
           content:
             application/json:
               schema: { $ref: "#/components/schemas/IssuedToken" }
-        "409": { description: "Agent access is off (switched off in Hangar, a stored choice that is unreadable, or HANGAR_AGENT_ACCESS false with nothing switched in Hangar)" }
+        "409": { description: "`agent_tokens_platform_managed` (detail is {code, message}): HANGAR_AGENT_AUTH=platform, so an authenticating platform in front of Hangar owns agent access and Hangar issues no token. Otherwise (detail is a string): agent access is off (switched off in Hangar, a stored choice that is unreadable, or HANGAR_AGENT_ACCESS false with nothing switched in Hangar)" }
         "422": { description: Unknown connection, or a repository outside the listed connections }
 
   /access/agent-access:
@@ -1097,7 +1099,10 @@ paths:
         reported as source invalid and the channel is off (fail closed; the variable is not
         consulted). service_token_configured says whether HANGAR_AGENT_SERVICE_TOKEN is set
         (never its value); service_token_verify whether that token may also request
-        verifications (HANGAR_AGENT_SERVICE_TOKEN_VERIFY).
+        verifications; service_token_scope what it may reach (see PUT
+        /access/agent-access/service-token). agent_auth is HANGAR_AGENT_AUTH: under platform an
+        authenticating platform in front of Hangar owns agent access, only the service token is
+        accepted and no agent token is issued or honoured.
       responses:
         "200":
           description: The agent channel's effective state
@@ -1126,6 +1131,35 @@ paths:
             application/json:
               schema: { $ref: "#/components/schemas/AgentAccessSetting" }
         "409": { description: "The host operator locked agent access (HANGAR_AGENT_ACCESS_LOCKED=true)" }
+
+  /access/agent-access/service-token:
+    put:
+      tags: [agent-access]
+      summary: >
+        Scope the service token (HANGAR_AGENT_SERVICE_TOKEN): every connection (including ones
+        added later) or a chosen list of connection ids, and whether it may request
+        verifications (never fix:pr). Same boundary as the switch; an agent credential is never
+        accepted here. Stored in Hangar, audited, and applied on the next agent request, through
+        the same connection narrowing as an issued token's connection list. Until a scope is
+        stored the service token reads every connection and HANGAR_AGENT_SERVICE_TOKEN_VERIFY
+        decides verify (with HANGAR_AGENT_SERVICE_TOKEN_VERIFY_LOCKED=true it decides verify
+        always, and a different verify is refused); a stored scope that is unreadable reaches no connection and may not
+        verify (fail closed). Removing a connection drops it from the stored scope (audited), and a new connection is
+        never given an id the scope or any agent token still lists. Storing
+        the scope already stored changes nothing and writes no audit entry.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/ServiceTokenScopeUpdate" }
+      responses:
+        "200":
+          description: The agent channel's state, with the service token's new scope
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/AgentAccessSetting" }
+        "409": { description: "No service token is configured (HANGAR_AGENT_SERVICE_TOKEN unset); or `service_token_verify_locked` (detail is {code, message}): HANGAR_AGENT_SERVICE_TOKEN_VERIFY_LOCKED=true and the body's verify differs from HANGAR_AGENT_SERVICE_TOKEN_VERIFY" }
+        "422": { description: "An unknown connection, or connections named with all_connections true" }
 
   /access/agent-tokens/{token_id}:
     delete:
@@ -1751,7 +1785,7 @@ components:
                  oidc-tls-disabled, insecure-cookie, derived-redirect, derived-key,
                  no-encryption-key, unreadable-credentials, rejected-credentials,
                  provider-isolation, agent-access, agent-access-invalid, agent-fix-pr,
-                 agent-service-token]
+                 agent-service-token, agent-auth-platform]
         message: { type: string }
     FirstRun:
       type: object
@@ -2307,15 +2341,14 @@ components:
             type: string
           - type: 'null'
           default: null
-          description: when it was last switched in Hangar (null unless source is hangar
-            or invalid)
+          description: when it was last switched in Hangar (null unless source is hangar or
+            invalid)
         updated_by:
           anyOf:
           - type: string
           - type: 'null'
           default: null
-          description: who last switched it in Hangar (null unless source is hangar or
-            invalid)
+          description: who last switched it in Hangar (null unless source is hangar or invalid)
         mcp_path:
           description: the MCP endpoint's path on this Hangar instance
           type: string
@@ -2325,10 +2358,21 @@ components:
             is never shown'
           type: boolean
         service_token_verify:
-          description: 'the service token may also request verifications (fresh provider
-            reads that rewrite the repository''s stored evaluation): HANGAR_AGENT_SERVICE_TOKEN
-            is set and HANGAR_AGENT_SERVICE_TOKEN_VERIFY=true'
+          description: 'the service token may also request verifications (fresh provider reads
+            that rewrite the repository''s stored evaluation): HANGAR_AGENT_SERVICE_TOKEN
+            is set and its scope allows verify (service_token_scope; HANGAR_AGENT_SERVICE_TOKEN_VERIFY
+            until a choice is stored)'
           type: boolean
+        agent_auth:
+          $ref: '#/components/schemas/AgentAuthMode'
+          description: 'HANGAR_AGENT_AUTH: tokens (Hangar issues agent tokens) or platform
+            (an authenticating platform in front of Hangar owns agent access; only the service
+            token is accepted and no token is issued)'
+        service_token_scope:
+          anyOf:
+          - $ref: '#/components/schemas/ServiceTokenScope'
+          - type: 'null'
+          description: what the service token may reach (null when it is not configured)
       required:
       - enabled
       - source
@@ -2337,6 +2381,8 @@ components:
       - mcp_path
       - service_token_configured
       - service_token_verify
+      - agent_auth
+      - service_token_scope
       type: object
     AgentAccessSource:
       description: Where the agent channel's on/off state comes from right now.
@@ -2352,6 +2398,12 @@ components:
       required:
       - enabled
       type: object
+    AgentAuthMode:
+      description: Who owns agent identity and access on the agent channel (HANGAR_AGENT_AUTH).
+      enum:
+      - tokens
+      - platform
+      type: string
     AgentError:
       description: 'The ``detail`` of every agent-facing error: what happened and what to do next.'
       properties:
@@ -2537,9 +2589,16 @@ components:
           type: boolean
         suspended:
           default: false
-          description: would be honoured, but agent access is off; it works again when
-            the channel is switched back on (revoke it to end it for good)
+          description: would be honoured, but agent access is off or agent tokens are managed
+            by an authenticating platform (suspended_reason says which); it works again when
+            that changes (revoke it to end it for good)
           type: boolean
+        suspended_reason:
+          anyOf:
+          - $ref: '#/components/schemas/TokenSuspension'
+          - type: 'null'
+          default: null
+          description: why a suspended token is not honoured now (null unless suspended)
       required:
       - id
       - name
@@ -2556,6 +2615,10 @@ components:
       properties:
         agent_access_enabled:
           type: boolean
+        agent_auth:
+          $ref: '#/components/schemas/AgentAuthMode'
+          default: tokens
+          description: 'HANGAR_AGENT_AUTH: under platform no token is issued and none is honoured'
         agent_fix_pr_enabled:
           default: false
           type: boolean
@@ -3415,6 +3478,75 @@ components:
       required:
       - info
       type: object
+    ServiceTokenScope:
+      description: What the service token may reach, and where that comes from (enforced per
+        request).
+      properties:
+        source:
+          $ref: '#/components/schemas/AgentAccessSource'
+          description: 'hangar: an operator stored a scope; environment: nothing stored yet
+            (every connection, verify per HANGAR_AGENT_SERVICE_TOKEN_VERIFY); invalid: the
+            stored scope is unreadable, so the service token reaches no connection and may
+            not verify'
+        all_connections:
+          description: it may read every connection, including ones added later
+          type: boolean
+        connection_ids:
+          description: the connections it may read when all_connections is false (removing
+            a connection drops it from this list, and its id is not reused while listed)
+          items:
+            type: string
+          type: array
+        verify:
+          description: it may request verifications (never fix:pr)
+          type: boolean
+        environment_verify:
+          description: the value of HANGAR_AGENT_SERVICE_TOKEN_VERIFY
+          type: boolean
+        verify_locked:
+          description: 'HANGAR_AGENT_SERVICE_TOKEN_VERIFY_LOCKED is set: environment_verify
+            is final and verify cannot be changed in Hangar'
+          type: boolean
+        updated_at:
+          anyOf:
+          - format: date-time
+            type: string
+          - type: 'null'
+          default: null
+        updated_by:
+          anyOf:
+          - type: string
+          - type: 'null'
+          default: null
+      required:
+      - source
+      - all_connections
+      - connection_ids
+      - verify
+      - environment_verify
+      - verify_locked
+      type: object
+    ServiceTokenScopeUpdate:
+      properties:
+        all_connections:
+          type: boolean
+        connection_ids:
+          items:
+            type: string
+          maxItems: 50
+          type: array
+        verify:
+          type: boolean
+      required:
+      - all_connections
+      - verify
+      type: object
+    TokenSuspension:
+      description: Why an otherwise usable agent token is not honoured right now.
+      enum:
+      - agent_access_off
+      - platform_managed
+      type: string
     Verification:
       properties:
         verification_id:

@@ -30,6 +30,7 @@ Refuse = raise `StartupError` (process exits non-zero). Warn = returned warning 
 | G24 | Postgres host without password | refuse (unchanged) |
 | G25 | `HANGAR_AGENT_SERVICE_TOKEN` set (non-empty) and < 32 chars, containing a space / control / non-ASCII character, with fewer than 10 distinct characters, starting with the issued-token prefix `hgr_` or matching the issued-token format (the message says to generate a new random value, e.g. `openssl rand -hex 32`), or equal to `HANGAR_SECRET_KEY`, `HANGAR_SECRET_KEY_PREVIOUS`, `HANGAR_SESSION_SECRET`, `HANGAR_TRUSTED_PROXY_SECRET`, `HANGAR_OIDC_CLIENT_SECRET`, `HANGAR_WEBHOOK_SECRET` or `HANGAR_POSTGRES_PASSWORD` | refuse (any mode; the message names variables, never the value) |
 | G26 | `HANGAR_FORWARDED_ALLOW_IPS` empty, or not `*` / a comma-separated list of IP addresses and CIDR networks (host bits clear); `*` mixed with other entries | refuse (any mode; names the unusable entries) |
+| G27 | `HANGAR_AGENT_AUTH` set (non-empty) to anything but `tokens` / `platform` (case-insensitive); or `platform` without `HANGAR_AGENT_SERVICE_TOKEN` (in platform mode the service token is the only agent credential) | refuse (any mode; names the variables, never a value) |
 
 The launcher (`python -m hangar`) binds exactly `HANGAR_HOST:HANGAR_PORT`, so G8/G9 evaluate the
 real bind.

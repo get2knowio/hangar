@@ -24,6 +24,14 @@ exactly :data:`SERVICE_TOKEN_SCOPES` (``findings:read``; plus ``verify`` only wi
 ``HANGAR_AGENT_SERVICE_TOKEN_VERIFY=true``; never ``fix:pr``) across every connection, and is
 governed by the same channel switch and forward-auth proxy checks as an agent token. It is
 not issued, listed or revoked in Hangar: rotating it means changing the variable and restarting.
+An operator can narrow it on the Providers screen (``services/service_token_scope.py``): to a
+chosen list of connections, and whether it may verify — read on every request and applied
+through the principal's ``connection_ids``, the same path that scopes an issued token.
+
+``HANGAR_AGENT_AUTH=platform`` hands agent identity and access to an authenticating platform in
+front of Hangar: then the service token is the ONLY credential, and every other bearer — an
+issued token included, valid or not — is refused before any lookup, with the same 401 as an
+unknown token.
 
 This module holds no FastAPI routes; the middleware calls :func:`authenticate`.
 """
@@ -45,11 +53,13 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from starlette.responses import JSONResponse
 
 from hangar.agent_contract import (
+    AgentAuthMode,
     AgentError,
     AgentErrorCode,
     AgentScope,
     AgentTokenInfo,
     RepoRef,
+    TokenSuspension,
 )
 from hangar.config import AccessMode, Settings
 
@@ -84,15 +94,6 @@ SERVICE_TOKEN_VERIFY_SCOPES: frozenset[AgentScope] = SERVICE_TOKEN_SCOPES | {Age
 # token (or any token) cannot be brute-forced at line rate. A successful request never counts.
 AUTH_FAILURE_LIMIT = 30
 AUTH_FAILURE_WINDOW_SECONDS = 60
-
-
-def service_token_scopes(settings: Settings) -> frozenset[AgentScope]:
-    """The service token's scopes under ``settings`` (read per request, like the token)."""
-    return (
-        SERVICE_TOKEN_VERIFY_SCOPES
-        if settings.agent_service_token_verify
-        else (SERVICE_TOKEN_SCOPES)
-    )
 
 
 def is_agent_path(path: str) -> bool:
@@ -169,6 +170,19 @@ INVALID_TOKEN_ACTION = (
     "MCP client configuration. Tokens expire, can be revoked, and stop working when Hangar's "
     "access mode or operator allowlist changes."
 )
+# HANGAR_AGENT_AUTH=platform: the same answer for every refused bearer (an issued token, valid or
+# not, is refused exactly like an unknown one); it depends on the mode only.
+PLATFORM_INVALID_TOKEN_ACTION = (
+    "Agent access to this Hangar is managed by the authenticating platform in front of it: "
+    "connect the agent through that platform, not to Hangar directly."
+)
+
+
+def invalid_token_action(settings: Settings) -> str:
+    """The action of the generic 401 under the current agent auth mode."""
+    if settings.agent_auth is AgentAuthMode.platform:
+        return PLATFORM_INVALID_TOKEN_ACTION
+    return INVALID_TOKEN_ACTION
 
 
 # ------------------------------------------------------------------- rate limiting
@@ -187,14 +201,16 @@ class RateLimiter:
         self.window = window
         self._windows: dict[str, _Window] = {}
 
-    def check(self, key: str, now: float | None = None) -> int | None:
-        """Record one hit; return seconds to wait when over budget, else None."""
+    def check(self, key: str, now: float | None = None, limit: int | None = None) -> int | None:
+        """Record one hit; return seconds to wait when over budget, else None. ``limit``
+        overrides the default budget for this key (the service token has its own)."""
         now = time.monotonic() if now is None else now
+        budget = self.limit if limit is None else limit
         w = self._windows.setdefault(key, _Window())
         while w.hits and now - w.hits[0] >= self.window:
             w.hits.popleft()
-        if len(w.hits) >= self.limit:
-            return max(1, int(self.window - (now - w.hits[0])) + 1)
+        if len(w.hits) >= budget:
+            return max(1, int(self.window - (now - w.hits[-budget])) + 1)
         w.hits.append(now)
         return None
 
@@ -311,6 +327,11 @@ async def authenticate(
         return None, "missing"
     if is_service_token(token, settings):
         return await _service_principal(session, settings), "ok"
+    if settings.agent_auth is AgentAuthMode.platform:
+        # The platform in front of Hangar owns agent identity: no issued token is honoured, and
+        # none is even looked up, so an issued token (valid or not) and an unknown bearer get
+        # the same refusal by the same path.
+        return None, "platform_managed"
     m = _TOKEN_RE.match(token)
     if m is None:
         return None, "malformed"
@@ -359,26 +380,35 @@ def is_service_token(token: str, settings: Settings) -> bool:
     configured = settings.agent_service_token
     if not configured:
         return False
-    # Bytes, not str: compare_digest refuses non-ASCII str, and a presented header may hold any.
-    return hmac.compare_digest(token.encode(), configured.encode())
+    # Compare fixed-length SHA-256 digests, so the time taken says nothing about the configured
+    # value's length (compare_digest on the raw values returns early on a length mismatch).
+    # Bytes, not str: a presented header may hold any character.
+    return hmac.compare_digest(
+        hashlib.sha256(token.encode()).digest(), hashlib.sha256(configured.encode()).digest()
+    )
 
 
 async def _service_principal(session: AsyncSession, settings: Settings) -> AgentPrincipal:
-    """The service token's principal: its scopes over every connection that exists NOW.
+    """The service token's principal: its stored scope over the connections that exist NOW.
 
-    The connection list is read on every request, so a connection added or removed in Hangar is
-    in or out of the service token's view on the next call; repositories are not narrowed.
+    The scope (``services/service_token_scope.py``: every connection or a chosen list, and
+    whether it may verify) and the connection list are read on every request, so a change on
+    the Providers screen, or a connection added or removed, applies on the next call. The
+    narrowing is the principal's ``connection_ids`` — the path every agent route and MCP tool
+    already applies to an issued token. Repositories are not narrowed.
     """
     from sqlalchemy import select
 
     from hangar.persistence.models import ConnectionRow
+    from hangar.services import service_token_scope
 
+    scope = await service_token_scope.resolve(session, settings)
     ids = (await session.execute(select(ConnectionRow.id).order_by(ConnectionRow.id))).scalars()
     return AgentPrincipal(
         token_id=SERVICE_TOKEN_ID,
         token_name=SERVICE_TOKEN_NAME,
-        scopes=service_token_scopes(settings),
-        connection_ids=tuple(ids),
+        scopes=scope.scopes(),
+        connection_ids=scope.narrow(list(ids)),
         repos=None,
         expires_at=None,
         issued_by=SERVICE_TOKEN_ISSUER,
@@ -393,9 +423,11 @@ def token_info(
     row: Any, settings: Settings, now: datetime | None = None, *, channel_open: bool
 ) -> AgentTokenInfo:
     """The operator's view of a token. ``active`` is true only when the token would be
-    honoured right now: the agent channel is on, and the token is not revoked, not expired,
-    issued under the current access mode and its issuer is still admitted. ``suspended`` marks
-    a token that would be honoured but for the channel being off (``channel_open`` false)."""
+    honoured right now: the agent channel is on, Hangar issues and honours agent tokens
+    (``HANGAR_AGENT_AUTH=tokens``), and the token is not revoked, not expired, issued under the
+    current access mode and its issuer is still admitted. ``suspended`` marks a token that would
+    be honoured but for the channel being off (``channel_open`` false) or platform-managed agent
+    auth; ``suspended_reason`` says which (platform first: it outlasts a switch)."""
     now = now or datetime.now(UTC)
     mode = settings.access_mode
     usable = (
@@ -405,6 +437,9 @@ def token_info(
         and row.issued_access_mode == mode.value
         and issuer_still_admitted(row, settings)
     )
+    platform = settings.agent_auth is AgentAuthMode.platform
+    suspended = usable and (platform or not channel_open)
+    reason = TokenSuspension.platform_managed if platform else TokenSuspension.agent_access_off
     return AgentTokenInfo(
         id=row.id,
         name=row.name,
@@ -417,6 +452,7 @@ def token_info(
         expires_at=_aware(row.expires_at),
         revoked_at=_aware(row.revoked_at) if row.revoked_at else None,
         last_used_at=_aware(row.last_used_at) if row.last_used_at else None,
-        active=usable and channel_open,
-        suspended=usable and not channel_open,
+        active=usable and channel_open and not platform,
+        suspended=suspended,
+        suspended_reason=reason if suspended else None,
     )

@@ -33,12 +33,13 @@ from starlette.types import ASGIApp
 
 from hangar.agent_contract import AgentErrorCode
 from hangar.auth.agent_tokens import (
-    INVALID_TOKEN_ACTION,
+    SERVICE_TOKEN_ID,
     AgentPrincipal,
     agent_error_response,
     auth_failure_limiter,
     authenticate,
     bearer_token,
+    invalid_token_action,
     is_agent_path,
     limiter,
 )
@@ -204,12 +205,19 @@ class ForwardAuthMiddleware(BaseHTTPMiddleware):
         principal = admitted
         settings = self.settings
         mode = settings.access_mode
-        wait = limiter.check(principal.token_id)
+        # The service token is one principal for every caller behind it (a platform in front
+        # of Hangar), so it has its own, larger budget (HANGAR_AGENT_PLATFORM_RATE_LIMIT).
+        service = principal.token_id == SERVICE_TOKEN_ID
+        wait = limiter.check(
+            principal.token_id, limit=settings.agent_platform_rate_limit if service else None
+        )
         if wait is not None:
             return agent_error_response(
                 429,
                 AgentErrorCode.rate_limited,
-                "This agent token exceeded its request budget.",
+                "The service token exceeded its request budget (HANGAR_AGENT_PLATFORM_RATE_LIMIT)."
+                if service
+                else "This agent token exceeded its request budget.",
                 f"Wait {wait} seconds before calling Hangar again.",
                 retry_after_seconds=wait,
             )
@@ -279,7 +287,7 @@ class ForwardAuthMiddleware(BaseHTTPMiddleware):
                 401,
                 AgentErrorCode.invalid_token,
                 "The agent token is missing, invalid, expired or revoked.",
-                INVALID_TOKEN_ACTION,
+                invalid_token_action(settings),
             )
         return principal
 

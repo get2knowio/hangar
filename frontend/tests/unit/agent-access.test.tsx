@@ -4,7 +4,12 @@
 import { act, fireEvent, render, screen } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-import type { AgentAccessSetting, AgentTokenList, ConnectionCard } from "../../src/lib/api";
+import type {
+  AgentAccessSetting,
+  AgentTokenList,
+  ConnectionCard,
+  ServiceTokenScope,
+} from "../../src/lib/api";
 
 const issueMutate = vi.hoisted(() => vi.fn());
 const revokeMutate = vi.hoisted(() => vi.fn());
@@ -12,12 +17,14 @@ const switchMutate = vi.hoisted(() => vi.fn());
 const tokens = vi.hoisted(() => ({ current: undefined as unknown }));
 const setting = vi.hoisted(() => ({ current: undefined as unknown }));
 const switchError = vi.hoisted(() => ({ current: null as Error | null }));
+const scopeMutate = vi.hoisted(() => vi.fn());
 
 vi.mock("../../src/lib/api", () => ({
   useAgentTokens: () => ({ data: tokens.current, isError: false }),
   useAgentAccess: () => ({ data: setting.current, isError: false }),
   useIssueAgentToken: () => ({ mutate: issueMutate, isPending: false, isError: false }),
   useRevokeAgentToken: () => ({ mutate: revokeMutate, isPending: false, isError: false }),
+  useSetServiceTokenScope: () => ({ mutate: scopeMutate, isPending: false, isError: false }),
   useSwitchAgentAccess: () => ({
     mutate: switchMutate,
     isPending: false,
@@ -36,6 +43,7 @@ const connections = [
 function list(over: Partial<AgentTokenList> = {}): AgentTokenList {
   return {
     agent_access_enabled: true,
+    agent_auth: "tokens",
     agent_fix_pr_enabled: false,
     max_expiry_days: 90,
     fix_pr_max_expiry_days: 30,
@@ -55,6 +63,7 @@ function list(over: Partial<AgentTokenList> = {}): AgentTokenList {
         last_used_at: null,
         active: true,
         suspended: false,
+        suspended_reason: null,
       },
     ],
     ...over,
@@ -72,6 +81,22 @@ function access(over: Partial<AgentAccessSetting> = {}): AgentAccessSetting {
     mcp_path: "/mcp",
     service_token_configured: false,
     service_token_verify: false,
+    agent_auth: "tokens",
+    service_token_scope: null,
+    ...over,
+  };
+}
+
+function scopeOf(over: Partial<ServiceTokenScope> = {}): ServiceTokenScope {
+  return {
+    source: "environment",
+    all_connections: true,
+    connection_ids: [],
+    verify: false,
+    environment_verify: false,
+    verify_locked: false,
+    updated_at: null,
+    updated_by: null,
     ...over,
   };
 }
@@ -80,6 +105,7 @@ beforeEach(() => {
   issueMutate.mockReset();
   revokeMutate.mockReset();
   switchMutate.mockReset();
+  scopeMutate.mockReset();
   switchError.current = null;
   setting.current = access();
 });
@@ -376,7 +402,7 @@ describe("AgentAccess switch", () => {
     setting.current = access({ service_token_configured: true, service_token_verify: true });
     const verify = render(<AgentAccess connections={connections} />);
     expect(screen.getByTestId("agent-service-token").textContent).toBe(
-      "Service token: configured (from HANGAR_AGENT_SERVICE_TOKEN) — read-only, cannot open pull requests; may request verifications (fresh provider reads, HANGAR_AGENT_SERVICE_TOKEN_VERIFY); suspended while agent access is off.",
+      "Service token: configured (from HANGAR_AGENT_SERVICE_TOKEN) — read-only, cannot open pull requests; may request verifications (fresh provider reads); suspended while agent access is off.",
     );
     verify.unmount();
 
@@ -387,6 +413,166 @@ describe("AgentAccess switch", () => {
     expect(screen.getByTestId("agent-service-token").textContent).toBe(
       "Service token: configured (from HANGAR_AGENT_SERVICE_TOKEN) — read-only, cannot open pull requests; cannot request verifications; suspended while agent access is off (suspended now).",
     );
+  });
+
+  it("offers the service token's scope under its line in tokens mode, and saves a narrowing", () => {
+    tokens.current = list();
+    setting.current = access({
+      service_token_configured: true,
+      service_token_scope: scopeOf(),
+    });
+    render(<AgentAccess connections={connections} />);
+    // Today's screen stays: the issue form is still there.
+    expect(screen.getByRole("button", { name: "Issue token" })).toBeTruthy();
+    expect(screen.getByTestId("service-token-scope-source").textContent).toBe(
+      "Not scoped in Hangar yet: every connection; verify follows HANGAR_AGENT_SERVICE_TOKEN_VERIFY=false.",
+    );
+    const all = screen.getByLabelText(/All connections/) as HTMLInputElement;
+    expect(all.checked).toBe(true);
+    expect(screen.queryByLabelText("Service token may read gh:get2knowio")).toBeNull();
+    fireEvent.click(all);
+    fireEvent.click(screen.getByLabelText("Service token may read gitea:homelab"));
+    fireEvent.click(screen.getByLabelText("Service token may verify"));
+    fireEvent.click(screen.getByRole("button", { name: "Save scope" }));
+    expect(scopeMutate).toHaveBeenCalledWith({
+      all_connections: false,
+      connection_ids: ["gitea"],
+      verify: true,
+    });
+  });
+
+  it("shows a stored scope, saves nothing unchanged, and names removed connections", () => {
+    tokens.current = list();
+    setting.current = access({
+      service_token_configured: true,
+      service_token_scope: scopeOf({
+        source: "hangar",
+        all_connections: false,
+        connection_ids: ["gh-main", "gone"],
+        verify: false,
+        updated_at: "2026-12-30T10:00:00Z",
+        updated_by: "paul",
+      }),
+    });
+    render(<AgentAccess connections={connections} />);
+    expect(screen.getByTestId("service-token-scope-source").textContent).toBe(
+      "Scoped in Hangar on 2026-12-30 by paul.",
+    );
+    expect((screen.getByLabelText("Service token may read gh:get2knowio") as HTMLInputElement).checked).toBe(
+      true,
+    );
+    expect((screen.getByLabelText("Service token may read gitea:homelab") as HTMLInputElement).checked).toBe(
+      false,
+    );
+    expect((screen.getByRole("button", { name: "Save scope" }) as HTMLButtonElement).disabled).toBe(true);
+    const goneNote = screen.getByTestId("service-token-scope-gone").textContent ?? "";
+    expect(goneNote).toMatch(/gone/);
+    expect(goneNote).toMatch(/not current connections/);
+    expect(goneNote).toMatch(/saving drops them/);
+  });
+
+  it("says an unreadable stored scope reaches nothing and lets it be saved again", () => {
+    tokens.current = list();
+    setting.current = access({
+      service_token_configured: true,
+      service_token_scope: scopeOf({ source: "invalid", all_connections: false, connection_ids: [] }),
+    });
+    render(<AgentAccess connections={connections} />);
+    expect(screen.getByTestId("service-token-scope-source").textContent).toMatch(/reaches no connection/);
+    expect((screen.getByRole("button", { name: "Save scope" }) as HTMLButtonElement).disabled).toBe(false);
+  });
+
+  it("shows a locked verify and saves the variable's value with a narrowing", () => {
+    tokens.current = list();
+    setting.current = access({
+      service_token_configured: true,
+      service_token_scope: scopeOf({ verify_locked: true, environment_verify: true, verify: true }),
+    });
+    render(<AgentAccess connections={connections} />);
+    const verify = screen.getByLabelText("Service token may verify") as HTMLInputElement;
+    expect(verify.disabled).toBe(true);
+    expect(verify.checked).toBe(true);
+    expect(screen.getByTestId("service-token-verify-locked").textContent).toMatch(
+      /HANGAR_AGENT_SERVICE_TOKEN_VERIFY_LOCKED.*HANGAR_AGENT_SERVICE_TOKEN_VERIFY=true decides/,
+    );
+    fireEvent.click(verify); // disabled: no change
+    fireEvent.click(screen.getByLabelText(/All connections/));
+    fireEvent.click(screen.getByLabelText("Service token may read gh:get2knowio"));
+    fireEvent.click(screen.getByRole("button", { name: "Save scope" }));
+    expect(scopeMutate).toHaveBeenCalledWith({
+      all_connections: false,
+      connection_ids: ["gh-main"],
+      verify: true,
+    });
+  });
+
+  it("offers no scope controls without a service token", () => {
+    tokens.current = list();
+    render(<AgentAccess connections={connections} />);
+    expect(screen.queryByTestId("service-token-scope")).toBeNull();
+  });
+
+  describe("platform mode (HANGAR_AGENT_AUTH=platform)", () => {
+    const platform = () =>
+      access({
+        agent_auth: "platform",
+        service_token_configured: true,
+        service_token_scope: scopeOf(),
+      });
+
+    it("shows only the switch, the endpoint, the platform line and the scope — no issue form", () => {
+      tokens.current = list({ agent_auth: "platform", tokens: [] });
+      setting.current = platform();
+      render(<AgentAccess connections={connections} />);
+      expect(screen.getByRole("switch", { name: "Agent access (MCP)" })).toBeTruthy();
+      expect(screen.getByTestId("agent-access-endpoint").textContent).toMatch(/\/mcp/);
+      expect(screen.getByTestId("agent-auth-platform").textContent).toBe(
+        "Agent tokens are managed by the authenticating platform in front of Hangar (HANGAR_AGENT_AUTH=platform).",
+      );
+      expect(screen.getByTestId("service-token-scope")).toBeTruthy();
+      expect(screen.queryByRole("button", { name: "Issue token" })).toBeNull();
+      expect(screen.queryByLabelText("Token name")).toBeNull();
+      expect(screen.queryByTestId("issue-disabled")).toBeNull();
+      expect(screen.queryByTestId("platform-earlier-tokens")).toBeNull();
+    });
+
+    it("lists earlier tokens as suspended with a confirmed revoke", () => {
+      const base = list().tokens[0];
+      tokens.current = list({
+        agent_auth: "platform",
+        tokens: [
+          { ...base, active: false, suspended: true, suspended_reason: "platform_managed" },
+          { ...base, id: "at_revoked0000", name: "old", active: false, revoked_at: "2026-12-01T00:00:00Z" },
+        ],
+      });
+      setting.current = platform();
+      render(<AgentAccess connections={connections} />);
+      const earlier = screen.getByTestId("platform-earlier-tokens");
+      expect(earlier.textContent).toMatch(
+        /laptop agent — issued by operator; suspended \(platform-managed\)/,
+      );
+      expect(earlier.textContent).not.toMatch(/old/); // revoked ones are not listed
+      expect(screen.queryByRole("table")).toBeNull();
+      fireEvent.click(screen.getByRole("button", { name: "Revoke" }));
+      expect(revokeMutate).not.toHaveBeenCalled();
+      fireEvent.click(screen.getByRole("button", { name: "Confirm revoke" }));
+      expect(revokeMutate.mock.calls[0][0]).toBe("at_0123456789ab");
+    });
+
+    it("keeps the pending switch and confirmation, worded for the platform", () => {
+      tokens.current = list({ agent_auth: "platform", agent_access_enabled: false, tokens: [] });
+      setting.current = access({ ...platform(), enabled: false });
+      render(<AgentAccess connections={connections} />);
+      const sw = screen.getByRole("switch", { name: "Agent access (MCP)" }) as HTMLInputElement;
+      fireEvent.click(sw);
+      expect(sw.checked).toBe(true);
+      expect(screen.getByTestId("agent-access-pending").textContent).toMatch(/turn agent access on/);
+      const dialog = screen.getByRole("dialog", { name: "Turn on agent access" });
+      expect(dialog.textContent).toMatch(/authenticating platform in front of Hangar/);
+      expect(dialog.textContent).toMatch(/issues no agent tokens/);
+      fireEvent.click(screen.getByRole("button", { name: "Turn on" }));
+      expect(switchMutate.mock.calls[0][0]).toBe(true);
+    });
   });
 
   it("surfaces a refused switch as an error", () => {

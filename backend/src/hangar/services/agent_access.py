@@ -32,11 +32,12 @@ from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from hangar.agent_contract import AgentAccessSetting, AgentAccessSource
+from hangar.agent_contract import AgentAccessSetting, AgentAccessSource, AgentAuthMode
 from hangar.auth.agent_tokens import MCP_PATH
 from hangar.config import Settings
 from hangar.persistence.models import AgentTokenRow, InstallSettingRow
 from hangar.services import audit
+from hangar.services.service_token_scope import ServiceTokenScopeState
 
 log = structlog.get_logger(__name__)
 
@@ -65,7 +66,12 @@ class AgentAccessState:
     updated_at: datetime | None = None
     updated_by: str | None = None
 
-    def to_contract(self, settings: Settings) -> AgentAccessSetting:
+    def to_contract(
+        self, settings: Settings, scope: ServiceTokenScopeState | None
+    ) -> AgentAccessSetting:
+        """The contract view. ``scope`` is the service token's stored scope
+        (``services/service_token_scope.py``), passed whenever the token is configured."""
+        configured = settings.agent_service_token is not None and scope is not None
         return AgentAccessSetting(
             enabled=self.enabled,
             source=self.source,
@@ -75,8 +81,9 @@ class AgentAccessState:
             updated_by=self.updated_by,
             mcp_path=MCP_PATH,
             service_token_configured=settings.agent_service_token is not None,
-            service_token_verify=settings.agent_service_token is not None
-            and settings.agent_service_token_verify,
+            service_token_verify=configured and scope is not None and scope.verify,
+            agent_auth=settings.agent_auth,
+            service_token_scope=scope.to_contract() if configured and scope else None,
         )
 
     def how_to_enable(self) -> str:
@@ -226,8 +233,11 @@ async def _switch_once(
         label = PINNED_ON_LABEL if enabled else PINNED_OFF_LABEL
     elif enabled:
         result = (
-            "turned on in Hangar: /mcp and /api/v1/agent/ accept operator-issued agent tokens "
-            "(scoped, expiring, revocable)"
+            "turned on in Hangar: /mcp and /api/v1/agent/ accept only the service token; agent "
+            "access is managed by the authenticating platform (HANGAR_AGENT_AUTH=platform)"
+            if settings.agent_auth is AgentAuthMode.platform
+            else "turned on in Hangar: /mcp and /api/v1/agent/ accept operator-issued agent "
+            "tokens (scoped, expiring, revocable)"
         )
         label = TURNED_ON_LABEL
     else:

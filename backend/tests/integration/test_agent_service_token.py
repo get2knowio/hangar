@@ -411,8 +411,7 @@ def test_the_service_token_still_honours_the_per_repo_cooldown(monkeypatch) -> N
 def test_the_service_token_has_its_own_verification_budget(monkeypatch) -> None:
     from hangar.services import verification
 
-    monkeypatch.setattr(verification, "SERVICE_TOKEN_VERIFY_BUDGET", 3)
-    with agent_app(monkeypatch, **VERIFY_ENV) as c:
+    with agent_app(monkeypatch, HANGAR_AGENT_SERVICE_TOKEN_VERIFY_BUDGET="3", **VERIFY_ENV) as c:
         tok, _ = issue(c, run(_connection_ids()), scopes=["findings:read", "verify"])
         repos = run(_repos())
         assert len(repos) > 4

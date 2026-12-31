@@ -214,9 +214,14 @@ async def _unique_id(session: AsyncSession, base: str) -> str:
     Ids are slugs of the label for readability, so the same org on two hosts (github.com and a
     GHES instance) or a repeated label used to collide on the primary key and 500. Ids are
     never reused for a different connection while the first exists, so connection-scoped
-    keys stay unambiguous (Constitution I)."""
+    keys stay unambiguous (Constitution I). Nor is an id handed out while an agent credential
+    (the service token's stored scope, or any agent token) still lists it: a credential that
+    named a removed connection must never come to reach a new one (spec 008 FR-004c)."""
+    from hangar.services.agent_references import referenced_ids
+
+    referenced = await referenced_ids(session)
     candidate, n = base, 1
-    while await session.get(ConnectionRow, candidate) is not None:
+    while candidate in referenced or await session.get(ConnectionRow, candidate) is not None:
         n += 1
         candidate = f"{base}-{n}"
     return candidate
@@ -480,9 +485,18 @@ async def credential_counts(session: AsyncSession) -> dict[str, int]:
     return counts
 
 
-async def remove_connection(session: AsyncSession, connection_id: str) -> None:
-    """Drop the connection + repos/snapshots; audit entries are retained (clarification)."""
-    await repo.delete_connection(session, connection_id)
+async def remove_connection(
+    session: AsyncSession, connection_id: str, *, actor: str = "unknown"
+) -> None:
+    """Drop the connection + repos/snapshots; audit entries are retained (clarification).
+
+    In the same transaction its id is dropped from every agent credential that lists it (the
+    service token's scope, unrevoked agent tokens), audited — so a later connection that gets
+    the same id is never reached through them (``services/agent_references.py``)."""
+    from hangar.services.agent_references import drop_connection
+
+    await drop_connection(session, connection_id, actor=actor)
+    await repo.delete_connection(session, connection_id)  # commits both
     log.info("connection.removed", id=connection_id, audit_retained=True)
 
 

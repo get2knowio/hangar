@@ -9,9 +9,11 @@ document and are reused as the MCP tool output schemas.
 
 | Method & path | Body / result |
 |---|---|
-| `GET /access/agent-tokens` | `{agent_access_enabled, max_expiry_days, scopes_available, tokens: [AgentTokenInfo]}` — never the secret or digest |
-| `POST /access/agent-tokens` | body `{name, connection_ids[≥1], repos?: [{connection_id, repo_id}], scopes?: ["findings:read", "verify"], expires_in_days?: 1..90 (default 30)}` → 201 `{token: "hgr_…" (shown once), info: AgentTokenInfo}`; 409 when agent access is disabled; 422 unknown scope/connection/repo or bad expiry |
-| `DELETE /access/agent-tokens/{token_id}` | → `{info}` with `revoked_at`; idempotent; 404 unknown id |
+| `GET /access/agent-tokens` | `{agent_access_enabled, agent_auth, max_expiry_days, scopes_available, tokens: [AgentTokenInfo]}` — never the secret or digest; `AgentTokenInfo.suspended_reason` is `agent_access_off` or `platform_managed` for a suspended token |
+| `POST /access/agent-tokens` | body `{name, connection_ids[≥1], repos?: [{connection_id, repo_id}], scopes?: ["findings:read", "verify"], expires_in_days?: 1..90 (default 30)}` → 201 `{token: "hgr_…" (shown once), info: AgentTokenInfo}`; 409 `{detail: {code: "agent_tokens_platform_managed", message}}` when `HANGAR_AGENT_AUTH=platform` (checked first); 409 when agent access is disabled; 422 unknown scope/connection/repo or bad expiry |
+| `DELETE /access/agent-tokens/{token_id}` | → `{info}` with `revoked_at`; idempotent; 404 unknown id; works in platform mode too |
+| `GET /access/agent-access` | `AgentAccessSetting`: the switch, `agent_auth`, `service_token_configured`, `service_token_verify`, `service_token_scope` (`{source, all_connections, connection_ids, verify, environment_verify, updated_at, updated_by}`, null when no service token is configured) |
+| `PUT /access/agent-access/service-token` | body `{all_connections, connection_ids[≤50], verify}` → `AgentAccessSetting`; audited; 409 when no service token is configured; 422 unknown connection, or connections named with `all_connections: true` |
 
 ## Agent endpoints (agent token required on every call)
 
@@ -33,7 +35,7 @@ Every agent-facing error body is `{"detail": {"code", "message", "action",
 
 | HTTP | code | When |
 |---|---|---|
-| 401 | `invalid_token` | missing, malformed, unknown, wrong secret, expired, revoked, issued under another access mode, issuer no longer admitted (one message for all) |
+| 401 | `invalid_token` | missing, malformed, unknown, wrong secret, expired, revoked, issued under another access mode, issuer no longer admitted (one message for all); under `HANGAR_AGENT_AUTH=platform`, any bearer other than the service token, issued or not (one message for all) |
 | 403 | `agent_access_disabled` | `HANGAR_AGENT_ACCESS` not `enabled` |
 | 403 | `untrusted_peer` | forward-auth and the peer is not the trusted proxy |
 | 403 | `identity_mismatch` | forward-auth identity header present but not the allowed operator |

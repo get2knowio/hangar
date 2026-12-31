@@ -308,6 +308,34 @@ inside the cooldown and a concurrent request.
   or the `X-Forwarded-For` client when that peer is in `HANGAR_FORWARDED_ALLOW_IPS` (startup
   gate G26); forward-auth's proxy trust MUST keep using the connection's peer. It has no expiry and is not revocable in Hangar; changing
   the variable and restarting replaces it.
+- **FR-004b** *(amendment: owner decision, platform-managed agent auth)*: `HANGAR_AGENT_AUTH`
+  MUST be `tokens` (default; Hangar issues agent tokens as in FR-003/FR-004) or `platform` (an
+  authenticating platform in front of Hangar owns agent identity and access); any other value,
+  or `platform` without `HANGAR_AGENT_SERVICE_TOKEN`, MUST refuse startup (gate G27). In
+  `platform` mode Hangar MUST NOT issue tokens (409 `agent_tokens_platform_managed`), MUST
+  still list and revoke tokens issued earlier (shown as suspended, `suspended_reason:
+  platform_managed`), and the agent paths MUST accept only the service token: every other
+  bearer, an issued token included whether valid or not, MUST be refused before any token
+  lookup with the same 401 `invalid_token` body as an unknown token. The agent-access switch
+  (FR-001) applies unchanged. Consequence: a client reaching `/mcp` directly needs the
+  platform's secret, so in practice all agent access goes through the platform.
+- **FR-004c** *(amendment: owner decision, service-token scoping)*: An admitted operator MAY
+  scope the service token (`PUT /access/agent-access/service-token`): every connection (the
+  default; including ones added later) or a chosen list of connection ids, and whether it may
+  verify (`HANGAR_AGENT_SERVICE_TOKEN_VERIFY` is the default until a scope is stored, and final
+  with `HANGAR_AGENT_SERVICE_TOKEN_VERIFY_LOCKED=true`, when a different verify MUST be refused
+  with 409 `service_token_verify_locked`); never `fix:pr`. The service token's request budget
+  (`HANGAR_AGENT_PLATFORM_RATE_LIMIT`, default 600/min) and verification budget
+  (`HANGAR_AGENT_SERVICE_TOKEN_VERIFY_BUDGET`, default 10 per 10 min) MUST be its own, bounded
+  settings; behind a platform they are shared by all its users, so per-user throttling is the
+  platform's. The service token MUST be compared as SHA-256 digests in constant time. The scope MUST be stored as one install setting, resolved from a single read on
+  every agent request, applied through the principal's connection list (the same narrowing as
+  an issued token's `connection_ids`, so every agent route and MCP tool honours it), audited,
+  and a no-op when unchanged. Removing a connection MUST drop its id, in the same transaction and audited, from the stored
+  scope and from every unrevoked issued token, and a new connection MUST NOT be given an id a
+  stored scope or any agent token still lists, so a listed id never comes to mean a different
+  connection; an id that names no connection MUST match nothing; a
+  stored value Hangar cannot read MUST reach no connection and refuse verify (fail closed).
 - **FR-005**: Revocation and expiry MUST take effect on the next request.
 - **FR-006**: Hangar MUST enforce scope on every agent call: missing scope → 403
   `missing_scope`; repo outside inventory → 404 `repo_not_found`.
