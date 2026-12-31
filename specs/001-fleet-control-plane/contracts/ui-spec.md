@@ -4,6 +4,12 @@
 
 ## Design tokens (lift verbatim from the prototype `:root`)
 
+> **Amended (brand identity, after 0.5.4).** The colour values below are the prototype's and are
+> kept as history. The shipped tokens are re-skinned onto the Hangar brand palette — same token
+> names and roles, status colour still the only semantic colour — and their current values,
+> contrast measurements and mapping live in [`docs/brand/README.md`](../../../docs/brand/README.md)
+> and `frontend/src/styles/tokens.css`.
+
 Mirror these into the Tailwind theme as CSS variables; theme toggle swaps the whole set (light default / dark).
 
 | Token | Light | Dark |

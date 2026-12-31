@@ -80,6 +80,9 @@ export function Sidebar() {
               cursor: "pointer",
               marginBottom: 2,
               background: act ? "var(--hover)" : "transparent",
+              // Decorative brass rule on the active item. The state itself is carried by
+              // aria-current, the bold label and the background, so the rule needs no contrast.
+              boxShadow: act ? "inset 2px 0 0 var(--brand-brass)" : undefined,
             }}
           >
             <span aria-hidden="true" style={{ width: 15, fontSize: 13, textAlign: "center", color: act ? "var(--fg)" : "var(--muted)" }}>
