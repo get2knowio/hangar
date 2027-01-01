@@ -12,6 +12,16 @@ is the human-readable summary going forward.
 
 _Changes landing on `main` that have not yet been released._
 
+## [0.5.5] - 2027-01-01
+
+> **Upgrading from 0.5.4 adds no migration.** An install with `HANGAR_AGENT_AUTH=platform` must set
+> `HANGAR_AGENT_PLATFORM_PEERS` before upgrading, or Hangar refuses to start (G28), and its platform
+> must address Hangar by the container's own IP unless `HANGAR_AGENT_PLATFORM_HOST_CHECK=off`.
+> `tokens` mode, the default, needs nothing.
+>
+> **Versioning note.** This release changes what platform-mode installs must configure, which
+> Semantic Versioning would call a minor release (0.6.0). It is numbered 0.5.5 at the owner's request.
+
 ### Changed — in platform mode, the agent paths answer only the platform
 
 - **Breaking for `HANGAR_AGENT_AUTH=platform` installs: set `HANGAR_AGENT_PLATFORM_PEERS`**
@@ -987,6 +997,7 @@ every problem at startup and exits; fix the listed variables and restart.
 
 ## Released
 
+- **0.5.5** – 2027-01-01 – in platform mode the agent paths answer only the platform (`HANGAR_AGENT_PLATFORM_PEERS`, with `local`; forwarding headers refused; Host must be the container's own address); outsiders get what an unknown path gets; Hangar's MCP URL is no longer shown in platform mode; the Hangar wordmark, monogram and palette
 - **0.5.4** – 2026-12-31 – platform-managed agent auth (`HANGAR_AGENT_AUTH=platform`: no token issuance, only the service token); scope the service token to chosen connections and verify, with its own budgets and a verify lock; removed connections are dropped from every agent scope and their ids never reused; the agent-access switch shows a pending state while its confirmation is open
 - **0.5.3** – 2026-12-27 – switch agent access (MCP) on and off from Hangar (with an operator lock); a read-only service token for an MCP front end (`HANGAR_AGENT_SERVICE_TOKEN`), with verify opt-in and bounded; failed agent sign-ins throttled per real client (`HANGAR_FORWARDED_ALLOW_IPS`); the connection menu closes on an outside click or Escape
 - **0.5.2** – 2026-12-26 – use an existing Hangar GitHub App (and its security hardening); the App name is checked before one is created; connection dots show health and say read-only in words; the accept preview states why a repository's score does not change, with a refresh offer
