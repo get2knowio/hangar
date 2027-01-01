@@ -2593,7 +2593,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Whether the opt-in agent channel (MCP at /mcp, and /api/v1/agent/) is on right now, and where that comes from: a switch made in Hangar (with when and by whom), or HANGAR_AGENT_ACCESS when nothing has been switched in Hangar or the host operator locked it (HANGAR_AGENT_ACCESS_LOCKED). A stored choice that is not a boolean is reported as source invalid and the channel is off (fail closed; the variable is not consulted). service_token_configured says whether HANGAR_AGENT_SERVICE_TOKEN is set (never its value); service_token_verify whether that token may also request verifications; service_token_scope what it may reach (see PUT /access/agent-access/service-token). agent_auth is HANGAR_AGENT_AUTH: under platform an authenticating platform in front of Hangar owns agent access, only the service token is accepted and no agent token is issued or honoured. */
+        /** Whether the opt-in agent channel (MCP at /mcp, and /api/v1/agent/) is on right now, and where that comes from: a switch made in Hangar (with when and by whom), or HANGAR_AGENT_ACCESS when nothing has been switched in Hangar or the host operator locked it (HANGAR_AGENT_ACCESS_LOCKED). A stored choice that is not a boolean is reported as source invalid and the channel is off (fail closed; the variable is not consulted). service_token_configured says whether HANGAR_AGENT_SERVICE_TOKEN is set (never its value); service_token_verify whether that token may also request verifications; service_token_scope what it may reach (see PUT /access/agent-access/service-token). agent_auth is HANGAR_AGENT_AUTH: under platform an authenticating platform in front of Hangar owns agent access, only the service token is accepted and no agent token is issued or honoured. platform_peers_configured says whether HANGAR_AGENT_PLATFORM_PEERS is set (never the addresses): in platform mode the agent paths answer only those direct peers, and anyone else gets exactly what an unknown path gets. */
         get: {
             parameters: {
                 query?: never;
@@ -4056,6 +4056,8 @@ export interface components {
             agent_auth: components["schemas"]["AgentAuthMode"];
             /** @description what the service token may reach (null when it is not configured) */
             service_token_scope: components["schemas"]["ServiceTokenScope"] | null;
+            /** @description HANGAR_AGENT_PLATFORM_PEERS names at least one network: in platform mode /mcp and /api/v1/agent/ answer only those direct peers (anyone else gets what an unknown path gets); the addresses are never shown */
+            platform_peers_configured: boolean;
         };
         /**
          * @description Where the agent channel's on/off state comes from right now.

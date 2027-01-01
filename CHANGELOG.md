@@ -12,6 +12,52 @@ is the human-readable summary going forward.
 
 _Changes landing on `main` that have not yet been released._
 
+### Changed — in platform mode, the agent paths answer only the platform
+
+- **Breaking for `HANGAR_AGENT_AUTH=platform` installs: set `HANGAR_AGENT_PLATFORM_PEERS`**
+  (the platform's own IP addresses or CIDR networks, comma-separated, or `local` for the
+  networks this container is attached to) before upgrading — Hangar refuses to start in
+  platform mode without it (new startup gate G28). And check the Host your platform sends: by
+  default (`HANGAR_AGENT_PLATFORM_HOST_CHECK=self`) it must be the container's own IP address;
+  set `off` if the platform sends a hostname. `tokens` mode, the default, is unchanged and
+  needs nothing.
+- **Outsiders get exactly what an unknown path gets.** In platform mode a request to `/mcp` or
+  `/api/v1/agent/` (or `/mcp/`) that is not the platform's is routed to a path no route serves,
+  of the same shape, so it gets the same status, body and headers as `/api/v1/<unknown>` or
+  `/<unknown>` on that install — forward-auth's 403, OIDC's 401, the SPA's `index.html`/405, or
+  the router's 404 — even with the valid service token. It is refused before any token is
+  compared, before the agent-access switch is read and before the failed-authentication throttle
+  counts it, so outsiders can no longer learn that the paths exist or spend the platform's
+  budget. "Not the platform's" is any of:
+  - a direct peer (the connection itself, never `X-Forwarded-For`) outside
+    `HANGAR_AGENT_PLATFORM_PEERS`. `local` is resolved once at startup (Linux: each interface
+    address's own prefix over rtnetlink, never a route, so a wider device route cannot widen
+    it) and logged at info; it includes every container on those networks, a reverse proxy
+    too, but **not their gateways** — on a Docker bridge the gateway is the host, and a
+    published port's `docker-proxy` connects from it on behalf of any host process. A
+    forwarder that connects from another address still admits host-local clients through a
+    published port (documented);
+  - a proxy-forwarding header (`X-Forwarded-For`/`-Host`/`-Proto`/`-Port`/`-Prefix`/`-Server`,
+    `Forwarded`, `X-Real-IP`, `Via`, `CF-Connecting-IP`, `True-Client-IP`, `X-Client-IP`,
+    `X-Cluster-Client-IP`, `Fastly-Client-IP`; best effort), unless
+    `HANGAR_AGENT_PLATFORM_ALLOW_FORWARDED=true` — never from a peer that is also in
+    `HANGAR_FORWARDED_ALLOW_IPS` or `HANGAR_TRUSTED_PROXY_CIDR`;
+  - a Host header that is not one of the container's own IP addresses (new
+    `HANGAR_AGENT_PLATFORM_HOST_CHECK`, default `self`). Host is client-written, so this is
+    defence in depth against honest relays (a proxy passing the public hostname), not against
+    a client choosing its own Host. A refusal here is logged at info, at most once a minute,
+    with the peer and the refused Host, so a platform addressing Hangar by name is
+    diagnosable; outsider refusals stay at debug.
+- **G28** refuses, in any mode, `*`, a malformed entry, and anything covering every address —
+  including pieces that collapse to it (`0.0.0.0/1,128.0.0.0/1`) and an IPv6 network holding
+  all of `::ffff:0:0/96`; IPv4-mapped entries are read as IPv4. It also refuses a `local` that
+  cannot be read or names nothing, a Host-check value other than `self`/`off`, and (platform
+  mode) a Host check when the container's own addresses cannot be read.
+- **Providers → Agent access no longer shows Hangar's MCP URL in platform mode.** It says instead
+  that the agent paths are reachable only from the platform's network and that agents connect
+  through the platform. `GET /api/v1/access/agent-access` adds `platform_peers_configured` (never
+  the addresses). The `agent-auth-platform` posture warning describes the new rules.
+
 ### Added — brand identity
 
 - **A wordmark, a monogram and a palette** under [`docs/brand/`](docs/brand/README.md) —

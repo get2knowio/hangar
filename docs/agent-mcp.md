@@ -26,7 +26,8 @@ The real-repository acceptance demo is tracked in
 
 The channel is off unless you turn it on. Turn it on (or off) from inside Hangar, on
 **Providers → Agent access**: the **Agent access (MCP)** switch asks you to confirm, shows the
-endpoint URL agents connect to, and takes effect on the next agent request, with no restart.
+endpoint URL agents connect to (in platform mode, instead, that the agent paths answer only the
+platform's network), and takes effect on the next agent request, with no restart.
 Each change is recorded in the audit log (Providers → audit) with who made it and when, and the
 screen shows where the current state comes from.
 
@@ -183,7 +184,10 @@ every request is authenticated on its own, there is no `Mcp-Session-Id`, and `GE
 Check the connection: the client should list Hangar's tools. If it reports an HTTP error
 instead, the response body names the reason — `invalid_token` (401), `agent_access_disabled`,
 `untrusted_peer` (403: not through the trusted proxy, or sent from a browser) or
-`rate_limited` (429).
+`rate_limited` (429). With `HANGAR_AGENT_AUTH=platform`, an answer without an agent error
+code (a 404, or whatever an unknown path gets on your install) means the request did not come
+directly from `HANGAR_AGENT_PLATFORM_PEERS`, carried a forwarding header, or named a Host that
+is not the container's own address (see [Behind an authenticating platform](#behind-an-authenticating-platform-hangar_agent_authplatform)).
 
 A private CA: point your client's TLS trust at it (for Node-based clients such as Claude Code,
 `NODE_EXTRA_CA_CERTS`).
@@ -338,7 +342,15 @@ competing identity system. Set:
 ```bash
 HANGAR_AGENT_AUTH=platform
 HANGAR_AGENT_SERVICE_TOKEN="$(openssl rand -hex 32)"   # the platform sends this one secret
+HANGAR_AGENT_PLATFORM_PEERS=10.20.0.0/24               # the platform's address(es)/network(s), or: local
+# HANGAR_AGENT_PLATFORM_HOST_CHECK=self                 # the default: Host must be this container's own IP
 ```
+
+A platform that joins the app's own Docker network and sends `Host: <container ip>:<port>`
+without forwarding headers — such as an MCP gateway attached after consent, at an address that
+is not fixed — needs only `HANGAR_AGENT_PLATFORM_PEERS=local` and the default Host check. A
+public ingress on the same network (Traefik, for example) is inside `local` too, but it sends
+the public hostname and adds `X-Forwarded-For`, so each of rules 2 and 3 refuses it.
 
 In platform mode:
 
@@ -352,8 +364,87 @@ In platform mode:
 - **Tokens issued earlier are suspended, not deleted.** The list shows them as suspended
   (`suspended_reason: platform_managed`) with **Revoke**, so they can be cleaned up. Setting
   `HANGAR_AGENT_AUTH=tokens` again brings back the ones that are still unrevoked and unexpired.
-- **Startup refuses** platform mode without `HANGAR_AGENT_SERVICE_TOKEN`, and any value of
-  `HANGAR_AGENT_AUTH` other than `tokens` or `platform` (gate G27).
+- **The agent paths answer only the platform.** A request to `/mcp` or `/api/v1/agent/` (or
+  `/mcp/`, which Hangar would otherwise redirect to `/mcp`) that is not the platform's is
+  handled **exactly as a request for a path Hangar does not have**: Hangar routes it to a path
+  no route serves, of the same shape (`/api/v1/<unknown>` for the agent API, `/<unknown>` for
+  `/mcp`), and answers whatever that gets on this install — forward-auth's 403 from a peer that
+  is not the proxy, OIDC's 401 without a session, the UI's `index.html` (GET) or 405 (POST)
+  when the SPA is served, otherwise `404 {"detail":"Not Found"}`. Same status, body and
+  headers, byte for byte. That happens before anything on the agent branch: no token is
+  compared, the agent-access switch is not read, nothing counts toward the failed-authentication
+  throttle. It is logged as an unknown path would be, plus one `debug` line naming the reason.
+  An outsider cannot tell the paths exist, whether the channel is on, or whether a bearer was
+  right — and cannot spend the platform's budgets. Everything else in Hangar (the UI,
+  `/api/v1/access/…`, webhooks) is unchanged. "Not the platform's" is any of the three rules
+  below.
+- **1. The direct peer must be in `HANGAR_AGENT_PLATFORM_PEERS`** — the address of the TCP
+  connection Hangar accepted, never `X-Forwarded-For`. The value is a comma-separated list of
+  IP addresses and CIDR networks (host bits clear), and/or the word **`local`**: the networks
+  of this container's own non-loopback interfaces (IPv6 link-local left out), **minus the
+  gateways this container routes through**, read once at startup and logged at `info`
+  (`agent.platform_network`: the CIDRs and the excluded gateways). Each network is the one
+  an interface address is configured with (its own prefix), never a route, so a wider device
+  route — a VPN's `AllowedIPs`, a CNI plugin's, `10.0.0.0/8 dev eth1` — does not widen
+  `local`. `local` suits a platform that joins the app's own network but whose address is not
+  fixed. **`local` includes every other container on those networks** — a reverse proxy
+  attached to the same network among them; rules 2 and 3 are what keep an honest relaying
+  proxy out. The gateway is left out because on a Docker bridge it is the host: a published
+  port (the shipped Compose file publishes `127.0.0.1:8000:8000`) is forwarded by
+  `docker-proxy` from the gateway's address, so every process on the host would otherwise
+  arrive as a `local` peer and write its own Host. **Only the gateways in this container's
+  routing table are known:** if your runtime's port forwarder connects from another address
+  on an attached network (a second network's gateway, a forwarder of its own), `local` plus a
+  published port still admits host-local clients. Then don't publish the port, or name the
+  platform's network or address explicitly instead of `local`. An IPv4-mapped entry
+  (`::ffff:10.20.0.7`) is read as the IPv4 address it maps.
+- **2. No proxy-forwarding headers.** A request carrying any of `X-Forwarded-For`,
+  `X-Forwarded-Host`, `X-Forwarded-Proto`, `X-Forwarded-Port`, `X-Forwarded-Prefix`,
+  `X-Forwarded-Server`, `Forwarded`, `X-Real-IP`, `Via`, `CF-Connecting-IP`, `True-Client-IP`,
+  `X-Client-IP`, `X-Cluster-Client-IP` or `Fastly-Client-IP` is refused, even from a platform
+  peer: the reverse proxy that serves Hangar's UI to the public often sits on the same network
+  as the platform, and most proxies announce a relay with one of these. **Best effort:** a
+  proxy can be configured to add none, which is what rule 3 is for. If your platform adds such
+  headers itself, set `HANGAR_AGENT_PLATFORM_ALLOW_FORWARDED=true`. Even then they are refused
+  from a peer that is also in `HANGAR_FORWARDED_ALLOW_IPS` or `HANGAR_TRUSTED_PROXY_CIDR` — the
+  settings that tell Hangar which machine is the reverse proxy
+  (`HANGAR_FORWARDED_ALLOW_IPS=*` therefore refuses them from everyone).
+- **3. The Host header must be one of this container's own IP addresses**
+  (`HANGAR_AGENT_PLATFORM_HOST_CHECK=self`, the default): an IP literal, optionally with a
+  port (`172.18.0.5:8000`, `[fd00::5]:8000`), equal to an address of the container's own
+  non-loopback interfaces. A platform that addresses the container directly sends exactly
+  that. **Host is written by the client**, though: a reverse proxy relaying a request usually
+  passes on the client's own Host (Traefik, Caddy, and nginx with
+  `proxy_set_header Host $host` all do), and the only thing constraining it is the proxy's own
+  host-based routing — behind a catch-all or default virtual host the client chooses it, an IP
+  literal included. So this rule is defence in depth against honest relays, not a barrier
+  against a client that can reach the container directly; rule 1 is that barrier. Because a
+  request refused here already passed rule 1, it is most likely the platform addressing
+  Hangar by name, so the refusal is logged at `info` (`agent.platform_host_refused`, at most
+  once a minute, with the peer and the refused Host, sanitized and truncated, and a pointer
+  to this setting); every other refusal stays at `debug`. Set
+  `HANGAR_AGENT_PLATFORM_HOST_CHECK=off` if your platform sends a hostname.
+- **Startup refuses** platform mode without `HANGAR_AGENT_SERVICE_TOKEN` or without
+  `HANGAR_AGENT_PLATFORM_PEERS`, and any value of `HANGAR_AGENT_AUTH` other than `tokens` or
+  `platform` (gates G27, G28). In either mode G28 also refuses, in `HANGAR_AGENT_PLATFORM_PEERS`,
+  `*`, anything malformed, and anything that covers every address — `0.0.0.0/0`, `::/0`, pieces
+  that add up to them (`0.0.0.0/1,128.0.0.0/1`), or an IPv6 network holding all of
+  `::ffff:0:0/96` (every IPv4 address, as a dual-stack socket reports it); a `local` that
+  cannot be resolved (no rtnetlink or `/proc`, i.e. not Linux, or a routing table it cannot
+  parse) or resolves to no network; and a
+  `HANGAR_AGENT_PLATFORM_HOST_CHECK` other than `self` or `off`. In platform mode the Host
+  check also needs the container's own addresses to be readable. In `tokens` mode none of
+  these settings has any effect.
+- **uvicorn's own proxy-header handling must be off.** The launcher (`python -m hangar`, the
+  image's command) sets `proxy_headers=False`; with it on, uvicorn would replace the
+  connection's address with `X-Forwarded-For` before Hangar sees it, and rule 1 would read a
+  client-written value. If you start `hangar.main:app` with your own uvicorn command, pass
+  `--no-proxy-headers`.
+- **Behind forward-auth** the platform's requests must still pass the proxy trust, exactly as
+  before: send `X-Hangar-Proxy-Secret` (`HANGAR_TRUSTED_PROXY_SECRET`) from the platform —
+  the simplest — or have its address in `HANGAR_TRUSTED_PROXY_CIDR` (then it may not also send
+  forwarding headers, see above). Do not route `/mcp` or `/api/v1/agent/` through the public
+  reverse proxy at all: the platform connects to Hangar directly.
 - The agent-access switch and the [service token's scope](#scope-the-service-token) still
   apply: the switch turns the channel off for the platform too, and the scope bounds what the
   platform can reach through Hangar. Per-user decisions (who may call which tool) are the
@@ -369,20 +460,16 @@ token, so Hangar cannot tell users apart and its budgets bound the platform as a
 | Per-repository verification cooldown for the service token | 60 s, shared by all its callers | — |
 
 Both settings apply to the service token in either mode. Limit each user in the platform; set
-these to what the platform as a whole may spend. **Give the platform an address of its own.**
-The failed-authentication bound (30 refused bearers per minute per client address, then 429 for
-that address) counts by the address Hangar sees. If the platform shares that address with
-other clients — every client behind the same reverse proxy, unless `HANGAR_FORWARDED_ALLOW_IPS`
-lists the proxy so Hangar reads the real client from `X-Forwarded-For` — then bad bearers from
-any of those clients use up the budget and Hangar answers the platform's service token 429 too.
-Set `HANGAR_FORWARDED_ALLOW_IPS` so the platform's requests arrive with an address no one else
-uses (see [Client address behind a proxy](#service-token-for-an-mcp-front-end)).
+these to what the platform as a whole may spend. The failed-authentication bound (30 refused
+bearers per minute per client address, then 429 for that address) can no longer be spent by
+anyone else: a request from outside `HANGAR_AGENT_PLATFORM_PEERS`, relayed with forwarding
+headers or naming another Host, is refused before it counts, so only the platform's own bad bearers do.
 
-**Consequence:** a client that reaches `/mcp` directly needs the platform's secret, so in
-practice all agent access goes through the platform. Keep the service token where only the
-platform can read it, and (behind forward-auth) route `/mcp` exactly as described
-[above](#enable-it). The access posture carries an `agent-auth-platform` warning in this
-mode, whether agent access is on or off.
+**Consequence:** Hangar's own `/mcp` URL is not an endpoint anyone else can use — the Agent
+access screen does not show it in this mode and says instead that the agent paths are
+reachable only from the platform's network. All agent access goes through the platform. Keep
+the service token where only the platform can read it. The access posture carries an
+`agent-auth-platform` warning in this mode, whether agent access is on or off.
 
 ## How verification stays honest
 

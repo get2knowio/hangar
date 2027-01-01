@@ -10,8 +10,10 @@
    it (HANGAR_AGENT_FIX_PR=true), for one connection and an explicit repository list, and with
    a shorter maximum expiry — the server enforces the same rules.
    HANGAR_AGENT_AUTH=platform: an authenticating platform in front of Hangar owns agent identity
-   and access, so this screen shows only the switch, the endpoint, the service token's scope and
-   any tokens issued earlier (suspended, to revoke); Hangar issues none. The service token's
+   and access, so this screen shows only the switch, where the agent paths answer from, the
+   service token's scope and any tokens issued earlier (suspended, to revoke); Hangar issues
+   none. It never shows Hangar's own MCP URL in that mode: the agent paths answer only the
+   platform's network (HANGAR_AGENT_PLATFORM_PEERS) and agents connect through the platform. The service token's
    scope (connections, verify) is offered in both modes whenever a service token is configured. */
 
 import { useState } from "react";
@@ -267,10 +269,21 @@ function AgentAccessSwitch({
           </button>
         )}
       </div>
-      <p style={{ margin: "6px 0 0", color: "var(--fg-2)" }} data-testid="agent-access-endpoint">
-        MCP endpoint: <code className="mono">{endpoint}</code>
-        {s.enabled ? "" : " (refuses every request while agent access is off)"}
-      </p>
+      {platform ? (
+        /* No URL here: in platform mode /mcp and /api/v1/agent/ answer only the platform's own
+           network, so Hangar's address is not one an agent can use. */
+        <p style={{ margin: "6px 0 0", color: "var(--fg-2)" }} data-testid="agent-access-endpoint">
+          {s.platform_peers_configured
+            ? "Reachable only from the platform's network (HANGAR_AGENT_PLATFORM_PEERS) — agents connect through the platform."
+            : "Reachable from no network: HANGAR_AGENT_PLATFORM_PEERS is not set, so the agent paths answer no one."}
+          {s.enabled ? "" : " Agent access is off, so the platform is refused too."}
+        </p>
+      ) : (
+        <p style={{ margin: "6px 0 0", color: "var(--fg-2)" }} data-testid="agent-access-endpoint">
+          MCP endpoint: <code className="mono">{endpoint}</code>
+          {s.enabled ? "" : " (refuses every request while agent access is off)"}
+        </p>
+      )}
       {/* The host operator's service token (HANGAR_AGENT_SERVICE_TOKEN): status only — Hangar
           never returns, and this screen never shows, its value. It is set and rotated in the
           environment, not here. */}
@@ -305,8 +318,8 @@ function AgentAccessSwitch({
           {next && platform ? (
             <p style={{ margin: "0 0 8px" }}>
               Turning agent access on lets the authenticating platform in front of Hangar call{" "}
-              <code className="mono">{endpoint}</code> (and <code className="mono">/api/v1/agent/</code>) with
-              the service token, within the scope shown here: read findings, fix plans and verification
+              <code className="mono">/mcp</code> (and <code className="mono">/api/v1/agent/</code>) from its own
+              network with the service token, within the scope shown here: read findings, fix plans and verification
               results, and — if verify is allowed — ask for a bounded re-read of a repository. It cannot open
               pull requests or change anything. Hangar issues no agent tokens in this mode.
             </p>
@@ -324,7 +337,8 @@ function AgentAccessSwitch({
           ) : (
             <p style={{ margin: "0 0 8px" }}>
               Turning agent access off refuses every agent request at once, on{" "}
-              <code className="mono">{endpoint}</code> and <code className="mono">/api/v1/agent/</code>.
+              <code className="mono">{platform ? s.mcp_path : endpoint}</code> and{" "}
+              <code className="mono">/api/v1/agent/</code>.
               {platform
                 ? " The platform's service token is refused until agent access is turned back on."
                 : " Existing tokens are suspended, not deleted: they work again if agent access is turned back on. Revoke a token to end it for good."}
