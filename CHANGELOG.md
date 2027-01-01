@@ -30,16 +30,24 @@ _Changes landing on `main` that have not yet been released._
   counts it, so outsiders can no longer learn that the paths exist or spend the platform's
   budget. "Not the platform's" is any of:
   - a direct peer (the connection itself, never `X-Forwarded-For`) outside
-    `HANGAR_AGENT_PLATFORM_PEERS`. `local` is resolved once at startup from `/proc` (Linux)
-    and logged at info; it includes every container on those networks, a reverse proxy too;
+    `HANGAR_AGENT_PLATFORM_PEERS`. `local` is resolved once at startup (Linux: each interface
+    address's own prefix over rtnetlink, never a route, so a wider device route cannot widen
+    it) and logged at info; it includes every container on those networks, a reverse proxy
+    too, but **not their gateways** — on a Docker bridge the gateway is the host, and a
+    published port's `docker-proxy` connects from it on behalf of any host process. A
+    forwarder that connects from another address still admits host-local clients through a
+    published port (documented);
   - a proxy-forwarding header (`X-Forwarded-For`/`-Host`/`-Proto`/`-Port`/`-Prefix`/`-Server`,
     `Forwarded`, `X-Real-IP`, `Via`, `CF-Connecting-IP`, `True-Client-IP`, `X-Client-IP`,
     `X-Cluster-Client-IP`, `Fastly-Client-IP`; best effort), unless
     `HANGAR_AGENT_PLATFORM_ALLOW_FORWARDED=true` — never from a peer that is also in
     `HANGAR_FORWARDED_ALLOW_IPS` or `HANGAR_TRUSTED_PROXY_CIDR`;
   - a Host header that is not one of the container's own IP addresses (new
-    `HANGAR_AGENT_PLATFORM_HOST_CHECK`, default `self`): a reverse proxy relaying a public
-    request sends the public hostname, so this alone keeps it out.
+    `HANGAR_AGENT_PLATFORM_HOST_CHECK`, default `self`). Host is client-written, so this is
+    defence in depth against honest relays (a proxy passing the public hostname), not against
+    a client choosing its own Host. A refusal here is logged at info, at most once a minute,
+    with the peer and the refused Host, so a platform addressing Hangar by name is
+    diagnosable; outsider refusals stay at debug.
 - **G28** refuses, in any mode, `*`, a malformed entry, and anything covering every address —
   including pieces that collapse to it (`0.0.0.0/1,128.0.0.0/1`) and an IPv6 network holding
   all of `::ffff:0:0/96`; IPv4-mapped entries are read as IPv4. It also refuses a `local` that

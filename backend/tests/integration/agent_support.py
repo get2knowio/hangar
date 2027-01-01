@@ -16,6 +16,7 @@ from fastapi.testclient import TestClient
 
 from hangar import netif
 from hangar.auth.agent_tokens import limiter
+from hangar.auth.platform_peers import reset_host_refusal_log
 from hangar.config import Settings, set_settings
 from hangar.services.agent_fix_pr import preview_limiter
 
@@ -58,6 +59,7 @@ def agent_app(
     set_settings(Settings())
     limiter.reset()
     preview_limiter.reset()
+    reset_host_refusal_log()
     from hangar.main import create_app
 
     base_url = f"http://{host}"

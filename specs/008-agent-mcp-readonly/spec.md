@@ -339,7 +339,8 @@ inside the cooldown and a concurrent request.
 - **FR-004d** *(amendment: owner decision, the agent paths answer only the platform)*: In
   `platform` mode (FR-004b) `HANGAR_AGENT_PLATFORM_PEERS` (comma-separated IP addresses and CIDR
   networks and/or `local`, the networks of the container's own non-loopback interfaces resolved
-  at startup; no `*`, nothing covering every address) MUST be set, or startup MUST refuse
+  at startup — each from the interface address's own prefix, never from a route — minus the
+  gateways the container routes through; no `*`, nothing covering every address) MUST be set, or startup MUST refuse
   (gate G28; a malformed value, or a `local` that cannot be read or names nothing, refuses in
   any mode). A request to the agent paths (and to `/mcp/`, which the router would redirect to
   `/mcp`) that is not the platform's MUST be handled exactly as a request for a path Hangar does
@@ -347,7 +348,9 @@ inside the cooldown and a concurrent request.
   headers as `/api/v1/<unknown>` (agent API) or `/<unknown>` (`/mcp`) in that access mode, with
   or without the SPA mounted — before the forward-auth agent checks, the failed-authentication
   throttle, the agent-access read and any token comparison, and MUST NOT be logged other than
-  as such an unknown path is (plus at debug). "Not the platform's" is: a **direct peer** (the
+  as such an unknown path is (plus at debug; a Host-rule refusal, whose peer is already inside
+  the list, is also logged at info at most once a minute, naming the peer and the refused Host
+  sanitized and truncated, so a platform that addresses Hangar by name is diagnosable). "Not the platform's" is: a **direct peer** (the
   connection's address, never `X-Forwarded-For`) outside that list; a request carrying a
   proxy-forwarding header (`X-Forwarded-For`, `-Host`, `-Proto`, `-Port`, `-Prefix`, `-Server`,
   `Forwarded`, `X-Real-IP`, `Via`, `CF-Connecting-IP`, `True-Client-IP`, `X-Client-IP`,
@@ -357,7 +360,11 @@ inside the cooldown and a concurrent request.
   `HANGAR_AGENT_PLATFORM_HOST_CHECK=self` (the default), a Host header that is not an IP literal
   (optionally with a port) equal to one of the container's own addresses. `local` includes
   every container sharing those networks (a reverse proxy too); the forwarding-header and Host
-  rules are what keep a relaying proxy out. The check reads the direct peer only while
+  rules are what keep an honest relaying proxy out — Host is client-written, so the Host rule
+  is defence in depth, not a barrier against a client that reaches the container directly. A
+  gateway is excluded because a published port's forwarder connects from it for any host
+  process; a forwarder connecting from another attached address still admits host-local
+  clients, which the operator docs state. The check reads the direct peer only while
   uvicorn's `proxy_headers` is off (the launcher's setting). The agent-access setting MUST
   report only whether the list is configured (`platform_peers_configured`), never the
   addresses, and the Agent access screen MUST NOT show Hangar's MCP URL in this mode. `tokens`

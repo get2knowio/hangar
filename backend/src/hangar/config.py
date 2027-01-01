@@ -491,6 +491,35 @@ class Settings(BaseSettings):
             nets.extend(local.networks if local else ())
         return [] if covers_every_address(nets) else nets
 
+    def agent_platform_peer_admitted(self, peer: str | None) -> bool:
+        """Whether the direct ``peer`` is one ``HANGAR_AGENT_PLATFORM_PEERS`` names.
+
+        An explicitly listed address or network admits it as listed. ``local`` admits a peer
+        on one of the container's own networks **unless it is one of their gateways**
+        (:meth:`hangar.netif.LocalInterfaces.admits`): on a Docker bridge the gateway is the
+        host, and a published port's forwarder connects from it on behalf of any local
+        process. A list covering every address (refused by G28) admits nothing.
+        """
+        from hangar.auth.client_address import address_in, parse_address_list, split_local
+
+        if self.agent_platform_peers is None or not peer:
+            return False
+        if not self.agent_platform_peer_networks:
+            return False  # unusable, or covering every address
+        has_local, others = split_local(self.agent_platform_peers)
+        if others and address_in(peer, parse_address_list(",".join(others))):
+            return True
+        local = netif.local_interfaces() if has_local else None
+        if local is None:
+            return False
+        try:
+            ip = ipaddress.ip_address(peer)
+        except ValueError:
+            return False
+        if isinstance(ip, ipaddress.IPv6Address) and ip.ipv4_mapped is not None:
+            ip = ip.ipv4_mapped  # a dual-stack socket's IPv4 peer
+        return local.admits(ip)
+
     @property
     def agent_platform_peers_local(self) -> bool:
         """Whether ``HANGAR_AGENT_PLATFORM_PEERS`` names ``local``."""
@@ -763,7 +792,7 @@ def platform_peers_problems(settings: Settings) -> list[str]:
                 "HANGAR_AGENT_PLATFORM_HOST_CHECK=self (the default in platform mode) needs this "
                 "container's own IP addresses, and "
                 + (
-                    "its network interfaces could not be read (/proc/net/fib_trie; Linux only)."
+                    "its network interfaces could not be read (rtnetlink and /proc/net; Linux only)."
                     if local is None
                     else "it has no non-loopback address."
                 )
@@ -786,6 +815,9 @@ def platform_network_summary(settings: Settings) -> dict[str, list[str]] | None:
     summary: dict[str, list[str]] = {}
     if uses_local:
         summary["local_networks"] = [str(n) for n in (local.networks if local else ())]
+        summary["local_gateways_excluded"] = sorted(
+            str(g) for g in (local.gateways if local else ())
+        )
     if settings.agent_platform_host_check:
         summary["own_addresses"] = sorted(str(a) for a in (local.addresses if local else ()))
     return summary

@@ -381,11 +381,22 @@ In platform mode:
 - **1. The direct peer must be in `HANGAR_AGENT_PLATFORM_PEERS`** — the address of the TCP
   connection Hangar accepted, never `X-Forwarded-For`. The value is a comma-separated list of
   IP addresses and CIDR networks (host bits clear), and/or the word **`local`**: the networks
-  of this container's own non-loopback interfaces (IPv6 link-local left out), read once at
-  startup and logged at `info` (`agent.platform_network`, the CIDRs only). `local` suits a
-  platform that joins the app's own network but whose address is not fixed. **`local`
-  includes every other container on those networks** — a reverse proxy attached to the same
-  network among them; rules 2 and 3 are what keep a relaying proxy out. An IPv4-mapped entry
+  of this container's own non-loopback interfaces (IPv6 link-local left out), **minus the
+  gateways this container routes through**, read once at startup and logged at `info`
+  (`agent.platform_network`: the CIDRs and the excluded gateways). Each network is the one
+  an interface address is configured with (its own prefix), never a route, so a wider device
+  route — a VPN's `AllowedIPs`, a CNI plugin's, `10.0.0.0/8 dev eth1` — does not widen
+  `local`. `local` suits a platform that joins the app's own network but whose address is not
+  fixed. **`local` includes every other container on those networks** — a reverse proxy
+  attached to the same network among them; rules 2 and 3 are what keep an honest relaying
+  proxy out. The gateway is left out because on a Docker bridge it is the host: a published
+  port (the shipped Compose file publishes `127.0.0.1:8000:8000`) is forwarded by
+  `docker-proxy` from the gateway's address, so every process on the host would otherwise
+  arrive as a `local` peer and write its own Host. **Only the gateways in this container's
+  routing table are known:** if your runtime's port forwarder connects from another address
+  on an attached network (a second network's gateway, a forwarder of its own), `local` plus a
+  published port still admits host-local clients. Then don't publish the port, or name the
+  platform's network or address explicitly instead of `local`. An IPv4-mapped entry
   (`::ffff:10.20.0.7`) is read as the IPv4 address it maps.
 - **2. No proxy-forwarding headers.** A request carrying any of `X-Forwarded-For`,
   `X-Forwarded-Host`, `X-Forwarded-Proto`, `X-Forwarded-Port`, `X-Forwarded-Prefix`,
@@ -402,8 +413,16 @@ In platform mode:
   (`HANGAR_AGENT_PLATFORM_HOST_CHECK=self`, the default): an IP literal, optionally with a
   port (`172.18.0.5:8000`, `[fd00::5]:8000`), equal to an address of the container's own
   non-loopback interfaces. A platform that addresses the container directly sends exactly
-  that; a reverse proxy relaying a public request sends the public hostname, whatever headers
-  it adds or strips, so this rule alone keeps a proxy-relayed request out. Set
+  that. **Host is written by the client**, though: a reverse proxy relaying a request usually
+  passes on the client's own Host (Traefik, Caddy, and nginx with
+  `proxy_set_header Host $host` all do), and the only thing constraining it is the proxy's own
+  host-based routing — behind a catch-all or default virtual host the client chooses it, an IP
+  literal included. So this rule is defence in depth against honest relays, not a barrier
+  against a client that can reach the container directly; rule 1 is that barrier. Because a
+  request refused here already passed rule 1, it is most likely the platform addressing
+  Hangar by name, so the refusal is logged at `info` (`agent.platform_host_refused`, at most
+  once a minute, with the peer and the refused Host, sanitized and truncated, and a pointer
+  to this setting); every other refusal stays at `debug`. Set
   `HANGAR_AGENT_PLATFORM_HOST_CHECK=off` if your platform sends a hostname.
 - **Startup refuses** platform mode without `HANGAR_AGENT_SERVICE_TOKEN` or without
   `HANGAR_AGENT_PLATFORM_PEERS`, and any value of `HANGAR_AGENT_AUTH` other than `tokens` or
@@ -411,7 +430,8 @@ In platform mode:
   `*`, anything malformed, and anything that covers every address — `0.0.0.0/0`, `::/0`, pieces
   that add up to them (`0.0.0.0/1,128.0.0.0/1`), or an IPv6 network holding all of
   `::ffff:0:0/96` (every IPv4 address, as a dual-stack socket reports it); a `local` that
-  cannot be resolved (no `/proc`, i.e. not Linux) or resolves to no network; and a
+  cannot be resolved (no rtnetlink or `/proc`, i.e. not Linux, or a routing table it cannot
+  parse) or resolves to no network; and a
   `HANGAR_AGENT_PLATFORM_HOST_CHECK` other than `self` or `off`. In platform mode the Host
   check also needs the container's own addresses to be readable. In `tokens` mode none of
   these settings has any effect.

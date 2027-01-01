@@ -332,6 +332,67 @@ def test_an_outsider_is_logged_as_an_unknown_path_would_be(monkeypatch) -> None:
     assert all(kw["peer"] == OUTSIDER for _, _, kw in recorder.calls)
 
 
+class _Recorder:
+    def __init__(self) -> None:
+        self.calls: list[tuple[str, str, dict[str, Any]]] = []
+
+    def __getattr__(self, level: str) -> Any:
+        return lambda event, **kw: self.calls.append((level, event, kw))
+
+    def infos(self) -> list[dict[str, Any]]:
+        return [kw for level, _, kw in self.calls if level == "info"]
+
+
+def test_a_host_refusal_is_logged_at_info_at_most_once_a_minute(monkeypatch) -> None:
+    from hangar.auth import platform_peers
+
+    recorder = _Recorder()
+    monkeypatch.setattr(platform_peers, "log", recorder)
+    clock = [1000.0]
+    monkeypatch.setattr(platform_peers.time, "monotonic", lambda: clock[0])
+    with agent_app(monkeypatch, peer=PLATFORM_PEER, host="hangar-backend:8000", **PLATFORM) as c:
+        for _ in range(5):
+            assert _shape(c.get(WHOAMI, headers=SVC)) == _unknown(c, "GET")
+        [first] = recorder.infos()
+        assert first["peer"] == PLATFORM_PEER
+        assert first["host"] == "hangar-backend:8000"
+        assert "HANGAR_AGENT_PLATFORM_HOST_CHECK=off" in first["hint"]
+        assert SERVICE_TOKEN not in str(recorder.calls)
+        clock[0] += platform_peers.HOST_REFUSAL_LOG_INTERVAL - 1
+        c.get(WHOAMI, headers=SVC)
+        assert len(recorder.infos()) == 1
+        clock[0] += 1
+        c.get(WHOAMI, headers=SVC)
+        assert len(recorder.infos()) == 2
+    # Every refusal still has its debug line.
+    assert sum(1 for level, e, _ in recorder.calls if level == "debug") == 7
+
+
+def test_the_logged_host_is_sanitized_and_truncated(monkeypatch) -> None:
+    from hangar.auth import platform_peers
+
+    recorder = _Recorder()
+    monkeypatch.setattr(platform_peers, "log", recorder)
+    host = "evil\x1b[31m" + "a" * 200
+    with agent_app(monkeypatch, peer=PLATFORM_PEER, host="x.example", **PLATFORM) as c:
+        c.get(WHOAMI, headers={**SVC, "Host": host})
+    [logged] = recorder.infos()
+    assert "\x1b" not in logged["host"] and logged["host"].startswith("evil?[31m")
+    assert len(logged["host"]) == platform_peers._HOST_LOG_MAX + 1 and logged["host"][-1] == "…"
+
+
+def test_outsider_and_forwarded_refusals_are_not_logged_at_info(monkeypatch) -> None:
+    from hangar.auth import platform_peers
+
+    recorder = _Recorder()
+    monkeypatch.setattr(platform_peers, "log", recorder)
+    with agent_app(monkeypatch, peer=OUTSIDER, host="hangar.example.com", **PLATFORM) as c:
+        c.get(WHOAMI, headers=SVC)
+    with agent_app(monkeypatch, peer=PLATFORM_PEER, host="hangar.example.com", **PLATFORM) as c:
+        c.get(WHOAMI, headers={**SVC, "X-Forwarded-For": "198.51.100.4"})
+    assert recorder.infos() == [] and len(recorder.calls) == 2
+
+
 # ------------------------------------------------------ proxy-forwarding headers
 def test_the_forwarding_header_list_is_what_this_suite_checks() -> None:
     assert sorted(h.lower() for h in FORWARDING) == sorted(FORWARDING_HEADERS)
@@ -450,13 +511,17 @@ def test_tokens_mode_ignores_the_host(monkeypatch) -> None:
 TWO_NETWORKS = netif.LocalInterfaces(
     addresses=frozenset({ipaddress.ip_address(SELF_ADDRESS), ipaddress.ip_address("fd00:7::2")}),
     networks=(ipaddress.ip_network(PLATFORM_NET), ipaddress.ip_network("fd00:7::/64")),
+    gateways=frozenset({ipaddress.ip_address("10.20.0.1"), ipaddress.ip_address("fd00:7::1")}),
 )
+# The bridge gateway: on Docker it is the host, and docker-proxy forwards a published port
+# from it on behalf of any process there, each writing its own Host.
+GATEWAY = "10.20.0.1"
 
 
 @pytest.mark.parametrize("value", ["local", "LOCAL", " local ", "local,192.168.5.0/24"])
 def test_local_is_the_containers_own_networks(monkeypatch, value: str) -> None:
     env = {**PLATFORM, "HANGAR_AGENT_PLATFORM_PEERS": value}
-    for peer in ("10.20.0.7", "10.20.0.254", "fd00:7::99"):
+    for peer in ("10.20.0.7", "10.20.0.254", "fd00:7::99", "::ffff:10.20.0.7"):
         with agent_app(monkeypatch, peer=peer, interfaces=TWO_NETWORKS, **env) as c:
             assert c.get(WHOAMI, headers=SVC).status_code == 200, peer
     for peer in ("10.20.1.7", "fd00:8::1", "127.0.0.1", OUTSIDER):
@@ -465,6 +530,24 @@ def test_local_is_the_containers_own_networks(monkeypatch, value: str) -> None:
     with agent_app(monkeypatch, peer="192.168.5.9", interfaces=TWO_NETWORKS, **env) as c:
         expected = 200 if "192.168.5.0/24" in value else 404
         assert c.get(WHOAMI, headers=SVC).status_code == expected
+
+
+@pytest.mark.parametrize("peer", [GATEWAY, "fd00:7::1", f"::ffff:{GATEWAY}"])
+def test_local_leaves_out_the_networks_gateways(monkeypatch, peer: str) -> None:
+    # A host-local client through the published port arrives from the gateway with a Host it
+    # wrote itself — the container's own address passes rule 3, so only rule 1 can stop it.
+    env = {**PLATFORM, "HANGAR_AGENT_PLATFORM_PEERS": "local"}
+    with agent_app(monkeypatch, peer=peer, interfaces=TWO_NETWORKS, **env) as c:
+        _assert_all_unknown(c, SVC, label=peer)
+        assert _shape(c.get(WHOAMI, headers=SVC)) == _unknown(c, "GET")
+
+
+def test_an_explicitly_listed_gateway_is_still_admitted(monkeypatch) -> None:
+    # The exclusion is what 'local' means; an operator who names the network gets the network.
+    for value in (PLATFORM_NET, f"local,{GATEWAY}/32"):
+        env = {**PLATFORM, "HANGAR_AGENT_PLATFORM_PEERS": value}
+        with agent_app(monkeypatch, peer=GATEWAY, interfaces=TWO_NETWORKS, **env) as c:
+            assert c.get(WHOAMI, headers=SVC).status_code == 200, value
 
 
 def test_local_keeps_a_relaying_proxy_on_the_same_network_out(monkeypatch) -> None:
@@ -498,6 +581,7 @@ def test_local_and_the_host_check_are_logged_at_startup(monkeypatch) -> None:
             "agent.platform_network",
             {
                 "local_networks": ["10.20.0.0/24", "fd00:7::/64"],
+                "local_gateways_excluded": ["10.20.0.1", "fd00:7::1"],
                 "own_addresses": ["10.20.0.2", "fd00:7::2"],
             },
         )

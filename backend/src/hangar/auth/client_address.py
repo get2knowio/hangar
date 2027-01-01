@@ -197,7 +197,7 @@ def platform_peers_problem(
         if local_networks is None:
             return (
                 "HANGAR_AGENT_PLATFORM_PEERS names 'local', but this container's network "
-                "interfaces could not be read (/proc/net/fib_trie; Linux only). Name the "
+                "interfaces could not be read (rtnetlink and /proc/net; Linux only). Name the "
                 "platform's network explicitly instead (e.g. 10.20.0.0/24)."
             )
         if not local_networks:
