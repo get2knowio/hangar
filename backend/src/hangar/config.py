@@ -21,6 +21,7 @@ from urllib.parse import quote
 from pydantic import Field, ValidationInfo, field_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
+from hangar import netif
 from hangar.agent_contract import AgentAuthMode
 from hangar.netif import is_internal, wildcard_bind_addresses
 
@@ -217,9 +218,10 @@ class Settings(BaseSettings):
     # message naming the variable; until then it is treated as ``platform`` (the narrower).
     agent_auth_select: str | None = Field(default=None, alias="HANGAR_AGENT_AUTH")
     # Platform mode only: the direct peers (comma-separated IP addresses / CIDR networks; no
-    # "*") that /mcp and /api/v1/agent/ answer at all. Every other peer gets the router's plain
-    # 404, before any token, switch or throttle is consulted (auth/platform_peers.py). REQUIRED
-    # in platform mode, format checked in any mode (G28). Ignored in tokens mode.
+    # "*"; "local" = the networks of the container's own non-loopback interfaces) that /mcp and
+    # /api/v1/agent/ answer at all. Every other peer gets exactly what a path Hangar does not
+    # have gets, before any token, switch or throttle is consulted (auth/platform_peers.py).
+    # REQUIRED in platform mode, format checked in any mode (G28). Ignored in tokens mode.
     agent_platform_peers: str | None = Field(
         default=None,
         description="platform mode: the only direct peers /mcp and /api/v1/agent/ answer",
@@ -231,7 +233,15 @@ class Settings(BaseSettings):
     # reverse proxy relaying public traffic).
     agent_platform_allow_forwarded: bool = Field(
         default=False,
-        description="platform mode: let platform peers send X-Forwarded-*/Forwarded/X-Real-IP",
+        description="platform mode: let platform peers send proxy-forwarding headers",
+    )
+    # Platform mode only: ``self`` (the default) — an agent-path request's Host header must be
+    # an IP literal (optionally with a port) equal to one of the container's own addresses, as
+    # a platform addressing the container directly sends; a reverse proxy relaying public
+    # traffic sends the public hostname instead. ``off`` skips the check. Read as a raw string
+    # and judged by G28; until then an unrecognised value is treated as ``self`` (the narrower).
+    agent_platform_host_check_select: str | None = Field(
+        default=None, alias="HANGAR_AGENT_PLATFORM_HOST_CHECK"
     )
 
     # --- webhooks (FR-033) ---
@@ -359,6 +369,15 @@ class Settings(BaseSettings):
         # other value is kept as given and judged by validate_startup (G28).
         return None if v == "" else v
 
+    @field_validator("agent_platform_host_check_select", mode="before")
+    @classmethod
+    def _normalize_host_check(cls, v: object) -> object:
+        # Compose forwards an unset variable as an empty string: empty means "not set".
+        if v is None:
+            return None
+        text = str(v).strip().lower()
+        return text or None
+
     @field_validator("agent_auth_select", mode="before")
     @classmethod
     def _normalize_agent_auth(cls, v: object) -> object:
@@ -451,12 +470,46 @@ class Settings(BaseSettings):
 
     @property
     def agent_platform_peer_networks(self) -> list[ipaddress.IPv4Network | ipaddress.IPv6Network]:
-        """The networks ``HANGAR_AGENT_PLATFORM_PEERS`` names (empty when unset or unusable)."""
-        from hangar.auth.client_address import parse_address_list
+        """The networks ``HANGAR_AGENT_PLATFORM_PEERS`` names (empty when unset or unusable).
+
+        ``local`` contributes the networks of the container's own interfaces, read once per
+        process (:func:`hangar.netif.local_interfaces`); unreadable, it contributes nothing.
+        A list covering every address (refused by G28) matches nothing here either.
+        """
+        from hangar.auth.client_address import (
+            covers_every_address,
+            parse_address_list,
+            split_local,
+        )
 
         if self.agent_platform_peers is None:
             return []
-        return [n for n in parse_address_list(self.agent_platform_peers) if n.prefixlen > 0]
+        has_local, others = split_local(self.agent_platform_peers)
+        nets = parse_address_list(",".join(others)) if others else []
+        if has_local:
+            local = netif.local_interfaces()
+            nets.extend(local.networks if local else ())
+        return [] if covers_every_address(nets) else nets
+
+    @property
+    def agent_platform_peers_local(self) -> bool:
+        """Whether ``HANGAR_AGENT_PLATFORM_PEERS`` names ``local``."""
+        from hangar.auth.client_address import split_local
+
+        return self.agent_platform_peers is not None and split_local(self.agent_platform_peers)[0]
+
+    @property
+    def agent_platform_host_check_valid(self) -> bool:
+        """Whether ``HANGAR_AGENT_PLATFORM_HOST_CHECK`` is unset, ``self`` or ``off`` (G28)."""
+        return self.agent_platform_host_check_select in {None, "self", "off"}
+
+    @property
+    def agent_platform_host_check(self) -> bool:
+        """Whether platform mode requires Host to be one of the container's own addresses.
+
+        Unset means ``self`` (on); only an explicit ``off`` turns it off — an unrecognised
+        value, refused at startup, reads as on, the narrower answer."""
+        return self.agent_platform_host_check_select != "off"
 
     @property
     def oidc_allowed_users_list(self) -> list[str]:
@@ -670,25 +723,72 @@ def agent_auth_problems(settings: Settings) -> list[str]:
 
 
 def platform_peers_problems(settings: Settings) -> list[str]:
-    """Why ``HANGAR_AGENT_PLATFORM_PEERS`` cannot be honoured (G28); names variables only.
+    """Why platform mode's network settings cannot be honoured (G28); names variables only.
 
-    A set value must be a usable address list in any mode; platform mode requires one, because
-    there it is the only thing that lets anyone reach /mcp and /api/v1/agent/ at all.
+    ``HANGAR_AGENT_PLATFORM_PEERS``: a set value must be a usable address list in any mode
+    (``local`` must resolve to at least one network); platform mode requires one, because there
+    it is the only thing that lets anyone reach /mcp and /api/v1/agent/ at all.
+    ``HANGAR_AGENT_PLATFORM_HOST_CHECK``: ``self`` or ``off`` in any mode; in platform mode
+    ``self`` needs the container's own addresses to be readable.
     """
     from hangar.auth.client_address import platform_peers_problem
 
+    problems: list[str] = []
+    platform = settings.agent_auth_valid and settings.agent_auth is AgentAuthMode.platform
     if settings.agent_platform_peers is not None:
-        problem = platform_peers_problem(settings.agent_platform_peers)
-        return [problem] if problem else []
+        local = netif.local_interfaces() if settings.agent_platform_peers_local else None
+        problem = platform_peers_problem(
+            settings.agent_platform_peers, list(local.networks) if local else None
+        )
+        if problem:
+            problems.append(problem)
     # Only for a valid selector: an unreadable HANGAR_AGENT_AUTH is G27's message alone.
-    if settings.agent_auth_valid and settings.agent_auth is AgentAuthMode.platform:
-        return [
+    elif platform:
+        problems.append(
             "HANGAR_AGENT_AUTH=platform requires HANGAR_AGENT_PLATFORM_PEERS: the platform's own "
-            "addresses or networks (comma-separated, e.g. 10.20.0.0/24). In platform mode /mcp "
-            "and /api/v1/agent/ answer only those direct peers. Set it, or set "
-            "HANGAR_AGENT_AUTH=tokens."
-        ]
-    return []
+            "addresses or networks (comma-separated, e.g. 10.20.0.0/24), or 'local' for the "
+            "networks this container is attached to. In platform mode /mcp and /api/v1/agent/ "
+            "answer only those direct peers. Set it, or set HANGAR_AGENT_AUTH=tokens."
+        )
+    if not settings.agent_platform_host_check_valid:
+        problems.append(
+            "HANGAR_AGENT_PLATFORM_HOST_CHECK must be 'self' (the default: in platform mode the "
+            "Host header of an agent-path request must be one of this container's own IP "
+            "addresses) or 'off'."
+        )
+    elif platform and settings.agent_platform_host_check:
+        local = netif.local_interfaces()
+        if local is None or not local.addresses:
+            problems.append(
+                "HANGAR_AGENT_PLATFORM_HOST_CHECK=self (the default in platform mode) needs this "
+                "container's own IP addresses, and "
+                + (
+                    "its network interfaces could not be read (/proc/net/fib_trie; Linux only)."
+                    if local is None
+                    else "it has no non-loopback address."
+                )
+                + " Set HANGAR_AGENT_PLATFORM_HOST_CHECK=off to go without the Host check."
+            )
+    return problems
+
+
+def platform_network_summary(settings: Settings) -> dict[str, list[str]] | None:
+    """What platform mode's ``local`` / Host check resolved to at startup, for an info log.
+
+    Addresses and networks only (never a credential); ``None`` when neither is in use.
+    """
+    if settings.agent_auth is not AgentAuthMode.platform:
+        return None
+    uses_local = settings.agent_platform_peers_local
+    if not (uses_local or settings.agent_platform_host_check):
+        return None
+    local = netif.local_interfaces()
+    summary: dict[str, list[str]] = {}
+    if uses_local:
+        summary["local_networks"] = [str(n) for n in (local.networks if local else ())]
+    if settings.agent_platform_host_check:
+        summary["own_addresses"] = sorted(str(a) for a in (local.addresses if local else ()))
+    return summary
 
 
 def validate_startup(settings: Settings) -> list[str]:

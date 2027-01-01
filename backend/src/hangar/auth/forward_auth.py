@@ -45,7 +45,11 @@ from hangar.auth.agent_tokens import (
 )
 from hangar.auth.client_address import client_address, direct_peer
 from hangar.auth.oidc import session_valid
-from hangar.auth.platform_peers import not_found, refuse_outside_platform
+from hangar.auth.platform_peers import (
+    is_agent_path_alias,
+    refuse_outside_platform,
+    route_as_unknown_path,
+)
 from hangar.config import AccessMode, Settings
 
 log = structlog.get_logger(__name__)
@@ -97,11 +101,19 @@ class ForwardAuthMiddleware(BaseHTTPMiddleware):
         ):
             return await call_next(request)
 
-        if is_agent_path(path):
-            # The opt-in agent channel: /api/v1/agent/ (spec 008) and the MCP endpoint /mcp
-            # (spec 016). Same boundary, one narrow branch: an agent token is required on every
-            # request here and is honoured nowhere else.
-            return await self._dispatch_agent(request, call_next)
+        if is_agent_path(path) or is_agent_path_alias(path):
+            if refuse_outside_platform(request, self.settings):
+                # Platform mode, not the platform: the path does not exist for this caller.
+                # Route it to a path no route serves and let the operator branch below answer,
+                # so the reply is exactly an unknown path's — before the agent branch's proxy
+                # checks, throttle, switch read or token comparison (auth/platform_peers.py).
+                # Logs below keep naming the path that was asked for.
+                route_as_unknown_path(request)
+            elif is_agent_path(path):
+                # The opt-in agent channel: /api/v1/agent/ (spec 008) and the MCP endpoint /mcp
+                # (spec 016). Same boundary, one narrow branch: an agent token is required on
+                # every request here and is honoured nowhere else.
+                return await self._dispatch_agent(request, call_next)
 
         mode = self.settings.access_mode
 
@@ -157,9 +169,9 @@ class ForwardAuthMiddleware(BaseHTTPMiddleware):
     ) -> Response:
         """Admit an agent request only with a valid token, under the active mode's rules.
 
-        - platform mode (``HANGAR_AGENT_AUTH=platform``): a direct peer outside
-          ``HANGAR_AGENT_PLATFORM_PEERS``, or a request relayed with proxy-forwarding headers,
-          gets a plain 404 before anything else (``auth/platform_peers.py``).
+        - platform mode (``HANGAR_AGENT_AUTH=platform``): a request that is not the
+          platform's never gets here — :meth:`dispatch` answers it as an unknown path
+          (``auth/platform_peers.py``).
         - forward-auth's proxy checks run first and read only the request, so an untrusted peer
           costs no database read (``_refuse_untrusted_agent_route``).
         - The channel is opt-in; off ⇒ refused. Whether it is on is resolved from the database
@@ -179,11 +191,6 @@ class ForwardAuthMiddleware(BaseHTTPMiddleware):
         """
         from hangar.persistence.db import get_sessionmaker
 
-        # Platform mode: for anyone but the platform's own network the agent paths do not
-        # exist — the router's plain 404, before every check below (no proxy verdict, no
-        # throttle accounting, no database read, no token comparison) — auth/platform_peers.py.
-        if refuse_outside_platform(request, self.settings):
-            return not_found()
         # The proxy checks read only the request, so they run first: a peer that is not the
         # trusted proxy is refused without costing a database read.
         refused = self._refuse_untrusted_agent_route(request)

@@ -204,10 +204,16 @@ def agent_warnings(
                 "message": "HANGAR_AGENT_AUTH=platform: Hangar issues no agent tokens and honours "
                 "none issued earlier (they are listed as suspended and can be revoked). "
                 + "/mcp and /api/v1/agent/ answer only direct peers in "
-                "HANGAR_AGENT_PLATFORM_PEERS; every other address gets 404, as for a path Hangar "
-                "does not have, before any token is checked. A request carrying proxy-forwarding "
-                "headers (X-Forwarded-For, X-Forwarded-Host, Forwarded, X-Real-IP) gets the same "
-                "404 "
+                "HANGAR_AGENT_PLATFORM_PEERS"
+                + (
+                    " ('local': the networks this container is attached to, which includes any "
+                    "other container on them, a reverse proxy among them)"
+                    if settings.agent_platform_peers_local
+                    else ""
+                )
+                + "; anyone else gets exactly what a path Hangar does not have gets, before any "
+                "token is checked. So does a request carrying proxy-forwarding headers "
+                "(X-Forwarded-For, Forwarded, Via and the like; best effort) "
                 + (
                     "unless it comes from a platform peer that is not also in "
                     "HANGAR_FORWARDED_ALLOW_IPS or HANGAR_TRUSTED_PROXY_CIDR "
@@ -215,6 +221,13 @@ def agent_warnings(
                     if settings.agent_platform_allow_forwarded
                     else "(a reverse proxy relaying outside traffic; "
                     "HANGAR_AGENT_PLATFORM_ALLOW_FORWARDED is off)"
+                )
+                + (
+                    ", and one whose Host header is not one of this container's own IP "
+                    "addresses (a reverse proxy sends the public hostname; "
+                    "HANGAR_AGENT_PLATFORM_HOST_CHECK=self)"
+                    if settings.agent_platform_host_check
+                    else " (the Host check is off: HANGAR_AGENT_PLATFORM_HOST_CHECK=off)"
                 )
                 + ". Agents connect through the platform, which also needs the service token. "
                 + (

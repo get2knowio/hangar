@@ -244,8 +244,8 @@ class AgentAccessSetting(BaseModel):
     )
     platform_peers_configured: bool = Field(
         description="HANGAR_AGENT_PLATFORM_PEERS names at least one network: in platform mode "
-        "/mcp and /api/v1/agent/ answer only those direct peers (everyone else gets 404); the "
-        "addresses are never shown"
+        "/mcp and /api/v1/agent/ answer only those direct peers (anyone else gets what an unknown "
+        "path gets); the addresses are never shown"
     )
 
 

@@ -23,7 +23,14 @@ from hangar.auth.agent_tokens import PLATFORM_INVALID_TOKEN_ACTION, SERVICE_TOKE
 from hangar.config import AgentAuthMode, Settings, StartupError, validate_startup
 from hangar.persistence.db import get_sessionmaker
 from hangar.persistence.models import AgentTokenRow
-from tests.integration.agent_support import agent_app, bearer, issue, run
+from tests.integration.agent_support import (
+    SELF_INTERFACES,
+    agent_app,
+    bearer,
+    fake_interfaces,
+    issue,
+    run,
+)
 from tests.integration.test_mcp_http import ALL_TOOLS, rpc, tools_list
 
 SERVICE_TOKEN = "svc-Tk_" + "7f3Q9xLm2Ra8" * 3
@@ -45,6 +52,13 @@ async def _row(token_id: str) -> AgentTokenRow:
             await s.execute(select(AgentTokenRow).where(AgentTokenRow.id == token_id))
         ).scalar_one()
         return row
+
+
+@pytest.fixture(autouse=True)
+def _own_interfaces(monkeypatch) -> None:
+    # The startup gate reads the container's interfaces in platform mode (Host check): never
+    # the test host's /proc.
+    fake_interfaces(monkeypatch, SELF_INTERFACES)
 
 
 def _issue_in_tokens_mode(monkeypatch: Any) -> tuple[str, dict]:

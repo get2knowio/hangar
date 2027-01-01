@@ -3,32 +3,47 @@
 Owner decision: with ``HANGAR_AGENT_AUTH=platform`` the app-specific endpoint should not answer
 anyone but the platform. So (Constitution III — fail closed, no oracle):
 
-- a request to ``/mcp`` or ``/api/v1/agent/`` whose DIRECT peer is not in
-  ``HANGAR_AGENT_PLATFORM_PEERS`` gets exactly what a path Hangar does not have gets (same
-  status, body and headers), even with the valid service token, before any token check,
-  agent-access read or failure-throttle accounting, and is logged at debug at most;
-- ``X-Forwarded-For`` never makes a peer the platform;
-- a platform peer's request carrying proxy-forwarding headers gets the same 404 unless
-  ``HANGAR_AGENT_PLATFORM_ALLOW_FORWARDED=true`` — and even then not from a peer that is also in
-  ``HANGAR_FORWARDED_ALLOW_IPS`` or ``HANGAR_TRUSTED_PROXY_CIDR`` (a proxy relaying outside
-  traffic);
-- startup refuses platform mode without the setting, and a malformed value in any mode (G28);
+- a request to ``/mcp`` or ``/api/v1/agent/`` (or ``/mcp/``, which the router would otherwise
+  redirect to ``/mcp``) that is not the platform's gets exactly what a path Hangar does not
+  have gets — same status, body and headers as an unknown path of the same shape and method,
+  in every access mode, with and without the SPA mounted — even with the valid service token,
+  before any token check, agent-access read or failure-throttle accounting;
+- "not the platform's": a DIRECT peer outside ``HANGAR_AGENT_PLATFORM_PEERS`` (``local`` = the
+  container's own attached networks), ``X-Forwarded-For`` never counting; a request carrying
+  proxy-forwarding headers, unless ``HANGAR_AGENT_PLATFORM_ALLOW_FORWARDED=true`` — and even
+  then not from a peer that is also in ``HANGAR_FORWARDED_ALLOW_IPS`` or
+  ``HANGAR_TRUSTED_PROXY_CIDR``; a Host header that is not one of the container's own
+  addresses, unless ``HANGAR_AGENT_PLATFORM_HOST_CHECK=off``;
+- startup refuses platform mode without the setting, a malformed or all-covering value in any
+  mode, a ``local`` that resolves to nothing, and a Host check it cannot perform (G28);
 - tokens mode is unchanged.
 """
 
 from __future__ import annotations
 
 import ipaddress
+from pathlib import Path
 from typing import Any
 
 import pytest
 import structlog
 from pydantic import ValidationError
+from starlette.routing import Match
 
+from hangar import netif
 from hangar.auth.agent_tokens import SERVICE_TOKEN_ID, auth_failure_limiter
 from hangar.auth.client_address import address_in, parse_address_list
+from hangar.auth.platform_peers import FORWARDING_HEADERS, UNROUTED_SEGMENT
 from hangar.config import Settings, StartupError, validate_startup
-from tests.integration.agent_support import agent_app, bearer, issue
+from tests.integration.agent_support import (
+    SELF_ADDRESS,
+    SELF_HOST,
+    SELF_INTERFACES,
+    agent_app,
+    bearer,
+    fake_interfaces,
+    issue,
+)
 from tests.integration.test_mcp_http import ALL_TOOLS, rpc, tools_list
 
 SERVICE_TOKEN = "svc-Tk_" + "7f3Q9xLm2Ra8" * 3
@@ -44,18 +59,74 @@ SVC = bearer(SERVICE_TOKEN)
 WHOAMI = "/api/v1/agent/whoami"
 RESOLVE = "/api/v1/agent/resolve"
 MCP = "/mcp"
-# A path no route serves, for each method the agent paths take.
+# A path no route serves, of the agent API's shape.
 NOWHERE = "/api/v1/no-such-route"
+# Every header platform mode treats as a relay of someone else's request.
 FORWARDING = {
     "X-Forwarded-For": "198.51.100.4",
     "X-Forwarded-Host": "hangar.example.com",
+    "X-Forwarded-Proto": "https",
+    "X-Forwarded-Port": "443",
+    "X-Forwarded-Prefix": "/hangar",
+    "X-Forwarded-Server": "traefik",
     "Forwarded": "for=198.51.100.4",
     "X-Real-IP": "198.51.100.4",
+    "Via": "1.1 traefik",
+    "CF-Connecting-IP": "198.51.100.4",
+    "True-Client-IP": "198.51.100.4",
+    "X-Client-IP": "198.51.100.4",
+    "X-Cluster-Client-IP": "198.51.100.4",
+    "Fastly-Client-IP": "198.51.100.4",
 }
+# The agent paths (and the alias the router would redirect), each with an unknown path of the
+# same shape: under /api/v1/ for the agent API, at the root for /mcp, trailing slash kept.
+AGENT_PATHS = {
+    MCP: "/no-such-route",
+    "/mcp/": "/no-such-route/",
+    WHOAMI: NOWHERE,
+    RESOLVE: NOWHERE,
+    "/api/v1/agent/whoami/": NOWHERE + "/",
+    "/api/v1/agent/repos/gh-main/get2know-web/findings": NOWHERE,
+}
+METHODS = ("GET", "POST", "HEAD")
+OIDC = {
+    "HANGAR_ACCESS_MODE": "oidc",
+    "HANGAR_OIDC_ISSUER": "https://idp.example",
+    "HANGAR_OIDC_CLIENT_ID": "hangar",
+    "HANGAR_OIDC_CLIENT_SECRET": "c" * 32,
+    "HANGAR_OIDC_ALLOWED_USERS": "paul@example.com",
+    "HANGAR_SESSION_SECRET": "s" * 40,
+}
+FORWARD_AUTH = {
+    "HANGAR_ACCESS_MODE": "forward-auth",
+    "HANGAR_FORWARD_AUTH_ALLOWED_USER": "paul",
+    "HANGAR_TRUSTED_PROXY_SECRET": "p" * 40,
+}
+PROXY = {"X-Hangar-Proxy-Secret": "p" * 40}
+
+
+@pytest.fixture(autouse=True)
+def _own_interfaces(monkeypatch) -> None:
+    # The startup gate reads the container's interfaces in platform mode: never the test
+    # host's /proc (agent_app installs the same fake for the app itself).
+    fake_interfaces(monkeypatch, SELF_INTERFACES)
 
 
 def _shape(r: Any) -> tuple[int, bytes, list[tuple[str, str]]]:
     return r.status_code, r.content, sorted(r.headers.multi_items())
+
+
+def _call(c: Any, method: str, path: str, headers: dict[str, str]) -> Any:
+    body = {"jsonrpc": "2.0", "id": 1, "method": "tools/list"}
+    return c.request(method, path, headers=headers, json=body, follow_redirects=False)
+
+
+def _assert_all_unknown(c: Any, headers: dict[str, str], *, label: str = "") -> None:
+    """Every agent path, every method: exactly what the same-shaped unknown path gets."""
+    for path, unknown in AGENT_PATHS.items():
+        for method in METHODS:
+            expected = _shape(_call(c, method, unknown, headers))
+            assert _shape(_call(c, method, path, headers)) == expected, (label, method, path)
 
 
 def _unknown(c: Any, method: str) -> tuple[int, bytes, list[tuple[str, str]]]:
@@ -74,20 +145,70 @@ def _agent_requests(c: Any, headers: dict[str, str]) -> dict[str, Any]:
     }
 
 
-# ------------------------------------------------------------- outsiders get a plain 404
-@pytest.mark.parametrize("credential", ["service token", "none", "garbage"])
-def test_an_outsider_gets_exactly_an_unknown_routes_answer(monkeypatch, credential: str) -> None:
-    headers = {
-        "service token": SVC,
-        "none": {},
-        "garbage": bearer("not-a-token"),
-    }[credential]
+@pytest.fixture
+def spa_dir(tmp_path: Path) -> str:
+    (tmp_path / "index.html").write_text("<!doctype html><title>Hangar</title>")
+    (tmp_path / "assets").mkdir()
+    return str(tmp_path)
+
+
+# ------------------------------------- outsiders get exactly an unknown path's answer
+@pytest.mark.parametrize("spa", [False, True], ids=["api-only", "spa-mounted"])
+@pytest.mark.parametrize(
+    ("mode", "extra_headers"),
+    [
+        ({"HANGAR_ACCESS_MODE": "disabled"}, {}),
+        (OIDC, {}),
+        (FORWARD_AUTH, {}),  # not the proxy: forward-auth's 403
+        (FORWARD_AUTH, PROXY),  # the proxy, no identity: forward-auth's 401
+        (FORWARD_AUTH, {**PROXY, "Remote-User": "paul"}),  # the operator, through the proxy
+    ],
+    ids=["disabled", "oidc", "forward-auth", "forward-auth-proxy", "forward-auth-operator"],
+)
+@pytest.mark.parametrize("credential", ["service token", "none"])
+def test_an_outsider_gets_exactly_an_unknown_paths_answer(
+    monkeypatch, spa: bool, mode: dict[str, str], extra_headers: dict[str, str], credential: str,
+    spa_dir: str,
+) -> None:  # fmt: skip
+    env = {**PLATFORM, **mode, **({"HANGAR_STATIC_DIR": spa_dir} if spa else {})}
+    headers = {**(SVC if credential == "service token" else {}), **extra_headers}
+    with agent_app(monkeypatch, peer=OUTSIDER, **env) as c:
+        _assert_all_unknown(c, headers)
+
+
+def test_the_comparison_is_not_vacuous(monkeypatch, spa_dir: str) -> None:
+    # The unknown-path answers really do differ by mode and SPA: a fixed 404 would fail the
+    # equality test above in every row but disabled/api-only.
+    answers = set()
+    for env in (
+        {"HANGAR_ACCESS_MODE": "disabled"},
+        {"HANGAR_ACCESS_MODE": "disabled", "HANGAR_STATIC_DIR": spa_dir},
+        OIDC,
+        FORWARD_AUTH,
+    ):
+        with agent_app(monkeypatch, peer=OUTSIDER, **PLATFORM, **env) as c:
+            answers.add((c.get("/no-such-route").status_code, c.post(NOWHERE).status_code))
+    assert answers == {(404, 404), (200, 405), (401, 401), (403, 403)}
+
+
+def test_no_route_serves_the_unrouted_path(monkeypatch) -> None:
+    with agent_app(monkeypatch, peer=PLATFORM_PEER, **PLATFORM) as c:
+        routes = c.app.router.routes  # type: ignore[attr-defined]
+        for path in (f"/{UNROUTED_SEGMENT}", f"/api/v1/{UNROUTED_SEGMENT}"):
+            for candidate in (path, path + "/"):
+                for method in ("GET", "POST"):
+                    scope = {"type": "http", "path": candidate, "method": method}
+                    assert all(r.matches(scope)[0] is Match.NONE for r in routes), candidate
+
+
+def test_an_outsiders_slash_variant_is_not_redirected(monkeypatch) -> None:
     with agent_app(monkeypatch, peer=OUTSIDER, **PLATFORM) as c:
-        unknown_get, unknown_post = _unknown(c, "GET"), _unknown(c, "POST")
-        assert unknown_get[0] == 404 and unknown_get[1] == b'{"detail":"Not Found"}'
-        for name, r in _agent_requests(c, headers).items():
-            expected = unknown_get if name.startswith("GET") else unknown_post
-            assert _shape(r) == expected, name
+        for method in ("GET", "POST"):
+            r = _call(c, method, "/mcp/", SVC)
+            assert r.status_code == 404 and "location" not in r.headers
+    with agent_app(monkeypatch, peer=PLATFORM_PEER, **PLATFORM) as c:
+        # The platform gets the router's ordinary redirect, as before.
+        assert _call(c, "POST", "/mcp/", SVC).status_code == 307
 
 
 def test_the_platforms_peer_with_the_service_token_is_served(monkeypatch) -> None:
@@ -127,31 +248,18 @@ def test_x_forwarded_for_never_makes_a_peer_the_platform(monkeypatch, allow_forw
 
 
 def test_operator_routes_are_not_affected(monkeypatch) -> None:
-    with agent_app(monkeypatch, peer=OUTSIDER, **PLATFORM) as c:
+    with agent_app(monkeypatch, peer=OUTSIDER, host="hangar.example.com", **PLATFORM) as c:
         s = c.get("/api/v1/access/agent-access")
         assert s.status_code == 200
         assert s.json()["platform_peers_configured"] is True
         assert "10.20" not in s.text  # the addresses are never shown
 
 
-def test_behind_forward_auth_an_outsider_never_reaches_the_proxy_check(monkeypatch) -> None:
-    fa = {
-        "HANGAR_ACCESS_MODE": "forward-auth",
-        "HANGAR_FORWARD_AUTH_ALLOWED_USER": "paul",
-        "HANGAR_TRUSTED_PROXY_SECRET": "p" * 40,
-    }
-    proxy = {"X-Hangar-Proxy-Secret": "p" * 40}
-    with agent_app(monkeypatch, peer=OUTSIDER, **PLATFORM, **fa) as c:
-        # Not the forward-auth 403 untrusted_peer — that would say the path exists. Even the
-        # proxy secret does not make an outsider the platform.
-        for headers in ({**SVC}, {**SVC, **proxy}):
-            r = c.get(WHOAMI, headers=headers)
-            assert (r.status_code, r.json()) == (404, {"detail": "Not Found"})
-    with agent_app(monkeypatch, peer=PLATFORM_PEER, **PLATFORM, **fa) as c:
-        # The platform still passes the proxy trust, as before.
+def test_behind_forward_auth_the_platform_still_passes_the_proxy_trust(monkeypatch) -> None:
+    with agent_app(monkeypatch, peer=PLATFORM_PEER, **PLATFORM, **FORWARD_AUTH) as c:
         r = c.get(WHOAMI, headers=SVC)
         assert r.status_code == 403 and r.json()["detail"]["code"] == "untrusted_peer"
-        assert c.get(WHOAMI, headers={**SVC, **proxy}).status_code == 200
+        assert c.get(WHOAMI, headers={**SVC, **PROXY}).status_code == 200
 
 
 # ---------------------------------------------- nothing is consulted for an outsider
@@ -199,7 +307,7 @@ def test_outsiders_cannot_spend_the_platforms_failure_budget(monkeypatch) -> Non
     auth_failure_limiter.reset()
 
 
-def test_an_outsider_is_logged_at_debug_at_most(monkeypatch) -> None:
+def test_an_outsider_is_logged_as_an_unknown_path_would_be(monkeypatch) -> None:
     from hangar.auth import platform_peers
 
     class Recorder:
@@ -215,7 +323,8 @@ def test_an_outsider_is_logged_at_debug_at_most(monkeypatch) -> None:
         with structlog.testing.capture_logs() as logs:
             _agent_requests(c, SVC)
             c.get(WHOAMI, headers={**SVC, "X-Real-IP": "198.51.100.4"})
-        # Nothing above debug anywhere mentions the outsider …
+        # Nothing above debug anywhere mentions the outsider (an unknown path logs nothing in
+        # disabled mode) …
         assert [e for e in logs if OUTSIDER in str(e)] == []
     # … and the refusal itself is recorded at debug, with the peer, once per request.
     assert {level for level, _, _ in recorder.calls} == {"debug"}
@@ -224,13 +333,14 @@ def test_an_outsider_is_logged_at_debug_at_most(monkeypatch) -> None:
 
 
 # ------------------------------------------------------ proxy-forwarding headers
+def test_the_forwarding_header_list_is_what_this_suite_checks() -> None:
+    assert sorted(h.lower() for h in FORWARDING) == sorted(FORWARDING_HEADERS)
+
+
 @pytest.mark.parametrize("header", sorted(FORWARDING))
-def test_a_relayed_request_from_the_platform_network_gets_404(monkeypatch, header: str) -> None:
+def test_a_relayed_request_from_the_platform_network_is_unknown(monkeypatch, header: str) -> None:
     with agent_app(monkeypatch, peer=PLATFORM_PEER, **PLATFORM) as c:
-        headers = {**SVC, header: FORWARDING[header]}
-        for name, r in _agent_requests(c, headers).items():
-            expected = _unknown(c, "GET" if name.startswith("GET") else "POST")
-            assert _shape(r) == expected, (header, name)
+        _assert_all_unknown(c, {**SVC, header: FORWARDING[header]}, label=header)
         assert c.get(WHOAMI, headers=SVC).status_code == 200
 
 
@@ -257,6 +367,167 @@ def test_even_opted_in_a_reverse_proxy_peer_may_not_relay(monkeypatch, proxy_env
         assert _shape(r) == _unknown(c, "GET")
         # Without the headers the platform peer is still served.
         assert c.get(WHOAMI, headers=SVC).status_code == 200
+
+
+# ------------------------------------------------------------------- the Host check
+@pytest.mark.parametrize("host", [SELF_HOST, SELF_ADDRESS, f"{SELF_ADDRESS}:65535"])
+def test_a_host_naming_the_containers_own_address_is_served(monkeypatch, host: str) -> None:
+    with agent_app(monkeypatch, peer=PLATFORM_PEER, host=host, **PLATFORM) as c:
+        assert c.get(WHOAMI, headers=SVC).status_code == 200
+        assert tools_list(c, SERVICE_TOKEN) == ALL_TOOLS[:3]
+
+
+@pytest.mark.parametrize("host", [f"[::ffff:{SELF_ADDRESS}]:8000", f"[::ffff:{SELF_ADDRESS}]"])
+def test_an_ipv4_mapped_host_is_its_ipv4_address(monkeypatch, host: str) -> None:
+    with agent_app(monkeypatch, peer=PLATFORM_PEER, **PLATFORM) as c:
+        assert c.get(WHOAMI, headers={**SVC, "Host": host}).status_code == 200
+
+
+@pytest.mark.parametrize(
+    "host",
+    [
+        "hangar.example.com",  # what a reverse proxy relaying a public request sends
+        "hangar.example.com:443",
+        "10.20.0.3:8000",  # another address on the same network
+        "127.0.0.1:8000",
+        "localhost:8000",
+        f"{SELF_ADDRESS}.nip.io",
+        "testserver",
+    ],
+)
+def test_any_other_host_is_unknown(monkeypatch, host: str) -> None:
+    with agent_app(monkeypatch, peer=PLATFORM_PEER, host=host, **PLATFORM) as c:
+        _assert_all_unknown(c, SVC, label=host)
+
+
+@pytest.mark.parametrize(
+    "host",
+    [
+        f"{SELF_ADDRESS}:http",
+        f"{SELF_ADDRESS}:",
+        f"{SELF_ADDRESS}:8000:1",
+        "010.020.000.002",
+        f"[{SELF_ADDRESS}]:8000",
+        "::ffff:10.20.0.2",  # an unbracketed IPv6 literal is not a Host value
+        "[::ffff:10.20.0.2",
+        "[::ffff:10.20.0.2]8000",
+        "[::ffff:10.20.0.2]:",
+        "",
+        " ",
+    ],
+)
+def test_malformed_host_values_are_unknown(monkeypatch, host: str) -> None:
+    # Values no URL can carry, sent as the raw header.
+    with agent_app(monkeypatch, peer=PLATFORM_PEER, **PLATFORM) as c:
+        r = c.get(WHOAMI, headers={**SVC, "Host": host})
+        assert _shape(r) == _unknown(c, "GET"), host
+
+
+def test_several_host_headers_are_unknown(monkeypatch) -> None:
+    with agent_app(monkeypatch, peer=PLATFORM_PEER, **PLATFORM) as c:
+        r = c.get(WHOAMI, headers=[*SVC.items(), ("Host", SELF_HOST), ("Host", SELF_HOST)])
+        assert _shape(r) == _unknown(c, "GET")
+
+
+def test_the_host_check_can_be_turned_off(monkeypatch) -> None:
+    env = {**PLATFORM, "HANGAR_AGENT_PLATFORM_HOST_CHECK": "off"}
+    with agent_app(monkeypatch, peer=PLATFORM_PEER, host="hangar.example.com", **env) as c:
+        assert c.get(WHOAMI, headers=SVC).status_code == 200
+        # The peer and forwarding-header rules still apply.
+        r = c.get(WHOAMI, headers={**SVC, "X-Forwarded-For": "198.51.100.4"})
+        assert _shape(r) == _unknown(c, "GET")
+    with agent_app(monkeypatch, peer=OUTSIDER, host="hangar.example.com", **env) as c:
+        assert _shape(c.get(WHOAMI, headers=SVC)) == _unknown(c, "GET")
+
+
+def test_tokens_mode_ignores_the_host(monkeypatch) -> None:
+    env = {**PLATFORM, "HANGAR_AGENT_AUTH": "tokens"}
+    with agent_app(monkeypatch, peer=OUTSIDER, host="hangar.example.com", **env) as c:
+        assert c.get(WHOAMI, headers=SVC).status_code == 200
+
+
+# -------------------------------------------------- HANGAR_AGENT_PLATFORM_PEERS=local
+TWO_NETWORKS = netif.LocalInterfaces(
+    addresses=frozenset({ipaddress.ip_address(SELF_ADDRESS), ipaddress.ip_address("fd00:7::2")}),
+    networks=(ipaddress.ip_network(PLATFORM_NET), ipaddress.ip_network("fd00:7::/64")),
+)
+
+
+@pytest.mark.parametrize("value", ["local", "LOCAL", " local ", "local,192.168.5.0/24"])
+def test_local_is_the_containers_own_networks(monkeypatch, value: str) -> None:
+    env = {**PLATFORM, "HANGAR_AGENT_PLATFORM_PEERS": value}
+    for peer in ("10.20.0.7", "10.20.0.254", "fd00:7::99"):
+        with agent_app(monkeypatch, peer=peer, interfaces=TWO_NETWORKS, **env) as c:
+            assert c.get(WHOAMI, headers=SVC).status_code == 200, peer
+    for peer in ("10.20.1.7", "fd00:8::1", "127.0.0.1", OUTSIDER):
+        with agent_app(monkeypatch, peer=peer, interfaces=TWO_NETWORKS, **env) as c:
+            assert _shape(c.get(WHOAMI, headers=SVC)) == _unknown(c, "GET"), peer
+    with agent_app(monkeypatch, peer="192.168.5.9", interfaces=TWO_NETWORKS, **env) as c:
+        expected = 200 if "192.168.5.0/24" in value else 404
+        assert c.get(WHOAMI, headers=SVC).status_code == expected
+
+
+def test_local_keeps_a_relaying_proxy_on_the_same_network_out(monkeypatch) -> None:
+    # A reverse proxy on the container's own network IS inside 'local'. What keeps it out is
+    # what it sends: the public hostname as Host, and X-Forwarded-For.
+    env = {**PLATFORM, "HANGAR_AGENT_PLATFORM_PEERS": "local"}
+    proxy = "10.20.0.9"
+    with agent_app(monkeypatch, peer=proxy, host="hangar.example.com", **env) as c:
+        _assert_all_unknown(c, SVC, label="public host")
+        _assert_all_unknown(c, {**SVC, "X-Forwarded-For": "198.51.100.4"}, label="both")
+    with agent_app(monkeypatch, peer=proxy, **env) as c:
+        _assert_all_unknown(c, {**SVC, "X-Forwarded-For": "198.51.100.4"}, label="xff only")
+
+
+def test_local_and_the_host_check_are_logged_at_startup(monkeypatch) -> None:
+    import hangar.main as main
+
+    calls: list[tuple[str, str, dict[str, Any]]] = []
+
+    class Recorder:
+        def __getattr__(self, level: str) -> Any:
+            return lambda event, **kw: calls.append((level, event, kw))
+
+    monkeypatch.setattr(main, "log", Recorder())
+    env = {**PLATFORM, "HANGAR_AGENT_PLATFORM_PEERS": "local,192.168.5.0/24"}
+    with agent_app(monkeypatch, peer=PLATFORM_PEER, interfaces=TWO_NETWORKS, **env):
+        pass
+    assert [c for c in calls if c[1] == "agent.platform_network"] == [
+        (
+            "info",
+            "agent.platform_network",
+            {
+                "local_networks": ["10.20.0.0/24", "fd00:7::/64"],
+                "own_addresses": ["10.20.0.2", "fd00:7::2"],
+            },
+        )
+    ]
+    assert SERVICE_TOKEN not in str(calls)
+    # Neither in use (tokens mode, or host check off without 'local'): nothing to log.
+    calls.clear()
+    env = {**PLATFORM, "HANGAR_AGENT_PLATFORM_HOST_CHECK": "off"}
+    with agent_app(monkeypatch, peer=PLATFORM_PEER, **env):
+        pass
+    assert [c for c in calls if c[1] == "agent.platform_network"] == []
+
+
+@pytest.mark.parametrize(
+    ("interfaces", "reason"),
+    [
+        (None, "could not be read"),
+        (netif.LocalInterfaces(addresses=frozenset(), networks=()), "names nothing"),
+    ],
+)
+def test_local_that_resolves_to_nothing_refuses_to_start(
+    monkeypatch, interfaces: netif.LocalInterfaces | None, reason: str
+) -> None:
+    fake_interfaces(monkeypatch, interfaces)
+    monkeypatch.setenv("HANGAR_AGENT_PLATFORM_HOST_CHECK", "off")  # this refusal alone
+    for mode in ("platform", "tokens"):
+        with pytest.raises(StartupError) as exc:
+            validate_startup(_settings(agent_auth_select=mode, agent_platform_peers="local"))
+        assert "HANGAR_AGENT_PLATFORM_PEERS names 'local'" in str(exc.value)
+        assert reason in str(exc.value)
 
 
 # -------------------------------------------------------------- tokens mode is unchanged
@@ -302,7 +573,11 @@ def test_platform_mode_without_peers_refuses_to_start(value: str | None) -> None
 @pytest.mark.parametrize(
     "value",
     ["*", "10.20.0.0/24,*", "10.20.0.7/24", "not-an-address", "10.20.0.0/33", "0.0.0.0/0", "::/0",
-     "10.20.0.7,", " , "],
+     "10.20.0.7,", " , ", "local,", "local,*", "locals", "local,nope",
+     # everything, spelled in pieces or through IPv4-mapped IPv6
+     "0.0.0.0/1,128.0.0.0/1", "::/1,8000::/1", "::ffff:0:0/96", "::/64", "::/80",
+     "::ffff:0.0.0.0/97,::ffff:128.0.0.0/97", "0.0.0.0/1,::ffff:128.0.0.0/97",
+     "local,0.0.0.0/1,128.0.0.0/1"],
 )  # fmt: skip
 @pytest.mark.parametrize("mode", ["platform", "tokens"])
 def test_a_malformed_peer_list_refuses_to_start_in_any_mode(value: str, mode: str) -> None:
@@ -319,6 +594,12 @@ def test_a_malformed_peer_list_refuses_to_start_in_any_mode(value: str, mode: st
         ("10.20.0.7", ["10.20.0.7/32"]),
         ("10.20.0.0/24, fd00::/64", ["10.20.0.0/24", "fd00::/64"]),
         (" 192.168.4.2 ,192.168.5.0/24 ", ["192.168.4.2/32", "192.168.5.0/24"]),
+        # IPv4-mapped entries are read as the IPv4 they map
+        ("::ffff:10.20.0.7", ["10.20.0.7/32"]),
+        ("::ffff:10.20.0.0/120", ["10.20.0.0/24"]),
+        ("0.0.0.0/1", ["0.0.0.0/1"]),  # half of everything is still a choice
+        ("local", [PLATFORM_NET]),
+        ("192.168.5.0/24,Local", ["192.168.5.0/24", PLATFORM_NET]),
     ],
 )
 def test_accepted_peer_lists(value: str, networks: list[str]) -> None:
@@ -327,9 +608,61 @@ def test_accepted_peer_lists(value: str, networks: list[str]) -> None:
     assert [str(n) for n in s.agent_platform_peer_networks] == networks
 
 
+def test_a_list_covering_everything_matches_nothing_even_past_the_gate() -> None:
+    s = _settings(agent_auth_select="platform", agent_platform_peers="0.0.0.0/1,128.0.0.0/1")
+    assert s.agent_platform_peer_networks == []
+
+
 def test_tokens_mode_needs_no_peers() -> None:
     validate_startup(_settings(agent_auth_select="tokens"))
     validate_startup(_settings(agent_auth_select=None, agent_service_token=None))
+
+
+@pytest.mark.parametrize(
+    ("value", "on"),
+    [(None, True), ("", True), ("self", True), (" SELF ", True), ("off", False), ("Off", False)],
+)
+def test_accepted_host_check_values(monkeypatch, value: str | None, on: bool) -> None:
+    if value is None:
+        monkeypatch.delenv("HANGAR_AGENT_PLATFORM_HOST_CHECK", raising=False)
+    else:
+        monkeypatch.setenv("HANGAR_AGENT_PLATFORM_HOST_CHECK", value)
+    s = _settings(agent_auth_select="platform", agent_platform_peers=PLATFORM_NET)
+    assert s.agent_platform_host_check is on
+    validate_startup(s)
+
+
+@pytest.mark.parametrize("value", ["on", "true", "none", "hostname"])
+@pytest.mark.parametrize("mode", ["platform", "tokens"])
+def test_an_unknown_host_check_value_refuses_to_start(monkeypatch, value: str, mode: str) -> None:
+    monkeypatch.setenv("HANGAR_AGENT_PLATFORM_HOST_CHECK", value)
+    s = _settings(agent_auth_select=mode, agent_platform_peers=PLATFORM_NET)
+    assert s.agent_platform_host_check is True  # until then, the narrower reading
+    with pytest.raises(StartupError) as exc:
+        validate_startup(s)
+    assert "HANGAR_AGENT_PLATFORM_HOST_CHECK must be 'self'" in str(exc.value)
+
+
+@pytest.mark.parametrize(
+    ("interfaces", "reason"),
+    [
+        (None, "could not be read"),
+        (netif.LocalInterfaces(addresses=frozenset(), networks=()), "no non-loopback address"),
+    ],
+)
+def test_a_host_check_without_own_addresses_refuses_to_start(
+    monkeypatch, interfaces: netif.LocalInterfaces | None, reason: str
+) -> None:
+    fake_interfaces(monkeypatch, interfaces)
+    with pytest.raises(StartupError) as exc:
+        validate_startup(_settings(agent_auth_select="platform", agent_platform_peers=PLATFORM_NET))
+    assert "HANGAR_AGENT_PLATFORM_HOST_CHECK=self" in str(exc.value)
+    assert reason in str(exc.value)
+    # Off, or in tokens mode, nothing needs them.
+    monkeypatch.setenv("HANGAR_AGENT_PLATFORM_HOST_CHECK", "off")
+    validate_startup(_settings(agent_auth_select="platform", agent_platform_peers=PLATFORM_NET))
+    monkeypatch.delenv("HANGAR_AGENT_PLATFORM_HOST_CHECK")
+    validate_startup(_settings(agent_auth_select="tokens", agent_platform_peers=PLATFORM_NET))
 
 
 def test_the_settings_are_read_from_the_environment(monkeypatch) -> None:
@@ -353,3 +686,6 @@ def test_address_matching_is_by_network_and_fails_closed() -> None:
     assert address_in("::ffff:10.20.0.9", nets)
     for outside in ("10.20.1.1", "fd01::5", "testclient", "", None, "10.20.0.1%eth0x"):
         assert not address_in(outside, nets), outside
+    # An IPv4-mapped entry matches the IPv4 peer it names, either way it is reported.
+    mapped = parse_address_list("::ffff:10.20.0.0/120")
+    assert address_in("10.20.0.5", mapped) and address_in("::ffff:10.20.0.5", mapped)

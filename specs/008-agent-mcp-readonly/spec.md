@@ -338,17 +338,28 @@ inside the cooldown and a concurrent request.
   stored value Hangar cannot read MUST reach no connection and refuse verify (fail closed).
 - **FR-004d** *(amendment: owner decision, the agent paths answer only the platform)*: In
   `platform` mode (FR-004b) `HANGAR_AGENT_PLATFORM_PEERS` (comma-separated IP addresses and CIDR
-  networks; no `*`, no network covering every address) MUST be set, or startup MUST refuse
-  (gate G28; a malformed value refuses in any mode). A request to the agent paths whose
-  **direct peer** (the connection's address, never `X-Forwarded-For`) is not in that list MUST
-  get the response Hangar gives for a path it does not have (404 `{"detail":"Not Found"}`, same
-  headers), before the forward-auth proxy checks, the failed-authentication throttle, the
-  agent-access read and any token comparison, and MUST NOT be logged above debug. A request from
-  a listed peer carrying `X-Forwarded-For`, `X-Forwarded-Host`, `Forwarded` or `X-Real-IP` MUST
-  get the same 404 (a reverse proxy relaying outside traffic can share the platform's network)
-  unless `HANGAR_AGENT_PLATFORM_ALLOW_FORWARDED=true`, and even then MUST get it when the peer is
-  also in `HANGAR_FORWARDED_ALLOW_IPS` or `HANGAR_TRUSTED_PROXY_CIDR`. The agent-access setting
-  MUST report only whether the list is configured (`platform_peers_configured`), never the
+  networks and/or `local`, the networks of the container's own non-loopback interfaces resolved
+  at startup; no `*`, nothing covering every address) MUST be set, or startup MUST refuse
+  (gate G28; a malformed value, or a `local` that cannot be read or names nothing, refuses in
+  any mode). A request to the agent paths (and to `/mcp/`, which the router would redirect to
+  `/mcp`) that is not the platform's MUST be handled exactly as a request for a path Hangar does
+  not have — routed to an unknown path of the same shape, so it gets the same status, body and
+  headers as `/api/v1/<unknown>` (agent API) or `/<unknown>` (`/mcp`) in that access mode, with
+  or without the SPA mounted — before the forward-auth agent checks, the failed-authentication
+  throttle, the agent-access read and any token comparison, and MUST NOT be logged other than
+  as such an unknown path is (plus at debug). "Not the platform's" is: a **direct peer** (the
+  connection's address, never `X-Forwarded-For`) outside that list; a request carrying a
+  proxy-forwarding header (`X-Forwarded-For`, `-Host`, `-Proto`, `-Port`, `-Prefix`, `-Server`,
+  `Forwarded`, `X-Real-IP`, `Via`, `CF-Connecting-IP`, `True-Client-IP`, `X-Client-IP`,
+  `X-Cluster-Client-IP`, `Fastly-Client-IP`; best effort) unless
+  `HANGAR_AGENT_PLATFORM_ALLOW_FORWARDED=true`, and even then when the peer is also in
+  `HANGAR_FORWARDED_ALLOW_IPS` or `HANGAR_TRUSTED_PROXY_CIDR`; and, with
+  `HANGAR_AGENT_PLATFORM_HOST_CHECK=self` (the default), a Host header that is not an IP literal
+  (optionally with a port) equal to one of the container's own addresses. `local` includes
+  every container sharing those networks (a reverse proxy too); the forwarding-header and Host
+  rules are what keep a relaying proxy out. The check reads the direct peer only while
+  uvicorn's `proxy_headers` is off (the launcher's setting). The agent-access setting MUST
+  report only whether the list is configured (`platform_peers_configured`), never the
   addresses, and the Agent access screen MUST NOT show Hangar's MCP URL in this mode. `tokens`
   mode is unchanged.
 - **FR-005**: Revocation and expiry MUST take effect on the next request.

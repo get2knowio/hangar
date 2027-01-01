@@ -1104,7 +1104,8 @@ paths:
         authenticating platform in front of Hangar owns agent access, only the service token is
         accepted and no agent token is issued or honoured. platform_peers_configured says
         whether HANGAR_AGENT_PLATFORM_PEERS is set (never the addresses): in platform mode the
-        agent paths answer only those direct peers and answer everyone else 404.
+        agent paths answer only those direct peers, and anyone else gets exactly what an
+        unknown path gets.
       responses:
         "200":
           description: The agent channel's effective state
@@ -2377,8 +2378,8 @@ components:
           description: what the service token may reach (null when it is not configured)
         platform_peers_configured:
           description: 'HANGAR_AGENT_PLATFORM_PEERS names at least one network: in platform
-            mode /mcp and /api/v1/agent/ answer only those direct peers (everyone else gets
-            404); the addresses are never shown'
+            mode /mcp and /api/v1/agent/ answer only those direct peers (anyone else gets what
+            an unknown path gets); the addresses are never shown'
           type: boolean
       required:
       - enabled

@@ -12,26 +12,39 @@ is the human-readable summary going forward.
 
 _Changes landing on `main` that have not yet been released._
 
-### Changed — in platform mode, the agent paths answer only the platform's network
+### Changed — in platform mode, the agent paths answer only the platform
 
 - **Breaking for `HANGAR_AGENT_AUTH=platform` installs: set `HANGAR_AGENT_PLATFORM_PEERS`**
-  (the platform's own IP addresses or CIDR networks, comma-separated) before upgrading — Hangar
-  refuses to start in platform mode without it (new startup gate G28, which also refuses `*`, a
-  network covering every address, or a malformed entry in any mode). `tokens` mode, the default,
-  is unchanged and needs nothing.
-- **Outsiders get a plain 404.** In platform mode a request to `/mcp` or `/api/v1/agent/` whose
-  direct peer (the connection itself, never `X-Forwarded-For`) is not in
-  `HANGAR_AGENT_PLATFORM_PEERS` gets exactly what a path Hangar does not have gets — same status,
-  body and headers — even with the valid service token. It is refused before any token is
+  (the platform's own IP addresses or CIDR networks, comma-separated, or `local` for the
+  networks this container is attached to) before upgrading — Hangar refuses to start in
+  platform mode without it (new startup gate G28). And check the Host your platform sends: by
+  default (`HANGAR_AGENT_PLATFORM_HOST_CHECK=self`) it must be the container's own IP address;
+  set `off` if the platform sends a hostname. `tokens` mode, the default, is unchanged and
+  needs nothing.
+- **Outsiders get exactly what an unknown path gets.** In platform mode a request to `/mcp` or
+  `/api/v1/agent/` (or `/mcp/`) that is not the platform's is routed to a path no route serves,
+  of the same shape, so it gets the same status, body and headers as `/api/v1/<unknown>` or
+  `/<unknown>` on that install — forward-auth's 403, OIDC's 401, the SPA's `index.html`/405, or
+  the router's 404 — even with the valid service token. It is refused before any token is
   compared, before the agent-access switch is read and before the failed-authentication throttle
   counts it, so outsiders can no longer learn that the paths exist or spend the platform's
-  budget; the refusal is logged at debug only.
-- **Relayed requests too.** A request carrying `X-Forwarded-For`, `X-Forwarded-Host`, `Forwarded`
-  or `X-Real-IP` gets the same 404 even from a platform peer: the reverse proxy serving the UI
-  often shares the platform's network, and would otherwise carry outside clients to the agent
-  paths. `HANGAR_AGENT_PLATFORM_ALLOW_FORWARDED=true` admits such headers for a platform that adds
-  them itself — never from a peer that is also in `HANGAR_FORWARDED_ALLOW_IPS` or
-  `HANGAR_TRUSTED_PROXY_CIDR`.
+  budget. "Not the platform's" is any of:
+  - a direct peer (the connection itself, never `X-Forwarded-For`) outside
+    `HANGAR_AGENT_PLATFORM_PEERS`. `local` is resolved once at startup from `/proc` (Linux)
+    and logged at info; it includes every container on those networks, a reverse proxy too;
+  - a proxy-forwarding header (`X-Forwarded-For`/`-Host`/`-Proto`/`-Port`/`-Prefix`/`-Server`,
+    `Forwarded`, `X-Real-IP`, `Via`, `CF-Connecting-IP`, `True-Client-IP`, `X-Client-IP`,
+    `X-Cluster-Client-IP`, `Fastly-Client-IP`; best effort), unless
+    `HANGAR_AGENT_PLATFORM_ALLOW_FORWARDED=true` — never from a peer that is also in
+    `HANGAR_FORWARDED_ALLOW_IPS` or `HANGAR_TRUSTED_PROXY_CIDR`;
+  - a Host header that is not one of the container's own IP addresses (new
+    `HANGAR_AGENT_PLATFORM_HOST_CHECK`, default `self`): a reverse proxy relaying a public
+    request sends the public hostname, so this alone keeps it out.
+- **G28** refuses, in any mode, `*`, a malformed entry, and anything covering every address —
+  including pieces that collapse to it (`0.0.0.0/1,128.0.0.0/1`) and an IPv6 network holding
+  all of `::ffff:0:0/96`; IPv4-mapped entries are read as IPv4. It also refuses a `local` that
+  cannot be read or names nothing, a Host-check value other than `self`/`off`, and (platform
+  mode) a Host check when the container's own addresses cannot be read.
 - **Providers → Agent access no longer shows Hangar's MCP URL in platform mode.** It says instead
   that the agent paths are reachable only from the platform's network and that agents connect
   through the platform. `GET /api/v1/access/agent-access` adds `platform_peers_configured` (never

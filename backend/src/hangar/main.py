@@ -28,7 +28,7 @@ from hangar.auth.agent_tokens import MCP_PATH
 from hangar.auth.client_address import ClientAddressMiddleware
 from hangar.auth.forward_auth import ForwardAuthMiddleware
 from hangar.auth.oidc_routes import router as oidc_router
-from hangar.config import Settings, get_settings, validate_startup
+from hangar.config import Settings, get_settings, platform_network_summary, validate_startup
 from hangar.isolation import SETTING as ISOLATION_SETTING
 from hangar.isolation import ProviderIsolationMiddleware
 from hangar.logging_redaction import redact_processor
@@ -67,6 +67,10 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
     warnings = validate_startup(settings)
     for w in warnings:
         log.warning("startup.warning", message=w)
+    # Platform mode: what 'local' and the Host check resolved to, read once at startup.
+    platform_network = platform_network_summary(settings)
+    if platform_network is not None:
+        log.info("agent.platform_network", **platform_network)
 
     await _migrate_or_refuse()
     # Key replacement: re-encrypt stored secrets under the current key when a previous key
